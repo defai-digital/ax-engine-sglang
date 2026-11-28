@@ -372,6 +372,29 @@ def _plan_gdn_verify_sm100(result: Plan, args, environ: Mapping[str, str], targe
                        "GDN verify on SM100: projection views replace a per-layer copy, outputs unchanged")
 
 
+def _plan_gdn_prefill_sm100(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
+                            capability: tuple[int, int] | None) -> None:
+    """FlashInfer GDN prefill in place on the state pool, captured in the breakable prefill graph (SM100).
+
+    SGLang 0.5.23 runs every Gated-DeltaNet layer of a prefill eagerly between the breakable graph's
+    segments: on a B200 (27B NVFP4 replay8) 23 ms of host time per prefill step against about 10 ms of
+    GPU work. AX_GDN_PREFILL_POOL drops the per-layer state gather, scatter and casts and runs the Q/K/V
+    prepare as one launch; AX_GDN_PREFILL_GRAPH captures the GDN extend on static per-bucket tables, as
+    SGLang does for KDA, which took the host time to 2.8 ms. Both act only on the FlashInfer extend with
+    an fp32 state pool and leave one-client greedy outputs unchanged (results/b200_gdn_prefill_graph)."""
+    algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
+    if (capability is None or capability[0] != 10 or algorithm != "DFLASH"
+            or not gdn_shape(target or {}) or gdn_head_dims(target or {}) != (128, 128)
+            or parity_requested(environ)):
+        return
+    result.default_env(environ, "AX_GDN_PREFILL_POOL", "1",
+                       "GDN prefill on SM100: FlashInfer runs in place on the state pool, outputs unchanged")
+    if getattr(args, "disable_prefill_cuda_graph", False):
+        return
+    result.default_env(environ, "AX_GDN_PREFILL_GRAPH", "1",
+                       "GDN prefill on SM100: captured in the breakable prefill graph instead of eager layers")
+
+
 def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapping | None,
          target_quant: Mapping | None = None, capability: tuple[int, int] | None = None) -> Plan:
     """Decide defaults for one launch. `args` is the raw (unresolved) ServerArgs."""
@@ -401,6 +424,7 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
         _plan_dflash_admission(result, args, environ)
         _plan_gdn_flashinfer_prefill(result, args, environ, target, capability)
         _plan_gdn_verify_sm100(result, args, environ, target, capability)
+        _plan_gdn_prefill_sm100(result, args, environ, target, capability)
     if environ.get("AX_GDN_CHAIN_REPLAY") == "1":
         _plan_gdn_chain_replay(result, args, environ, target, drafter, capability)
         _plan_b12x_down128(result, args, environ, target, target_quant, capability)

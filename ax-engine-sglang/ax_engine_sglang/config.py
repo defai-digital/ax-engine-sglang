@@ -55,6 +55,8 @@ class PluginConfig:
     norm_fp4: bool = False
     gdn_verify_tiles: bool = False
     gdn_verify_views: bool = False
+    gdn_prefill_pool: bool = False
+    gdn_prefill_graph: bool = False
     nvfp4_verify_parity: bool = False
     nvfp4_parity_rows: int = 0
     quality_profile: str | None = None
@@ -176,6 +178,8 @@ class PluginConfig:
             norm_fp4=flag("AX_NORM_FP4"),
             gdn_verify_tiles=flag("AX_GDN_VERIFY_TILES"),
             gdn_verify_views=flag("AX_GDN_VERIFY_VIEWS"),
+            gdn_prefill_pool=flag("AX_GDN_PREFILL_POOL"),
+            gdn_prefill_graph=flag("AX_GDN_PREFILL_GRAPH"),
             nvfp4_verify_parity=flag("AX_NVFP4_VERIFY_PARITY"),
             nvfp4_parity_rows=integer("AX_NVFP4_PARITY_ROWS", 0),
             quality_profile=env.get("AX_QUALITY_PROFILE") or None,

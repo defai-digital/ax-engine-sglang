@@ -95,6 +95,12 @@ def _install_fixes(config):
     if config.gdn_verify_views:
         from . import ax_gdn_verify_views
         ax_gdn_verify_views.install()
+    if config.gdn_prefill_pool:
+        from . import ax_gdn_prefill_pool
+        ax_gdn_prefill_pool.install()
+    if config.gdn_prefill_graph:
+        from . import ax_gdn_prefill_graph
+        ax_gdn_prefill_graph.install()
     if config.gdn_chain_replay:
         from . import ax_dflash_activity
         ax_dflash_activity.install()

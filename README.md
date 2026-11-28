@@ -162,7 +162,7 @@ The 128-token retest on one B200 with stock vLLM on the same pod, rerun
 with the current launch defaults: one DFlash prefill admitted at a time
 and FlashInfer Gated-DeltaNet prefill (SGLang picks it on SM100 only for a
 bf16 state). The 32-node tree led every workload at one client; at eight
-clients GDN replay came within 2–7% of vLLM.
+clients GDN replay came within 2–7% of vLLM (it leads since; see below).
 
 ![B200 Qwen3.8-27B NVFP4 on one pod: stock SGLang DFlash2, stock vLLM DFlash2, AX tree 32 and AX GDN replay at one and eight clients.](docs/figures/b200-27b-nvfp4-prefill-graph.svg)
 
@@ -189,17 +189,23 @@ Previous run: the same pod and harness before the two defaults (admission, Flash
 
 FlashInfer prefill alone added 9–11% to replay at eight clients.
 
-GDN verify tiles and projection views (now SM100 launch defaults) on a later same-pod rerun, against three
-vLLM servers (code / math / chat):
+Later same-pod reruns with the SM100 launch defaults added since: GDN verify tiles and projection views,
+then the Gated-DeltaNet prefill captured in the breakable prefill graph (`AX_GDN_PREFILL_POOL`,
+`AX_GDN_PREFILL_GRAPH`). AX GDN replay now leads vLLM on every workload at eight clients.
 
-| Clients | AX GDN replay, previous defaults (n = 3) | AX GDN replay, verify tiles + views (n = 4) | Stock vLLM DFlash2 (n = 3) |
+![B200 Qwen3.8-27B NVFP4: stock vLLM DFlash2 and AX GDN replay before and after the Gated-DeltaNet prefill moved into the prefill graph, at one and eight clients.](docs/figures/b200-27b-nvfp4-gdn-prefill-graph.svg)
+
+| Clients | AX GDN replay, verify defaults (n = 7) | AX GDN replay + prefill graph (n = 4) | Stock vLLM DFlash2 (n = 5) |
 |---:|---:|---:|---:|
-| 1 | 706.3 / 636.8 / 397.3 (−14.5 / −5.6 / −8.8%) | 755.0 / 667.1 / 428.6 (−8.6 / −1.1 / −1.6%) | **826.2 / 674.3 / 435.5** |
-| 8 | 2,540.0 / 2,705.6 / 1,570.3 (−5.5 / −6.7 / −7.2%) | **2,757.7** / 2,796.6 / **1,724.9** (+2.6 / −3.6 / +2.0%) | 2,688.8 / **2,901.2** / 1,691.4 |
+| 1 | 771.6 / 689.1 / 439.7 (−8.9 / −0.4 / −2.0%) | 827.4 / **736.4 / 459.7** (−2.3 / +6.4 / +2.4%) | **846.6** / 691.9 / 448.8 |
+| 8 | 2,832.1 / 2,884.3 / 1,788.8 (+8.6 / +2.7 / −1.9%) | **3,046.9 / 3,137.7 / 1,921.6** (+16.9 / +11.7 / +5.4%) | 2,606.8 / 2,808.5 / 1,822.7 |
 
-Eight clients now lead vLLM on code and chat. Decode rounds cost the same as vLLM's; the math gap is the
-prefill step, which SGLang's breakable prefill graph runs with every attention and Gated-DeltaNet layer
-eager, while vLLM folds prefills into decode steps.
+SGLang's breakable prefill graph ran every Gated-DeltaNet layer eagerly: 23 ms of host time per prefill
+step against about 10 ms of GPU work. Capturing those layers, as SGLang already does for KDA, cut it to
+2.8 ms and the eight-client first-token p50 from 63 to 41 ms (vLLM 79 ms). One-client greedy outputs are
+unchanged. The verify tiles and views (an earlier rerun, three vLLM servers) had taken eight clients from
+−5.5 / −6.7 / −7.2% to +2.6 / −3.6 / +2.0%.
+[GDN prefill graph report](results/b200_gdn_prefill_graph/REPORT.md) ·
 [GDN verify report](results/b200_gdn_verify/REPORT.md) ·
 [Cross-engine rerun](results/cross_engine_2026-11-28/REPORT.md#b200) ·
 [GDN prefill report](results/b200_gdn_prefill/REPORT.md) ·

@@ -248,6 +248,35 @@ class StockRouteDefaultsTests(unittest.TestCase):
             self.assertNotIn("linear_attn_prefill_backend",
                              plan(args("DFLASH", **launch), {}, QWEN38_27B, DFLASH2, capability=(10, 0)).args)
 
+    def test_sm100_gdn_prefill_pool_and_graph(self):
+        launch = dict(speculative_num_draft_tokens=8, chunked_prefill_size=8192)
+        for environ in ({}, {"AX_GDN_CHAIN_REPLAY": "1"}):
+            result = plan(args("DFLASH", disable_radix_cache=True, **launch), environ, QWEN38_27B, DFLASH2,
+                          capability=(10, 0))
+            for name in ("AX_GDN_PREFILL_POOL", "AX_GDN_PREFILL_GRAPH"):
+                value, reason = result.env[name]
+                self.assertEqual(value, "1")
+                self.assertIn("SM100", reason)
+        eager = plan(args("DFLASH", disable_prefill_cuda_graph=True, **launch), {}, QWEN38_27B, DFLASH2,
+                     capability=(10, 0))
+        self.assertEqual(eager.env["AX_GDN_PREFILL_POOL"][0], "1")
+        self.assertNotIn("AX_GDN_PREFILL_GRAPH", eager.env)
+        self.assertNotIn("AX_GDN_PREFILL_GRAPH",
+                         plan(args("DFLASH", **launch), {"AX_GDN_PREFILL_GRAPH": "0"}, QWEN38_27B, DFLASH2,
+                              capability=(10, 0)).env)
+        for route, environ, capability in ((args("DFLASH", **launch), {}, (9, 0)),
+                                           (args("DFLASH", **launch), {}, (12, 0)),
+                                           (args(chunked_prefill_size=8192), {}, (10, 0)),
+                                           (args("DFLASH", **launch), {"AX_AUTO_DEFAULTS": "0"}, (10, 0)),
+                                           (args("DFLASH", **launch), {"AX_NVFP4_VERIFY_PARITY": "1"}, (10, 0))):
+            with self.subTest(route=route, environ=environ, capability=capability):
+                try:
+                    result = plan(route, environ, QWEN38_27B, DFLASH2, capability=capability)
+                except LaunchConfigError:
+                    continue
+                self.assertNotIn("AX_GDN_PREFILL_POOL", result.env)
+                self.assertNotIn("AX_GDN_PREFILL_GRAPH", result.env)
+
     def test_sm100_gdn_verify_tiles_and_views(self):
         launch = dict(speculative_num_draft_tokens=8, chunked_prefill_size=8192)
         for route, environ in ((args("DFLASH", **launch), {}), (args(chunked_prefill_size=8192), {}),
