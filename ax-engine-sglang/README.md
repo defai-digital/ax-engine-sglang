@@ -226,6 +226,13 @@ when comparing routes on the shared 128-token corpus. Read the earlier study
 for concurrency up to 64 and for TensorRT-LLM 1.4. Jetson Thor is measured
 separately. [Jetson Thor](#jetson-thor)
 
+**Latest same-pod comparison with stock vLLM.** With the SM100 launch defaults
+(GDN verify tiles and views, `AX_GDN_PREFILL_POOL`, `AX_GDN_PREFILL_GRAPH`), AX
+GDN replay 8 ran 3,046.9 / 3,137.7 / 1,921.6 tok/s at eight clients, +16.9% /
++11.7% / +5.4% against five stock vLLM DFlash2 servers on the same pod, and
+827.4 / 736.4 / 459.7 at one client (−2.3% / +6.4% / +2.4%).
+[Report](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/b200_gdn_prefill_graph/REPORT.md)
+
 **Serving retest, 128 tokens, eight slots, package 0.5.1.** Code / math /
 chat output tok/s. The add-on used a 32-node tree at one request and a
 width-eight chain when requests were grouped.

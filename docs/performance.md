@@ -48,9 +48,53 @@ baseline. The tables below ran with eager prefills and CUTLASS.
 **2026-11-28 rerun with the current launch defaults** (one DFlash prefill admitted at a time at eight
 slots, FlashInfer GDN prefill on SM100): tree 32 at one client 945.6 / 766.5 / 459.1 (+12.8 / +10.2 /
 +1.7% against same-pod vLLM), GDN replay at eight clients 2,613.2 / 2,656.8 / 1,707.0 (−1.8 / −6.8 /
-−6.2%). The README shows this run.
+−6.2%). Change from the previous run on that pod (before the admission and FlashInfer GDN prefill
+defaults), code / math / chat:
+
+| Clients | AX tree 32 | AX GDN replay |
+|---:|---:|---:|
+| 1 | +10.1% / +4.8% / +1.6% | −0.8% / +6.0% / +4.0% |
+| 8 | +8.5% / +23.0% / +14.7% | +8.1% / +17.2% / +16.5% |
+
+FlashInfer prefill alone added 9–11% to replay at eight clients.
 [Cross-engine rerun](../results/cross_engine_2026-11-28/REPORT.md#b200) ·
 [GDN prefill report](../results/b200_gdn_prefill/REPORT.md)
+
+### B200 GDN verify and prefill graph
+
+Two later same-pod reruns of AX GDN replay 8 against stock vLLM DFlash2 (`trtllm_mha`, cute-dsl FP4,
+8,192-token chunks, first sweep of every server dropped). Output tok/s, code / math / chat, with the
+change against vLLM.
+
+GDN verify tiles and projection views (now SM100 defaults), three vLLM servers:
+
+| Clients | Previous defaults (n = 3) | + verify tiles + views (n = 4) | Stock vLLM DFlash2 (n = 3) |
+|---:|---:|---:|---:|
+| 1 | 706.3 / 636.8 / 397.3 (−14.5 / −5.6 / −8.8%) | 755.0 / 667.1 / 428.6 (−8.6 / −1.1 / −1.6%) | **826.2 / 674.3 / 435.5** |
+| 8 | 2,540.0 / 2,705.6 / 1,570.3 (−5.5 / −6.7 / −7.2%) | **2,757.7** / 2,796.6 / **1,724.9** (+2.6 / −3.6 / +2.0%) | 2,688.8 / **2,901.2** / 1,691.4 |
+
+Gated-DeltaNet prefill in the breakable prefill graph (now SM100 defaults), a fresh pod, five vLLM
+servers, FlashInfer autotune off:
+
+| Eight clients | n | tok/s | Against vLLM | First token p50 / p90 |
+|---|---:|---:|---:|---:|
+| Verify defaults | 7 | 2,832.1 / 2,884.3 / 1,788.8 | +8.6 / +2.7 / −1.9% | 0.063 / 0.074 s |
+| + `AX_GDN_PREFILL_POOL` | 2 | 2,986.7 / 2,938.6 / 1,824.2 | +14.6 / +4.6 / +0.1% | 0.062 / 0.077 s |
+| + POOL + `AX_GDN_PREFILL_GRAPH` | 3 | 2,909.1 / 3,096.5 / 1,920.6 | +11.6 / +10.3 / +5.4% | 0.043 / 0.068 s |
+| + one-launch Q/K/V prepare (defaults) | 4 | **3,046.9 / 3,137.7 / 1,921.6** | +16.9 / +11.7 / +5.4% | **0.041 / 0.067 s** |
+| Stock vLLM DFlash2 | 5 | 2,606.8 / 2,808.5 / 1,822.7 | | 0.079 / 0.102 s |
+
+| One client | n | tok/s | Against vLLM |
+|---|---:|---:|---:|
+| Verify defaults | 7 | 771.6 / 689.1 / 439.7 | −8.9 / −0.4 / −2.0% |
+| + POOL + GRAPH + prepare (defaults) | 4 | 827.4 / **736.4 / 459.7** | −2.3 / +6.4 / +2.4% |
+| Stock vLLM DFlash2 | 5 | **846.6** / 691.9 / 448.8 | |
+
+Host time per prefill step went from 23.2 ms (65 graph segments, 64 eager attention and Gated-DeltaNet
+breaks) to 2.8 ms (17 segments, 16 attention breaks). All 24 one-client greedy outputs matched the
+baseline at every step.
+[GDN verify report](../results/b200_gdn_verify/REPORT.md) ·
+[GDN prefill graph report](../results/b200_gdn_prefill_graph/REPORT.md)
 
 ### Serving retest
 
