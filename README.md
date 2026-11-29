@@ -32,6 +32,7 @@ specific to each runtime.
 - [Quick start](#quick-start)
 - [What it accelerates](#what-it-accelerates)
 - [Supported platforms](#supported-platforms)
+- [GPU memory](#gpu-memory)
 - [Measured throughput](#measured-throughput): [B200](#b200) · [H200](#h200) · [RTX PRO 6000](#rtx-pro-6000) · [RTX 5090](#rtx-5090) · [Jetson Thor](#jetson-thor) · [Exact outputs](#exact-outputs)
 - [Repository](#repository)
 - [Contributing](#contributing)
@@ -69,7 +70,9 @@ If SGLang 0.5.23 is already installed, add `--no-deps`.
 
 `serve` loads the AX plugin and forwards SGLang server flags. The target
 and drafter below are the measured dense NVFP4 route on B200, RTX PRO
-6000, RTX 5090, and Jetson Thor. The GPU needs memory for both checkpoints.
+6000, RTX 5090, and Jetson Thor. The GPU needs memory for both checkpoints:
+about 27 GB with replay and 39 GB with the tree at eight slots.
+[GPU memory](#gpu-memory)
 
 ```bash
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
@@ -123,10 +126,51 @@ SM12-only and stay off there.
 | | | SM120 | GeForce RTX 5090 |
 | NVIDIA Jetson | Linux arm64 (aarch64) | SM110 | Jetson Thor |
 
+The package is not limited to Blackwell: BF16, FP8 and NVFP4 checkpoints
+all serve on Hopper. These parts need a Blackwell-class GPU and are selected
+by compute capability:
+
+| Part | Capability | On other GPUs |
+|---|---|---|
+| Native FP4 GEMMs for NVFP4 checkpoints | SM100, SM110, SM120 | on SM90 the same checkpoint runs with 4-bit weights and 16-bit activations (Marlin, or Humming when installed) |
+| NVFP4 verify and GDN recurrent kernels | SM12x | off |
+| Gated-DeltaNet prefill and verify launch defaults (`AX_GDN_PREFILL_*`, `AX_GDN_VERIFY_*`) | SM100 | off |
+
 The plugin also accepts SGLang 0.5.22 when its source anchors match. On
 0.5.22, supply the launch settings yourself. `AX_AUTO_DEFAULTS` fills them
 on 0.5.23.
 [Platform records](docs/README.md#platforms)
+
+## GPU memory
+
+Measured GPU memory for Qwen3.8-27B with the DFlash2 drafter, eight request
+slots and 16,384 KV-cache tokens, after the server finished start-up.
+
+| Route | NVFP4 | BF16 |
+|---|---:|---:|
+| Weights: target + DFlash2 drafter | 20.1 + 3.7 GB | 51.1 + 3.7 GB |
+| Stock autoregressive, no drafter | 22.3 GB | 53.7 GB |
+| Stock DFlash2 chain | 37.1 GB | 68.4 GB |
+| AX tree 32 | 38.8 GB | 70.2 GB |
+| AX GDN replay 8 | 27.0 GB | not measured |
+
+RTX PRO 6000 (96 GB), eager prefill. Prefill CUDA graphs for chunks up to
+8,192 tokens add about 4 GB: AX GDN replay 8 used 30.7 GB on a B200.
+
+- **Request slots.** Stock DFlash2 and the tree keep speculative
+  Gated-DeltaNet state snapshots: 10.1 GB at eight slots, 3.4 GB at two.
+  AX GDN replay allocates none (about 0.06 GB of replay buffers), so a slot
+  costs about 0.15 GB of state against about 1.3 GB.
+- **32 GB cards (RTX 5090).** NVFP4 only. Stock DFlash2 with two slots and
+  4,096 KV tokens used 28.8 of 30.7 GB, and eight slots ran out of memory.
+  AX GDN replay served eight slots on the same card.
+- **BF16** needs an 80 GB card or larger; it was measured on the 96 GB RTX
+  PRO 6000 and the H200.
+- **Jetson Thor** shares memory with the host:
+  [Thor settings](ax-engine-sglang/README.md#jetson-thor).
+
+Host RAM was not measured.
+[Replay memory on the RTX 5090](results/rtx_5090_gdn_chain_replay/REPORT.md) · [RTX PRO 6000 retest](results/rtx_pro_6000_retest/REPORT.md)
 
 ## Measured throughput
 
