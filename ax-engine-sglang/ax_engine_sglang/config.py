@@ -250,8 +250,6 @@ class PluginConfig:
                 # accepted state directly, as the one-request tree does.
                 raise ValueError("AX_SSM_POSITIONS with AX_BTREE needs the fused kernels (FC1_FUSED=1, "
                                  "not AX_BTREE_NATIVE)")
-            if self.tree_nodes > self.draft_block:
-                raise ValueError("AX_BTREE needs FC1_TREE_N at most FC1_DRAFT_BLOCK (the draft KV keeps one row per depth)")
             if self.fused and not self.btree_native and self.tree_nodes not in (16, 32, 64):
                 raise ValueError("AX_BTREE with FC1_FUSED=1 runs the fused tree kernels: FC1_TREE_N 16, 32 or 64")
         shaped = (self.tree_temp != 1.0 or self.tree_branch_penalty != 0.0 or not self.tree_tail
@@ -293,13 +291,13 @@ class PluginConfig:
             raise ValueError("AX_GDN_CHAIN_REPLAY does not combine with the parity options "
                              "(recurrent verify, NVFP4 verify parity, unpacked GDN decode)")
         if self.gdn_chain_replay and self.tree_requested and (
-                not (self.fused and self.tree and self.ssm_positions) or self.btree or self.chain_attention
+                not (self.fused and self.tree and self.ssm_positions) or self.chain_attention
                 or self.policy_mode == "adaptive" or self.chain_schedule
                 or any(width != 8 for width in (*self.configured_chain_widths, *self.graph_widths))):
             # Tree rounds must write the accepted state themselves: a replay pool has no state snapshots.
             # The chain rounds were measured at width eight on SGLang's own attention backend.
             raise ValueError("AX_GDN_CHAIN_REPLAY with FC1_DFLASH_TREE needs the fused tree (FC1_FUSED=1, AX_TREE=1) "
-                             "with AX_SSM_POSITIONS and chain width 8, and no AX_BTREE, AX_CHAIN_ATTN, "
+                             "with AX_SSM_POSITIONS and chain width 8, and no AX_CHAIN_ATTN, "
                              "AX_CHAIN_SCHEDULE or AX_POLICY_MODE=adaptive")
         if self.fused and self.tree and self.tree_nodes not in (16, 32, 64):
             raise ValueError("FC1_FUSED=1 requires FC1_TREE_N to be 16, 32 or 64")
@@ -354,7 +352,13 @@ class PluginConfig:
 def server_args_error(config: PluginConfig, server_args) -> str | None:
     """Rules that need SGLang's server arguments (TreeSpec.handle_server_args and the doctor)."""
     if config.ssm_positions and not getattr(server_args, "disable_radix_cache", False):
-        return "AX_SSM_POSITIONS requires --disable-radix-cache"
+        # The fused tree writes the radix cache's state checkpoints itself (fc1_fused.track_checkpoint);
+        # the recurrent verify path has no checkpoint write under the cap.
+        if not config.fused:
+            return "AX_SSM_POSITIONS without FC1_FUSED=1 requires --disable-radix-cache"
+        if any((getattr(server_args, name, 1) or 1) != 1 for name in ("tp_size", "pp_size", "dp_size")):
+            # The checkpoint write was validated on one rank holding every Gated-DeltaNet head.
+            return "AX_SSM_POSITIONS with the radix cache supports one GPU (TP1, PP1 and DP1); add --disable-radix-cache"
     # The worker drafts FC1_DRAFT_BLOCK tokens with FC1_TREE64=1, else --speculative-num-draft-tokens.
     block = config.draft_block if config.tree64 else getattr(server_args, "speculative_num_draft_tokens", None)
     if config.ssm_positions and not config.tree64 and block is not None:

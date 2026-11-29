@@ -238,7 +238,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(refused["status"], "unsupported")
         self.assertIn("Use the chain route", refused["errors"][0])
         self.assertEqual(report["target"]["qualified_as"], "qwen3.8-27b-nvfp4")
-        self.assertFalse(report["gdn_chain_replay"]["eligible"])
+        self.assertTrue(report["gdn_chain_replay"]["eligible"])
         json.dumps(report)
 
     def test_verified_on_an_unmeasured_gpu_is_unsupported(self):
@@ -269,12 +269,13 @@ class DoctorTests(unittest.TestCase):
 
     def test_replay_eligibility_names_the_missing_requirement(self):
         argv = ["target", "--speculative-algorithm", "DFLASH", "--speculative-draft-model-path", "draft",
-                "--speculative-num-draft-tokens", "8"]
-        missing = self.report(argv, {"AX_GDN_CHAIN_REPLAY": "1"})
+                "--speculative-num-draft-tokens"]
+        missing = self.report(argv + ["12"], {"AX_GDN_CHAIN_REPLAY": "1"})
         self.assertEqual(missing["status"], "unsupported")
-        self.assertIn("--disable-radix-cache", missing["errors"][0])
-        ready = self.report(argv + ["--disable-radix-cache"], {"AX_GDN_CHAIN_REPLAY": "1"})
-        self.assertEqual((ready["status"], ready["gdn_chain_replay"]["eligible"]), ("experimental", True))
+        self.assertIn("--speculative-num-draft-tokens 8", missing["errors"][0])
+        for radix in ([], ["--disable-radix-cache"]):      # with or without the radix cache
+            ready = self.report(argv + ["8"] + radix, {"AX_GDN_CHAIN_REPLAY": "1"})
+            self.assertEqual((ready["status"], ready["gdn_chain_replay"]["eligible"]), ("experimental", True))
 
     def test_b12x_down128_is_experimental_on_a_qualified_replay_launch(self):
         argv = ["target", "--speculative-algorithm", "DFLASH", "--speculative-draft-model-path", "draft",
@@ -331,11 +332,15 @@ class DoctorTests(unittest.TestCase):
         self.assertIn("one GPU", server_args_error(adaptive, SimpleNamespace(pp_size=2)))
         self.assertIsNone(server_args_error(PluginConfig.from_env({}), SimpleNamespace(tp_size=2)))
 
-    def test_the_ssm_cap_needs_the_radix_cache_off(self):
+    def test_the_ssm_cap_serves_the_radix_cache_with_the_fused_tree_only(self):
         environ = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8"}
-        report = self.report(self.TREE_ARGV, environ)
-        self.assertEqual(report["errors"], ["AX_SSM_POSITIONS requires --disable-radix-cache"])
-        self.assertEqual(self.report(self.TREE_ARGV + ["--disable-radix-cache"], environ)["errors"], [])
+        self.assertEqual(self.report(self.TREE_ARGV, environ)["errors"], [])    # fc1_fused.track_checkpoint
+        recurrent = {**environ, "FC1_FUSED": "0", "AX_GDN_RECURRENT_VERIFY": "1"}
+        self.assertEqual(self.report(self.TREE_ARGV, recurrent)["errors"],
+                         ["AX_SSM_POSITIONS without FC1_FUSED=1 requires --disable-radix-cache"])
+        self.assertEqual(self.report(self.TREE_ARGV + ["--disable-radix-cache"], recurrent)["errors"], [])
+        ranks = self.report(self.TREE_ARGV + ["--tp-size", "2"], environ)       # validated on one rank
+        self.assertIn("supports one GPU", ranks["errors"][0])
 
     def test_the_ssm_cap_sees_the_radix_cache_the_launcher_turns_off(self):
         environ = {"AX_NVFP4_VERIFY_PARITY": "1", "AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8"}

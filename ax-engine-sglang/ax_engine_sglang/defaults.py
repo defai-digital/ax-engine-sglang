@@ -209,8 +209,6 @@ def _plan_gdn_chain_replay(result, args, environ, target, drafter, capability):
         raise LaunchConfigError(f"{feature} requires a single CUDA GPU with TP1, PP1 and DP1")
     if getattr(args, "disaggregation_mode", "null") not in (None, "null"):
         raise LaunchConfigError(f"{feature} requires a non-disaggregated server")
-    if not getattr(args, "disable_radix_cache", False):
-        raise LaunchConfigError(f"{feature} requires --disable-radix-cache")
     if (environ.get("SGLANG_RAGGED_VERIFY_MODE", "static") != "static"
             or getattr(args, "enable_page_major_kv_layout", False)
             or getattr(args, "speculative_adaptive", False)):
@@ -395,8 +393,13 @@ def _plan_tree_replay_sm120(result: Plan, args, environ: Mapping[str, str], targ
     if (capability is None or capability[0] != 12 or algorithm != TREE_ALGORITHM or parity_requested(environ)
             or environ.get("AX_GDN_CHAIN_REPLAY") not in (None, "")      # set either way by the user
             or route_of(algorithm, environ) != "tree" or not _int_env(environ, "AX_SSM_POSITIONS")
-            or environ.get("FC1_FUSED", "1") != "1" or environ.get("AX_BTREE") not in (None, "", "0")
+            or environ.get("FC1_FUSED", "1") != "1" or environ.get("AX_BTREE_NATIVE") == "1"
             or environ.get("AX_CHAIN_ATTN") or environ.get("AX_CHAIN_WIDTH") != "8"
+            # every chain graph and draft width, as the replay rule of PluginConfig requires
+            or any(width != "8" for name in ("AX_CHAIN_GRAPH_WIDTHS", "AX_CHAIN_DRAFT_WIDTHS")
+                   for width in environ.get(name, "").replace(",", " ").split())
+            or environ.get("AX_CHAIN_SCHEDULE") or environ.get("AX_CHAIN_WIDTH_BY_BATCH")
+            or environ.get("AX_POLICY_MODE", "static") == "adaptive"
             or environ.get("AX_GDN_RECURRENT_VERIFY") == "1" or environ.get("AX_GDN_UNPACKED_DECODE") == "1"
             or (getattr(args, "max_running_requests", None) or 1) < 2):
         return False

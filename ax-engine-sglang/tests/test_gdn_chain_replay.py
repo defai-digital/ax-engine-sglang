@@ -2,11 +2,17 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ax_engine_sglang.ax_gdn_chain_replay import _replay_commit, _tree_round_verify
+from ax_engine_sglang import ax_gdn_chain_replay
+from ax_engine_sglang.ax_gdn_chain_replay import _replay_commit, _tree_round_verify, track_steps
 from ax_engine_sglang.runtime import current_runtime
+
+try:
+    import torch
+except ModuleNotFoundError:   # the CPU workflow may run without torch
+    torch = None
 
 
 class IndexVector(tuple):
@@ -75,11 +81,52 @@ class GdnChainReplayTests(unittest.TestCase):
         self.fold.assert_not_called()
         self.pool.get_mamba_indices.assert_not_called()
 
-    def test_tracking_is_rejected_in_replay_mode(self):
-        self.batch.mamba_track_indices = IndexVector((7, 8))
-        with self.assertRaisesRegex(RuntimeError, "requires radix caching to be disabled"):
-            self.run_commit(IndexVector((1, 8)))
-        self.fold.assert_not_called()
+    def test_no_checkpoint_arguments_without_the_radix_cache(self):
+        self.run_commit(IndexVector((1, 8)))
+        args = self.fold.call_args.kwargs
+        self.assertIsNone(args["mamba_track_indices"])
+        self.assertIsNone(args["mamba_steps_to_track"])
+
+    def test_radix_checkpoints_reach_the_fold(self):
+        self.batch.mamba_track_indices = IndexVector((7, 8, 0, 0))
+        lengths = IndexVector((1, 8))
+        with patch.object(ax_gdn_chain_replay, "track_checkpoint", return_value=("slots", "steps")) as track:
+            self.commit(self.worker, batch=self.batch, seq_lens_pre_verify="pre", seq_lens_post_verify="post",
+                        commit_lens=lengths)
+        track.assert_called_once_with(self.pool, self.batch, "pre", "post", lengths)
+        args = self.fold.call_args.kwargs
+        self.assertEqual((args["mamba_track_indices"], args["mamba_steps_to_track"]), ("slots", "steps"))
+        self.assertEqual(args["state_batch_indices"], (4, 1))
+
+    @unittest.skipIf(torch is None, "needs torch")
+    def test_the_tracked_step_is_the_last_checkpoint_the_round_reached(self):
+        # request: lengths before and after the verify, accepted tokens -> step (the state after pre + step + 1)
+        cases = ((250, 258, 8, 5),      # crosses 256 at the sixth verified token
+                 (255, 256, 1, 0),      # the anchor alone lands on it
+                 (248, 256, 8, 7),      # the last accepted token lands on it
+                 (256, 264, 8, -1),     # starts on a checkpoint, reaches none
+                 (100, 108, 8, -1),
+                 (500, 516, 16, 11),    # width 16: 512
+                 (250, 258, 3, -1))     # never past the accepted tokens
+        pre, post, lens, want = (torch.tensor(column) for column in zip(*cases))
+        got = track_steps(pre, post, lens.to(torch.int32), 256)
+        self.assertEqual(got.dtype, torch.int64)
+        self.assertEqual(got.tolist(), want.tolist())
+
+    @unittest.skipIf(torch is None, "needs torch")
+    def test_checkpoint_slots_are_translated_for_the_live_rows(self):
+        from ax_engine_sglang.ax_gdn_chain_replay import track_checkpoint
+        pool = SimpleNamespace(translate_mamba_indices=Mock(side_effect=lambda slots: slots + 100))
+        batch = SimpleNamespace(mamba_track_indices=None, tree_cache=SimpleNamespace(page_size=1))
+        self.assertEqual(track_checkpoint(pool, batch, None, None, None), (None, None))
+        batch.mamba_track_indices = torch.tensor([7, 8, 0, 0])      # graph padding after the live rows
+        spec_utils = SimpleNamespace(mamba_track_grid=Mock(return_value=256))
+        with patch.dict(sys.modules, {"sglang": Mock(), "sglang.srt": Mock(), "sglang.srt.speculative": Mock(),
+                                      "sglang.srt.speculative.spec_utils": spec_utils}):
+            slots, steps = track_checkpoint(pool, batch, torch.tensor([250, 100, 0, 0]),
+                                            torch.tensor([258, 108, 0, 0]), torch.tensor([8, 8], dtype=torch.int32))
+        spec_utils.mamba_track_grid.assert_called_once_with(1)
+        self.assertEqual((slots.tolist(), steps.tolist()), ([107, 108], [5, -1]))
 
     def test_kda_commit_keeps_upstream_path(self):
         self.pool.mamba_pool.replayssm_is_kda = True
@@ -117,10 +164,12 @@ class TreeRoundVerifyTests(unittest.TestCase):
         self.dispatcher.target_verify.assert_not_called()
 
     def test_tree_rounds_take_the_fused_tree_verify_without_snapshots(self):
-        self.state.kind = "tree"
-        self.assertEqual(self.verify(self.backend, **self.call), "tree")
+        for rounds, kind in enumerate(("tree", "btree"), 1):       # one tree, or one tree per request (AX_BTREE)
+            self.state.kind = kind
+            self.assertEqual(self.verify(self.backend, **self.call), "tree")
+            self.assertEqual(self.dispatcher.target_verify.call_count, rounds)
         self.ring.assert_not_called()
-        self.dispatcher.target_verify.assert_called_once_with(
+        self.dispatcher.target_verify.assert_called_with(
             A_log="A", dt_bias="dt", q="q", k="k", v="v", a="a", b="b", ssm_states="states",
             cache_indices="slots", query_start_loc="starts", intermediate_states_buffer=None,
             intermediate_state_indices=None, cache_steps=32, retrieve_parent_token="parents", stable_rows=False)

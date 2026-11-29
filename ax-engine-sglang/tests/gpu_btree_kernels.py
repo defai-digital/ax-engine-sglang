@@ -4,10 +4,13 @@
         AX_LATTICE=1 FC1_TREE64=1 FC1_BRANCH_PILOT=1 FC1_FUSED=1 FC1_TREE_N=16 FC1_DRAFT_BLOCK=16 AX_BTREE=4 \
         python ax-engine-sglang/tests/gpu_btree_kernels.py
 
+FC1_TREE_N sets the tree size (16 by default, 32 for the wider batched trees).
 Every request of a batched launch must equal a batch-1 launch of the existing kernel on the same
 inputs (conv output and windows, GDN output and saved keys/values/gains, committed snapshots), and a
 padded row (slot -1) must store nothing.
 """
+import os
+
 import torch
 
 import ax_btree
@@ -18,7 +21,7 @@ import tree_kernels as TK
 
 torch.manual_seed(0)
 dev = "cuda"
-B, N, Hk, Hv, Dk, Dv = 3, 16, 16, 48, 128, 128
+B, N, Hk, Hv, Dk, Dv = 3, int(os.environ.get("FC1_TREE_N", "16")), 16, 48, 128, 128
 C = 2 * Hk * Dk + Hv * Dv
 SLOTS, LAYERS = 9, 2
 failures = []
@@ -95,7 +98,7 @@ gains = torch.randn(LAYERS, KM, Hv, N, device=dev) * 0.1
 anc_cap = torch.eye(N, device=dev).repeat(KM, 1, 1)
 anc_cap[:B] = anc
 temporal = torch.randn(LAYERS, SLOTS, Hv, 128, 128, device=dev) * 0.1
-steps = 8
+steps = 8 if N == 16 else 16
 accept = torch.full((B, steps), -1, device=dev, dtype=torch.long)
 ends = torch.empty(B, device=dev, dtype=torch.long)
 for b in range(B):   # a root path: node 0, then children down to some depth
@@ -129,6 +132,23 @@ expected = temporal.clone()
 for b in (0, 2):
     expected[:, int(padded[b])] = out_b[:, int(inter[b]), int(ends[b])]
 check("snapshots in place (AX_SSM_POSITIONS, request 1 padded)", capped, expected)
+
+# Radix-cache checkpoint under AX_SSM_POSITIONS (fc1_fused.track_checkpoint): the state at a node on the
+# accepted path goes to the request's track slot, from the slot's state before the accepted state is
+# written in place. Request 0 crosses a checkpoint at its second accepted node (or its only one),
+# request 1 is padded, request 2 crosses none.
+track = torch.tensor([int(accept[0, min(1, int((accept[0] >= 0).sum()) - 1)]), 0, -1], device=dev)
+track_slots = torch.tensor([1, 3, 4], device=dev, dtype=torch.int64)
+out_t = torch.zeros_like(out_b)
+TKB.snapshots(temporal, keys, values, gains, anc_cap, accept, track, padded, inter, out_t, Hv, N)
+tracked = temporal.clone()
+view = tracked.unsqueeze(2).expand(LAYERS, SLOTS, N, Hv, 128, 128)
+TKB.snapshots(tracked, keys, values, gains, anc_cap, accept, track, padded, track_slots, view, Hv, N)
+TKB.snapshots(tracked, keys, values, gains, anc_cap, accept, ends, padded, padded, view, Hv, N)
+expected[:, 1] = out_t[:, int(inter[0]), int(track[0])]
+check("checkpoint to the track slot, then the accepted state in place", tracked, expected)
+if torch.equal(expected[:, 1], expected[:, int(padded[0])]) and int(track[0]) != int(ends[0]):
+    failures.append("the checkpoint case does not tell the tracked node from the accepted one")
 
 print("FAILED: " + "; ".join(failures) if failures else "all batched kernels match the one-request kernels")
 raise SystemExit(1 if failures else 0)

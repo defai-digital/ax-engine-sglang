@@ -17,6 +17,30 @@ _installed = False
 _tree_installed = False
 
 
+def track_steps(seq_lens_pre_verify, seq_lens_post_verify, commit_lens, grid):
+    """Chain step whose state is the radix-cache checkpoint a round crossed, -1 for a request that crossed
+    none: the rule of DFlashWorkerV2._update_target_mamba_state_after_verify. Step i is the state after
+    pre + i + 1 tokens, and the checkpoint is the last multiple of `grid` the round reached."""
+    import torch
+    point = seq_lens_post_verify // grid * grid
+    step = torch.clamp(point - seq_lens_pre_verify - 1, min=0)
+    crossed = (seq_lens_pre_verify // grid != seq_lens_post_verify // grid) & (step < commit_lens.to(step.dtype))
+    return torch.where(crossed, step.to(torch.int64), torch.full_like(step, -1, dtype=torch.int64))
+
+
+def track_checkpoint(pool, batch, seq_lens_pre_verify, seq_lens_post_verify, commit_lens):
+    """Track slots and steps for the fold when the radix cache keeps state checkpoints (SGLang's
+    extra-buffer strategy); (None, None) without them. The fold writes the state after the tracked step
+    into the request's track slot and scatters its conv window there."""
+    if batch.mamba_track_indices is None:
+        return None, None
+    from sglang.srt.speculative.spec_utils import mamba_track_grid
+    bs = commit_lens.shape[0]
+    steps = track_steps(seq_lens_pre_verify[:bs], seq_lens_post_verify[:bs], commit_lens,
+                        mamba_track_grid(batch.tree_cache.page_size))
+    return pool.translate_mamba_indices(batch.mamba_track_indices[:bs]), steps
+
+
 def _replay_commit(original, fold):
     @wraps(original)
     def commit(self, *, batch, seq_lens_pre_verify, seq_lens_post_verify, commit_lens):
@@ -29,9 +53,6 @@ def _replay_commit(original, fold):
                             seq_lens_post_verify=seq_lens_post_verify, commit_lens=commit_lens)
         if batch.forward_mode.is_idle() or commit_lens.numel() == 0:
             return
-        if batch.mamba_track_indices is not None:
-            raise RuntimeError(f"{FEATURE} requires radix caching to be disabled")
-
         # The single-GPU verify already translated the live Mamba slots.
         # Its CUDA graph metadata may also contain padding after those rows.
         bs = commit_lens.shape[0]
@@ -43,6 +64,8 @@ def _replay_commit(original, fold):
         else:
             state_indices = state_indices[:bs]
 
+        track_slots, track_steps = track_checkpoint(pool, batch, seq_lens_pre_verify, seq_lens_post_verify,
+                                                    commit_lens)
         # Both upstream accept paths already produce int32 lengths. The conv
         # scatter consumes int32 step indices, so keep the subtraction in int32.
         fold(
@@ -50,8 +73,8 @@ def _replay_commit(original, fold):
             state_batch_indices=state_indices,
             accept_lens=commit_lens,
             last_correct_step_indices=commit_lens - 1,
-            mamba_track_indices=None,
-            mamba_steps_to_track=None,
+            mamba_track_indices=track_slots,
+            mamba_steps_to_track=track_steps,
             src_indices_raw=None,
             null_block_id=-1,
         )
@@ -63,11 +86,12 @@ def _replay_commit(original, fold):
 
 def _tree_round_verify(original, nodes):
     """In a tree server the pool is a replay pool, but a tree round keeps the fused tree verify: it holds
-    its own per-node updates and writes the accepted path's state itself (fc1_fused, AX_SSM_POSITIONS)."""
+    its own per-node updates and writes the accepted path's state itself (fc1_fused, AX_SSM_POSITIONS).
+    A batched tree round (AX_BTREE, one tree per request) does the same for every request."""
     @wraps(original)
     def verify(self, *, layer, query, key, value, a, b, layer_cache, ssm_states, cache_indices, query_start_loc,
                retrieve_parent_token):
-        if current_runtime().kind != "tree":
+        if current_runtime().kind not in ("tree", "btree"):
             return original(self, layer=layer, query=query, key=key, value=value, a=a, b=b,
                             layer_cache=layer_cache, ssm_states=ssm_states, cache_indices=cache_indices,
                             query_start_loc=query_start_loc, retrieve_parent_token=retrieve_parent_token)

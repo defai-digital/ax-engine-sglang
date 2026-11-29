@@ -362,7 +362,6 @@ class StockRouteDefaultsTests(unittest.TestCase):
             ({"speculative_algorithm": "EAGLE"}, "algorithm DFLASH or FC1_DFLASH_TREE"),
             ({"speculative_num_draft_tokens": 12}, "tokens 8"),
             ({"pp_size": 2}, "TP1, PP1 and DP1"),
-            ({"disable_radix_cache": False}, "disable-radix-cache"),
             ({"mamba_ssm_dtype": "bfloat16"}, "mamba-ssm-dtype float32"),
             ({"linear_attn_verify_backend": "flashinfer"}, "linear-attn-verify-backend triton"),
         )
@@ -372,6 +371,13 @@ class StockRouteDefaultsTests(unittest.TestCase):
                 algorithm = values.pop("speculative_algorithm", "DFLASH")
                 plan(args(algorithm, **values), {"AX_GDN_CHAIN_REPLAY": "1"},
                      QWEN38_27B, DFLASH2, capability=(12, 0))
+
+    def test_gdn_chain_replay_serves_the_radix_cache(self):
+        # The fold writes the cache's state checkpoints (ax_gdn_chain_replay.track_checkpoint).
+        result = plan(args("DFLASH", speculative_num_draft_tokens=8, disable_radix_cache=False),
+                      {"AX_GDN_CHAIN_REPLAY": "1"}, QWEN38_27B, DFLASH2, capability=(12, 0))
+        self.assertIs(result.args["enable_linear_replayssm_spec"][0], True)
+        self.assertNotIn("disable_radix_cache", result.args)
 
     def test_sm120_tree_server_chain_rounds_default_to_replay(self):
         launch = dict(max_running_requests=8, disable_radix_cache=True)
@@ -394,11 +400,13 @@ class StockRouteDefaultsTests(unittest.TestCase):
             (launch, {**tree_env, "AX_AUTO_DEFAULTS": "0"}, (12, 0)),
             (launch, {"AX_CHAIN_WIDTH": "8"}, (12, 0)),                          # tree rounds need AX_SSM_POSITIONS
             (launch, {**tree_env, "AX_CHAIN_WIDTH": "16", "AX_SSM_POSITIONS": "16"}, (12, 0)),
-            (launch, {**tree_env, "AX_BTREE": "4"}, (12, 0)),
+            (launch, {**tree_env, "AX_BTREE": "4", "AX_BTREE_NATIVE": "1"}, (12, 0)),
             (launch, {**tree_env, "AX_CHAIN_ATTN": "fa3"}, (12, 0)),
+            (launch, {**tree_env, "AX_CHAIN_GRAPH_WIDTHS": "8 16", "AX_SSM_POSITIONS": "16"}, (12, 0)),   # a width-16 graph
+            (launch, {**tree_env, "AX_CHAIN_DRAFT_WIDTHS": "4"}, (12, 0)),
+            (launch, {**tree_env, "AX_CHAIN_SCHEDULE": "8x31,8x1"}, (12, 0)),
             (launch, {**tree_env, "AX_TREE": "0"}, (12, 0)),
             (launch, {**tree_env, "FC1_FUSED": "0"}, (12, 0)),
-            ({**launch, "disable_radix_cache": False}, tree_env, (12, 0)),       # replay needs the radix cache off
             ({**launch, "max_running_requests": 1}, tree_env, (12, 0)),          # no chain rounds
             ({**launch, "max_running_requests": None}, tree_env, (12, 0)),
             ({**launch, "mamba_ssm_dtype": "bfloat16"}, tree_env, (12, 0)),
@@ -411,8 +419,13 @@ class StockRouteDefaultsTests(unittest.TestCase):
                 self.assertNotIn("enable_linear_replayssm_spec", result.args)
                 if capability[0] != 10:
                     self.assertNotIn("AX_GDN_VERIFY_VIEWS", result.env)
+        for options, environ in ((launch, {**tree_env, "AX_BTREE": "4"}),            # batched trees commit directly too
+                                 ({**launch, "disable_radix_cache": False}, tree_env)):  # checkpoints are written
+            with self.subTest(options=options, environ=environ):
+                result = plan(args(**options), dict(environ), QWEN38_27B, DFLASH2, capability=(12, 0))
+                self.assertEqual(env_of(result)["AX_GDN_CHAIN_REPLAY"], "1")
         with self.assertRaises(LaunchConfigError):   # an explicit request is still checked, not skipped
-            plan(args(**{**launch, "disable_radix_cache": False}), {**tree_env, "AX_GDN_CHAIN_REPLAY": "1"},
+            plan(args(**{**launch, "mamba_ssm_dtype": "bfloat16"}), {**tree_env, "AX_GDN_CHAIN_REPLAY": "1"},
                  QWEN38_27B, DFLASH2, capability=(12, 0))
         explicit = plan(args(**launch), {**tree_env, "AX_GDN_CHAIN_REPLAY": "1"}, QWEN38_27B, DFLASH2,
                         capability=(10, 0))   # opt-in elsewhere: replay args and the tree defaults

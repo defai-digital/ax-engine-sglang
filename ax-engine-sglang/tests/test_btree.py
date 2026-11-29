@@ -86,13 +86,15 @@ class ConfigTests(unittest.TestCase):
     def test_btree_settings(self):
         from ax_engine_sglang.config import PluginConfig
         self.assertEqual(PluginConfig.from_env(BTREE_ENV).btree, 4)
+        wide = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1"})   # wider than the drafter block
+        self.assertEqual((wide.btree, wide.tree_nodes, wide.draft_block), (4, 32, 16))
         capped = PluginConfig.from_env({**BTREE_ENV, "FC1_FUSED": "1", "AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8"})
         self.assertEqual((capped.btree, capped.ssm_positions), (4, 8))   # fused rounds commit directly
         for change, message in (({"AX_BTREE": "9"}, "0 \\(off\\) or 2..8"), ({"AX_LATTICE": "0"}, "AX_LATTICE=1"),
                                 ({"AX_SSM_POSITIONS": "8", "FC1_FUSED": "0", "AX_CHAIN_WIDTH": "8"}, "fused kernels"),
                                 ({"AX_SSM_POSITIONS": "8", "FC1_FUSED": "1", "AX_BTREE_NATIVE": "1",
                                   "AX_CHAIN_WIDTH": "8"}, "fused kernels"),
-                                ({"FC1_TREE_N": "32"}, "at most FC1_DRAFT_BLOCK")):
+                                ({"FC1_TREE_N": "24", "FC1_FUSED": "1"}, "FC1_TREE_N 16, 32 or 64")):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
                 PluginConfig.from_env({**BTREE_ENV, **change})
 

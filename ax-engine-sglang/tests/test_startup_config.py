@@ -144,7 +144,10 @@ class FusedTreeShapeTests(unittest.TestCase):
                 "AX_SSM_POSITIONS": "8"}
         config = PluginConfig.from_env(tree)
         self.assertTrue(config.gdn_chain_replay and config.tree_requested and config.ssm_positions == 8)
-        cases = ({"AX_SSM_POSITIONS": ""}, {"AX_TREE": "0"}, {"AX_BTREE": "4", "FC1_TREE_N": "16"}, {"AX_CHAIN_ATTN": "fa3"},
+        for nodes in ("16", "32"):      # batched tree rounds write their accepted states themselves too
+            batched = PluginConfig.from_env({**tree, "AX_BTREE": "4", "FC1_TREE_N": nodes})
+            self.assertEqual((batched.btree, batched.gdn_chain_replay, batched.tree_nodes), (4, True, int(nodes)))
+        cases = ({"AX_SSM_POSITIONS": ""}, {"AX_TREE": "0"}, {"AX_CHAIN_ATTN": "fa3"},
                  {"AX_CHAIN_WIDTH": "16", "AX_CHAIN_GRAPH_WIDTHS": "16", "AX_CHAIN_DRAFT_WIDTHS": "",
                   "AX_SSM_POSITIONS": "16"})
         for extra in cases:

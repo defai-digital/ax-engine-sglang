@@ -75,6 +75,7 @@ def verify_branch(w, batch, tokens, prefix, positions, plan, cache2d, on_publish
     # ax-engine-sglang AX_BTREE: a "btree" round verifies one lattice tree per request (2..K requests)
     batched = current_runtime().kind == 'btree'
     assert bs == 1 or batched, 'one request, or a batched lattice tree round'
+    current_runtime().verify_prefix = prefix
     dev = tokens.device
     import os
     import ax_lattice   # ax-engine-sglang: DFlash2 lattice trees, AX_LATTICE=1

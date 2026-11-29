@@ -151,3 +151,40 @@ class StressTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(report["usage_returned"])
         self.assertTrue(report["cancellation_exercised"])
+
+
+class RadixMultiturnTests(unittest.TestCase):
+    """benchmarks/sglang/radix_multiturn.py: what counts as a served checkpoint and an equal first token."""
+
+    def setUp(self):
+        import radix_multiturn
+        self.tool = radix_multiturn
+
+    def row(self, **changes):
+        row = {"prompt_tokens": 100, "conversation_tokens": 440, "cached_tokens": 256, "flushed_cached_tokens": 0,
+               "expected_checkpoint": 256, "decode_checkpoint": True, "first_token_equal": True,
+               "logprob_difference": 0.01, "shared_candidates": 5, "probe_equal": True, "probe_common_prefix": 48,
+               "first_seconds": 0.05, "flushed_first_seconds": 0.09}
+        return {**row, **changes}
+
+    def test_every_expected_checkpoint_must_be_served(self):
+        passed = lambda rows: self.tool.summarize(8, rows, 0.25)["passed"]
+        self.assertTrue(passed([self.row(), self.row()]))
+        short = self.row(expected_checkpoint=None, cached_tokens=0, decode_checkpoint=False)   # crossed none
+        self.assertTrue(passed([self.row(), short]))
+        self.assertFalse(passed([short, short]))                                    # nothing was exercised
+        self.assertFalse(passed([self.row(), self.row(cached_tokens=0, decode_checkpoint=False)]))
+        self.assertFalse(passed([self.row(), self.row(expected_checkpoint=512)]))   # an older checkpoint only
+        self.assertFalse(passed([self.row(), self.row(flushed_cached_tokens=256)])) # the reference hit the cache
+        self.assertFalse(passed([self.row(), self.row(logprob_difference=0.6)]))
+        self.assertFalse(passed([self.row(), self.row(logprob_difference=float("nan"))]))
+
+    def test_a_first_token_flip_passes_only_as_a_near_tie(self):
+        difference = self.tool.logprob_difference
+        warm = {"token": 7, "candidates": {7: -0.70, 9: -0.72, 4: -6.0}}
+        self.assertAlmostEqual(difference(warm, {"token": 7, "candidates": {7: -0.71, 9: -0.72, 4: -6.0}}), 0.01)
+        self.assertAlmostEqual(difference(warm, {"token": 9, "candidates": {7: -0.73, 9: -0.69, 2: -6.1}}), 0.03)
+        self.assertEqual(difference(warm, {"token": 3, "candidates": {3: -0.1, 5: -3.0}}), float("inf"))
+        # candidates neither request finds plausible are numerical noise
+        sure = {"token": 7, "candidates": {7: -0.01, 9: -5.5, 4: -11.0}}
+        self.assertAlmostEqual(difference(sure, {"token": 7, "candidates": {7: -0.02, 9: -6.1, 4: -15.2}}), 0.6)

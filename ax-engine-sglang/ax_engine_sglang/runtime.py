@@ -11,6 +11,9 @@ class WorkerRuntime:
     draft_width_override: int | None = None
     main_backend: str | None = None
     host_kv_len: int | None = None
+    # Committed length of every request before the tree verify in flight (fc1_branch64), read by the
+    # fused commit to find the radix-cache checkpoint the accepted path crosses.
+    verify_prefix: object | None = None
     fused_context: object | None = None
     round_info: dict = field(default_factory=lambda: {"backend": None, "graph": None, "width": None})
     alloc_seen: dict = field(default_factory=dict)

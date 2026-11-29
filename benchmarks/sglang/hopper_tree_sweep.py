@@ -44,12 +44,14 @@ PROFILE_REQUESTS = 2
 FAMILIES = ("chat", "code", "math")
 LENGTH = 128
 # Smaller GPUs: AX_SWEEP_SLOTS / AX_SWEEP_KV_TOKENS / AX_SWEEP_MEM set the server shape, AX_SWEEP_CONCURRENCY
-# the two client counts ("1,2" on a 32 GB RTX 5090), AX_SWEEP_FLAGS (JSON) extra lane environment.
+# the client counts in rising order ("1,2" on a 32 GB RTX 5090, "1,2,4,8" for the batch sizes between),
+# AX_SWEEP_FLAGS (JSON) extra lane environment.
 # Prefill CUDA graphs stay on; AX_BENCH_EAGER_PREFILL=1 adds --disable-prefill-cuda-graph, as the reports
 # before results/rtx_pro_6000_prefill_graph ran.
 SLOTS = int(os.environ.get("AX_SWEEP_SLOTS", "8"))
-LOW, HIGH = (int(c) for c in os.environ.get("AX_SWEEP_CONCURRENCY", "1,8").split(","))
-PROMPTS = {str(LOW): 8, str(HIGH): 24}
+LEVELS = tuple(int(c) for c in os.environ.get("AX_SWEEP_CONCURRENCY", "1,8").split(","))
+LOW, HIGH = LEVELS[0], LEVELS[-1]
+PROMPTS = {str(level): 8 if level == LOW else 24 for level in LEVELS}
 
 
 def request(input_ids, length, speculative):
@@ -219,7 +221,7 @@ def run_lane(model, lane, target, ids):
                 (out / "done").touch()
                 return
             passes = []
-            for sweep, concurrencies in enumerate(((HIGH, LOW), (LOW, HIGH)), 1):
+            for sweep, concurrencies in enumerate((LEVELS[::-1], LEVELS), 1):
                 for concurrency in concurrencies:
                     for family in FAMILIES:
                         result = run_pass(ids[family][:PROMPTS[str(concurrency)]], concurrency,

@@ -154,6 +154,37 @@ def install():
                            aux=aux, neg_exp_A=neg, state_indices=kw['cache_indices'], state_slot_stride=pool.stride(0))
         return out.unsqueeze(0)
 
+    def track_checkpoint(target_worker, batch, state, slots, accept_lens, accept_index, keys, values, gains, anc):
+        """Radix cache with state checkpoints (SGLang's extra-buffer strategy) under AX_SSM_POSITIONS.
+
+        When a request's accepted path reaches a checkpoint boundary, the scheduler names the state at that
+        boundary as the request's cached state, and expects it in the request's track slot
+        (`batch.mamba_track_indices`). SGLang copies it from the per-node intermediate cache, which the cap
+        removes, so it is written here from the node on the accepted path that reaches the boundary
+        (`fused_commit_track_indices`: the rule of `_verify_commit_step_indices`, from the round's own
+        committed lengths). This must run before the accepted state overwrites the slot's persistent state
+        in place: the kernel starts from that state. A request that crossed no boundary (node -1) or has no
+        track slot (-1) writes nothing. keys/values/gains are (layers, requests, heads, nodes, ...)."""
+        import ax_btree_kernels as TKB
+        from sglang.kernels.ops.mamba.mamba_state_scatter_triton import (fused_commit_track_indices,
+                                                                         fused_conv_window_scatter_with_mask)
+        from sglang.srt.speculative.spec_utils import mamba_track_grid
+        bs = accept_index.shape[0]
+        # one commit per verify: a commit that no tree verify preceded finds nothing and fails below
+        prefix, current_runtime().verify_prefix = current_runtime().verify_prefix, None
+        if prefix is None or prefix.shape[0] != bs:
+            raise RuntimeError("ax-engine: the tree round's committed lengths are missing at the state commit")
+        pool = target_worker.model_runner.req_to_token_pool
+        _, nodes = fused_commit_track_indices(accept_index, accept_lens, prefix.contiguous(), NN,
+                                              mamba_track_grid(batch.tree_cache.page_size))
+        track_slots = pool.translate_mamba_indices(batch.mamba_track_indices[:bs]).contiguous()
+        t = state.temporal
+        TKB.snapshots(t, keys, values, gains, anc, accept_index, nodes, slots, track_slots,
+                      t.unsqueeze(2).expand(t.shape[0], t.shape[1], NN, *t.shape[2:]), GH, NN)
+        for conv, window in zip(state.conv, state.intermediate_conv_window):
+            if conv.numel() > 0:
+                fused_conv_window_scatter_with_mask(conv, window, track_slots, nodes, None)
+
     def fused_commit(target_worker, batch, accept_lens, accept_index, draft_token_num, prepared_step_indices=None):
         if context() is not None and draft_token_num == NN and accept_index.numel() and _batched_round():
             import ax_btree_kernels as TKB
@@ -165,15 +196,16 @@ def install():
             bs = accept_index.shape[0]
             pool = target_worker.model_runner.req_to_token_pool
             state = pool.get_speculative_mamba2_params_all_layers()
-            slots = pool.get_mamba_indices(batch.req_pool_indices)
+            slots = pool.translate_mamba_indices(pool.get_mamba_indices(batch.req_pool_indices))
             import ax_state_cap
             if ax_state_cap.POS:
                 # The intermediate SSM cache has fewer positions than a tree has nodes (ax_state_cap.py),
                 # as in the one-request branch below: each request's accepted state goes straight into its
                 # slot's persistent state (an out view with node stride 0), then only the conv windows,
                 # which keep one position per node, are rolled back from SGLang's positional scratch rows.
-                if track is not None:
-                    raise RuntimeError("ax-engine: AX_SSM_POSITIONS needs the radix cache off (no mamba track)")
+                if batch.mamba_track_indices is not None:
+                    track_checkpoint(target_worker, batch, state, slots, accept_lens, accept_index, context().bkeys,
+                                     context().bvalues, context().bgains, context().banc)
                 t = state.temporal
                 TKB.snapshots(t, context().bkeys, context().bvalues, context().bgains, context().banc, accept_index,
                               last.contiguous(), slots, slots, t.unsqueeze(2).expand(t.shape[0], t.shape[1], NN,
@@ -194,11 +226,13 @@ def install():
                 # (ax_state_cap.py): write the accepted state straight into the slot's persistent
                 # state (same values the commit would copy from the intermediate), then roll back only
                 # the conv windows, which keep one position per node
-                if track is not None:
-                    raise RuntimeError("ax-engine: AX_SSM_POSITIONS needs the radix cache off (no mamba track)")
                 pool = target_worker.model_runner.req_to_token_pool
                 state = pool.get_speculative_mamba2_params_all_layers()
-                slots = pool.get_mamba_indices(batch.req_pool_indices)
+                slots = pool.translate_mamba_indices(pool.get_mamba_indices(batch.req_pool_indices))
+                if batch.mamba_track_indices is not None:
+                    track_checkpoint(target_worker, batch, state, slots, accept_lens, accept_index,
+                                     context().keys.unsqueeze(1), context().values.unsqueeze(1),
+                                     context().gains.unsqueeze(1), context().anc.unsqueeze(0))
                 t = state.temporal
                 snapshots[GL * GH, 4, 4](t, context().keys, context().values, context().gains, context().anc, accept_index, last.contiguous(), slots, slots, t, NN, accept_index.shape[1], *t.stride(), t.stride(0), t.stride(1), 0, t.stride(2), t.stride(3), t.stride(4), GH=GH, num_warps=4)
                 from sglang.kernels.ops.mamba.mamba_state_scatter_triton import fused_conv_window_scatter_with_mask
@@ -216,7 +250,7 @@ def install():
                 ends = torch.cat((last, track)).contiguous()
             pool = target_worker.model_runner.req_to_token_pool
             state = pool.get_speculative_mamba2_params_all_layers()
-            slots = pool.get_mamba_indices(batch.req_pool_indices)
+            slots = pool.translate_mamba_indices(pool.get_mamba_indices(batch.req_pool_indices))
             snapshots[GL * GH, 4, ax_q](state.temporal, context().keys, context().values, context().gains, context().anc, accept_index, ends, slots, context().inter_indices, state.intermediate_ssm, NN, accept_index.shape[1], *state.temporal.stride(), *state.intermediate_ssm.stride(), GH=GH, num_warps=4)
         ax_r = commit(target_worker, batch, accept_lens, accept_index, draft_token_num, prepared_step_indices)
         if AX_DBG and context() is not None and draft_token_num == NN:

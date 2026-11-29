@@ -164,6 +164,8 @@ def _snapshots(S, K, V, G, A, Path, Ends, Slot, InterSlot, Out, B, KM, PS, NN: t
     u = tl.load(Ends + which * B + b)
     slot_raw = tl.load(Slot + b).to(tl.int64)
     dst_raw = tl.load(InterSlot + b).to(tl.int64)
+    if (u < 0) | (slot_raw < 0) | (dst_raw < 0):    # nothing to write: no end node, a padded row, no destination
+        return
     slot = tl.maximum(slot_raw, 0)
     dst = tl.maximum(dst_raw, 0)
     t = tl.arange(0, 32)
