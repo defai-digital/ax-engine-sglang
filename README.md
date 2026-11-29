@@ -272,6 +272,8 @@ Throughput is 8,192 output tokens divided by batch wall time. The
 principal comparison is Flash Next NVFP4 with MTP3 and the QSA ring:
 three warmed stock and AX batches, and two warmed vLLM batches.
 
+![Four B200s, one server each: Qwen3.8-Flash-Next NVFP4 MTP3 at 32 and 64 clients for stock SGLang, stock vLLM, and AX.](docs/figures/b200x4-flash-next-nvfp4-throughput.svg)
+
 | Clients | Stock SGLang MTP3 | AX MTP3 | Stock vLLM MTP3 | AX vs stock | AX vs vLLM |
 |---:|---:|---:|---:|---:|---:|
 | 32 | 2,474.3 | **2,682.6** | 1,971.9 | +8.4% | +36.0% |

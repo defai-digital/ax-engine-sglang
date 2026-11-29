@@ -202,6 +202,8 @@ native `flashinfer_trtllm` MoE backend. Stock and AX are the mean of three
 already-warm batches. vLLM is the mean of two. The AX source was 5d19115
 plus f9bdd81.
 
+![Four B200s, one server each: Qwen3.8-Flash-Next NVFP4 MTP3 at 32 and 64 clients for stock SGLang, stock vLLM, and AX.](figures/b200x4-flash-next-nvfp4-throughput.svg)
+
 | Clients | Stock SGLang | AX Engine | vLLM | AX vs stock | AX vs vLLM |
 |---:|---:|---:|---:|---:|---:|
 | 32 | 2,474.30 | **2,682.64** | 1,971.94 | +8.42% | +36.04% |

@@ -269,6 +269,27 @@ def main():
         description="End-to-end throughput at one and eight concurrent clients by workload and serving route.",
     )
 
+    four_b200 = [
+        {"title": "32 clients", "categories": ["Flash Next"],
+         "values": [[2474.30], [1971.94], [2682.64]]},
+        {"title": "64 clients", "categories": ["Flash Next"],
+         "values": [[4381.39], [3292.33], [4527.86]]},
+    ]
+    bar_chart(
+        OUT / "b200x4-flash-next-nvfp4-throughput.svg",
+        title="Four B200 GPUs · Qwen3.8-Flash-Next NVFP4",
+        subtitle="One server per GPU · same 64 prompts · exactly 128 greedy tokens · MTP3 · "
+                 "stock and AX n = 3, vLLM n = 2",
+        series=[("Stock SGLang MTP3", SGLANG), ("Stock vLLM MTP3", VLLM), ("AX MTP3", AX)],
+        panels=[vs_vllm(panel) for panel in four_b200],
+        xlabel="Output tokens per second · 8,192 tokens / batch wall time · labels: change against stock vLLM · "
+               "same scale in both panels",
+        headroom=0.34, legend_columns=3,
+        note="One warmed comparison. A later four-run check put AX 3.9% behind stock at 32 clients and 0.1% ahead at 64.",
+        description="On four B200s, one server each, AX MTP3 leads stock SGLang and stock vLLM on one Flash Next "
+                    "prompt set at 32 and 64 clients. A later check did not repeat the lead over stock.",
+    )
+
     bar_chart(
         OUT / "b200-flash-next-mtp-throughput.svg",
         title="B200 · Qwen3.8-Flash-Next NVFP4 · earlier MTP study",
