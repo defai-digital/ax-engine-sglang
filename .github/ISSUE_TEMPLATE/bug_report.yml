@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: Package version or commit, and SGLang version
-      placeholder: e.g. ax-engine-sglang 0.5.1, SGLang 0.5.23
+      placeholder: e.g. ax-engine-sglang 0.6.0, SGLang 0.5.23
     validations:
       required: true
 
