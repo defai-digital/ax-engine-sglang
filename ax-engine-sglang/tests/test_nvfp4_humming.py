@@ -154,6 +154,7 @@ class LaunchTests(unittest.TestCase):
         for route in (args("DFLASH", speculative_num_draft_tokens=8), args()):
             result = plan(route, environ, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0))
             self.assertEqual(result.args["fp4_gemm_runner_backend"], ("marlin", "AX_NVFP4_HUMMING"))
+            self.assertEqual(result.env["SGLANG_DISABLE_SILU_FP4_QUANT_FUSION"][0], "1")
         from unittest.mock import patch
         with patch("ax_engine_sglang.defaults.humming_available", return_value=False):
             self.assertNotIn("fp4_gemm_runner_backend",
@@ -166,6 +167,8 @@ class LaunchTests(unittest.TestCase):
              "Marlin FP4 backend"),
             (launch, {**environ, "AX_QUALITY_PROFILE": "verified"}, QWEN38_27B_NVFP4, (9, 0),
              "parity or verified"),
+            (launch, {**environ, "SGLANG_DISABLE_SILU_FP4_QUANT_FUSION": "0"}, QWEN38_27B_NVFP4, (9, 0),
+             "16-bit activations"),
         )
         for route, options, target, capability, message in cases:
             with self.subTest(message=message), self.assertRaisesRegex(LaunchConfigError, message):
@@ -178,7 +181,11 @@ class LaunchTests(unittest.TestCase):
             for route in (launch, args()):
                 result = plan(route, {}, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0))
                 self.assertEqual(result.env["AX_NVFP4_HUMMING"][0], "1")
+                self.assertEqual(result.env["SGLANG_DISABLE_SILU_FP4_QUANT_FUSION"][0], "1")
                 self.assertEqual(result.args["fp4_gemm_runner_backend"], ("marlin", "AX_NVFP4_HUMMING"))
+            with self.assertRaisesRegex(LaunchConfigError, "16-bit activations"):
+                plan(launch, {"SGLANG_DISABLE_SILU_FP4_QUANT_FUSION": "0"}, QWEN38_27B_NVFP4, DFLASH2,
+                     capability=(9, 0))
             untouched = (
                 (launch, {"AX_NVFP4_HUMMING": "0"}, QWEN38_27B_NVFP4, (9, 0)),
                 (launch, {"AX_AUTO_DEFAULTS": "0"}, QWEN38_27B_NVFP4, (9, 0)),

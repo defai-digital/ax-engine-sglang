@@ -138,7 +138,9 @@ On SM90 SGLang serves ModelOpt NVFP4 weights with Marlin W4A16; vLLM serves the 
 converts each Marlin NVFP4 linear (MLP and lm_head) to Humming's layout at load time, keeping the
 per-shard global scales that Marlin collapses to their maximum. Install it into the SGLang environment
 with `uv pip install --no-deps humming-kernels==0.1.20`; the launcher then enables it for dense NVFP4
-DFlash and tree launches. On an H200 at eight clients it took replay 8 from 2-14% behind same-pod vLLM
+DFlash and tree launches. It also sets `SGLANG_DISABLE_SILU_FP4_QUANT_FUSION=1`, because Humming consumes
+16-bit activations rather than SGLang's prequantized FP4 tuples; explicitly setting that flag to `0` is rejected.
+On an H200 at eight clients it took replay 8 from 2-14% behind same-pod vLLM
 to 3-10% ahead on code and math, and with `--min-free-slots-delay 1` (five servers each) replay 8 to
 +5.6 / +7.2 / +1.1% and tree 32 to +9.2 / +9.3 / +1.1% (code / math / chat); one client moved within ±3%. Humming's split-K reduces
 through locks, so its outputs are not run-to-run deterministic and differ from Marlin's; the parity and

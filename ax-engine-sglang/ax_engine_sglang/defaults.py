@@ -57,6 +57,7 @@ PARITY_TREE_ARGS = {"linear_attn_verify_backend": ("triton", "--linear-attn-veri
 # graphs alone). The radix cache was not checked with partial prefix hits.
 PARITY_DISABLED = ("disable_radix_cache", "disable_flashinfer_autotune")
 QSA_RING = "16"
+SILU_FP4_FUSION_ENV = "SGLANG_DISABLE_SILU_FP4_QUANT_FUSION"
 
 
 class LaunchConfigError(ValueError):
@@ -266,7 +267,14 @@ def _humming_by_default(args, environ: Mapping[str, str], target: Mapping | None
 def _plan_nvfp4_humming(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
                         target_quant: Mapping | None, capability: tuple[int, int] | None) -> None:
     feature = "AX_NVFP4_HUMMING"
-    if _humming_by_default(args, environ, target, target_quant, capability):
+    by_default = _humming_by_default(args, environ, target, target_quant, capability)
+    if by_default or environ.get(feature) == "1":
+        if environ.get(SILU_FP4_FUSION_ENV) == "0":
+            raise LaunchConfigError(f"ax-engine-sglang: {feature} requires {SILU_FP4_FUSION_ENV}=1 "
+                                    "because Humming consumes 16-bit activations, not prequantized FP4")
+        result.default_env(environ, SILU_FP4_FUSION_ENV, "1",
+                           f"{feature}: Humming consumes 16-bit activations, not prequantized FP4")
+    if by_default:
         result.default_env(environ, feature, "1", "dense NVFP4 on SM90 with humming-kernels installed: "
                            "Humming measured faster than SGLang's Marlin W4A16 (AX_NVFP4_HUMMING=0 keeps Marlin)")
         result.args["fp4_gemm_runner_backend"] = ("marlin", feature)
