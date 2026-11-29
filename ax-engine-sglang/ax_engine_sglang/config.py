@@ -288,9 +288,19 @@ class PluginConfig:
                                     or self.dflash_kv_direct or self.dflash_plan_reuse
                                     or self.dflash_draft_vocab or self.nvfp4_b12x_down128):
             raise ValueError("AX_DRAFT_MODEL requires standalone AX_GDN_CHAIN_REPLAY=1")
-        if self.gdn_chain_replay and (self.tree_requested or self.gdn_recurrent_verify
+        if self.gdn_chain_replay and (self.gdn_recurrent_verify
                                       or self.nvfp4_verify_parity or self.gdn_unpacked_decode):
-            raise ValueError("AX_GDN_CHAIN_REPLAY uses the stock width-eight DFLASH worker without AX tree or parity options")
+            raise ValueError("AX_GDN_CHAIN_REPLAY does not combine with the parity options "
+                             "(recurrent verify, NVFP4 verify parity, unpacked GDN decode)")
+        if self.gdn_chain_replay and self.tree_requested and (
+                not (self.fused and self.tree and self.ssm_positions) or self.btree or self.chain_attention
+                or self.policy_mode == "adaptive" or self.chain_schedule
+                or any(width != 8 for width in (*self.configured_chain_widths, *self.graph_widths))):
+            # Tree rounds must write the accepted state themselves: a replay pool has no state snapshots.
+            # The chain rounds were measured at width eight on SGLang's own attention backend.
+            raise ValueError("AX_GDN_CHAIN_REPLAY with FC1_DFLASH_TREE needs the fused tree (FC1_FUSED=1, AX_TREE=1) "
+                             "with AX_SSM_POSITIONS and chain width 8, and no AX_BTREE, AX_CHAIN_ATTN, "
+                             "AX_CHAIN_SCHEDULE or AX_POLICY_MODE=adaptive")
         if self.fused and self.tree and self.tree_nodes not in (16, 32, 64):
             raise ValueError("FC1_FUSED=1 requires FC1_TREE_N to be 16, 32 or 64")
         if self.nvfp4_verify_parity and (not self.gdn_unpacked_decode

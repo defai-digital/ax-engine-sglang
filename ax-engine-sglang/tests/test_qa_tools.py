@@ -92,6 +92,16 @@ class StressTests(unittest.TestCase):
                     stress.main()
             return finished.exception.code, json.loads(out.read_text())
 
+    def test_an_aborted_request_may_carry_its_last_accept_run(self):
+        aborted = {"output_ids": list(range(70)), "meta_info": {"finish_reason": {"type": "abort"}}}
+        self.assertEqual(stress.generation_result(aborted, 64, allow_abort=True), (aborted["output_ids"], "abort"))
+        with self.assertRaisesRegex(ValueError, "70/64 tokens"):   # not asked for: still a failure
+            stress.generation_result(aborted, 64)
+        for output, finish in ((list(range(70)), "length"), ([1, -2], "abort"), (None, "abort")):
+            with self.subTest(finish=finish), self.assertRaisesRegex(ValueError, "malformed"):
+                stress.generation_result({"output_ids": output, "meta_info": {"finish_reason": finish}}, 64,
+                                         allow_abort=True)
+
     def test_unsolicited_abort_fails_the_stress_gate(self):
         def post(url, body, **kwargs):
             finish = "abort" if "rid" in body else "stop"

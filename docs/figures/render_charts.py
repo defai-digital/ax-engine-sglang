@@ -139,23 +139,23 @@ def main():
         OUT / "rtx-pro-6000-27b-nvfp4-prefill-graph.svg",
         title="RTX PRO 6000 · Qwen3.8-27B NVFP4 · one pod",
         subtitle="128 greedy output tokens per request · 8 prompts at C1, 24 at C8 per workload · "
-                 "two servers per lane · cute-dsl FP4 GEMMs",
+                 "three to eight servers per lane · cute-dsl FP4 GEMMs",
         series=[("Stock SGLang DFlash2", SGLANG), ("Stock vLLM DFlash2", VLLM), ("AX tree 32", AX),
                 ("AX GDN replay", AX_DARK)],
         panels=[
             vs_vllm({"title": "1 concurrent client", "categories": WORKLOADS,
-             "values": split("318.4 / 258.6 / 168.8", "294.1 / 283.4 / 179.5", "431.4 / 363.4 / 209.5",
-                             "329.4 / 267.1 / 174.9")}),
+             "values": split("317.8 / 257.6 / 168.4", "293.9 / 281.8 / 170.8", "436.1 / 366.6 / 211.5",
+                             "335.8 / 272.8 / 178.9")}),
             vs_vllm({"title": "8 concurrent clients", "categories": WORKLOADS,
-             "values": split("1,236.8 / 1,127.7 / 678.8", "897.9 / 926.7 / 690.1", "1,151.8 / 1,216.0 / 684.9",
-                             "1,194.8 / 1,313.8 / 790.1")}),
+             "values": split("1,160.4 / 1,105.6 / 666.3", "1,002.6 / 907.4 / 702.7", "1,403.7 / 1,340.6 / 826.2",
+                             "1,350.0 / 1,291.3 / 802.3")}),
         ],
         xlabel="End-to-end output tokens per second · labels: change against stock vLLM · same scale in both panels",
         headroom=0.34,
-        note="AX lanes admit one DFlash prefill at a time (launch default at 8 slots). First sweep of every "
-             "server dropped (both engines).",
-        description="On one RTX PRO 6000 the AX tree leads stock vLLM DFlash2 on every workload at one client "
-                    "and AX GDN replay on every workload at eight.",
+        note="AX tree 32 serves its grouped requests by GDN replay chain rounds (SM120 launch default). First "
+             "sweep of every server dropped (both engines).",
+        description="On one RTX PRO 6000 the AX tree server leads stock vLLM DFlash2 on every workload at one "
+                    "and at eight clients.",
     )
 
     bar_chart(

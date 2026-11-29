@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ax_engine_sglang.ax_gdn_chain_replay import _replay_commit
+from ax_engine_sglang.ax_gdn_chain_replay import _replay_commit, _tree_round_verify
+from ax_engine_sglang.runtime import current_runtime
 
 
 class IndexVector(tuple):
@@ -89,3 +90,37 @@ class GdnChainReplayTests(unittest.TestCase):
             seq_lens_post_verify=None, commit_lens=lengths,
         )
         self.fold.assert_not_called()
+
+
+class TreeRoundVerifyTests(unittest.TestCase):
+    """A replay pool in a tree server: chain rounds write the ring, tree rounds keep the fused tree verify."""
+
+    def setUp(self):
+        self.ring = Mock(return_value="ring")
+        self.dispatcher = SimpleNamespace(target_verify=Mock(return_value="tree"))
+        self.backend = SimpleNamespace(kernel_dispatcher=self.dispatcher)
+        self.verify = _tree_round_verify(self.ring, 32)
+        self.layer = SimpleNamespace(A_log="A", dt_bias="dt")
+        self.call = dict(layer=self.layer, query="q", key="k", value="v", a="a", b="b", layer_cache="cache",
+                         ssm_states="states", cache_indices="slots", query_start_loc="starts",
+                         retrieve_parent_token="parents")
+        self.state = current_runtime()
+        self.kind = self.state.kind
+        self.addCleanup(setattr, self.state, "kind", self.kind)
+
+    def test_chain_rounds_write_the_ring(self):
+        for kind in ("chain", None):
+            self.state.kind = kind
+            self.assertEqual(self.verify(self.backend, **self.call), "ring")
+        self.assertEqual(self.ring.call_count, 2)
+        self.ring.assert_called_with(self.backend, **self.call)
+        self.dispatcher.target_verify.assert_not_called()
+
+    def test_tree_rounds_take_the_fused_tree_verify_without_snapshots(self):
+        self.state.kind = "tree"
+        self.assertEqual(self.verify(self.backend, **self.call), "tree")
+        self.ring.assert_not_called()
+        self.dispatcher.target_verify.assert_called_once_with(
+            A_log="A", dt_bias="dt", q="q", k="k", v="v", a="a", b="b", ssm_states="states",
+            cache_indices="slots", query_start_loc="starts", intermediate_states_buffer=None,
+            intermediate_state_indices=None, cache_steps=32, retrieve_parent_token="parents", stable_rows=False)

@@ -359,7 +359,7 @@ class StockRouteDefaultsTests(unittest.TestCase):
 
     def test_gdn_chain_replay_rejects_unqualified_launches(self):
         cases = (
-            ({"speculative_algorithm": "FC1_DFLASH_TREE"}, "algorithm DFLASH"),
+            ({"speculative_algorithm": "EAGLE"}, "algorithm DFLASH or FC1_DFLASH_TREE"),
             ({"speculative_num_draft_tokens": 12}, "tokens 8"),
             ({"pp_size": 2}, "TP1, PP1 and DP1"),
             ({"disable_radix_cache": False}, "disable-radix-cache"),
@@ -372,6 +372,65 @@ class StockRouteDefaultsTests(unittest.TestCase):
                 algorithm = values.pop("speculative_algorithm", "DFLASH")
                 plan(args(algorithm, **values), {"AX_GDN_CHAIN_REPLAY": "1"},
                      QWEN38_27B, DFLASH2, capability=(12, 0))
+
+    def test_sm120_tree_server_chain_rounds_default_to_replay(self):
+        launch = dict(max_running_requests=8, disable_radix_cache=True)
+        tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        result = plan(args(**launch), dict(tree_env), QWEN38_27B, DFLASH2, capability=(12, 0))
+        env = env_of(result)
+        self.assertEqual(env["AX_GDN_CHAIN_REPLAY"], "1")
+        self.assertIn("SM120", result.env["AX_GDN_CHAIN_REPLAY"][1])
+        self.assertIs(result.args["enable_linear_replayssm_spec"][0], True)
+        self.assertEqual(result.args["mamba_ssm_dtype"][0], "float32")
+        self.assertEqual(result.args["linear_attn_verify_backend"][0], "triton")
+        for name in ("AX_GDN_VERIFY_TILES", "AX_GDN_VERIFY_VIEWS", "AX_GDN_VERIFY_CONV"):
+            self.assertEqual(env[name], "1")
+            self.assertIn("SM120", result.env[name][1])
+        self.assertEqual((env["FC1_TREE_N"], env["AX_TREE_TEMP"], env["FC1_FUSED"]), ("32", "1.55", "1"))  # the tree defaults still apply
+        cases = (
+            (launch, tree_env, (10, 0)),                                         # measured on SM120 only
+            (launch, tree_env, (9, 0)),
+            (launch, {**tree_env, "AX_GDN_CHAIN_REPLAY": "0"}, (12, 0)),         # opt-out
+            (launch, {**tree_env, "AX_AUTO_DEFAULTS": "0"}, (12, 0)),
+            (launch, {"AX_CHAIN_WIDTH": "8"}, (12, 0)),                          # tree rounds need AX_SSM_POSITIONS
+            (launch, {**tree_env, "AX_CHAIN_WIDTH": "16", "AX_SSM_POSITIONS": "16"}, (12, 0)),
+            (launch, {**tree_env, "AX_BTREE": "4"}, (12, 0)),
+            (launch, {**tree_env, "AX_CHAIN_ATTN": "fa3"}, (12, 0)),
+            (launch, {**tree_env, "AX_TREE": "0"}, (12, 0)),
+            (launch, {**tree_env, "FC1_FUSED": "0"}, (12, 0)),
+            ({**launch, "disable_radix_cache": False}, tree_env, (12, 0)),       # replay needs the radix cache off
+            ({**launch, "max_running_requests": 1}, tree_env, (12, 0)),          # no chain rounds
+            ({**launch, "max_running_requests": None}, tree_env, (12, 0)),
+            ({**launch, "mamba_ssm_dtype": "bfloat16"}, tree_env, (12, 0)),
+            ({**launch, "speculative_num_draft_tokens": 24}, tree_env, (12, 0)),
+        )
+        for options, environ, capability in cases:
+            with self.subTest(options=options, environ=environ, capability=capability):
+                result = plan(args(**options), dict(environ), QWEN38_27B, DFLASH2, capability=capability)
+                self.assertNotIn("AX_GDN_CHAIN_REPLAY", result.env)
+                self.assertNotIn("enable_linear_replayssm_spec", result.args)
+                if capability[0] != 10:
+                    self.assertNotIn("AX_GDN_VERIFY_VIEWS", result.env)
+        with self.assertRaises(LaunchConfigError):   # an explicit request is still checked, not skipped
+            plan(args(**{**launch, "disable_radix_cache": False}), {**tree_env, "AX_GDN_CHAIN_REPLAY": "1"},
+                 QWEN38_27B, DFLASH2, capability=(12, 0))
+        explicit = plan(args(**launch), {**tree_env, "AX_GDN_CHAIN_REPLAY": "1"}, QWEN38_27B, DFLASH2,
+                        capability=(10, 0))   # opt-in elsewhere: replay args and the tree defaults
+        self.assertIs(explicit.args["enable_linear_replayssm_spec"][0], True)
+        self.assertEqual(env_of(explicit)["FC1_TREE_N"], "32")
+
+    def test_sm120_replay_route_gets_the_verify_kernels(self):
+        launch = dict(speculative_num_draft_tokens=8, disable_radix_cache=True)
+        result = plan(args("DFLASH", **launch), {"AX_GDN_CHAIN_REPLAY": "1"}, QWEN38_27B, DFLASH2, capability=(12, 0))
+        for name in ("AX_GDN_VERIFY_TILES", "AX_GDN_VERIFY_VIEWS", "AX_GDN_VERIFY_CONV"):
+            self.assertEqual(result.env[name][0], "1")
+        for environ in ({}, {"AX_GDN_CHAIN_REPLAY": "1", "AX_AUTO_DEFAULTS": "0"}):   # stock DFlash2: no ring verify
+            result = plan(args("DFLASH", **launch), environ, QWEN38_27B, DFLASH2, capability=(12, 0))
+            self.assertNotIn("AX_GDN_VERIFY_TILES", result.env)
+        opted_out = plan(args("DFLASH", **launch), {"AX_GDN_CHAIN_REPLAY": "1", "AX_GDN_VERIFY_TILES": "0"},
+                         QWEN38_27B, DFLASH2, capability=(12, 0))
+        self.assertNotIn("AX_GDN_VERIFY_TILES", opted_out.env)
+        self.assertEqual(opted_out.env["AX_GDN_VERIFY_CONV"][0], "1")
 
     def test_parity_tree_gets_the_measured_parity_settings(self):
         result = plan(args(attention_backend=None, fp4_gemm_runner_backend="auto", linear_attn_verify_backend=None),

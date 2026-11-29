@@ -340,7 +340,7 @@ class AdaptiveConfigTests(unittest.TestCase):
             ({"AX_ADAPTIVE_MARGIN": "nan"}, "AX_ADAPTIVE_MARGIN"),
             ({"AX_ADAPTIVE_MARGIN": "wide"}, "must be a number"),
             ({"AX_POLICY_MODE": "auto"}, "static or adaptive"),
-            ({"AX_GDN_CHAIN_REPLAY": "1"}, "stock width-eight DFLASH worker"),
+            ({"AX_GDN_CHAIN_REPLAY": "1"}, "needs the fused tree"),
         )
         for extra, message in cases:
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, message):

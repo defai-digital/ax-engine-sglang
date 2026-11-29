@@ -131,9 +131,27 @@ class FusedTreeShapeTests(unittest.TestCase):
     def test_replay_refuses_tree_or_parity_options(self):
         from ax_engine_sglang.config import PluginConfig
 
-        for option in ("FC1_TREE64", "AX_GDN_RECURRENT_VERIFY", "AX_NVFP4_VERIFY_PARITY", "AX_GDN_UNPACKED_DECODE"):
-            with self.subTest(option=option), self.assertRaisesRegex(ValueError, "stock width-eight DFLASH"):
+        for option in ("AX_GDN_RECURRENT_VERIFY", "AX_NVFP4_VERIFY_PARITY", "AX_GDN_UNPACKED_DECODE"):
+            with self.subTest(option=option), self.assertRaisesRegex(ValueError, "parity options"):
                 PluginConfig.from_env({"AX_GDN_CHAIN_REPLAY": "1", option: "1"})
+
+    def test_replay_serves_the_chain_rounds_of_the_fused_tree_only(self):
+        from ax_engine_sglang.config import PluginConfig
+
+        tree = {"AX_GDN_CHAIN_REPLAY": "1", "FC1_TREE64": "1", "FC1_BRANCH_PILOT": "1", "FC1_OURS": "1",
+                "FC1_FUSED": "1", "FC1_TREE_N": "32", "FC1_DRAFT_BLOCK": "16", "AX_LATTICE": "1", "AX_TREE": "1",
+                "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8", "AX_CHAIN_DRAFT_WIDTHS": "8",
+                "AX_SSM_POSITIONS": "8"}
+        config = PluginConfig.from_env(tree)
+        self.assertTrue(config.gdn_chain_replay and config.tree_requested and config.ssm_positions == 8)
+        cases = ({"AX_SSM_POSITIONS": ""}, {"AX_TREE": "0"}, {"AX_BTREE": "4", "FC1_TREE_N": "16"}, {"AX_CHAIN_ATTN": "fa3"},
+                 {"AX_CHAIN_WIDTH": "16", "AX_CHAIN_GRAPH_WIDTHS": "16", "AX_CHAIN_DRAFT_WIDTHS": "",
+                  "AX_SSM_POSITIONS": "16"})
+        for extra in cases:
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "needs the fused tree"):
+                PluginConfig.from_env({**tree, **extra})
+        with self.assertRaisesRegex(ValueError, "needs the fused tree"):
+            PluginConfig.from_env({"AX_GDN_CHAIN_REPLAY": "1", "FC1_TREE64": "1"})
 
     def test_dflash_kv_graph_requires_native_gdn_replay(self):
         from ax_engine_sglang.config import PluginConfig

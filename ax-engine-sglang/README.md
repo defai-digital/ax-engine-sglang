@@ -131,6 +131,42 @@ full draft head. The packed head is for a static checkpoint. Keep the option
 off for hot weight replacement.
 [Thor validation and benchmark commands](../results/dflash_draft_vocab/REPORT.md)
 
+### Tree server with replay chain rounds
+
+`AX_GDN_CHAIN_REPLAY=1` also works with `FC1_DFLASH_TREE`. A tree server
+runs a tree round for one eligible greedy request and chain rounds for
+grouped requests. With replay, the chain rounds write SGLang's ReplaySSM
+ring and fold the accepted prefix, as the standalone replay route does,
+and the pool holds no per-position state snapshots (10.1 GB at eight
+slots on Qwen3.8-27B). Tree rounds are unchanged: the fused tree verify
+writes the accepted state itself.
+
+```bash
+AX_TREE=1 AX_CHAIN_WIDTH=8 AX_CHAIN_GRAPH_WIDTHS=8 AX_CHAIN_DRAFT_WIDTHS=8 AX_SSM_POSITIONS=8 \
+ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
+  --speculative-algorithm FC1_DFLASH_TREE \
+  --speculative-draft-model-path incoai/Qwen3.8-27B-DFlash2 \
+  --speculative-num-draft-tokens 16 --disable-radix-cache \
+  --max-running-requests 8 --cuda-graph-max-bs-decode 8
+```
+
+On SM120 this launch gets `AX_GDN_CHAIN_REPLAY=1` and the three
+`AX_GDN_VERIFY_*` kernels from the [launch defaults](#launch-defaults);
+set `AX_GDN_CHAIN_REPLAY=0` to keep the snapshots. On other GPUs set
+`AX_GDN_CHAIN_REPLAY=1` yourself; the combination was measured on SM120
+only. It needs the fused tree (`FC1_FUSED=1`, `AX_TREE=1`) with
+`AX_SSM_POSITIONS` and chain width 8, plus every rule of the standalone
+replay launch, and is refused with `AX_BTREE`, `AX_CHAIN_ATTN`,
+`AX_CHAIN_SCHEDULE`, `AX_POLICY_MODE=adaptive` and the parity profiles.
+
+On an RTX PRO 6000 (27B NVFP4, eight servers against six) the tree server's
+mean request time at eight clients fell 13.2 / 11.5 / 14.8% on code / math /
+chat, one-client throughput rose 0.9%, peak GPU memory fell from 41.1 to
+31.2 GB, and one-client greedy outputs were identical on 24 of 24 prompts.
+A 2,000-request stress run with cancellations returned every slot and left
+the reference outputs unchanged.
+[RTX PRO 6000 tree server with replay](../results/rtx_pro_6000_tree_replay/REPORT.md)
+
 ## Humming on Hopper
 
 On SM90 SGLang serves ModelOpt NVFP4 weights with Marlin W4A16; vLLM serves the same checkpoints with
@@ -171,6 +207,8 @@ and supply the settings in the table below explicitly.
 | Gated-DeltaNet target (128-dimension heads), `DFLASH` or `FC1_DFLASH_TREE`, on SM100 | `AX_GDN_VERIFY_TILES=1`, and `AX_GDN_VERIFY_VIEWS=1` for `DFLASH` | not under the parity profiles; `0` turns either off. The tiles launch SGLang's fp32 ReplaySSM ring verify on a 16-wide value tile and the window-saving verify conv on 64 channels; the views feed target verify from the projection's own strided views instead of a per-layer copy (fp32-state GDN ReplaySSM fold only). On a B200 they took 27B NVFP4 replay 8 from −5.5 / −6.7 / −7.2% to +2.6 / −3.6 / +2.0% against same-pod vLLM at eight clients. The views and the conv tile leave outputs bitwise unchanged; the ring tile sums in another order and changed 5 of 24 one-client greedy outputs ([report](../results/b200_gdn_verify/REPORT.md)) |
 | Gated-DeltaNet target (128-dimension heads), `DFLASH`, on SM100 | `AX_GDN_VERIFY_CONV=1` | not under the parity profiles; `0` turns it off. SGLang's chain verify conv saves the K − 1 window columns after every draft token, 24 stores for the 10 columns of the deduplicated window view, after a tile that rebuilds the conv state. The plugin's kernel reads the state and each input once and stores each column once: 5.0 µs per launch against 9.4 µs at eight requests on a B200, outputs, states and windows bitwise equal. Only for launches of four requests or more (at one client SGLang's kernel served 0.5% faster); tree verify, decode and dense windows keep SGLang's kernel. Six servers each way lowered the eight-client mean request time 1.0 / 0.1 / 2.7% ([report](../results/b200_gdn_prefill_break/REPORT.md)) |
 | Gated-DeltaNet target (128-dimension heads), `DFLASH`, on SM100 | `AX_GDN_PREFILL_POOL=1`, and `AX_GDN_PREFILL_GRAPH=1` unless `--disable-prefill-cuda-graph` | not under the parity profiles; `0` turns either off. Both act only on SGLang's FlashInfer GDN extend with an fp32 state pool (no Mamba extra buffer). POOL runs FlashInfer in place on the pool (`state_indices`) instead of a gather and scatter, and the Q/K/V prepare in one launch. GRAPH gives the GDN backend SGLang's KDA prefill-graph hooks, so the breakable prefill graph captures the Gated-DeltaNet layers instead of running them eagerly: host time per prefill step fell from 23 to 2.8 ms. On a B200 they took 27B NVFP4 replay 8 from +8.6 / +2.7 / −1.9% to +16.9 / +11.7 / +5.4% against same-pod vLLM at eight clients and the first-token p50 from 63 to 41 ms; one-client greedy outputs unchanged ([report](../results/b200_gdn_prefill_graph/REPORT.md)). FlashInfer's chunked prefill itself runs between two graph segments over the batch's own sequences (`AX_GDN_PREFILL_GRAPH_KERNEL=break`, the default; `graph` captures it over every table slot): an empty padded sequence costs it as much as a real one, 121 µs against 35 µs for a one-sequence batch, and running it between segments lowered the eight-client mean request time 5 to 6% and raised one client 1.5 to 2.8% ([report](../results/b200_gdn_prefill_break/REPORT.md)). In `break` mode `AX_GDN_PREFILL_GRAPH_SEQS` follows `--max-running-requests` above eight, avoiding the eager fallback at higher concurrency |
+| Qwen3.8-27B dense target with a DFlash2 drafter, `FC1_DFLASH_TREE` with `--max-running-requests` of 2 or more, `AX_CHAIN_WIDTH=8`, `AX_SSM_POSITIONS` and `--disable-radix-cache`, on SM120 | `AX_GDN_CHAIN_REPLAY=1` (with `--enable-linear-replayssm-spec`, `--mamba-ssm-dtype float32`, `--linear-attn-verify-backend triton`) | only when the launch meets every [replay rule](#experimental-gdn-replay-for-dflash2-chains) and uses the fused tree without `AX_BTREE`, `AX_CHAIN_ATTN`, `AX_CHAIN_SCHEDULE`, `AX_POLICY_MODE=adaptive` or a parity profile; `AX_GDN_CHAIN_REPLAY=0` keeps the state snapshots. Tree rounds are unchanged: the fused tree verify writes the accepted state itself. Chain rounds write SGLang's ReplaySSM ring and fold the accepted prefix, so the pool holds no per-position state snapshots. See [Tree server with replay chain rounds](#tree-server-with-replay-chain-rounds) |
+| Gated-DeltaNet target (128-dimension heads), `DFLASH` or `FC1_DFLASH_TREE` with `AX_GDN_CHAIN_REPLAY=1`, on SM120 | `AX_GDN_VERIFY_TILES=1 AX_GDN_VERIFY_VIEWS=1 AX_GDN_VERIFY_CONV=1` | not under the parity profiles; `0` turns each off. The same kernels as the SM100 rows above, here only for the ReplaySSM ring verify (stock DFlash2 and a tree server with state snapshots keep SGLang's). See [Tree server with replay chain rounds](#tree-server-with-replay-chain-rounds) |
 | Dense ModelOpt NVFP4 target, `DFLASH` or `FC1_DFLASH_TREE`, on SM90 except H100 with `humming-kernels` installed | `AX_NVFP4_HUMMING=1 --fp4-gemm-backend marlin` | only with the FP4 backend left at `auto` or `marlin`, and not under the parity profiles; `AX_NVFP4_HUMMING=0` keeps Marlin, and is the automatic H100 choice. See [Humming on Hopper](#humming-on-hopper) |
 | NVFP4 MoE target on SM110 (Jetson Thor) / SM120 | `--moe-runner-backend flashinfer_cutlass`, and `--speculative-moe-runner-backend` with speculative decoding | only when left at `auto`: SGLang 0.5.23 picks TRT-LLM (SM100 only) |
 
@@ -283,8 +321,17 @@ Limits:
 
 ### RTX PRO 6000
 
+**Latest same-pod comparison with stock vLLM.** With the SM120 launch
+defaults (GDN replay for the tree server's chain rounds and the three
+verify kernels), the tree server led vLLM DFlash2 on every workload: 436.1 /
+366.6 / 211.5 output tok/s at one client (+48.4 / +30.1 / +23.8%) and
+1,403.7 / 1,340.6 / 826.2 at eight (+40.0 / +47.7 / +17.6%), eight servers
+against six. Use the launch in
+[Tree server with replay chain rounds](#tree-server-with-replay-chain-rounds).
+[Report](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/rtx_pro_6000_tree_replay/REPORT.md)
+
 The current single-request default is a 32-node tree (`FC1_TREE_N=32`).
-On the per-workload NVFP4 retest that tree led stock DFlash2 at one client
+On the earlier per-workload NVFP4 retest that tree led stock DFlash2 at one client
 (324.7 / 270.9 / 152.2 against 229.3 / 188.5 / 125.2 output tok/s on code /
 math / chat). At eight clients, accepted-prefix GDN replay led
 (996.8 / 898.1 / 580.8). For that chain, set `AX_CHAIN_WIDTH=8`,

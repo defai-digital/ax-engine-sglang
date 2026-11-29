@@ -1,4 +1,4 @@
-"""Accepted-prefix GDN replay for the native width-eight DFlash2 worker."""
+"""Accepted-prefix GDN replay for the native width-eight DFlash2 worker and the tree worker's chain rounds."""
 
 from functools import wraps
 import sys
@@ -6,6 +6,7 @@ import sys
 from .ax_dflash_activity import activity
 from .compat import check_sglang, installation, patch_attribute, rebuild_function
 from .config import get_config
+from .runtime import current_runtime
 
 FEATURE = "AX_GDN_CHAIN_REPLAY"
 COMMIT = "_update_target_mamba_state_after_verify"
@@ -13,6 +14,7 @@ FOLD = """self.replayssm_spec_fold = bool(
         enable_linear_replayssm_spec and cache_params.is_kda
     )"""
 _installed = False
+_tree_installed = False
 
 
 def _replay_commit(original, fold):
@@ -57,6 +59,44 @@ def _replay_commit(original, fold):
             activity.paths.add("gdn_replay")
 
     return commit
+
+
+def _tree_round_verify(original, nodes):
+    """In a tree server the pool is a replay pool, but a tree round keeps the fused tree verify: it holds
+    its own per-node updates and writes the accepted path's state itself (fc1_fused, AX_SSM_POSITIONS)."""
+    @wraps(original)
+    def verify(self, *, layer, query, key, value, a, b, layer_cache, ssm_states, cache_indices, query_start_loc,
+               retrieve_parent_token):
+        if current_runtime().kind != "tree":
+            return original(self, layer=layer, query=query, key=key, value=value, a=a, b=b,
+                            layer_cache=layer_cache, ssm_states=ssm_states, cache_indices=cache_indices,
+                            query_start_loc=query_start_loc, retrieve_parent_token=retrieve_parent_token)
+        return self.kernel_dispatcher.target_verify(
+            A_log=layer.A_log, dt_bias=layer.dt_bias, q=query, k=key, v=value, a=a, b=b, ssm_states=ssm_states,
+            cache_indices=cache_indices, query_start_loc=query_start_loc, intermediate_states_buffer=None,
+            intermediate_state_indices=None, cache_steps=nodes, retrieve_parent_token=retrieve_parent_token,
+            stable_rows=False)
+
+    return verify
+
+
+def install_tree(worker, nodes):
+    """Chain rounds of the tree worker (FC1_DFLASH_TREE) commit by the replay fold; tree rounds keep the
+    fused tree verify. `worker` is the generated DFlashTreeWorkerV2."""
+    global _tree_installed
+    if _tree_installed:
+        return
+    from sglang.kernels.ops.attention.linear.gdn_replayssm_spec_fold import (
+        commit_gdn_replayssm_fold_after_verify,
+    )
+    from sglang.srt.layers.attention.linear.gdn_backend import GDNAttnBackend
+
+    with installation():
+        patch_attribute(worker, COMMIT, _replay_commit(getattr(worker, COMMIT), commit_gdn_replayssm_fold_after_verify))
+        patch_attribute(GDNAttnBackend, "_replayssm_fold_target_verify",
+                        _tree_round_verify(GDNAttnBackend._replayssm_fold_target_verify, nodes))
+        patch_attribute(sys.modules[__name__], "_tree_installed", True)
+    print(f"ax-engine-sglang: tree worker chain rounds commit by GDN replay ({FEATURE}=1)", flush=True)
 
 
 def install():

@@ -56,11 +56,14 @@ def generation_result(result, budget, *, allow_abort=False):
     finish = (result.get("meta_info") or {}).get("finish_reason")
     finish = finish.get("type") if isinstance(finish, dict) else finish
     output = result.get("output_ids")
-    if (not isinstance(output, list) or len(output) > budget
-            or any(type(token) is not int or token < 0 for token in output)):
-        raise ValueError("malformed generation output_ids")
-    if allow_abort and finish == "abort":
+    token_ids = isinstance(output, list) and all(type(token) is int and token >= 0 for token in output)
+    if token_ids and allow_abort and finish == "abort":
+        # No length check: SGLang 0.5.23 finishes an aborted request before it applies the length cap
+        # (Req.check_finished), so the accept run of its last speculative round can pass the budget.
         return output, finish
+    if not token_ids or len(output) > budget:
+        size = f"{len(output)}/{budget} tokens" if isinstance(output, list) else type(output).__name__
+        raise ValueError(f"malformed generation output_ids: finish {finish!r}, {size}")
     if not output or finish not in ("stop", "length") or (finish == "length" and len(output) != budget):
         raise ValueError(f"incomplete generation: {finish!r}, {len(output)}/{budget} tokens")
     return output, finish

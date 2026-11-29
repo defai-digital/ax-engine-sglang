@@ -146,7 +146,10 @@ def _install_tree_hooks(config):
     import ax_state_cap   # ax-engine-sglang: AX_SSM_POSITIONS caps the intermediate SSM cache (64 slots)
     ax_state_cap.install()
     import worker_gen   # ax-engine-sglang: the tree worker is built from the installed SGLang
-    worker_gen.install()
+    worker = worker_gen.install()
+    if config.gdn_chain_replay:   # chain rounds of the tree worker commit by the replay fold
+        from . import ax_gdn_chain_replay
+        ax_gdn_chain_replay.install_tree(worker.DFlashTreeWorkerV2, config.tree_nodes)
     if config.fused:
         from fc1_fused import install
         install()

@@ -35,7 +35,7 @@ ROOT = Path.cwd()
 OUT = ROOT / "results"
 BASE = "http://127.0.0.1:30517"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bench_27b_nvfp4 import LANES, launch_config, wait_for_server, stop_server, write_json
+from bench_27b_nvfp4 import LANES, TREE_LANES, launch_config, wait_for_server, stop_server, write_json
 from argparse import Namespace
 
 SWEEP = ("stock8", "tree32", "tree16", "chain8", "replay8")
@@ -207,7 +207,10 @@ def run_lane(model, lane, target, ids):
                                 (out / "server.log").read_text(errors="replace"))
             if capped and int(capped[-1]) < HIGH:
                 raise RuntimeError(f"effective server request capacity {capped[-1]} < {HIGH}")
-            if bool(info.get("enable_linear_replayssm_spec")) != (lane.removeprefix("prof-") == "replay8"):
+            # The tree server's chain rounds use replay where the launch defaults turn it on (SM120) or
+            # AX_SWEEP_FLAGS asks for it; server-info.json records which.
+            route = lane.removeprefix("prof-")
+            if route not in TREE_LANES and bool(info.get("enable_linear_replayssm_spec")) != (route == "replay8"):
                 raise RuntimeError(f"unexpected replay state on {model} {lane}")
             run_pass(ids["chat"][:1], 1, 32, algorithm is not None)
             run_pass(ids["chat"][:8], HIGH, 32, algorithm is not None)

@@ -91,13 +91,14 @@ def install():
     from sglang.srt.mem_cache.kv_cache_configurator import KVCacheConfigurator
     from sglang.srt.mem_cache.memory_pool import MambaPool
 
+    replay = get_config().gdn_chain_replay   # ReplaySSM allocates no intermediate SSM cache to cap
     # allocation: only the intermediate SSM cache (the line before temporal_state_shape[0])
-    init = _rebuild(MambaPool, "__init__", [(
+    init = None if replay else _rebuild(MambaPool, "__init__", [(
         "speculative_num_draft_tokens,\n                        temporal_state_shape[0],",
         "_ax_ssm_positions(speculative_num_draft_tokens),\n                        temporal_state_shape[0],",
         1)])
     # budget: the intermediate reservation in every branch (explicit cache size, radix off, ratio fit)
-    budget = _rebuild(KVCacheConfigurator, "_handle_max_mamba_cache", [
+    budget = None if replay else _rebuild(KVCacheConfigurator, "_handle_max_mamba_cache", [
         ("* get_spec().speculative_num_draft_tokens", "* _ax_budget_positions(get_spec().speculative_num_draft_tokens)", 2),
         ("D = get_spec().speculative_num_draft_tokens", "D = _ax_budget_positions(get_spec().speculative_num_draft_tokens)", 1),
     ])
@@ -105,12 +106,13 @@ def install():
     from sglang.srt.model_executor.runner.base_runner import BaseRunner
     # Compile both replacements first. A failed anchor must leave allocation and budget paired.
     with installation():
-        for fn in (init, budget):
+        for fn in () if replay else (init, budget):
             namespace = sys.modules[fn.__module__].__dict__
             patch_item(namespace, "_ax_ssm_positions", positions)
             patch_item(namespace, "_ax_budget_positions", budget_positions)
-        patch_attribute(MambaPool, "__init__", init)
-        patch_attribute(KVCacheConfigurator, "_handle_max_mamba_cache", budget)
+        if not replay:
+            patch_attribute(MambaPool, "__init__", init)
+            patch_attribute(KVCacheConfigurator, "_handle_max_mamba_cache", budget)
         patch_attribute(TritonGDNKernel, "target_verify", guard_verify(TritonGDNKernel.target_verify))
         patch_attribute(BaseRunner, "_dummy_run", mark_dummy_run(BaseRunner._dummy_run))
         patch_attribute(sys.modules[__name__], "_installed", True)

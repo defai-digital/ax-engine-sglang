@@ -481,6 +481,34 @@ matched across the modes on 72/72 one-client requests of stock and replay and 69
 27B harnesses now keep prefill graphs for speed lanes.
 [Prefill-graph report](../results/rtx_pro_6000_prefill_graph/REPORT.md)
 
+### RTX PRO 6000 tree server with replay chain rounds
+
+A tree server kept one Gated-DeltaNet state snapshot per chain position and slot for its chain rounds
+(10.1 GB at eight slots). With `AX_GDN_CHAIN_REPLAY=1` its chain rounds write SGLang's ReplaySSM ring
+and fold the accepted prefix instead; tree rounds are unchanged. Another RTX PRO 6000 Workstation
+Edition pod pooled three to eight servers per lane (first sweep of each dropped) with stock vLLM
+DFlash2 on the same pod. Output tok/s, code / math / chat:
+
+| Lane | Servers | 1 client | 8 clients | 8 clients against vLLM |
+|---|---:|---:|---:|---:|
+| Stock vLLM DFlash2 | 6 | 293.9 / 281.8 / 170.8 | 1,002.6 / 907.4 / 702.7 | |
+| Stock SGLang DFlash2 | 3 | 317.8 / 257.6 / 168.4 | 1,160.4 / 1,105.6 / 666.3 | +15.7 / +21.8 / −5.2% |
+| AX tree 32, state snapshots | 6 | 432.1 / 363.5 / 209.6 | 1,189.5 / 1,201.2 / 706.7 | +18.6 / +32.4 / +0.6% |
+| AX tree 32, replay chain rounds (SM120 defaults) | 8 | **436.1 / 366.6 / 211.5** | **1,403.7 / 1,340.6 / 826.2** | +40.0 / +47.7 / +17.6% |
+| AX GDN replay 8, SGLang verify kernels | 4 | 328.7 / 267.0 / 174.5 | 1,382.9 / 1,285.1 / 783.2 | +37.9 / +41.6 / +11.5% |
+| AX GDN replay 8 (SM120 defaults) | 8 | 335.8 / 272.8 / 178.9 | 1,350.0 / 1,291.3 / 802.3 | +34.6 / +42.3 / +14.2% |
+
+Mean request time of the tree server at eight clients fell 13.2 / 11.5 / 14.8% (607.0 / 692.9 /
+1,129.6 ms, against 908.7 / 1,071.3 / 1,333.0 ms for vLLM). Eight-client tok/s of a sweep depends on
+when its last request ends, so compare lanes on request time: the replay route's code cell ranged
+1,184–1,446 tok/s between its eight servers. One-client greedy outputs matched
+the snapshot tree on 24/24 prompts on all eight servers, and peak GPU memory fell from 42,110 to
+31,954 MiB. The SM120 defaults also turn on `AX_GDN_VERIFY_TILES`, `AX_GDN_VERIFY_VIEWS` and
+`AX_GDN_VERIFY_CONV` for replay launches. FlashInfer GDN prefill with the pool and graph settings
+changed one-client outputs (6/24 equal) and cost the tree 4.0% on math and 4.9% on chat at one client,
+so those stay SM100-only.
+[Tree replay report](../results/rtx_pro_6000_tree_replay/REPORT.md)
+
 ## GeForce RTX 5090 · Qwen3.8-27B NVFP4
 
 Stock AR, stock DFlash2 and AX Engine ran on one 32 GB RTX 5090 with

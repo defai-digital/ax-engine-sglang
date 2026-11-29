@@ -183,8 +183,8 @@ AX_DRAFT_VERIFY_WIDTHS = (2, 4, 8)
 
 def _plan_gdn_chain_replay(result, args, environ, target, drafter, capability):
     feature = "AX_GDN_CHAIN_REPLAY=1"
-    if (getattr(args, "speculative_algorithm", None) or "").upper() != "DFLASH":
-        raise LaunchConfigError(f"{feature} requires --speculative-algorithm DFLASH")
+    if (getattr(args, "speculative_algorithm", None) or "").upper() not in ("DFLASH", TREE_ALGORITHM):
+        raise LaunchConfigError(f"{feature} requires --speculative-algorithm DFLASH or {TREE_ALGORITHM}")
     # Width eight is the validated route. Width sixteen is experimental: the KV graph, direct
     # writer and plan reuse options check for eight themselves and leave a wider block to SGLang.
     width = getattr(args, "speculative_num_draft_tokens", None)
@@ -357,6 +357,59 @@ def _plan_gdn_flashinfer_prefill(result: Plan, args, environ: Mapping[str, str],
         "flashinfer", "Gated-DeltaNet prefill on SM100: FlashInfer measured faster than the Triton chunk kernels")
 
 
+def _plan_gdn_verify_sm120(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
+                           capability: tuple[int, int] | None, replay: bool) -> None:
+    """The SM100 verify tiles, projection views and one-store verify conv for GDN replay on SM120.
+
+    All three act on the ReplaySSM ring verify, so they apply only with AX_GDN_CHAIN_REPLAY. On an RTX PRO
+    6000 (27B NVFP4, eight servers against four) they lowered the mean request time of the replay route
+    2.1 / 2.1 / 2.5% at one client (code / math / chat) and 0.6 / 1.5 / 2.4% at eight, and of the tree
+    server's replay chain rounds -0.8 / 3.0 / 2.9% at eight (eight servers against two). One-client greedy
+    outputs did not change on either route (24 / 24 prompts on every server); the ring tile sums in
+    another order, so outputs can differ in fp32 rounding (results/rtx_pro_6000_tree_replay)."""
+    algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
+    if (capability is None or capability[0] != 12 or not replay or algorithm not in ("DFLASH", TREE_ALGORITHM)
+            or not gdn_shape(target or {}) or gdn_head_dims(target or {}) != (128, 128)
+            or parity_requested(environ)):
+        return
+    for name, what in (("AX_GDN_VERIFY_TILES", "the narrower ring and conv tiles (the ring tile changes fp32 "
+                                               "summation order)"),
+                       ("AX_GDN_VERIFY_VIEWS", "projection views replace a per-layer copy"),
+                       ("AX_GDN_VERIFY_CONV", "the chain verify conv stores each window column once")):
+        result.default_env(environ, name, "1", f"GDN replay verify on SM120: {what}")
+
+
+def _plan_tree_replay_sm120(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
+                            drafter: Mapping | None, capability: tuple[int, int] | None) -> bool:
+    """Whether the tree server's chain rounds use GDN replay by default (SM120, multi-user tree launch).
+
+    A tree server keeps one state snapshot per chain position and slot for its chain rounds: 10.1 GB at
+    eight slots on Qwen3.8-27B, written on every verify. With AX_GDN_CHAIN_REPLAY the chain rounds write the
+    ReplaySSM ring and fold the accepted prefix instead, and tree rounds are unchanged (the fused tree
+    verify already writes the accepted state itself under AX_SSM_POSITIONS). On an RTX PRO 6000 (27B
+    NVFP4, tree 32, chain width 8, two servers against six) the eight-client mean request time fell
+    13.9 / 8.7 / 12.3% (code / math / chat), one-client greedy outputs were identical on 24 / 24 prompts,
+    and the server used 9.9 GB less (results/rtx_pro_6000_tree_replay). Measured on SM120 only, so
+    other GPUs keep the snapshots unless AX_GDN_CHAIN_REPLAY=1 is set."""
+    algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
+    if (capability is None or capability[0] != 12 or algorithm != TREE_ALGORITHM or parity_requested(environ)
+            or environ.get("AX_GDN_CHAIN_REPLAY") not in (None, "")      # set either way by the user
+            or route_of(algorithm, environ) != "tree" or not _int_env(environ, "AX_SSM_POSITIONS")
+            or environ.get("FC1_FUSED", "1") != "1" or environ.get("AX_BTREE") not in (None, "", "0")
+            or environ.get("AX_CHAIN_ATTN") or environ.get("AX_CHAIN_WIDTH") != "8"
+            or environ.get("AX_GDN_RECURRENT_VERIFY") == "1" or environ.get("AX_GDN_UNPACKED_DECODE") == "1"
+            or (getattr(args, "max_running_requests", None) or 1) < 2):
+        return False
+    try:   # the replay launch rules decide; a launch they refuse keeps the snapshots
+        _plan_gdn_chain_replay(Plan(), args, {**environ, "AX_GDN_CHAIN_REPLAY": "1"}, target, drafter, capability)
+    except LaunchConfigError:
+        return False
+    result.default_env(environ, "AX_GDN_CHAIN_REPLAY", "1",
+                       "tree server on SM120: chain rounds fold the accepted prefix instead of keeping "
+                       "state snapshots (10 GB less at eight slots; tree rounds unchanged)")
+    return True
+
+
 def _plan_gdn_verify_sm100(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
                            capability: tuple[int, int] | None) -> None:
     """Narrower verify tiles and projection views for the fp32-state GDN DFlash verify on SM100.
@@ -450,10 +503,15 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
         _plan_gdn_flashinfer_prefill(result, args, environ, target, capability)
         _plan_gdn_verify_sm100(result, args, environ, target, capability)
         _plan_gdn_prefill_sm100(result, args, environ, target, capability)
-    if environ.get("AX_GDN_CHAIN_REPLAY") == "1":
+    replay = environ.get("AX_GDN_CHAIN_REPLAY") == "1"
+    if environ.get("AX_AUTO_DEFAULTS", "1") != "0":
+        replay = _plan_tree_replay_sm120(result, args, environ, target, drafter, capability) or replay
+        _plan_gdn_verify_sm120(result, args, environ, target, capability, replay)
+    if replay:
         _plan_gdn_chain_replay(result, args, environ, target, drafter, capability)
         _plan_b12x_down128(result, args, environ, target, target_quant, capability)
-        return result
+        if (getattr(args, "speculative_algorithm", None) or "").upper() != TREE_ALGORITHM:
+            return result   # the tree server goes on to its own defaults; replay serves its chain rounds
     if environ.get("AX_AUTO_DEFAULTS", "1") == "0":
         return result
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
