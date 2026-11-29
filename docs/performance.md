@@ -901,7 +901,7 @@ NVFP4 run used 12 prompts per family with a 512-token output limit. The
 BF16 run used eight prompts per family with a 384-token limit. Each cell
 gives code / math / chat output tok/s for that checkpoint's workload.
 
-![On Jetson Thor, the AX Engine tree has the highest measured code and math throughput in each BF16 and NVFP4 panel and ties Edge-LLM DDTree 32 on chat.](figures/jetson-thor-27b-throughput.svg)
+![On Jetson Thor, the AX Engine tree has the highest measured code and math throughput in each BF16 and NVFP4 panel, and is level with Edge-LLM DDTree 32 on chat.](figures/jetson-thor-27b-throughput.svg)
 
 | Route | NVFP4 | BF16 |
 |---|---:|---:|
@@ -909,23 +909,73 @@ gives code / math / chat output tok/s for that checkpoint's workload.
 | Edge-LLM AR | 13.3 / 13.3 / 13.3 | 4.7 / 4.7 / 4.7 |
 | Stock SGLang MTP3 | 36.2 / 35.2 / 27.0 | 13.5 / 12.9 / 9.9 |
 | Edge-LLM MTP3 | 39.1 / 37.3 / 28.4 | 13.8 / 12.9 / 10.2 |
-| Edge-LLM DFlash2 chain 8 | 73.0 / 65.7 / 34.5 | 30.1 / 25.1 / 14.0 |
-| Edge-LLM DDTree 32 (`draft_top_k` 4) | 71.4 / 68.8 / **44.2** | 30.1 / 28.8 / 18.2 |
+| Edge-LLM DFlash2 chain 8 | 71.3 / 62.8 / 35.1 | 30.1 / 25.1 / 14.0 |
+| Edge-LLM DDTree 32 (`draft_top_k` 4) | 70.6 / 68.7 / 43.7 | 30.1 / 28.8 / 18.2 |
 | Stock vLLM DFlash2 chain 8 | 65.9 / 57.6 / 33.1 | 28.7 / 24.4 / 13.6 |
-| Stock SGLang + DFlash2 chain 16 | 93.0 / 73.5 / 30.6 | 43.1 / 29.6 / 12.5 |
-| SGLang + ax-engine-sglang tree 32 | **106.1 / 92.1** / 43.1 | **47.5 / 37.6 / 18.3** |
+| Stock SGLang + DFlash2 chain 16 | 93.7 / 73.5 / 30.8 | 43.1 / 29.6 / 12.5 |
+| SGLang + ax-engine-sglang tree 32 | **108.8 / 93.8 / 44.3** | **47.5 / 37.6 / 18.3** |
+| SGLang + ax-engine-sglang tree 32, `--attention-backend triton` | 112.2 / 93.8 / 47.0 | not run |
 
 Edge-LLM's AR matched stock SGLang AR and its MTP3 ran 0–8% faster. Its
 DFlash2 chain verifies the drafter's `block_size` of 8 tokens per round,
-against SGLang's 16. The add-on's tree 32 ran 1.49 / 1.34 / 0.98 times as
-fast as Edge-LLM's DDTree 32 on NVFP4 and 1.58 / 1.31 / 1.01 times on BF16.
+against SGLang's 16. The NVFP4 rows for stock chain 16, both Edge-LLM
+DFlash2 routes and tree 32 are the November 29 rerun on Thor-02, one host
+and one day; the tree 32 row is the mean of two servers (109.4 / 94.0 /
+44.4 and 108.1 / 93.6 / 44.2). The add-on's tree 32 ran 1.54 / 1.37 / 1.01
+times as fast as Edge-LLM's DDTree 32 on NVFP4 and 1.58 / 1.31 / 1.01 times
+on BF16. The chat differences are within the spread between two servers
+of one launch. With Triton attention the NVFP4 tree ran 1.59 / 1.37 / 1.08 times
+as fast, with greedy outputs that differ from the FlashInfer server's.
+Edge-LLM returned the first token in 120–132 ms against 190–206 ms. The
+earlier runs (November 19 for SGLang, November 25 for Edge-LLM) gave 106.1 /
+92.1 / 43.1 for tree 32, 93.0 / 73.5 / 30.6 for stock chain 16, 71.4 / 68.8
+/ 44.2 for DDTree 32 and 73.0 / 65.7 / 34.5 for Edge-LLM chain 8.
 Stock vLLM `0.34.0rc1.dev1105+g2f170a0fe` ran the same drafter with
-`num_speculative_tokens: 7`. It accepted 7.6 / 6.2 / 3.5 tokens per verify
-on NVFP4, but this build runs speculative verification on Thor without CUDA
-graphs. Tree 32 ran 1.61 / 1.60 / 1.30 times as fast on NVFP4 and
-1.66 / 1.54 / 1.35 times on BF16. Stock vLLM refuses Flash Next with
-DFlash2.
+`num_speculative_tokens: 7` on November 25. It accepted 7.6 / 6.2 / 3.5
+tokens per verify on NVFP4, but this build runs speculative verification on
+Thor without CUDA graphs. Tree 32 ran 1.65 / 1.63 / 1.34 times as fast on
+NVFP4 and 1.66 / 1.54 / 1.35 times on BF16. Stock vLLM refuses Flash Next
+with DFlash2.
 [Edge-LLM setup and failed lanes](../results/edgellm_thor/REPORT.md) · [Stock vLLM lanes](../results/cross_engine_2026-11-25/REPORT.md#jetson-thor-qwen38-27b-dflash2)
+
+### One to eight clients
+
+After 0.6.3 the launch defaults on SM110 give the tree server replay chain
+rounds, one 32-node tree per request for two to eight grouped greedy
+requests (`AX_BTREE=min(8, --max-running-requests)`) and the ring verify
+kernels. The kernels act on chain rounds only and were measured separately
+(+1.1% to +2.4% on AX GDN replay 8); the servers below ran without them.
+Thor-02, NVFP4, eight slots, 128 output tokens per request, eight
+prompts per family at one client and 24 otherwise, two sweeps per server
+with the first dropped. Each cell is code / math / chat output tok/s.
+
+![On one Jetson Thor the AX tree server with batched trees leads stock vLLM DFlash2 and stock SGLang DFlash2 on every workload from one to eight clients.](figures/jetson-thor-27b-nvfp4-serving-retest.svg)
+
+| Lane | Servers | 1 client | 2 clients | 4 clients | 8 clients |
+|---|---:|---:|---:|---:|---:|
+| Stock vLLM DFlash2 | 2 | 58.2 / 48.2 / 30.1 | 85.4 / 86.6 / 49.6 | 138.4 / 156.1 / 88.0 | 191.5 / 238.5 / 146.3 |
+| Stock SGLang DFlash2 | 2 | 58.9 / 50.6 / 31.5 | 87.1 / 86.7 / 53.9 | 131.6 / 145.6 / 87.7 | 185.8 / 200.9 / 124.1 |
+| AX tree 32, 0.6.3 default | 1 | 89.4 / 75.8 / 41.8 | 98.5 / 89.9 / 51.5 | 141.2 / 145.8 / 86.6 | 203.7 / 215.5 / 128.8 |
+| AX tree 32, SM110 defaults | 3 | **90.6 / 76.6 / 42.4** | **124.3 / 122.0 / 65.5** | **214.3 / 200.8 / 104.1** | **313.5 / 313.6 / 161.8** |
+
+Mean request time (positive is faster):
+
+| Comparison | 1 client | 2 clients | 4 clients | 8 clients |
+|---|---:|---:|---:|---:|
+| SM110 defaults against stock vLLM DFlash2 | +55.8 / +59.0 / +41.1% | +44.8 / +41.7 / +31.6% | +39.7 / +27.7 / +21.7% | +36.8 / +27.0 / +16.3% |
+| SM110 defaults against stock SGLang DFlash2 | +53.8 / +51.3 / +34.8% | +40.7 / +39.0 / +21.9% | +46.2 / +36.9 / +20.9% | +48.3 / +42.5 / +27.0% |
+| SM110 defaults against the 0.6.3 default | +1.3 / +1.1 / +1.5% | +30.1 / +36.8 / +27.7% | +44.2 / +37.6 / +22.3% | +45.6 / +41.5 / +27.0% |
+| 0.6.3 default against stock vLLM DFlash2 | +53.8 / +57.4 / +39.0% | +11.2 / +3.6 / +3.1% | −3.1 / −7.2 / −0.5% | −6.1 / −10.3 / −8.4% |
+
+One-client outputs are identical to the 0.6.3 default on 24 of 24 prompts.
+The lowest available memory during a lane was 82.8–84.1 GB against 74.1 GB.
+Thor-01 reproduced the eight-slot rows within 2%, apart from code at eight
+clients with the defaults (304.1 tok/s), and with four slots the
+defaults (`AX_BTREE=4`) were +27.5 / +34.4 / +25.0% at two clients and
++41.5 / +35.0 / +20.2% at four against the 0.6.3 default. The mixed and
+stress check (600 requests, 0 errors) and the radix cache check (48 of 48
+checkpoints) passed at four and eight slots.
+[Thor batched trees](../results/thor_batched_trees/REPORT.md)
 
 The Thor report also records Qwen3.5-9B BF16 with the original DFlash
 drafter. Its FlashInfer follow-up changed host load, and the chain lane

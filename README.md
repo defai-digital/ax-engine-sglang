@@ -516,13 +516,34 @@ was 69 / 68 / 44 ms at one request against 41 / 40 / 31 ms.
 
 #### Qwen3.8-27B NVFP4
 
-On one Jetson Thor, tree 32 reached 106.1 / 92.1 / 43.1 tok/s. It led
-Edge-LLM DDTree 32 (71.4 / 68.8 / 44.2) on code and math and was within 3%
-on chat.
+On one Jetson Thor, tree 32 reached 108.8 / 93.8 / 44.3 tok/s for one
+request at a time. TensorRT Edge-LLM DDTree 32 reached 70.6 / 68.7 / 43.7 on
+the same host and day: the tree leads by 54% on code and 37% on math and is
+level on chat (1% ahead, within the spread between two servers). With
+`--attention-backend triton` the tree reached 112.2 / 93.8 / 47.0, 8% ahead
+on chat, with different greedy outputs.
 
 ![Jetson Thor Qwen3.8-27B NVFP4 throughput for stock SGLang, stock vLLM, TensorRT Edge-LLM, and the add-on by prompt family.](docs/figures/jetson-thor-27b-nvfp4-throughput.svg)
 
-[Jetson Thor](docs/performance.md#jetson-thor-qwen38-27b)
+After 0.6.3, `main` gives the tree server on Thor replay chain rounds and
+one tree per request for two to eight grouped requests. With eight slots,
+mean request time against stock vLLM DFlash2 on the same host (code / math /
+chat, positive is faster):
+
+| Clients | Stock SGLang DFlash2 | AX tree 32, 0.6.3 default | AX tree 32, batched trees |
+|---:|---:|---:|---:|
+| 1 | +1.3% / +5.1% / +4.7% | +53.8% / +57.4% / +39.0% | +55.8% / +59.0% / +41.1% |
+| 2 | +2.9% / +2.0% / +8.0% | +11.2% / +3.6% / +3.1% | +44.8% / +41.7% / +31.6% |
+| 4 | −4.4% / −6.7% / +0.7% | −3.1% / −7.2% / −0.5% | +39.7% / +27.7% / +21.7% |
+| 8 | −7.8% / −10.9% / −8.4% | −6.1% / −10.3% / −8.4% | +36.8% / +27.0% / +16.3% |
+
+Two vLLM and two stock SGLang servers, one server of the 0.6.3 default and
+three with batched trees; 128 output tokens per request. One-client outputs
+are the same as with the 0.6.3 default on 24 of 24 prompts.
+
+![Jetson Thor Qwen3.8-27B NVFP4 throughput at one to eight clients for stock SGLang, stock vLLM and the add-on.](docs/figures/jetson-thor-27b-nvfp4-serving-retest.svg)
+
+[Jetson Thor](docs/performance.md#jetson-thor-qwen38-27b) · [Thor batched trees](results/thor_batched_trees/REPORT.md)
 
 ### Exact outputs
 

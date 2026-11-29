@@ -527,15 +527,17 @@ def main():
                     "GPU's qualified FP8 tactics.",
     )
 
+    # NVFP4: the chain 16, tree 32 and both Edge-LLM DFlash2 rows are the same-day rerun of
+    # results/thor_batched_trees; AR, MTP3 and vLLM are the earlier runs.
     thor = [("Stock SGLang AR", SGLANG_LIGHT, "13.4 / 13.5 / 13.5", "4.6 / 4.6 / 4.6"),
             ("Edge-LLM AR", EDGE_LIGHT, "13.3 / 13.3 / 13.3", "4.7 / 4.7 / 4.7"),
             ("Stock SGLang MTP3", SGLANG, "36.2 / 35.2 / 27.0", "13.5 / 12.9 / 9.9"),
             ("Edge-LLM MTP3", EDGE, "39.1 / 37.3 / 28.4", "13.8 / 12.9 / 10.2"),
-            ("Edge-LLM DFlash2 chain 8", EDGE_MID, "73.0 / 65.7 / 34.5", "30.1 / 25.1 / 14.0"),
-            ("Edge-LLM DDTree 32", EDGE_DARK, "71.4 / 68.8 / 44.2", "30.1 / 28.8 / 18.2"),
+            ("Edge-LLM DFlash2 chain 8", EDGE_MID, "71.3 / 62.8 / 35.1", "30.1 / 25.1 / 14.0"),
+            ("Edge-LLM DDTree 32", EDGE_DARK, "70.6 / 68.7 / 43.7", "30.1 / 28.8 / 18.2"),
             ("Stock vLLM DFlash2 chain 8", VLLM, "65.9 / 57.6 / 33.1", "28.7 / 24.4 / 13.6"),
-            ("Stock SGLang DFlash2 chain 16", SGLANG_DARK, "93.0 / 73.5 / 30.6", "43.1 / 29.6 / 12.5"),
-            ("AX Engine tree 32", AX_DARK, "106.1 / 92.1 / 43.1", "47.5 / 37.6 / 18.3")]
+            ("Stock SGLang DFlash2 chain 16", SGLANG_DARK, "93.7 / 73.5 / 30.8", "43.1 / 29.6 / 12.5"),
+            ("AX Engine tree 32", AX_DARK, "108.8 / 93.8 / 44.3", "47.5 / 37.6 / 18.3")]
     bar_chart(
         OUT / "jetson-thor-27b-throughput.svg",
         title="Jetson Thor · Qwen3.8-27B",
@@ -558,7 +560,37 @@ def main():
         panels=[{"title": "NVFP4", "categories": WORKLOADS, "values": split(*[row[2] for row in thor])}],
         xlabel="Output tokens per second",
         description="Stock SGLang, stock vLLM, TensorRT Edge-LLM and the add-on on one Jetson Thor for NVFP4. "
-                    "The AX tree leads code and math and ties Edge-LLM DDTree 32 on chat.",
+                    "The AX tree leads on code and math and is 1% ahead of Edge-LLM DDTree 32 on chat.",
+    )
+
+    # results/thor_batched_trees: eight slots on Thor-02, vLLM and stock SGLang two servers, AX one and three.
+    bar_chart(
+        OUT / "jetson-thor-27b-nvfp4-serving-retest.svg",
+        title="Jetson Thor · Qwen3.8-27B NVFP4 · one to eight clients",
+        subtitle="128 greedy output tokens per request · 8 slots · 8 prompts at C1, 24 otherwise per workload · "
+                 "same host",
+        series=[("Stock SGLang DFlash2", SGLANG), ("Stock vLLM DFlash2", VLLM), ("AX tree 32, 0.6.3 default", AX),
+                ("AX tree 32, batched trees", AX_DARK)],
+        panels=[
+            vs_vllm({"title": "1 concurrent client", "categories": WORKLOADS,
+             "values": split("58.9 / 50.6 / 31.5", "58.2 / 48.2 / 30.1", "89.4 / 75.8 / 41.8",
+                             "90.6 / 76.6 / 42.4")}),
+            vs_vllm({"title": "2 concurrent clients", "categories": WORKLOADS,
+             "values": split("87.1 / 86.7 / 53.9", "85.4 / 86.6 / 49.6", "98.5 / 89.9 / 51.5",
+                             "124.3 / 122.0 / 65.5")}),
+            vs_vllm({"title": "4 concurrent clients", "categories": WORKLOADS,
+             "values": split("131.6 / 145.6 / 87.7", "138.4 / 156.1 / 88.0", "141.2 / 145.8 / 86.6",
+                             "214.3 / 200.8 / 104.1")}),
+            vs_vllm({"title": "8 concurrent clients", "categories": WORKLOADS,
+             "values": split("185.8 / 200.9 / 124.1", "191.5 / 238.5 / 146.3", "203.7 / 215.5 / 128.8",
+                             "313.5 / 313.6 / 161.8")}),
+        ],
+        xlabel="End-to-end output tokens per second · labels: change against stock vLLM · each panel has its own scale",
+        share_scale=False, headroom=0.62,
+        note="Batched trees: replay chain rounds and one 32-node tree per request for two to eight grouped requests "
+             "(the SM110 launch defaults after 0.6.3).",
+        description="On one Jetson Thor the AX tree server with batched trees leads stock vLLM DFlash2 and stock "
+                    "SGLang DFlash2 on every workload from one to eight clients.",
     )
 
     bar_chart(

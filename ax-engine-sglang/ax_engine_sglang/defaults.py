@@ -367,9 +367,9 @@ def _plan_gdn_verify_sm120(result: Plan, args, environ: Mapping[str, str], targe
     server's replay chain rounds -0.8 / 3.0 / 2.9% at eight (eight servers against two). One-client greedy
     outputs did not change on either route (24 / 24 prompts on every server); the ring tile sums in
     another order, so outputs can differ in fp32 rounding (results/rtx_pro_6000_tree_replay). On a Jetson
-    Thor (SM110, 27B NVFP4, four slots, two replay 8 servers against two) they lowered the mean request
-    time 1.1 / 1.1 / 1.4% at one client, 1.5 / 1.7 / 1.7% at two and 1.9 / 2.2 / 2.4% at four, with
-    one-client outputs unchanged on 24 / 24 prompts (results/thor_batched_trees)."""
+    Thor (SM110, 27B NVFP4, four slots, two replay 8 servers against two) the replay route was 1.1 / 1.1 /
+    1.4% faster by mean request time at one client, 1.5 / 1.7 / 1.7% at two and 1.9 / 2.2 / 2.4% at four,
+    with one-client outputs unchanged on 24 / 24 prompts (results/thor_batched_trees)."""
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
     if (capability is None or capability[0] not in (11, 12) or not replay
             or algorithm not in ("DFLASH", TREE_ALGORITHM)
@@ -406,9 +406,10 @@ def _plan_tree_replay(result: Plan, args, environ: Mapping[str, str], target: Ma
     takes the default with AX_CHAIN_ATTN too, which SM120 did not measure.
 
     On a Jetson Thor (SM110, 27B NVFP4, tree 32, four slots, two servers against two) replay chain rounds
-    lowered the mean request time 4.8 / 5.3 / 6.1% at two clients and 9.7 / 10.5 / 11.9% at four, and 19.0 /
-    20.7 / 24.0% at eight clients with eight slots (one server each); one client was within 1%, outputs
-    were identical on 24 / 24 prompts, and the server used about 10 GB less (results/thor_batched_trees).
+    were 4.8 / 5.3 / 6.1% faster by mean request time at two clients and 9.7 / 10.5 / 11.9% at four, and
+    19.0 / 20.7 / 24.0% at eight clients with eight slots (one server each); one client was within 1%,
+    outputs were identical on 24 / 24 prompts, and the server used about 10 GB less
+    (results/thor_batched_trees).
 
     On an H200 replay chain rounds were faster at eight clients and slower at two
     (results/h200_tree_replay), so SM90 and other GPUs keep the snapshots unless AX_GDN_CHAIN_REPLAY=1 is
@@ -469,9 +470,10 @@ def _plan_btree(result: Plan, args, environ: Mapping[str, str], capability: tupl
             or environ.get("FC1_TREE_N", "32") not in ("16", "32")
             or environ.get("AX_TREE_SAMPLING") == "1" or environ.get("AX_BTREE_NATIVE") == "1"):
         return
-    result.default_env(environ, "AX_BTREE", min(BTREE_MAX, slots),
-                       f"tree server on SM{capability[0]}0 with replay: two to eight greedy requests get one "
-                       "tree each instead of a chain round (AX_BTREE=0 keeps chain rounds)")
+    batch = min(BTREE_MAX, slots)
+    result.default_env(environ, "AX_BTREE", batch,
+                       f"tree server on SM{capability[0]}0 with replay: a greedy batch of 2 to {batch} requests "
+                       "gets one tree each instead of a chain round (AX_BTREE=0 keeps chain rounds)")
 
 
 def _plan_gdn_verify_sm100(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,

@@ -482,6 +482,10 @@ class StockRouteDefaultsTests(unittest.TestCase):
             self.assertIn("SM110", result.env[name][1])
         self.assertNotIn("AX_GDN_PREFILL_POOL", env)                 # SM100 only
         self.assertNotIn("fp4_gemm_runner_backend", result.args)     # no cute-dsl mm_fp4 on SM110
+        nvfp4 = plan(args(**launch), dict(tree_env), QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+        self.assertEqual((env_of(nvfp4)["AX_GDN_CHAIN_REPLAY"], env_of(nvfp4)["AX_BTREE"]), ("1", "4"))
+        self.assertNotIn("fp4_gemm_runner_backend", nvfp4.args)      # the NVFP4 replay tree keeps CUTLASS
+        self.assertIn("2 to 4", result.env["AX_BTREE"][1])
         replay = plan(args("DFLASH", speculative_num_draft_tokens=8, disable_radix_cache=True),
                       {"AX_GDN_CHAIN_REPLAY": "1"}, QWEN38_27B, DFLASH2, capability=(11, 0))
         self.assertEqual(env_of(replay)["AX_GDN_VERIFY_VIEWS"], "1")  # the standalone replay route too
