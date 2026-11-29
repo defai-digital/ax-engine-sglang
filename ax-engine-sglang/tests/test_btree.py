@@ -41,6 +41,79 @@ class BatchedTreeTests(unittest.TestCase):
         tokens = torch.cat((anchor.reshape(1), cand[ss, ci]))
         return tokens, parent_full, anc, depth, cidx
 
+    def assert_live_builder_round(self, builder, root):
+        sampler = builder.sampler
+        buffers = (sampler.fc1_cand, sampler.fc1_lat, sampler.fc1_tail)
+        before = tuple(buffer.clone() for buffer in buffers)
+        builder(root)
+        for view, buffer in zip((builder.cand, builder.lat, builder.tail), buffers):
+            self.assertEqual(view.data_ptr(), buffer.data_ptr())
+            self.assertEqual(view.shape[0], builder.bs)
+        names = ("tokens", "parent", "anc", "depth", "nxt", "sib", "cidx")
+        reference = SimpleNamespace(shape=builder.shape, nodes=builder.nodes, chain_first=builder.chain_first,
+                                    cand=builder.cand.clone(), lat=builder.lat.clone(), tail=builder.tail.clone(),
+                                    root=root.clone())
+        self.btree.BatchedLatticeBuilder.run(reference)
+        for name in names:
+            self.assertTrue(torch.equal(getattr(builder, name), getattr(reference, name)), name)
+        for current, saved in zip(buffers, before):
+            self.assertTrue(torch.equal(current, saved))
+
+    def test_builder_reads_live_sampler_buffers_without_copies(self):
+        for nodes in (16, 32, 64):
+            cand, lat, tail = self.lattices(nodes, 8)
+            sampler = SimpleNamespace(fc1_cand=cand, fc1_lat=lat, fc1_tail=tail,
+                                      _ax_lattice_buffers=(cand, lat, tail))
+            builders = {}
+            for index, bs in enumerate((2, 3, 8, 2, 3)):
+                fresh = self.lattices(nodes * 10 + index, 8)
+                for buffer, source in zip((cand, lat, tail), fresh):
+                    buffer.copy_(source)
+                before_construction = tuple(buffer.clone() for buffer in (cand, lat, tail))
+                if bs not in builders:
+                    builders[bs] = self.btree.BatchedLatticeBuilder(sampler, bs, nodes, graph=False)
+                for current, saved in zip((cand, lat, tail), before_construction):
+                    self.assertTrue(torch.equal(current, saved))
+                root = torch.arange(bs) + index * 100
+                with self.subTest(nodes=nodes, batch=bs, round=index):
+                    self.assert_live_builder_round(builders[bs], root)
+
+    def test_non_captured_builder_rebinds_and_checks_the_sampler(self):
+        cand, lat, tail = self.lattices(200, 4)
+        sampler = SimpleNamespace(fc1_cand=cand, fc1_lat=lat, fc1_tail=tail,
+                                  _ax_lattice_buffers=(cand, lat, tail))
+        builder = self.btree.BatchedLatticeBuilder(sampler, 3, 16, graph=False)
+        replacement = self.lattices(201, 4)
+        sampler.fc1_cand, sampler.fc1_lat, sampler.fc1_tail = replacement
+        sampler._ax_lattice_buffers = replacement
+        self.assert_live_builder_round(builder, torch.tensor([4, 5, 6]))
+        with self.assertRaisesRegex(RuntimeError, "draft sampler changed"):
+            builder.check_sampler(SimpleNamespace())
+
+    @unittest.skipIf(torch is None or not torch.cuda.is_available(), "needs CUDA")
+    def test_captured_builder_replays_live_buffers_and_rejects_rebinding(self):
+        for nodes in (16, 32):
+            cand, lat, tail = (tensor.cuda() for tensor in self.lattices(300 + nodes, 4))
+            sampler = SimpleNamespace(fc1_cand=cand, fc1_lat=lat, fc1_tail=tail,
+                                      _ax_lattice_buffers=(cand, lat, tail))
+            before_construction = tuple(buffer.clone() for buffer in (cand, lat, tail))
+            builder = self.btree.BatchedLatticeBuilder(sampler, 3, nodes)
+            for current, saved in zip((cand, lat, tail), before_construction):
+                self.assertTrue(torch.equal(current, saved))
+            for index in range(3):
+                fresh = self.lattices(400 + nodes + index, 4)
+                for buffer, source in zip((cand, lat, tail), fresh):
+                    buffer.copy_(source)
+                self.assert_live_builder_round(builder, torch.arange(3, device="cuda") + index)
+            root = torch.zeros(3, dtype=torch.long, device="cuda")
+            sampler._ax_lattice_buffers = tuple(buffer for buffer in sampler._ax_lattice_buffers)
+            with self.assertRaisesRegex(RuntimeError, "buffers changed"):
+                builder(root)
+            sampler._ax_lattice_buffers = (cand, lat, tail)
+            sampler.fc1_lat = sampler.fc1_lat.clone()
+            with self.assertRaisesRegex(RuntimeError, "buffers changed"):
+                builder(root)
+
     def test_each_request_gets_its_batch_one_tree(self):
         for nodes, spine, batch in ((16, False, 4), (8, False, 3), (16, True, 2), (12, False, 8)):
             cand, lat, tail = self.lattices(nodes + batch, batch)

@@ -21,7 +21,9 @@ def _verify_batched(w, batch, tokens, prefix, n, on_publish):
     if bs not in builders:
         builders[bs] = ax_btree.BatchedLatticeBuilder(w._draft_sampler, bs, n,
                                                       chain_first=__import__('os').environ.get('FC1_CHAIN_FIRST', '0') == '1')
-    tree, depth, parent, anc, nxt, sib = builders[bs](tokens[:, 0])
+    builder = builders[bs]
+    builder.check_sampler(w._draft_sampler)
+    tree, depth, parent, anc, nxt, sib = builder(tokens[:, 0])
     import fc1_fused
     if fc1_fused.KMAX > 1:   # the fused batched kernels read each request's tree from the context
         ctx = fc1_fused.ensure_context()

@@ -188,24 +188,53 @@ def lattice_logc_batched(lat, tail, temp=1.0, penalty=0.0, use_tail=True):
 
 class BatchedLatticeBuilder:
     """`ax_lattice.LatticeBuilder` for `bs` requests: one CUDA graph over the first `bs` rows of the
-    selector sampler's lattice buffers (written by this round's draft graph)."""
+    selector sampler's lattice buffers (written by this round's draft graph). The sampler buffers are
+    read in place; only the root needs a private copy. Captured and non-captured builders reject a
+    different sampler, and captured builders reject rebound or resized sampler storage."""
 
     def __init__(self, sampler, bs, nodes, chain_first=False, graph=True):
         self.sampler, self.bs, self.nodes, self.chain_first = sampler, bs, nodes, chain_first
         from ax_engine_sglang.ax_lattice import tree_shape
         self.shape = tree_shape()
-        self.cand = torch.zeros_like(sampler.fc1_cand[:bs])
-        self.lat = torch.zeros_like(sampler.fc1_lat[:bs])
-        self.tail = torch.zeros_like(sampler.fc1_tail[:bs])
+        self.graph = None
+        self._bind()
         self.root = torch.zeros(bs, device=self.cand.device, dtype=torch.long)
+        self.cand = torch.zeros_like(self.cand)
+        self.lat = torch.zeros_like(self.lat)
+        self.tail = torch.zeros_like(self.tail)
         self.lat.normal_()                                            # any finite values for warmup
         self.run()
-        self.graph = None
+        self._bind()
         if graph:
             torch.cuda.synchronize()
             self.graph = torch.cuda.CUDAGraph()
             with torch.cuda.graph(self.graph):
                 self.run()
+
+    def _bind(self):
+        s, bs = self.sampler, self.bs
+        buffers = (s.fc1_cand, s.fc1_lat, s.fc1_tail)
+        if any(buffer.shape[0] < bs for buffer in buffers):
+            raise ValueError(f"ax_btree: sampler buffers have fewer than {bs} rows")
+        self._buffers = buffers
+        self._buffer_tuple = getattr(s, "_ax_lattice_buffers", None)
+        self._signatures = tuple((tuple(buffer.shape), buffer.data_ptr()) for buffer in buffers)
+        self.cand, self.lat, self.tail = (buffer[:bs] for buffer in buffers)
+
+    def _check_bindings(self):
+        s = self.sampler
+        buffers = (s.fc1_cand, s.fc1_lat, s.fc1_tail)
+        signatures = tuple((tuple(buffer.shape), buffer.data_ptr()) for buffer in buffers)
+        if (getattr(s, "_ax_lattice_buffers", None) is not self._buffer_tuple
+                or any(current is not saved for current, saved in zip(buffers, self._buffers))
+                or signatures != self._signatures):
+            raise RuntimeError("ax_btree: sampler lattice buffers changed after CUDA graph capture; "
+                               "rebuild the draft and tree graphs together")
+
+    def check_sampler(self, sampler):
+        if sampler is not self.sampler:
+            raise RuntimeError("ax_btree: draft sampler changed after builder construction; "
+                               "rebuild the draft and tree graphs together")
 
     def run(self):
         temp, penalty, use_tail, lmax = self.shape
@@ -214,11 +243,11 @@ class BatchedLatticeBuilder:
          self.cidx) = build_trees(self.cand, c0, logc, self.root, self.nodes, self.chain_first, lmax=lmax)
 
     def __call__(self, root):
-        s, bs = self.sampler, self.bs
-        self.cand.copy_(s.fc1_cand[:bs])
-        self.lat.copy_(s.fc1_lat[:bs])
-        self.tail.copy_(s.fc1_tail[:bs])
-        self.root.copy_(root.reshape(bs))
+        if self.graph is None:
+            self._bind()
+        else:
+            self._check_bindings()
+        self.root.copy_(root.reshape(self.bs))
         if self.graph is None:
             self.run()
         else:
