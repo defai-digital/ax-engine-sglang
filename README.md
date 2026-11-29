@@ -56,12 +56,12 @@ The target model still decides every emitted token.
 
 Use Python 3.11 or 3.12 on Linux with a Hopper, Blackwell, or Jetson GPU
 and a CUDA 13-compatible driver. SGLang 0.5.23 is the reference runtime. Install the
-v0.6.2 wheel in a fresh virtual environment:
+v0.6.3 wheel in a fresh virtual environment:
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.2/ax_engine_sglang-0.6.2-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.3/ax_engine_sglang-0.6.3-py3-none-any.whl
 ```
 
 From a source checkout, use `python -m pip install ./ax-engine-sglang`.
