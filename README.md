@@ -33,7 +33,7 @@ specific to each runtime.
 - [What it accelerates](#what-it-accelerates)
 - [Supported platforms](#supported-platforms)
 - [GPU memory](#gpu-memory)
-- [Measured throughput](#measured-throughput): [B200](#b200) · [H200](#h200) · [RTX PRO 6000](#rtx-pro-6000) · [RTX 5090](#rtx-5090) · [Jetson Thor](#jetson-thor) · [Exact outputs](#exact-outputs)
+- [Measured throughput](#measured-throughput): [B200](#b200) · [Four B200s](#four-b200s) · [H200](#h200) · [RTX PRO 6000](#rtx-pro-6000) · [RTX 5090](#rtx-5090) · [Jetson Thor](#jetson-thor) · [Exact outputs](#exact-outputs)
 - [Repository](#repository)
 - [Contributing](#contributing)
 - [License](#license)
@@ -188,7 +188,9 @@ with the current launch defaults: Humming on SM90 except a recognized H100,
 FlashInfer GDN prefill and the verify kernels on SM100, and GDN replay for
 the tree server's chain rounds on SM120. Studies with 256, 512, or 1,024
 tokens, a different slot count, or a pooled prompt mix do not substitute
-for these rates. This section shows NVFP4 checkpoints only, by GPU and then
+for these rates. The four-B200 table is one prompt text at concurrency 32
+and 64, one server per GPU, and its tok/s do not substitute for the
+code / math / chat cells. This section shows NVFP4 checkpoints only, by GPU and then
 model (Flash Next before 27B). BF16 and FP8 results, the earlier matched
 corpus, the TensorRT-LLM comparison, and the kernel ablations are in
 [Serving performance](docs/performance.md).
@@ -261,6 +263,30 @@ An earlier pod compared every route at the previous launch defaults. The
 [Cross-engine rerun](results/cross_engine_2026-11-28/REPORT.md#b200) ·
 [GDN prefill report](results/b200_gdn_prefill/REPORT.md) ·
 [All B200 tables](docs/performance.md#b200--qwen38-27b)
+
+#### Four B200s
+
+One instance with four B200s, one server on each GPU, on 2026-11-29.
+Each batch sent the same 64 prompts and took exactly 128 greedy tokens.
+Throughput is 8,192 output tokens divided by batch wall time. The
+principal comparison is Flash Next NVFP4 with MTP3 and the QSA ring:
+three warmed stock and AX batches, and two warmed vLLM batches.
+
+| Clients | Stock SGLang MTP3 | AX MTP3 | Stock vLLM MTP3 | AX vs stock | AX vs vLLM |
+|---:|---:|---:|---:|---:|---:|
+| 32 | 2,474.3 | **2,682.6** | 1,971.9 | +8.4% | +36.0% |
+| 64 | 4,381.4 | **4,527.9** | 3,292.3 | +3.3% | +37.5% |
+
+A later four-run check on the same prompts put AX 3.9% behind stock at
+32 clients and 0.1% ahead at 64. The lead above is one warmed comparison,
+not a result that held on every batch.
+
+An earlier 27B NVFP4 pass on the same instance, at 32 clients, reached
+4,051.8 tok/s against 2,971.2 for stock SGLang and 3,691.1 for vLLM.
+At 64 clients the mean of three warmed AX runs was 5,055.5 against
+4,204.2 for stock. vLLM's fastest single run there was 4,880.8, so that
+cell is not the same kind of average.
+[Report, run lists, and rejected MTP and backend trials](results/b200_nvfp4_high_concurrency/REPORT.md)
 
 ### H200
 

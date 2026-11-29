@@ -187,6 +187,55 @@ Replay raised aggregate throughput by **10.1%**. A separate 256-token
 check matched all **64 of 64** stock greedy sequences.
 [Benchmark data and reproduction](decisions/2026-11-16-dual-attention-backend.md#recurrent-verification-with-accepted-prefix-replay-2026-11-20)
 
+### Four B200s, one server per GPU
+
+2026-11-29, one instance with four B200s. Each GPU ran one engine. This is
+not a tensor-parallel server. Every batch used the same 64 prompts
+(`Write one factual sentence about the integer {i} and whether it is prime.`),
+exactly 128 greedy tokens, and seed 42. Throughput is 8,192 output tokens
+divided by batch wall time. These rates are not code / math / chat cells
+and do not substitute for the tables above.
+
+The principal comparison is Qwen3.8-Flash-Next NVFP4, MTP3 (three steps,
+four draft tokens), 64 slots, the QSA pending-ring fix on AX, and the
+native `flashinfer_trtllm` MoE backend. Stock and AX are the mean of three
+already-warm batches. vLLM is the mean of two. The AX source was 5d19115
+plus f9bdd81.
+
+| Clients | Stock SGLang | AX Engine | vLLM | AX vs stock | AX vs vLLM |
+|---:|---:|---:|---:|---:|---:|
+| 32 | 2,474.30 | **2,682.64** | 1,971.94 | +8.42% | +36.04% |
+| 64 | 4,381.39 | **4,527.86** | 3,292.33 | +3.34% | +37.53% |
+
+A separate four-run confirmation averaged 2,661.26 for AX against 2,768.39
+for stock at 32 clients (−3.87%) and 4,612.09 against 4,606.06 at 64
+(+0.13%). Individual runs crossed in both directions. MTP4, MTP2, and
+`flashinfer_cutedsl` were tried and left out of this table.
+
+The earlier 27B NVFP4 pass on the same instance:
+
+| Clients | Stock SGLang | AX Engine | vLLM |
+|---:|---:|---:|---:|
+| 32 | 2,971.18 | **4,051.84** | 3,691.07 |
+| 64 | 4,204.16 | **5,055.47** | 4,880.84 |
+
+The 64-client stock and AX cells are the mean of the three warmed runs
+listed in the report (stock 4,225.38 / 4,032.97 / 4,354.14, AX 4,980.17 /
+5,260.27 / 4,925.96). The vLLM cell is that report's fastest single run,
+not a mean of the same shape.
+[Run lists, variance, and rejected trials](../results/b200_nvfp4_high_concurrency/REPORT.md)
+
+### AX Draft and compact MTP readout
+
+Independent AX Draft serving on one B200 stayed below DFlash2 on the
+recorded workloads. The widest later check, two-row drafts after expanded
+training, reached 838.81 tok/s at eight clients against 1,336.81 for
+DFlash2 and 884.85 for direct greedy. The fitted 49,152-row head was timed
+only as a readout: 0.110 ms against 0.374–0.375 ms for the full projection
+on the same hidden states, over 2,660 teacher positions. End-to-end
+throughput for that fitted checkpoint was not measured.
+[AX Draft report](../results/ax_draft_b200/REPORT.md)
+
 ## RTX PRO 6000 · Qwen3.8-27B NVFP4
 
 ### Serving retest
@@ -429,9 +478,12 @@ width 16 at 411.9. The table switched widths at four live requests.
 
 ### Batched lattice trees
 
-Experimental and off by default. `AX_BTREE=4` with the fused GDN kernels
-gives each of two to four greedy requests its own 16-node DFlash2 lattice
-tree in one target pass. The run used 200 prompts and 256 output tokens.
+Experimental and off by default. The study below gave each of two to four
+greedy requests its own 16-node DFlash2 lattice tree in one target pass.
+The fused kernels now also run 32- and 64-node trees, including inside a
+tree server whose chain rounds use GDN replay, so one launch can keep the
+32-node tree for a single request and for a batch of 2–8. The run used 200
+prompts and 256 output tokens.
 `AX_TREE_TEMP=1.55` is the tree shape found by offline Optuna tuning.
 Output tok/s:
 
@@ -562,8 +614,9 @@ Output tok/s. Experimental and off by default.
 | AX tree 32 | **237.8** | 310.6 |
 | AX batched trees (`AX_BTREE=2`) | 220.2 | **370.6** |
 
-`AX_BTREE` keeps 16-node trees, so one server uses tree 32 for single
-requests or batched trees for two.
+That study kept 16-node batched trees. The fused kernels now also accept
+`FC1_TREE_N` 32 and 64, so one server can use tree 32 for a single request
+and for two live requests.
 [RTX 5090 results](../results/rtx_pro_6000_tree_width/REPORT.md#5-rtx-5090-low-concurrency)
 
 ### Experimental recurrent GDN replay
