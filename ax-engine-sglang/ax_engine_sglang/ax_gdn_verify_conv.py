@@ -182,8 +182,8 @@ def install():
     import torch
     from sglang.kernels.ops.mamba import causal_conv1d_triton as conv
 
-    if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] not in (10, 12):
-        raise RuntimeError(f"{FEATURE} is measured on SM100 and SM120 only")
+    if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] not in (10, 11, 12):
+        raise RuntimeError(f"{FEATURE} is measured on SM100, SM110 and SM120 only")
     kernel = conv._causal_conv1d_update_kernel
     missing = [name for name in ARGS if name not in kernel.arg_names]
     if missing:

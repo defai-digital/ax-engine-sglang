@@ -88,7 +88,7 @@ class TreeDefaultsTests(unittest.TestCase):
             (args(fp4_gemm_runner_backend="flashinfer_cutlass"), {}, QWEN38_27B_NVFP4, (12, 0)),   # explicit
             (args(), {}, QWEN38_27B_NVFP4, (10, 0)),     # SM100: auto already picks cute-dsl
             (args(), {}, QWEN38_27B_NVFP4, (9, 0)),      # SM90: Marlin
-            (args(), {}, QWEN38_27B_NVFP4, (11, 0)),     # Jetson Thor: not measured
+            (args(), {}, QWEN38_27B_NVFP4, (11, 0)),     # Jetson Thor: FlashInfer has no cute-dsl mm_fp4 for SM110
             (args(), {}, QWEN38_27B, (12, 0)),           # BF16 target
             (args("EAGLE", speculative_num_draft_tokens=None), {}, FLASH_NEXT, (12, 0)),   # MoE: not measured
         )
@@ -429,7 +429,7 @@ class StockRouteDefaultsTests(unittest.TestCase):
             self.assertIn("SM120", result.env[name][1])
         self.assertEqual((env["FC1_TREE_N"], env["AX_TREE_TEMP"], env["FC1_FUSED"]), ("32", "1.55", "1"))  # the tree defaults still apply
         cases = (
-            (launch, tree_env, (9, 0)),                                          # measured on SM100 and SM120
+            (launch, tree_env, (9, 0)),                                          # measured on SM100, SM110, SM120
             (launch, {**tree_env, "AX_GDN_CHAIN_REPLAY": "0"}, (12, 0)),         # opt-out
             (launch, {**tree_env, "AX_AUTO_DEFAULTS": "0"}, (12, 0)),
             (launch, {"AX_CHAIN_WIDTH": "8"}, (12, 0)),                          # tree rounds need AX_SSM_POSITIONS
@@ -465,6 +465,47 @@ class StockRouteDefaultsTests(unittest.TestCase):
                         capability=(9, 0))   # opt-in elsewhere: replay args and the tree defaults
         self.assertIs(explicit.args["enable_linear_replayssm_spec"][0], True)
         self.assertEqual(env_of(explicit)["FC1_TREE_N"], "32")
+
+    def test_sm110_tree_server_defaults_to_replay_and_batched_trees(self):
+        # Jetson Thor: the SM120 tree defaults (replay chain rounds, batched trees, ring verify kernels).
+        launch = dict(max_running_requests=4, disable_radix_cache=True)
+        tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        result = plan(args(**launch), dict(tree_env), QWEN38_27B, DFLASH2, capability=(11, 0))
+        env = env_of(result)
+        self.assertEqual((env["AX_GDN_CHAIN_REPLAY"], env["AX_BTREE"]), ("1", "4"))
+        self.assertIn("SM110", result.env["AX_GDN_CHAIN_REPLAY"][1])
+        self.assertIn("SM110", result.env["AX_BTREE"][1])
+        self.assertIs(result.args["enable_linear_replayssm_spec"][0], True)
+        self.assertEqual((env["FC1_TREE_N"], env["AX_TREE_TEMP"], env["FC1_FUSED"]), ("32", "1.55", "1"))
+        for name in ("AX_GDN_VERIFY_TILES", "AX_GDN_VERIFY_VIEWS", "AX_GDN_VERIFY_CONV"):
+            self.assertEqual(env[name], "1")
+            self.assertIn("SM110", result.env[name][1])
+        self.assertNotIn("AX_GDN_PREFILL_POOL", env)                 # SM100 only
+        self.assertNotIn("fp4_gemm_runner_backend", result.args)     # no cute-dsl mm_fp4 on SM110
+        replay = plan(args("DFLASH", speculative_num_draft_tokens=8, disable_radix_cache=True),
+                      {"AX_GDN_CHAIN_REPLAY": "1"}, QWEN38_27B, DFLASH2, capability=(11, 0))
+        self.assertEqual(env_of(replay)["AX_GDN_VERIFY_VIEWS"], "1")  # the standalone replay route too
+        self.assertNotIn("AX_BTREE", replay.env)
+        eight = plan(args(**{**launch, "max_running_requests": 8}), dict(tree_env), QWEN38_27B, DFLASH2,
+                     capability=(11, 0))
+        self.assertEqual(env_of(eight)["AX_BTREE"], "8")
+        kept = plan(args(**launch), {**tree_env, "AX_BTREE": "0"}, QWEN38_27B, DFLASH2, capability=(11, 0))
+        self.assertEqual(env_of(kept)["AX_GDN_CHAIN_REPLAY"], "1")       # AX_BTREE=0 keeps replay chain rounds
+        self.assertNotIn("AX_BTREE", kept.env)
+        for options, environ in ((launch, {**tree_env, "AX_GDN_CHAIN_REPLAY": "0"}),
+                                 (launch, {**tree_env, "AX_AUTO_DEFAULTS": "0"}),
+                                 (launch, {**tree_env, "AX_CHAIN_ATTN": "fa3"}),          # SM100 only
+                                 (launch, {**tree_env, "AX_TREE": "0"}),
+                                 (launch, {"AX_CHAIN_WIDTH": "8"}),                       # no state cap
+                                 ({**launch, "max_running_requests": 1}, tree_env),       # the one-request launch
+                                 ({**launch, "max_running_requests": None}, tree_env)):
+            with self.subTest(options=options, environ=environ):
+                result = plan(args(**options), dict(environ), QWEN38_27B, DFLASH2, capability=(11, 0))
+                self.assertNotIn("AX_GDN_CHAIN_REPLAY", result.env)
+                self.assertNotIn("AX_BTREE", result.env)
+        sixty_four = plan(args(**launch), {**tree_env, "FC1_TREE_N": "64"}, QWEN38_27B, DFLASH2, capability=(11, 0))
+        self.assertEqual(env_of(sixty_four)["AX_GDN_CHAIN_REPLAY"], "1")    # replay yes, batched 64-node trees no
+        self.assertNotIn("AX_BTREE", sixty_four.env)
 
     def test_sm100_tree_server_chain_rounds_default_to_replay(self):
         launch = dict(max_running_requests=8, chunked_prefill_size=8192)

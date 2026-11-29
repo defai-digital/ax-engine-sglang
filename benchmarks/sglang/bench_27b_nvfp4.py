@@ -131,7 +131,8 @@ def launch_config(args, lane):
 
 
 def wait_for_server(process, base_url, model_path, algorithm):
-    deadline = time.monotonic() + 1800
+    # AX_BENCH_READY_TIMEOUT (seconds): a first start on a Jetson Thor compiles kernels for over 30 minutes.
+    deadline = time.monotonic() + float(os.environ.get("AX_BENCH_READY_TIMEOUT", "1800"))
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise RuntimeError(f"SGLang exited with status {process.returncode}")

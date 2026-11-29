@@ -97,7 +97,7 @@ SGLang supports them. The add-on adds these routes.
 | Model | Measured precision | Add-on route |
 |---|---|---|
 | Qwen3.5-9B | BF16 | DFlash v1 tree on an eligible request |
-| Qwen3.8-27B dense | BF16 and NVFP4 | DFlash2 tree for one eligible request, and chain verification when requests are grouped. Accepted-prefix GDN replay is an experimental chain option; on SM100 and SM120 the tree server's chain rounds use it by default. `AX_BTREE` gives each request in a batch of 2–8 its own tree in one target pass; it is on by default on SM120 |
+| Qwen3.8-27B dense | BF16 and NVFP4 | DFlash2 tree for one eligible request, and chain verification when requests are grouped. Accepted-prefix GDN replay is an experimental chain option; on SM100, SM110 and SM120 the tree server's chain rounds use it by default. `AX_BTREE` gives each request in a batch of 2–8 its own tree in one target pass; it is on by default on SM110 and SM120 |
 | Qwen3.8-Flash-Next (Qwen4-Exp) | BF16 and NVFP4 | SGLang MTP plus a QSA pending-ring fix. This target does not expose the auxiliary states DFlash2 reads, so the tree is unavailable. BF16 needs two GPUs |
 
 A route is faster when the tokens accepted per target pass save more time
@@ -136,9 +136,9 @@ by compute capability:
 | Native FP4 GEMMs for NVFP4 checkpoints | SM100, SM110, SM120 | on SM90 the same checkpoint runs with 4-bit weights and 16-bit activations (Marlin, or Humming when installed) |
 | NVFP4 verify and GDN recurrent kernels | SM12x | off |
 | Gated-DeltaNet prefill launch defaults (`AX_GDN_PREFILL_*`) | SM100 | off |
-| Gated-DeltaNet verify launch defaults (`AX_GDN_VERIFY_*`) | SM100, and SM120 with GDN replay | off |
-| GDN replay for the tree server's chain rounds as a launch default | SM100, SM120 | the tree keeps state snapshots; `AX_GDN_CHAIN_REPLAY=1` opts in |
-| Batched trees for two to eight grouped requests as a launch default (`AX_BTREE`) | SM120 | chain rounds; `AX_BTREE=K` opts in |
+| Gated-DeltaNet verify launch defaults (`AX_GDN_VERIFY_*`) | SM100, and SM110 and SM120 with GDN replay | off |
+| GDN replay for the tree server's chain rounds as a launch default | SM100, SM110, SM120 | the tree keeps state snapshots; `AX_GDN_CHAIN_REPLAY=1` opts in |
+| Batched trees for two to eight grouped requests as a launch default (`AX_BTREE`) | SM110, SM120 | chain rounds; `AX_BTREE=K` opts in |
 
 The plugin also accepts SGLang 0.5.22 when its source anchors match. On
 0.5.22, supply the launch settings yourself. `AX_AUTO_DEFAULTS` fills them
