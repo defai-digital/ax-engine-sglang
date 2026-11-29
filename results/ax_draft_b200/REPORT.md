@@ -156,3 +156,16 @@ outputs relative to DFlash2. The parity gate remains open.
 The raw archive `same-pod-serving.tar.gz` contains per-request output
 IDs, timings, launch settings, and route-activity counts. Its SHA-256
 is `7b47485d2c238f0331dd4d5763fd461b09440df07f6ba7836366484e1f80e273`.
+
+## BF16 compact MTP readout on B200
+
+On one B200, the AX 98,479-row readout took 0.2724 ms at batch one. The 248,320-row projection took 0.3754 ms. A second process measured 0.2724 and 0.3754 ms. These CUDA events cover projection, greedy selection, and compact token-ID remapping, giving a 27.4% reduction in readout time. The benchmark used the same BF16 target matrix for both arms and PyTorch 2.8.0+cu129. Production MLX uses a quantized projection.
+
+The frozen 27B MTP block processed 2,660 next-token positions from 28 held-out CUDA teacher continuations. Its compact and full heads agreed at 2,619 positions. Compact matched 2,192 teacher tokens and full matched 2,190. This is a teacher-forced single-step comparison that omits prompt-side MTP history. The two additional matches do not establish improved general accuracy. The B200 measurement excludes transformer execution, verification and serving. End-to-end DFlash2 comparisons above apply to the earlier independent AX Draft checkpoint.
+
+```sh
+python benchmarks/sglang/probe_compact_mtp_readout.py \
+  "$BF16_PACK" "$TEACHER_CAPTURE" "$HOLDOUT_IDS" "$AX_READOUT_JSON" result.json
+```
+
+[Two-process CUDA measurements and prompt counts](compact-mtp-readout.json)

@@ -1,0 +1,182 @@
+"""Compare BF16 draft output projections on recorded CUDA teacher continuations."""
+
+import argparse
+import json
+from pathlib import Path
+from statistics import median
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+from safetensors import safe_open
+
+
+def load_tensor(pack, index, name):
+    with safe_open(pack / index[name], framework="pt", device="cpu") as reader:
+        return reader.get_tensor(name).to("cuda", dtype=torch.bfloat16)
+
+
+def mtp_states(record, hidden, embed, weights, cfg):
+    def norm(x, name):
+        scale = (1 + weights[name + ".weight"].float()).to(x.dtype)
+        return F.rms_norm(x, (x.size(-1),), scale, cfg["rms_norm_eps"])
+
+    def linear(x, name):
+        return F.linear(x, weights[name + ".weight"])
+
+    def rotary(x):
+        params = cfg["rope_parameters"]
+        dims = int(cfg["head_dim"] * params["partial_rotary_factor"])
+        freq = params["rope_theta"] ** (
+            -torch.arange(0, dims, 2, device=x.device).float() / dims
+        )
+        pos = torch.arange(x.size(1), device=x.device).float()
+        angle = (pos[:, None] * freq)[None, :, None, :]
+        left, right = x[..., :dims].float().chunk(2, dim=-1)
+        rotated = torch.cat(
+            [
+                left * angle.cos() - right * angle.sin(),
+                right * angle.cos() + left * angle.sin(),
+            ],
+            dim=-1,
+        )
+        return torch.cat([rotated.to(x.dtype), x[..., dims:]], dim=-1).transpose(1, 2)
+
+    tokens = torch.tensor(record["tokens"], device="cuda")
+    count = tokens.numel() - 1
+    h = torch.tensor(
+        hidden[record["row"] : record["row"] + count], device="cuda"
+    ).bfloat16()
+    x = linear(
+        torch.cat(
+            [
+                norm(embed[tokens[:-1]], "pre_fc_norm_embedding"),
+                norm(h, "pre_fc_norm_hidden"),
+            ],
+            dim=-1,
+        ),
+        "fc",
+    ).unsqueeze(0)
+    layer = "layers.0."
+    attn = layer + "self_attn."
+    z = norm(x, layer + "input_layernorm")
+    shape = (1, count, -1, cfg["head_dim"])
+    q, gate = (
+        linear(z, attn + "q_proj")
+        .view(1, count, cfg["num_attention_heads"], -1)
+        .chunk(2, -1)
+    )
+    q = rotary(norm(q, attn + "q_norm"))
+    k = rotary(norm(linear(z, attn + "k_proj").reshape(shape), attn + "k_norm"))
+    v = linear(z, attn + "v_proj").reshape(shape).transpose(1, 2)
+    attention = F.scaled_dot_product_attention(q, k, v, is_causal=True, enable_gqa=True)
+    output = attention.transpose(1, 2).reshape(1, count, -1) * gate.flatten(2).sigmoid()
+    x = x + linear(output, attn + "o_proj")
+    z = norm(x, layer + "post_attention_layernorm")
+    mlp = layer + "mlp."
+    x = x + linear(
+        F.silu(linear(z, mlp + "gate_proj")) * linear(z, mlp + "up_proj"),
+        mlp + "down_proj",
+    )
+    return norm(x.squeeze(0), "norm"), tokens[1:]
+
+
+@torch.inference_mode()
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for arg in ("pack", "teacher", "heldout_ids", "readout", "output"):
+        parser.add_argument(arg, type=Path)
+    args = parser.parse_args()
+    idx = json.loads((args.pack / "model.safetensors.index.json").read_text())[
+        "weight_map"
+    ]
+    cfg = json.loads((args.pack / "config.json").read_text())["text_config"]
+    model = json.loads(args.readout.read_text())
+    assert model["schema"] == "ax-qwen38-27b-mtp-readout-v1"
+    assert model["tokens"] == sorted(set(model["tokens"])) and len(
+        model["tokens"]
+    ) == len(model["bias"])
+    ids = torch.tensor(model["tokens"], device="cuda")
+    bias = torch.tensor(model["bias"], device="cuda")
+    head = load_tensor(args.pack, idx, "lm_head.weight")
+    embed = load_tensor(args.pack, idx, "model.language_model.embed_tokens.weight")
+    weights = {
+        k.removeprefix("mtp."): load_tensor(args.pack, idx, k)
+        for k in idx
+        if k.startswith("mtp.")
+    }
+    compact = head.index_select(0, ids).contiguous()
+    metadata = json.loads((args.teacher / "metadata.json").read_text())
+    hidden = np.memmap(
+        args.teacher / "states.f32",
+        dtype=np.float32,
+        mode="r",
+        shape=(metadata["rows"], metadata["hidden_size"]),
+    )
+    names = set(args.heldout_ids.read_text().splitlines())
+    states, targets, details = [], [], []
+    for line in (args.teacher / "sequences.jsonl").read_text().splitlines():
+        r = json.loads(line)
+        if r["id"] not in names:
+            continue
+        for j, token in enumerate(r["tokens"]):
+            if token in (248044, 248046):
+                r["tokens"] = r["tokens"][: j + 1]
+                break
+        if len(r["tokens"]) < 2:
+            continue
+        h, gold = mtp_states(r, hidden, embed, weights, cfg)
+        states.append(h)
+        targets.append(gold)
+        details.append({"id": r["id"], "positions": len(gold)})
+    x, gold = torch.cat(states), torch.cat(targets)
+
+    def full_fn(h):
+        return F.linear(h, head).argmax(dim=-1)
+
+    def short_fn(h):
+        return ids[(F.linear(h, compact).float() + bias).argmax(dim=-1)]
+
+    base = torch.cat([full_fn(batch) for batch in x.split(64)])
+    short = torch.cat([short_fn(batch) for batch in x.split(64)])
+    # Measure a single draft position including argmax and token-id remapping.
+    sample = x[:1]
+    timings = {"full": [], "compact": []}
+    for fn in (full_fn, short_fn):
+        for _ in range(10):
+            fn(sample)
+    torch.cuda.synchronize()
+    for repeat in range(8):
+        order = [("full", full_fn), ("compact", short_fn)]
+        for name, fn in order[:: 1 if repeat % 2 == 0 else -1]:
+            start, end = (
+                torch.cuda.Event(enable_timing=True),
+                torch.cuda.Event(enable_timing=True),
+            )
+            start.record()
+            for _ in range(40):
+                fn(sample)
+            end.record()
+            end.synchronize()
+            timings[name].append(start.elapsed_time(end) / 40)
+    result = dict(
+        device=torch.cuda.get_device_name(),
+        torch_version=torch.__version__,
+        batch=1,
+        dtype="bfloat16",
+        full_rows=len(head),
+        compact_rows=len(compact),
+        requests=details,
+        positions=len(gold),
+        full_correct=(base == gold).sum().item(),
+        compact_correct=(short == gold).sum().item(),
+        compact_matches_full=(short == base).sum().item(),
+        median_ms={k: median(v) for k, v in timings.items()},
+        timings_ms=timings,
+    )
+    args.output.write_text(json.dumps(result, indent=2) + "\n")
+    print({k: v for k, v in result.items() if k not in ("requests", "timings_ms")})
+
+
+if __name__ == "__main__":
+    main()
