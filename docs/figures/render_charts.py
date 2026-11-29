@@ -117,22 +117,23 @@ def main():
         OUT / "rtx-5090-27b-nvfp4-prefill-graph.svg",
         title="RTX 5090 · Qwen3.8-27B NVFP4 · one pod",
         subtitle="128 greedy output tokens per request · 8 prompts at one request, 24 at two per workload · "
-                 "two servers per lane · cute-dsl FP4 GEMMs",
+                 "2-5 servers per lane · cute-dsl FP4 GEMMs",
         series=[("Stock SGLang DFlash2", SGLANG), ("Stock vLLM DFlash2", VLLM), ("AX tree 32", AX),
                 ("AX GDN replay", AX_DARK)],
         panels=[
             vs_vllm({"title": "1 concurrent request", "categories": WORKLOADS,
-             "values": split("294.9 / 237.2 / 155.1", "245.3 / 213.6 / 173.1", "389.4 / 318.0 / 186.4",
-                             "317.0 / 259.4 / 160.3")}),
+             "values": split("352.4 / 287.2 / 172.8", "328.2 / 281.2 / 183.5", "458.8 / 372.1 / 221.2",
+                             "373.2 / 305.3 / 184.0")}),
             vs_vllm({"title": "2 concurrent requests", "categories": WORKLOADS,
-             "values": split("378.0 / 393.3 / 234.9", "316.2 / 345.9 / 231.2", "418.2 / 421.8 / 243.7",
-                             "402.9 / 405.5 / 255.7")}),
+             "values": split("473.9 / 475.8 / 284.0", "511.3 / 483.8 / 301.5", "646.0 / 655.0 / 356.4",
+                             "498.0 / 499.7 / 298.3")}),
         ],
         xlabel="End-to-end output tokens per second · labels: change against stock vLLM · same scale in both panels",
         headroom=0.34,
-        note="SGLang lanes use prefill CUDA graphs. First sweep of every server dropped (both engines).",
-        description="On one RTX 5090 the AX tree leads stock vLLM DFlash2 on every workload at one and two "
-                    "requests (+59/+49/+8% and +32/+22/+5%).",
+        note="AX tree 32: SM120 launch defaults (replay chain rounds; two requests get one tree each). "
+             "First sweep of every server dropped.",
+        description="On one RTX 5090 the AX tree server leads stock vLLM DFlash2 on every workload at one and "
+                    "two requests (+40/+32/+21% and +26/+35/+18%).",
     )
 
     bar_chart(
@@ -162,24 +163,24 @@ def main():
         OUT / "b200-27b-nvfp4-prefill-graph.svg",
         title="B200 · Qwen3.8-27B NVFP4 · one pod",
         subtitle="128 greedy output tokens per request · 8 prompts at C1, 24 at C8 per workload · "
-                 "two servers per lane · cute-dsl FP4 GEMMs",
+                 "AX and vLLM 4-5 servers · cute-dsl FP4 GEMMs",
         series=[("Stock SGLang DFlash2", SGLANG), ("Stock vLLM DFlash2", VLLM), ("AX tree 32", AX),
                 ("AX GDN replay", AX_DARK)],
         panels=[
             vs_vllm({"title": "1 concurrent client", "categories": WORKLOADS,
-             "values": split("692.7 / 581.7 / 370.2", "838.4 / 695.6 / 451.6", "945.6 / 766.5 / 459.1",
-                             "717.1 / 645.7 / 406.2")}),
+             "values": split("707.6 / 594.6 / 377.9", "748.2 / 624.6 / 412.3", "1,087.7 / 870.3 / 501.6",
+                             "858.7 / 761.3 / 470.7")}),
             vs_vllm({"title": "8 concurrent clients", "categories": WORKLOADS,
-             "values": split("2,271.3 / 1,976.9 / 1,329.0", "2,660.1 / 2,851.6 / 1,819.6",
-                             "2,634.3 / 2,551.6 / 1,538.8", "2,613.2 / 2,656.8 / 1,707.0")}),
+             "values": split("2,564.3 / 2,168.9 / 1,357.6", "2,080.3 / 2,190.7 / 1,449.6",
+                             "3,295.9 / 3,494.4 / 2,088.3", "3,087.0 / 3,434.8 / 2,128.8")}),
         ],
         xlabel="End-to-end output tokens per second · labels: change against stock vLLM",
         headroom=0.34,
-        note="AX lanes: launch defaults (one DFlash prefill admitted at a time, FlashInfer GDN prefill). "
-             "First sweep of every server dropped (both engines).",
+        note="AX lanes: SM100 launch defaults. The same vLLM build ran 9-27% faster on an earlier B200 pod. "
+             "First sweep of every server dropped.",
         share_scale=False,
-        description="On one B200 the AX tree leads stock vLLM DFlash2 on every workload at one client; at eight "
-                    "clients AX GDN replay is within 2-7% of vLLM.",
+        description="On one B200 the AX tree server and AX GDN replay lead stock vLLM DFlash2 on every workload "
+                    "at one and at eight clients.",
     )
 
     gdn_graph = [

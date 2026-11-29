@@ -147,7 +147,9 @@ class FusedTreeShapeTests(unittest.TestCase):
         for nodes in ("16", "32"):      # batched tree rounds write their accepted states themselves too
             batched = PluginConfig.from_env({**tree, "AX_BTREE": "4", "FC1_TREE_N": nodes})
             self.assertEqual((batched.btree, batched.gdn_chain_replay, batched.tree_nodes), (4, True, int(nodes)))
-        cases = ({"AX_SSM_POSITIONS": ""}, {"AX_TREE": "0"}, {"AX_CHAIN_ATTN": "fa3"},
+        private = PluginConfig.from_env({**tree, "AX_CHAIN_ATTN": "trtllm_mha"})   # chain rounds on private runners
+        self.assertEqual((private.gdn_chain_replay, private.chain_attention), (True, "trtllm_mha"))
+        cases = ({"AX_SSM_POSITIONS": ""}, {"AX_TREE": "0"}, {"AX_CHAIN_SCHEDULE": "8x31,8x1"},
                  {"AX_CHAIN_WIDTH": "16", "AX_CHAIN_GRAPH_WIDTHS": "16", "AX_CHAIN_DRAFT_WIDTHS": "",
                   "AX_SSM_POSITIONS": "16"})
         for extra in cases:

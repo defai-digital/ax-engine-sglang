@@ -35,6 +35,8 @@ TREE_ENV = {
 # and +2.7% (RTX 5090, tree 32) at one request (results/rtx_pro_6000_tree_width). Greedy outputs do
 # not change, only the accepted length. The parity and verified lanes were measured without it.
 LATTICE_TREE_TEMP = "1.55"
+# Largest decode batch the SM120 tree server serves with one tree per request (_plan_btree_sm120).
+BTREE_SM120 = 8
 # AX_NVFP4_VERIFY_PARITY=1: the settings of the measured RTX PRO 6000 parity lanes. The tree
 # values replace their TREE_ENV counterparts; the fused verifier has its own GDN arithmetic.
 PARITY_ENV = {"AX_GDN_UNPACKED_DECODE": "1"}
@@ -377,9 +379,9 @@ def _plan_gdn_verify_sm120(result: Plan, args, environ: Mapping[str, str], targe
         result.default_env(environ, name, "1", f"GDN replay verify on SM120: {what}")
 
 
-def _plan_tree_replay_sm120(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
-                            drafter: Mapping | None, capability: tuple[int, int] | None) -> bool:
-    """Whether the tree server's chain rounds use GDN replay by default (SM120, multi-user tree launch).
+def _plan_tree_replay(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
+                      drafter: Mapping | None, capability: tuple[int, int] | None) -> bool:
+    """Whether the tree server's chain rounds use GDN replay by default (SM100 and SM120, multi-user tree launch).
 
     A tree server keeps one state snapshot per chain position and slot for its chain rounds: 10.1 GB at
     eight slots on Qwen3.8-27B, written on every verify. With AX_GDN_CHAIN_REPLAY the chain rounds write the
@@ -387,14 +389,24 @@ def _plan_tree_replay_sm120(result: Plan, args, environ: Mapping[str, str], targ
     verify already writes the accepted state itself under AX_SSM_POSITIONS). On an RTX PRO 6000 (27B
     NVFP4, tree 32, chain width 8, two servers against six) the eight-client mean request time fell
     13.9 / 8.7 / 12.3% (code / math / chat), one-client greedy outputs were identical on 24 / 24 prompts,
-    and the server used 9.9 GB less (results/rtx_pro_6000_tree_replay). Measured on SM120 only, so
-    other GPUs keep the snapshots unless AX_GDN_CHAIN_REPLAY=1 is set."""
+    and the server used 9.9 GB less (results/rtx_pro_6000_tree_replay).
+
+    On a B200 (SM100; triton target attention, AX_CHAIN_ATTN=trtllm_mha chain rounds, FlashInfer GDN
+    prefill in the prefill graph) the tree server's mean request time against five AX replay 8 servers was
+    -7.6 / -6.5 / -13.1% at two clients and -15.6 / -14.6 / -18.0% at eight with the snapshots (two
+    servers), -2.1 / -1.0 / -4.3% and -3.2 / -4.1 / -4.5% with replay chain rounds (two servers), and
+    +2.3 / +2.7 / -0.3% and -0.2 / -2.0 / -2.9% with the ring verify kernels of _plan_gdn_verify_sm100 as
+    well (four servers), while one client stayed 26.7 / 14.4 / 6.6% ahead of replay 8 and used 10 GB less;
+    one-client greedy outputs were identical on 24 / 24 prompts (results/b200_tree_replay). SM100 therefore
+    takes the default with AX_CHAIN_ATTN too, which SM120 did not measure. On an H200 replay chain rounds
+    were faster at eight clients and slower at two (results/h200_tree_replay), so SM90 and other GPUs keep
+    the snapshots unless AX_GDN_CHAIN_REPLAY=1 is set."""
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
-    if (capability is None or capability[0] != 12 or algorithm != TREE_ALGORITHM or parity_requested(environ)
+    if (capability is None or capability[0] not in (10, 12) or algorithm != TREE_ALGORITHM or parity_requested(environ)
             or environ.get("AX_GDN_CHAIN_REPLAY") not in (None, "")      # set either way by the user
             or route_of(algorithm, environ) != "tree" or not _int_env(environ, "AX_SSM_POSITIONS")
             or environ.get("FC1_FUSED", "1") != "1" or environ.get("AX_BTREE_NATIVE") == "1"
-            or environ.get("AX_CHAIN_ATTN") or environ.get("AX_CHAIN_WIDTH") != "8"
+            or (environ.get("AX_CHAIN_ATTN") and capability[0] != 10) or environ.get("AX_CHAIN_WIDTH") != "8"
             # every chain graph and draft width, as the replay rule of PluginConfig requires
             or any(width != "8" for name in ("AX_CHAIN_GRAPH_WIDTHS", "AX_CHAIN_DRAFT_WIDTHS")
                    for width in environ.get(name, "").replace(",", " ").split())
@@ -408,13 +420,41 @@ def _plan_tree_replay_sm120(result: Plan, args, environ: Mapping[str, str], targ
     except LaunchConfigError:
         return False
     result.default_env(environ, "AX_GDN_CHAIN_REPLAY", "1",
-                       "tree server on SM120: chain rounds fold the accepted prefix instead of keeping "
-                       "state snapshots (10 GB less at eight slots; tree rounds unchanged)")
+                       f"tree server on SM{capability[0]}0: chain rounds fold the accepted prefix instead of "
+                       "keeping state snapshots (10 GB less at eight slots; tree rounds unchanged)")
     return True
 
 
+def _plan_btree_sm120(result: Plan, args, environ: Mapping[str, str], capability: tuple[int, int] | None,
+                      eligible: bool) -> None:
+    """Batched lattice trees for the SM120 tree server whose chain rounds use GDN replay.
+
+    A greedy decode batch of two to BTREE_SM120 requests gets one tree per request instead of a width-8
+    chain round; a single request keeps its tree and larger batches keep chain rounds. Mean request time
+    against the same launch without AX_BTREE, 27B NVFP4 with 32-node trees (code / math / chat): RTX PRO
+    6000, eight slots, four servers against three: +28.0 / +19.3 / +13.0% at two clients, +19.8 / +14.9 /
+    +3.2% at four, +3.4 / +4.8 / -0.9% at eight (AX_BTREE=4 gave the same up to four clients and -2.1 /
+    -1.3 / +1.3% at eight); RTX 5090: +28.5 / +27.1 / +19.4% at two clients (two slots, five servers
+    each) and +8.4 / +18.3 / +11.8% at four (four slots, three against four). One-client greedy outputs
+    were identical on 24 / 24 prompts on both cards, and the server used 0.2-0.7 GB more
+    (results/sm120_batched_trees). Without replay the batched launch was 16% slower at eight clients, so
+    the default follows replay. Measured on SM120 with FC1_TREE_N 16 and 32 only; on a B200 with the SM100
+    defaults batched trees were 6.7% faster on code at two clients and 10-18% slower on chat from two
+    (results/b200_tree_replay), and on an H200 faster on code and slower on chat."""
+    slots = getattr(args, "max_running_requests", None) or 1
+    if (not eligible or capability is None or capability[0] != 12 or slots < 2
+            or route_of((getattr(args, "speculative_algorithm", None) or "").upper(), environ) != "tree"
+            or any(environ.get(name, "1") != "1" for name in ("FC1_FUSED", "FC1_TREE64", "FC1_BRANCH_PILOT"))
+            or environ.get("FC1_TREE_N", "32") not in ("16", "32")
+            or environ.get("AX_TREE_SAMPLING") == "1" or environ.get("AX_BTREE_NATIVE") == "1"):
+        return
+    result.default_env(environ, "AX_BTREE", min(BTREE_SM120, slots),
+                       "tree server on SM120 with replay: two to eight greedy requests get one tree each "
+                       "instead of a chain round (AX_BTREE=0 keeps chain rounds)")
+
+
 def _plan_gdn_verify_sm100(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
-                           capability: tuple[int, int] | None) -> None:
+                           capability: tuple[int, int] | None, replay: bool = False) -> None:
     """Narrower verify tiles and projection views for the fp32-state GDN DFlash verify on SM100.
 
     AX_GDN_VERIFY_TILES launches the ReplaySSM ring verify on a 16-wide value tile and the window-saving
@@ -433,7 +473,7 @@ def _plan_gdn_verify_sm100(result: Plan, args, environ: Mapping[str, str], targe
     result.default_env(environ, "AX_GDN_VERIFY_TILES", "1",
                        "GDN verify on SM100: the narrower ring and conv tiles measured faster "
                        "(the ring tile changes fp32 summation order)")
-    if algorithm == TREE_ALGORITHM:   # the views were measured on the replay route only
+    if algorithm == TREE_ALGORITHM and not replay:   # both act on the ReplaySSM ring verify of chain rounds
         return
     result.default_env(environ, "AX_GDN_VERIFY_VIEWS", "1",
                        "GDN verify on SM100: projection views replace a per-layer copy, outputs unchanged")
@@ -455,9 +495,13 @@ def _plan_gdn_prefill_sm100(result: Plan, args, environ: Mapping[str, str], targ
     GPU work. AX_GDN_PREFILL_POOL drops the per-layer state gather, scatter and casts and runs the Q/K/V
     prepare as one launch; AX_GDN_PREFILL_GRAPH captures the GDN extend on static per-bucket tables, as
     SGLang does for KDA, which took the host time to 2.8 ms. Both act only on the FlashInfer extend with
-    an fp32 state pool and leave one-client greedy outputs unchanged (results/b200_gdn_prefill_graph)."""
+    an fp32 state pool and leave one-client greedy outputs unchanged (results/b200_gdn_prefill_graph).
+
+    The tree server prefills the same way: on a B200 its mean first-token time at one client fell from 57 to
+    27 ms and its requests ran 24.7 / 19.6 / 11.5% faster by mean request time (code / math / chat, two
+    servers against one), outputs identical on 24 / 24 prompts (results/b200_tree_replay)."""
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
-    if (capability is None or capability[0] != 10 or algorithm != "DFLASH"
+    if (capability is None or capability[0] != 10 or algorithm not in ("DFLASH", TREE_ALGORITHM)
             or not gdn_shape(target or {}) or gdn_head_dims(target or {}) != (128, 128)
             or parity_requested(environ)):
         return
@@ -504,11 +548,11 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     if environ.get("AX_AUTO_DEFAULTS", "1") != "0":
         _plan_dflash_admission(result, args, environ)
         _plan_gdn_flashinfer_prefill(result, args, environ, target, capability)
-        _plan_gdn_verify_sm100(result, args, environ, target, capability)
         _plan_gdn_prefill_sm100(result, args, environ, target, capability)
     replay = environ.get("AX_GDN_CHAIN_REPLAY") == "1"
     if environ.get("AX_AUTO_DEFAULTS", "1") != "0":
-        replay = _plan_tree_replay_sm120(result, args, environ, target, drafter, capability) or replay
+        replay = _plan_tree_replay(result, args, environ, target, drafter, capability) or replay
+        _plan_gdn_verify_sm100(result, args, environ, target, capability, replay)
         _plan_gdn_verify_sm120(result, args, environ, target, capability, replay)
     if replay:
         _plan_gdn_chain_replay(result, args, environ, target, drafter, capability)
@@ -689,6 +733,7 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     if lattice == "1" and not parity and route_of(algorithm, environ) == "tree":   # AX_TREE=0 builds no tree
         result.default_env(environ, "AX_TREE_TEMP", LATTICE_TREE_TEMP,
                            "measured lattice tree shape (+3-4% accepted length at one request)")
+    _plan_btree_sm120(result, args, environ, capability, replay and lattice == "1" and not parity)
 
     if getattr(args, "max_running_requests", None) is None:
         reason = ("tree rounds serve one request; the tree's GDN state cache is sized per slot. "

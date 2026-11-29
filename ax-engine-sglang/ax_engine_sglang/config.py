@@ -291,13 +291,15 @@ class PluginConfig:
             raise ValueError("AX_GDN_CHAIN_REPLAY does not combine with the parity options "
                              "(recurrent verify, NVFP4 verify parity, unpacked GDN decode)")
         if self.gdn_chain_replay and self.tree_requested and (
-                not (self.fused and self.tree and self.ssm_positions) or self.chain_attention
+                not (self.fused and self.tree and self.ssm_positions)
                 or self.policy_mode == "adaptive" or self.chain_schedule
                 or any(width != 8 for width in (*self.configured_chain_widths, *self.graph_widths))):
             # Tree rounds must write the accepted state themselves: a replay pool has no state snapshots.
-            # The chain rounds were measured at width eight on SGLang's own attention backend.
+            # The chain rounds were measured at width eight, on SGLang's own attention backend (SM120) and
+            # on private AX_CHAIN_ATTN runners (trtllm_mha on a B200, fa3 on an H200): the ring verify and the
+            # fold belong to the Gated-DeltaNet backend, whichever attention backend the round's runner has.
             raise ValueError("AX_GDN_CHAIN_REPLAY with FC1_DFLASH_TREE needs the fused tree (FC1_FUSED=1, AX_TREE=1) "
-                             "with AX_SSM_POSITIONS and chain width 8, and no AX_CHAIN_ATTN, "
+                             "with AX_SSM_POSITIONS and chain width 8, and no "
                              "AX_CHAIN_SCHEDULE or AX_POLICY_MODE=adaptive")
         if self.fused and self.tree and self.tree_nodes not in (16, 32, 64):
             raise ValueError("FC1_FUSED=1 requires FC1_TREE_N to be 16, 32 or 64")

@@ -264,9 +264,12 @@ class StockRouteDefaultsTests(unittest.TestCase):
         self.assertNotIn("AX_GDN_PREFILL_GRAPH",
                          plan(args("DFLASH", **launch), {"AX_GDN_PREFILL_GRAPH": "0"}, QWEN38_27B, DFLASH2,
                               capability=(10, 0)).env)
+        tree = plan(args(chunked_prefill_size=8192), {}, QWEN38_27B, DFLASH2, capability=(10, 0))   # the tree server
+        self.assertEqual((tree.env["AX_GDN_PREFILL_POOL"][0], tree.env["AX_GDN_PREFILL_GRAPH"][0]), ("1", "1"))
         for route, environ, capability in ((args("DFLASH", **launch), {}, (9, 0)),
                                            (args("DFLASH", **launch), {}, (12, 0)),
-                                           (args(chunked_prefill_size=8192), {}, (10, 0)),
+                                           (args(chunked_prefill_size=8192), {}, (12, 0)),
+                                           (args("EAGLE", chunked_prefill_size=8192), {}, (10, 0)),
                                            (args("DFLASH", **launch), {"AX_AUTO_DEFAULTS": "0"}, (10, 0)),
                                            (args("DFLASH", **launch), {"AX_NVFP4_VERIFY_PARITY": "1"}, (10, 0))):
             with self.subTest(route=route, environ=environ, capability=capability):
@@ -379,6 +382,38 @@ class StockRouteDefaultsTests(unittest.TestCase):
         self.assertIs(result.args["enable_linear_replayssm_spec"][0], True)
         self.assertNotIn("disable_radix_cache", result.args)
 
+    def test_sm120_tree_server_with_replay_defaults_to_batched_trees(self):
+        launch = dict(max_running_requests=8, disable_radix_cache=True)
+        tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+
+        def btree(options, environ, capability=(12, 0)):
+            result = plan(args(**options), dict(environ), QWEN38_27B, DFLASH2, capability=capability)
+            return result.env.get("AX_BTREE", (None,))[0]
+
+        self.assertEqual(btree(launch, tree_env), "8")
+        self.assertEqual(btree({**launch, "max_running_requests": 16}, tree_env), "8")     # AX_BTREE serves 2..8
+        self.assertEqual(btree({**launch, "max_running_requests": 2}, tree_env), "2")      # two slots (RTX 5090)
+        self.assertEqual(btree(launch, {**tree_env, "FC1_TREE_N": "16"}), "8")
+        self.assertEqual(btree(launch, {**tree_env, "AX_GDN_CHAIN_REPLAY": "1"}), "8")     # replay asked for
+        self.assertEqual(btree({**launch, "disable_radix_cache": False}, tree_env), "8")
+        for options, environ, capability in (
+                (launch, {**tree_env, "AX_BTREE": "0"}, (12, 0)),                          # opt-out
+                (launch, {**tree_env, "AX_BTREE": "2"}, (12, 0)),                          # the user's value
+                (launch, {**tree_env, "AX_GDN_CHAIN_REPLAY": "0"}, (12, 0)),               # follows replay
+                (launch, {**tree_env, "AX_AUTO_DEFAULTS": "0"}, (12, 0)),
+                (launch, {**tree_env, "FC1_TREE_N": "64"}, (12, 0)),                       # not measured
+                (launch, {**tree_env, "AX_TREE_SAMPLING": "1"}, (12, 0)),
+                (launch, {**tree_env, "AX_TREE": "0"}, (12, 0)),
+                (launch, {**tree_env, "FC1_TREE64": "0"}, (12, 0)),                        # the batched kernels'
+                (launch, {**tree_env, "FC1_BRANCH_PILOT": "0"}, (12, 0)),                  # ... own requirements
+                (launch, {**tree_env, "AX_BTREE_NATIVE": "1"}, (12, 0)),
+                (launch, {**tree_env, "AX_GDN_CHAIN_REPLAY": "1"}, (10, 0)),               # slower on chat on a B200
+                (launch, tree_env, (9, 0)),
+                ({**launch, "max_running_requests": 1}, tree_env, (12, 0))):
+            with self.subTest(options=options, environ=environ, capability=capability):
+                result = plan(args(**options), dict(environ), QWEN38_27B, DFLASH2, capability=capability)
+                self.assertNotIn("AX_BTREE", result.env)
+
     def test_sm120_tree_server_chain_rounds_default_to_replay(self):
         launch = dict(max_running_requests=8, disable_radix_cache=True)
         tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
@@ -394,8 +429,7 @@ class StockRouteDefaultsTests(unittest.TestCase):
             self.assertIn("SM120", result.env[name][1])
         self.assertEqual((env["FC1_TREE_N"], env["AX_TREE_TEMP"], env["FC1_FUSED"]), ("32", "1.55", "1"))  # the tree defaults still apply
         cases = (
-            (launch, tree_env, (10, 0)),                                         # measured on SM120 only
-            (launch, tree_env, (9, 0)),
+            (launch, tree_env, (9, 0)),                                          # measured on SM100 and SM120
             (launch, {**tree_env, "AX_GDN_CHAIN_REPLAY": "0"}, (12, 0)),         # opt-out
             (launch, {**tree_env, "AX_AUTO_DEFAULTS": "0"}, (12, 0)),
             (launch, {"AX_CHAIN_WIDTH": "8"}, (12, 0)),                          # tree rounds need AX_SSM_POSITIONS
@@ -428,9 +462,39 @@ class StockRouteDefaultsTests(unittest.TestCase):
             plan(args(**{**launch, "mamba_ssm_dtype": "bfloat16"}), {**tree_env, "AX_GDN_CHAIN_REPLAY": "1"},
                  QWEN38_27B, DFLASH2, capability=(12, 0))
         explicit = plan(args(**launch), {**tree_env, "AX_GDN_CHAIN_REPLAY": "1"}, QWEN38_27B, DFLASH2,
-                        capability=(10, 0))   # opt-in elsewhere: replay args and the tree defaults
+                        capability=(9, 0))   # opt-in elsewhere: replay args and the tree defaults
         self.assertIs(explicit.args["enable_linear_replayssm_spec"][0], True)
         self.assertEqual(env_of(explicit)["FC1_TREE_N"], "32")
+
+    def test_sm100_tree_server_chain_rounds_default_to_replay(self):
+        launch = dict(max_running_requests=8, chunked_prefill_size=8192)
+        tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8",
+                    "AX_CHAIN_DRAFT_WIDTHS": "8"}
+        for environ in (tree_env, {**tree_env, "AX_CHAIN_ATTN": "trtllm_mha"}):   # the measured B200 launch
+            with self.subTest(environ=environ):
+                result = plan(args(**launch), dict(environ), QWEN38_27B, DFLASH2, capability=(10, 0))
+                env = env_of(result)
+                self.assertEqual(env["AX_GDN_CHAIN_REPLAY"], "1")
+                self.assertIn("SM100", result.env["AX_GDN_CHAIN_REPLAY"][1])
+                self.assertIs(result.args["enable_linear_replayssm_spec"][0], True)
+                for name in ("AX_GDN_VERIFY_TILES", "AX_GDN_VERIFY_VIEWS", "AX_GDN_VERIFY_CONV",
+                             "AX_GDN_PREFILL_POOL", "AX_GDN_PREFILL_GRAPH"):
+                    self.assertEqual(env[name], "1")
+                self.assertNotIn("AX_BTREE", env)    # batched trees were slower on chat on a B200
+        for options, environ in ((launch, {**tree_env, "AX_GDN_CHAIN_REPLAY": "0"}),
+                                 (launch, {**tree_env, "AX_CHAIN_SCHEDULE": "8x31,8x1"}),
+                                 ({**launch, "max_running_requests": 1}, tree_env)):
+            with self.subTest(options=options, environ=environ):
+                result = plan(args(**options), dict(environ), QWEN38_27B, DFLASH2, capability=(10, 0))
+                self.assertNotIn("AX_GDN_CHAIN_REPLAY", result.env)
+                self.assertNotIn("AX_GDN_VERIFY_VIEWS", result.env)   # no ring verify without replay
+                self.assertEqual(result.env["AX_GDN_VERIFY_TILES"][0], "1")
+        for environ in ({**tree_env, "FC1_FUSED": "0"}, {**tree_env, "AX_TREE": "0"},
+                        {**tree_env, "AX_POLICY_MODE": "adaptive"}, {**tree_env, "AX_NVFP4_VERIFY_PARITY": "1"},
+                        {"AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}):          # no state cap
+            with self.subTest(environ=environ):
+                result = plan(args(**launch), dict(environ), QWEN38_27B, DFLASH2, capability=(10, 0))
+                self.assertNotIn("AX_GDN_CHAIN_REPLAY", result.env)
 
     def test_sm120_replay_route_gets_the_verify_kernels(self):
         launch = dict(speculative_num_draft_tokens=8, disable_radix_cache=True)

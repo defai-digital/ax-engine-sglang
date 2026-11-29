@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+import math
 from pathlib import Path
 import sys
 import tempfile
@@ -163,12 +164,13 @@ class RadixMultiturnTests(unittest.TestCase):
     def row(self, **changes):
         row = {"prompt_tokens": 100, "conversation_tokens": 440, "cached_tokens": 256, "flushed_cached_tokens": 0,
                "expected_checkpoint": 256, "decode_checkpoint": True, "first_token_equal": True,
-               "logprob_difference": 0.01, "shared_candidates": 5, "probe_equal": True, "probe_common_prefix": 48,
-               "first_seconds": 0.05, "flushed_first_seconds": 0.09}
+               "probability_difference": 0.01, "shared_candidates": 5, "probe_equal": True,
+               "probe_common_prefix": 48, "first_seconds": 0.05, "flushed_first_seconds": 0.09,
+               "token": 7, "logprob": -0.5, "turn_output_ids": [1, 2, 3], "probe_ids": [4, 5]}
         return {**row, **changes}
 
     def test_every_expected_checkpoint_must_be_served(self):
-        passed = lambda rows: self.tool.summarize(8, rows, 0.25)["passed"]
+        passed = lambda rows: self.tool.summarize(8, rows, 0.5)["passed"]
         self.assertTrue(passed([self.row(), self.row()]))
         short = self.row(expected_checkpoint=None, cached_tokens=0, decode_checkpoint=False)   # crossed none
         self.assertTrue(passed([self.row(), short]))
@@ -176,15 +178,53 @@ class RadixMultiturnTests(unittest.TestCase):
         self.assertFalse(passed([self.row(), self.row(cached_tokens=0, decode_checkpoint=False)]))
         self.assertFalse(passed([self.row(), self.row(expected_checkpoint=512)]))   # an older checkpoint only
         self.assertFalse(passed([self.row(), self.row(flushed_cached_tokens=256)])) # the reference hit the cache
-        self.assertFalse(passed([self.row(), self.row(logprob_difference=0.6)]))
-        self.assertFalse(passed([self.row(), self.row(logprob_difference=float("nan"))]))
+        self.assertTrue(passed([self.row(), self.row(probability_difference=0.33)]))   # stock SGLang's own size
+        self.assertFalse(passed([self.row(), self.row(probability_difference=0.6)]))
+        self.assertFalse(passed([self.row(), self.row(probability_difference=float("nan"))]))
 
     def test_a_first_token_flip_passes_only_as_a_near_tie(self):
-        difference = self.tool.logprob_difference
+        difference = self.tool.probability_difference
+        exp = math.exp
         warm = {"token": 7, "candidates": {7: -0.70, 9: -0.72, 4: -6.0}}
-        self.assertAlmostEqual(difference(warm, {"token": 7, "candidates": {7: -0.71, 9: -0.72, 4: -6.0}}), 0.01)
-        self.assertAlmostEqual(difference(warm, {"token": 9, "candidates": {7: -0.73, 9: -0.69, 2: -6.1}}), 0.03)
+        self.assertAlmostEqual(difference(warm, {"token": 7, "candidates": {7: -0.71, 9: -0.72, 4: -6.0}}),
+                               exp(-0.70) - exp(-0.71))
+        self.assertAlmostEqual(difference(warm, {"token": 9, "candidates": {7: -0.73, 9: -0.69, 2: -6.1}}),
+                               exp(-0.69) - exp(-0.72))
         self.assertEqual(difference(warm, {"token": 3, "candidates": {3: -0.1, 5: -3.0}}), float("inf"))
-        # candidates neither request finds plausible are numerical noise
+        self.assertTrue(math.isnan(difference(warm, {"token": 7, "candidates": {7: -0.7, 9: float("nan"), 4: -6.0}})))
+        # an unlikely candidate that moves by nats is numerical noise, a likely one is not
         sure = {"token": 7, "candidates": {7: -0.01, 9: -5.5, 4: -11.0}}
-        self.assertAlmostEqual(difference(sure, {"token": 7, "candidates": {7: -0.02, 9: -6.1, 4: -15.2}}), 0.6)
+        self.assertLess(difference(sure, {"token": 7, "candidates": {7: -0.02, 9: -6.1, 4: -15.2}}), 0.01)
+        self.assertGreater(difference(sure, {"token": 7, "candidates": {7: -0.70, 9: -0.72, 4: -11.0}}), 0.4)
+
+    def test_reference_compares_warm_requests_on_equal_first_turns(self):
+        summarize = lambda rows, reference, tolerance=0.0: self.tool.summarize(8, rows, 0.5, reference, tolerance)
+        same = summarize([self.row(), self.row()], [self.row(), self.row()])
+        self.assertTrue(same["passed"])
+        self.assertEqual(same["reference_conversations"], 2)
+        self.assertEqual(same["reference_logprob_difference_max"], 0.0)
+        # another checkpoint under the same input: the warm request moves
+        moved = summarize([self.row(), self.row(logprob=-0.52)], [self.row(), self.row()])
+        self.assertFalse(moved["passed"])
+        self.assertAlmostEqual(moved["reference_logprob_difference_max"], 0.02)
+        self.assertTrue(summarize([self.row(), self.row(logprob=-0.52)], [self.row(), self.row()], 0.05)["passed"])
+        self.assertFalse(summarize([self.row(), self.row(token=9)], [self.row(), self.row()], 0.05)["passed"])
+        # another first turn is another input: not compared, and no comparable conversation does not fail
+        other = summarize([self.row(), self.row(logprob=-3.0, turn_output_ids=[9])], [self.row(), self.row()])
+        self.assertTrue(other["passed"])
+        self.assertEqual(other["reference_conversations"], 1)
+        none = summarize([self.row(turn_output_ids=[9])], [self.row()])
+        self.assertTrue(none["passed"])
+        self.assertIsNone(none["reference_logprob_difference_max"])
+        # a conversation that restored no decode checkpoint on one of the servers is a prefill there
+        short = self.row(expected_checkpoint=None, cached_tokens=0, decode_checkpoint=False, logprob=-2.0)
+        self.assertEqual(summarize([self.row(), short], [self.row(), self.row()])["reference_conversations"], 1)
+        self.assertEqual(summarize([self.row(), self.row()], [self.row(), short])["reference_conversations"], 1)
+        # a NaN fails, and so do reports from other prompts
+        self.assertFalse(summarize([self.row(), self.row(logprob=float("nan"))], [self.row(), self.row()], 0.05)["passed"])
+        with self.assertRaises(SystemExit):
+            summarize([self.row(), self.row()], [self.row(), self.row(prompt_tokens=77)])
+        # a client count the reference did not run: nothing to compare
+        self.assertEqual(summarize([self.row()], [])["reference_conversations"], 0)
+        # without a reference the summary has no reference fields
+        self.assertNotIn("reference_conversations", self.tool.summarize(8, [self.row()], 0.5))

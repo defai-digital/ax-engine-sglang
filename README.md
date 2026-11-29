@@ -72,7 +72,7 @@ If SGLang 0.5.23 is already installed, add `--no-deps`.
 and drafter below are the measured dense NVFP4 route on B200, RTX PRO
 6000, RTX 5090, and Jetson Thor. The GPU needs memory for both checkpoints:
 at eight slots about 27 GB with replay and 39 GB with the tree, or 10 GB
-less for the tree on SM120.
+less for the tree on SM100 and SM120.
 [GPU memory](#gpu-memory)
 
 ```bash
@@ -97,7 +97,7 @@ SGLang supports them. The add-on adds these routes.
 | Model | Measured precision | Add-on route |
 |---|---|---|
 | Qwen3.5-9B | BF16 | DFlash v1 tree on an eligible request |
-| Qwen3.8-27B dense | BF16 and NVFP4 | DFlash2 tree for one eligible request, and chain verification when requests are grouped. Accepted-prefix GDN replay is an experimental chain option; on SM120 the tree server's chain rounds use it by default. `AX_BTREE` (off by default) gives each request in a batch of 2–8 its own tree in one target pass |
+| Qwen3.8-27B dense | BF16 and NVFP4 | DFlash2 tree for one eligible request, and chain verification when requests are grouped. Accepted-prefix GDN replay is an experimental chain option; on SM100 and SM120 the tree server's chain rounds use it by default. `AX_BTREE` gives each request in a batch of 2–8 its own tree in one target pass; it is on by default on SM120 |
 | Qwen3.8-Flash-Next (Qwen4-Exp) | BF16 and NVFP4 | SGLang MTP plus a QSA pending-ring fix. This target does not expose the auxiliary states DFlash2 reads, so the tree is unavailable. BF16 needs two GPUs |
 
 A route is faster when the tokens accepted per target pass save more time
@@ -137,7 +137,8 @@ by compute capability:
 | NVFP4 verify and GDN recurrent kernels | SM12x | off |
 | Gated-DeltaNet prefill launch defaults (`AX_GDN_PREFILL_*`) | SM100 | off |
 | Gated-DeltaNet verify launch defaults (`AX_GDN_VERIFY_*`) | SM100, and SM120 with GDN replay | off |
-| GDN replay for the tree server's chain rounds as a launch default | SM120 | the tree keeps state snapshots; `AX_GDN_CHAIN_REPLAY=1` opts in |
+| GDN replay for the tree server's chain rounds as a launch default | SM100, SM120 | the tree keeps state snapshots; `AX_GDN_CHAIN_REPLAY=1` opts in |
+| Batched trees for two to eight grouped requests as a launch default (`AX_BTREE`) | SM120 | chain rounds; `AX_BTREE=K` opts in |
 
 The plugin also accepts SGLang 0.5.22 when its source anchors match. On
 0.5.22, supply the launch settings yourself. `AX_AUTO_DEFAULTS` fills them
@@ -164,10 +165,13 @@ RTX PRO 6000 (96 GB), eager prefill. Prefill CUDA graphs for chunks up to
   Gated-DeltaNet state snapshots: 10.1 GB at eight slots, 3.4 GB at two.
   AX GDN replay allocates none (about 0.06 GB of replay buffers), so a slot
   costs about 0.15 GB of state against about 1.3 GB.
-- **Tree server on SM120.** Its chain rounds use GDN replay by default, so
-  it keeps no snapshots either. Peak while serving with prefill graphs for
-  512-token chunks: 31.2 GB, against 41.1 GB with snapshots, 38.6 GB for
-  stock DFlash2 and 28.6 GB for AX GDN replay 8.
+- **Tree server on SM100 and SM120.** Its chain rounds use GDN replay by
+  default, so it keeps no snapshots either. Peak while serving with prefill
+  graphs for 512-token chunks on an RTX PRO 6000: 31.2 GB, against 41.1 GB
+  with snapshots, 38.6 GB for stock DFlash2 and 28.6 GB for AX GDN replay 8
+  (32.7 GB with the batched trees SM120 now runs). On a B200 with
+  8,192-token chunks: 35.4 GB against 45.5 GB. An H200 keeps the snapshots
+  (45.1 GB; 35.0 GB with `AX_GDN_CHAIN_REPLAY=1`).
 - **32 GB cards (RTX 5090).** NVFP4 only. Stock DFlash2 with two slots and
   4,096 KV tokens used 28.8 of 30.7 GB, and eight slots ran out of memory.
   AX GDN replay served eight slots on the same card.
@@ -177,7 +181,7 @@ RTX PRO 6000 (96 GB), eager prefill. Prefill CUDA graphs for chunks up to
   [Thor settings](ax-engine-sglang/README.md#jetson-thor).
 
 Host RAM was not measured.
-[Replay memory on the RTX 5090](results/rtx_5090_gdn_chain_replay/REPORT.md) · [RTX PRO 6000 retest](results/rtx_pro_6000_retest/REPORT.md) · [Tree server with replay](results/rtx_pro_6000_tree_replay/REPORT.md#memory)
+[Replay memory on the RTX 5090](results/rtx_5090_gdn_chain_replay/REPORT.md) · [RTX PRO 6000 retest](results/rtx_pro_6000_retest/REPORT.md) · [Tree server with replay](results/rtx_pro_6000_tree_replay/REPORT.md#memory) · [B200 tree server](results/b200_tree_replay/REPORT.md)
 
 ## Measured throughput
 
@@ -185,8 +189,9 @@ Compare numbers inside one study. Cells are code / math / chat output tokens
 per second from SGLang 0.5.23 and 128 greedy output tokens. Flash Next rows
 are the matched serving retest. The 27B rows are the later same-pod reruns
 with the current launch defaults: Humming on SM90 except a recognized H100,
-FlashInfer GDN prefill and the verify kernels on SM100, and GDN replay for
-the tree server's chain rounds on SM120. Studies with 256, 512, or 1,024
+FlashInfer GDN prefill and the verify kernels on SM100, GDN replay for
+the tree server's chain rounds on SM100 and SM120, and batched trees on
+SM120. Studies with 256, 512, or 1,024
 tokens, a different slot count, or a pooled prompt mix do not substitute
 for these rates. The four-B200 table is one prompt text at concurrency 32
 and 64, one server per GPU, and its tok/s do not substitute for the
@@ -213,10 +218,45 @@ Chat stayed with a three-step MTP window.
 
 #### Qwen3.8-27B NVFP4
 
-The 128-token retest on one B200 against five stock vLLM servers on the same
-pod, with the current SM100 launch defaults. AX GDN replay leads vLLM on
-every workload at eight clients, where a request takes 11% / 17% / 17% less
-time, and on math and chat at one (code is level).
+The 128-token retest on one B200, with stock vLLM on the same pod. The
+tree server now takes the SM100 launch defaults the replay route had: GDN
+prefill in the prefill graph, replay chain rounds, and the ring verify
+kernels. It led stock vLLM on every workload from one to eight clients, and
+serves two to eight clients within 3% of AX GDN replay, which it trailed by
+15-26% before.
+
+![B200 Qwen3.8-27B NVFP4 on one pod: stock SGLang DFlash2, stock vLLM DFlash2, AX tree 32 and AX GDN replay at one and eight clients.](docs/figures/b200-27b-nvfp4-prefill-graph.svg)
+
+| Clients | Stock SGLang DFlash2 | Stock vLLM DFlash2 | AX tree 32 | AX GDN replay |
+|---:|---:|---:|---:|---:|
+| 1 | 707.6 / 594.6 / 377.9 | 748.2 / 624.6 / 412.3 | **1,087.7 / 870.3 / 501.6** | 858.7 / 761.3 / 470.7 |
+| 2 | 958.8 / 922.4 / 580.7 | 994.8 / 926.1 / 596.9 | **1,312.2 / 1,327.2** / 754.1 | 1,254.0 / 1,273.3 / **757.8** |
+| 4 | 1,548.2 / 1,478.3 / 927.5 | 1,331.2 / 1,396.5 / 926.0 | **2,162.6 / 2,259.4** / 1,310.0 | 2,075.7 / 2,224.2 / **1,348.2** |
+| 8 | 2,564.3 / 2,168.9 / 1,357.6 | 2,080.3 / 2,190.7 / 1,449.6 | **3,295.9 / 3,494.4** / 2,088.3 | 3,087.0 / 3,434.8 / **2,128.8** |
+
+Mean request time against stock vLLM on the same pod (code / math / chat,
+positive is faster):
+
+| Clients | Stock SGLang DFlash2 | AX tree 32 | AX GDN replay |
+|---:|---:|---:|---:|
+| 1 | −5.4% / −4.8% / −8.3% | +45.6% / +39.5% / +21.7% | +14.8% / +22.0% / +14.2% |
+| 2 | −1.5% / −1.6% / −3.9% | +36.4% / +41.7% / +26.9% | +33.4% / +37.9% / +27.2% |
+| 4 | +12.5% / +6.2% / +2.2% | +61.2% / +60.4% / +45.9% | +61.1% / +59.6% / +49.1% |
+| 8 | +17.1% / +3.2% / −4.7% | +54.4% / +59.7% / +46.8% | +54.8% / +62.9% / +51.3% |
+
+Four vLLM servers, four tree servers and five replay servers, first sweep of
+each dropped. vLLM ran slower on this pod than on the pod of the next table
+(its first token took 51 ms at one client against 30 ms there, with the same
+build and launch), while AX replay measured the same on both. Against that
+pod's vLLM request times the tree server is +30.8% / +26.0% / +12.0% at one
+client and +14.3% / +23.5% / +18.4% at eight. One-client greedy outputs of
+the tree server are unchanged by the new defaults (24 of 24 prompts), its
+first token at one client fell from 57 to 25 ms, and it uses 35.4 GB against
+45.5 GB.
+
+An earlier pod measured AX GDN replay against five stock vLLM servers. It
+led vLLM on every workload at eight clients, where a request took 11% / 17%
+/ 17% less time, and on math and chat at one (code was level).
 
 ![B200 Qwen3.8-27B NVFP4: stock vLLM DFlash2 and AX GDN replay with the previous and the new launch defaults, at one and eight clients.](docs/figures/b200-27b-nvfp4-gdn-prefill-graph.svg)
 
@@ -247,17 +287,8 @@ needs twice the verify rounds and finishes alone. Four of the six new-default
 servers took the long one and none of the three previous-default servers;
 vLLM shows the same two levels (about 2,400 and 2,900 tok/s).
 
-An earlier pod compared every route at the previous launch defaults. The
-32-node tree led every workload at one client:
-
-![B200 Qwen3.8-27B NVFP4 on one pod: stock SGLang DFlash2, stock vLLM DFlash2, AX tree 32 and AX GDN replay at one and eight clients.](docs/figures/b200-27b-nvfp4-prefill-graph.svg)
-
-| Clients | Stock SGLang DFlash2 | Stock vLLM DFlash2 | AX tree 32 | AX GDN replay |
-|---:|---:|---:|---:|---:|
-| 1 | 692.7 / 581.7 / 370.2 (−17.4 / −16.4 / −18.0%) | 838.4 / 695.6 / 451.6 | **945.6 / 766.5 / 459.1** (+12.8 / +10.2 / +1.7%) | 717.1 / 645.7 / 406.2 (−14.5 / −7.2 / −10.1%) |
-| 8 | 2,271.3 / 1,976.9 / 1,329.0 (−14.6 / −30.7 / −27.0%) | **2,660.1 / 2,851.6 / 1,819.6** | 2,634.3 / 2,551.6 / 1,538.8 (−1.0 / −10.5 / −15.4%) | 2,613.2 / 2,656.8 / 1,707.0 (−1.8 / −6.8 / −6.2%) |
-
-[Latest report](results/b200_gdn_prefill_break/REPORT.md) ·
+[B200 tree server report](results/b200_tree_replay/REPORT.md) ·
+[GDN prefill between graph segments](results/b200_gdn_prefill_break/REPORT.md) ·
 [GDN prefill graph report](results/b200_gdn_prefill_graph/REPORT.md) ·
 [GDN verify report](results/b200_gdn_verify/REPORT.md) ·
 [Cross-engine rerun](results/cross_engine_2026-11-28/REPORT.md#b200) ·
@@ -345,6 +376,25 @@ Marlin both AX routes trailed vLLM by 10–14% on math and chat at eight
 clients. AX cells pool five servers, vLLM the faster two of three (the
 third ran 12–27% slower at eight clients; with it the tree leads by
 +22.9 / +17.3 / +3.8%).
+
+A later pod added two and four clients (three servers each, output tok/s
+and mean request time against vLLM, positive is faster):
+
+| Clients | Stock vLLM DFlash2 | AX tree 32 | Request time against vLLM |
+|---:|---:|---:|---:|
+| 1 | 465.1 / 424.4 / 284.1 | **569.9 / 469.7 / 296.5** | +22.5% / +10.7% / +4.4% |
+| 2 | 629.4 / 699.7 / **439.6** | **739.8 / 718.3** / 429.1 | +19.5% / +2.6% / −2.5% |
+| 4 | 860.9 / 1,007.9 / **660.0** | **1,098.5 / 1,064.1** / 651.2 | +29.0% / +5.6% / −0.2% |
+| 8 | 1,248.6 / 1,361.4 / 999.1 | **1,695.5 / 1,683.5 / 1,020.3** | +34.1% / +25.6% / +2.1% |
+
+The tree trails vLLM on chat at two clients and is level at four. Replay
+chain rounds and batched trees were measured there and stay off by default
+on Hopper. By mean request time against the default, replay is +6.6 / +1.6
+/ +7.3% at eight clients and −6.2 / −5.2 / −3.3% at two, with 10 GB less
+memory; batched trees are +11.2 / +5.7 / −0.9% at two clients and −5.9 /
+−8.5 / −14.9% at eight.
+
+[H200 replay and batched trees](results/h200_tree_replay/REPORT.md) ·
 [H200 Humming report](results/h200_humming/REPORT.md) ·
 [H200 tree sweep](results/h200_tree_sweep/REPORT.md)
 
@@ -400,6 +450,22 @@ greedy outputs of the tree server were identical with and without replay on
 24 of 24 prompts. Mean request time at eight clients was 33.2 / 35.3 /
 15.3% below vLLM's.
 
+The SM120 launch defaults now also give two to eight grouped requests one
+32-node tree each in one target pass, in place of a chain round
+(`AX_BTREE`). A later pod without vLLM compared that with the tree server
+above (four servers against three, mean request time, positive is faster):
+
+| Clients | Batched trees against chain rounds | Output tok/s with batched trees |
+|---:|---:|---:|
+| 1 | +0.5% / +0.2% / −0.0% | 397.6 / 332.5 / 191.5 |
+| 2 | +28.0% / +19.3% / +13.0% | 589.4 / 531.9 / 294.1 |
+| 4 | +19.8% / +14.9% / +3.2% | 900.6 / 841.8 / 458.7 |
+| 8 | +3.4% / +4.8% / −0.9% | 1,311.0 / 1,335.6 / 713.4 |
+
+That pod ran about 9% slower than the one in the tables above. One-client
+outputs were identical on 24 of 24 prompts, and the server used 0.7 GB more.
+
+[SM120 batched trees](results/sm120_batched_trees/REPORT.md) ·
 [Tree server with replay](results/rtx_pro_6000_tree_replay/REPORT.md) ·
 [Cross-engine rerun](results/cross_engine_2026-11-28/REPORT.md#rtx-pro-6000) ·
 [Prefill-graph report](results/rtx_pro_6000_prefill_graph/REPORT.md) ·
@@ -412,7 +478,9 @@ greedy outputs of the tree server were identical with and without replay on
 
 The 128-token retest on one 32 GB RTX 5090 with two request slots, with
 stock vLLM on the same pod. SGLang used FlashInfer cute-dsl FP4 GEMMs, the
-add-on's SM12x default. The 32-node tree led every workload at one and
+add-on's SM12x default. The tree server now runs with its SM120 launch
+defaults: replay chain rounds, and for two requests one 32-node tree each in
+one target pass (`AX_BTREE`). It led stock vLLM on every workload at one and
 two requests. TensorRT-LLM DFlash2 ran out of memory creating the target
 and drafter on the 32 GB card.
 
@@ -420,18 +488,25 @@ and drafter on the 32 GB card.
 
 | Requests | Stock SGLang DFlash2 | Stock vLLM DFlash2 | AX tree 32 | AX GDN replay |
 |---:|---:|---:|---:|---:|
-| 1 | 294.9 / 237.2 / 155.1 | 245.3 / 213.6 / 173.1 | **389.4 / 318.0 / 186.4** | 317.0 / 259.4 / 160.3 |
-| 2 | 378.0 / 393.3 / 234.9 | 316.2 / 345.9 / 231.2 | **418.2 / 421.8** / 243.7 | 402.9 / 405.5 / **255.7** |
+| 1 | 352.4 / 287.2 / 172.8 | 328.2 / 281.2 / 183.5 | **458.8 / 372.1 / 221.2** | 373.2 / 305.3 / 184.0 |
+| 2 | 473.9 / 475.8 / 284.0 | 511.3 / 483.8 / 301.5 | **646.0 / 655.0 / 356.4** | 498.0 / 499.7 / 298.3 |
 
 Against stock vLLM on the same pod (code / math / chat):
 
 | Requests | Stock SGLang DFlash2 | AX tree 32 | AX GDN replay |
 |---:|---:|---:|---:|
-| 1 | +20.2% / +11.0% / −10.4% | +58.7% / +48.9% / +7.7% | +29.2% / +21.4% / −7.4% |
-| 2 | +19.5% / +13.7% / +1.6% | +32.3% / +21.9% / +5.4% | +27.4% / +17.2% / +10.6% |
+| 1 | +7.4% / +2.1% / −5.8% | +39.8% / +32.3% / +20.5% | +13.7% / +8.6% / +0.3% |
+| 2 | −7.3% / −1.7% / −5.8% | +26.3% / +35.4% / +18.2% | −2.6% / +3.3% / −1.1% |
 
-vLLM's first-token median was 0.16–0.20 s
-against 0.07–0.10 s for SGLang.
+Two to five servers per lane, first sweep of each dropped. Mean request time
+at two requests was 25.3 / 26.6 / 16.0% below vLLM's; with chain rounds for
+two requests, the 0.6.2 default, the same server was level with vLLM there
+(514.4 / 518.0 / 301.9 tok/s). The tree server peaked at 28.9 GB. With four
+request slots (30.1 GB) batched trees served four clients 8.4 / 18.3 /
+11.8% faster than chain rounds by mean request time. vLLM's mean first-token time
+was 69 / 68 / 44 ms at one request against 41 / 40 / 31 ms.
+
+[SM120 batched trees](results/sm120_batched_trees/REPORT.md#rtx-5090) ·
 [Cross-engine rerun](results/cross_engine_2026-11-28/REPORT.md#rtx-5090) ·
 [5090 prefill-graph report](results/rtx_5090_prefill_graph/REPORT.md) ·
 [FP4 backend report](results/rtx_pro_6000_fp4_backend/REPORT.md#rtx-5090) ·
