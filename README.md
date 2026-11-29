@@ -56,12 +56,12 @@ The target model still decides every emitted token.
 
 Use Python 3.11 or 3.12 on Linux with a Hopper, Blackwell, or Jetson GPU
 and a CUDA 13-compatible driver. SGLang 0.5.23 is the reference runtime. Install the
-v0.6.3 wheel in a fresh virtual environment:
+v0.6.4 wheel in a fresh virtual environment:
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.3/ax_engine_sglang-0.6.3-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.4/ax_engine_sglang-0.6.4-py3-none-any.whl
 ```
 
 From a source checkout, use `python -m pip install ./ax-engine-sglang`.
@@ -525,7 +525,7 @@ on chat, with different greedy outputs.
 
 ![Jetson Thor Qwen3.8-27B NVFP4 throughput for stock SGLang, stock vLLM, TensorRT Edge-LLM, and the add-on by prompt family.](docs/figures/jetson-thor-27b-nvfp4-throughput.svg)
 
-After 0.6.3, `main` gives the tree server on Thor replay chain rounds and
+Since 0.6.4 the tree server on Thor gets replay chain rounds and
 one tree per request for two to eight grouped requests. With eight slots,
 mean request time against stock vLLM DFlash2 on the same host (code / math /
 chat, positive is faster):

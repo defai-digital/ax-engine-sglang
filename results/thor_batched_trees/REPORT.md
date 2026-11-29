@@ -2,7 +2,7 @@
 
 Run on November 29, 2026 on two Jetson Thor hosts (Thor-01 and Thor-02), one
 server per host at a time. The runs retest ax-engine-sglang 0.6.3 on SM110
-and measure the launch defaults that `main` adds for it after 0.6.3: replay
+and measure the launch defaults that 0.6.4 adds for it: replay
 chain rounds, batched trees, and the ring verify kernels.
 
 | Item | Value |

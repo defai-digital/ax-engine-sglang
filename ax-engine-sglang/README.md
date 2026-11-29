@@ -15,17 +15,17 @@ SGLang code and validates the expected upstream integration points.
 ## Install and run
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
-fresh virtual environment, install the [v0.6.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.3/ax_engine_sglang-0.6.3-py3-none-any.whl)
+fresh virtual environment, install the [v0.6.4 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.4/ax_engine_sglang-0.6.4-py3-none-any.whl)
 to install the add-on and SGLang 0.5.23.
 
 ```bash
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.3/ax_engine_sglang-0.6.3-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.4/ax_engine_sglang-0.6.4-py3-none-any.whl
 ```
 
 Use `python -m pip install ./ax-engine-sglang` from a source checkout. Add
 `--no-deps` when you already have the pinned SGLang environment. An earlier
 installed-wheel check on Jetson Thor used the 0.2.1 wheel in
-`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.6.3.
+`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.6.4.
 
 ```bash
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
@@ -39,7 +39,7 @@ startup if AX fails to load. An existing `SGLANG_PLUGINS` allowlist retains
 its entries. To use the upstream launcher directly, set `SGLANG_PLUGINS=ax-engine`.
 On Jetson Thor, the 0.2.1 wheel served a 32-token request with six tree
 rounds and rejected a checkpoint setting mismatch before loading weights.
-That check is a startup record for the installed wheel, not a 0.6.3
+That check is a startup record for the installed wheel, not a 0.6.4
 throughput result.
 [Smoke test and exact launch flags](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/README.md#installed-wheel-smoke-on-jetson-thor-v021)
 
@@ -481,7 +481,7 @@ throughput (greedy, 12 prompts, 512 tokens; 27B bf16: 8 prompts, 384 tokens), co
 All SGLang rows use FlashInfer attention. The NVFP4 chain 16, DDTree 32 and tree columns are the
 November 29 rerun on one host ([report](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/thor_batched_trees/REPORT.md)); with
 `--attention-backend triton` the NVFP4 tree reached 112.2 / 93.8 / 47.0 there, with different
-greedy outputs. On `main` after 0.6.3 the launch defaults on SM110 also turn on replay chain rounds
+greedy outputs. Since 0.6.4 the launch defaults on SM110 also turn on replay chain rounds
 and batched trees: with eight slots, two to eight clients are served 22-46% faster by mean request
 time than by the 0.6.3 default, and 16-45% faster than by stock vLLM DFlash2 on the same host.
 TensorRT Edge-LLM 0.12.0 served the same

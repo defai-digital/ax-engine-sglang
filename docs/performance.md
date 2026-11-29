@@ -940,7 +940,7 @@ with DFlash2.
 
 ### One to eight clients
 
-After 0.6.3 the launch defaults on SM110 give the tree server replay chain
+Since 0.6.4 the launch defaults on SM110 give the tree server replay chain
 rounds, one 32-node tree per request for two to eight grouped greedy
 requests (`AX_BTREE=min(8, --max-running-requests)`) and the ring verify
 kernels. The kernels act on chain rounds only and were measured separately

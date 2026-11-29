@@ -588,7 +588,7 @@ def main():
         xlabel="End-to-end output tokens per second · labels: change against stock vLLM · each panel has its own scale",
         share_scale=False, headroom=0.62,
         note="Batched trees: replay chain rounds and one 32-node tree per request for two to eight grouped requests "
-             "(the SM110 launch defaults after 0.6.3).",
+             "(the SM110 launch defaults since 0.6.4).",
         description="On one Jetson Thor the AX tree server with batched trees leads stock vLLM DFlash2 and stock "
                     "SGLang DFlash2 on every workload from one to eight clients.",
     )
