@@ -169,3 +169,7 @@ python benchmarks/sglang/probe_compact_mtp_readout.py \
 ```
 
 [Two-process CUDA measurements and prompt counts](compact-mtp-readout.json)
+
+## Fitted AX student and trained 49,152-row head on B200
+
+One NVIDIA B200 loaded the fitted AX block with its 8,192-wide feed-forward layer and evaluated the two 49,152-row heads on the same 28 CUDA teacher continuations (2,660 next-token positions). The parent head matched 2,075 teacher tokens. The trained head matched 2,076 in both processes. The full vocabulary on the same fitted hidden states matched 2,130. The single-token compact projection, greedy choice and ID remap took 0.110 and 0.110 ms across the trained-head runs. The full projection took 0.374 and 0.375 ms. The one extra correct proposal is inconclusive for general accuracy. These CUDA event timings cover the readout alone. End-to-end DFlash2 throughput for this checkpoint remains unmeasured. [Per-run tensor hashes, request counts and timings](fitted-mtp-readout.json)

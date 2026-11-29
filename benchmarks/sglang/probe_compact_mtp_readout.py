@@ -1,6 +1,7 @@
 """Compare BF16 draft output projections on recorded CUDA teacher continuations."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 from statistics import median
@@ -86,6 +87,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("pack", "teacher", "heldout_ids", "readout", "output"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument(
+        "--student", type=Path,
+        help="AX fitted MTP directory containing ax-draft.json and ax-draft.safetensors",
+    )
     args = parser.parse_args()
     idx = json.loads((args.pack / "model.safetensors.index.json").read_text())[
         "weight_map"
@@ -100,11 +105,28 @@ def main():
     bias = torch.tensor(model["bias"], device="cuda")
     head = load_tensor(args.pack, idx, "lm_head.weight")
     embed = load_tensor(args.pack, idx, "model.language_model.embed_tokens.weight")
-    weights = {
-        k.removeprefix("mtp."): load_tensor(args.pack, idx, k)
-        for k in idx
-        if k.startswith("mtp.")
-    }
+    student_sha256 = None
+    if args.student:
+        checkpoint = args.student / "ax-draft.safetensors"
+        manifest = json.loads((args.student / "ax-draft.json").read_text())
+        with checkpoint.open("rb") as stream:
+            student_sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+        if student_sha256 != manifest["student_sha256"]:
+            raise ValueError("Fitted MTP tensor digest disagrees with its manifest")
+        with safe_open(checkpoint, framework="pt", device="cpu") as reader:
+            expected = {k for k in idx if k.startswith("mtp.")}
+            if set(reader.keys()) != expected:
+                raise ValueError("Fitted MTP tensors differ from the target block layout")
+            weights = {
+                k.removeprefix("mtp."): reader.get_tensor(k).to("cuda", dtype=torch.bfloat16)
+                for k in expected
+            }
+    else:
+        weights = {
+            k.removeprefix("mtp."): load_tensor(args.pack, idx, k)
+            for k in idx
+            if k.startswith("mtp.")
+        }
     compact = head.index_select(0, ids).contiguous()
     metadata = json.loads((args.teacher / "metadata.json").read_text())
     hidden = np.memmap(
@@ -174,6 +196,9 @@ def main():
         median_ms={k: median(v) for k, v in timings.items()},
         timings_ms=timings,
     )
+    if student_sha256:
+        result["student_sha256"] = student_sha256
+    result["readout_sha256"] = hashlib.sha256(args.readout.read_bytes()).hexdigest()
     args.output.write_text(json.dumps(result, indent=2) + "\n")
     print({k: v for k, v in result.items() if k not in ("requests", "timings_ms")})
 
