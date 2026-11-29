@@ -54,13 +54,15 @@ supply the launch settings explicitly. `AX_AUTO_DEFAULTS` fills them on
 0.5.23.
 
 Support follows the CUDA compute capability. The measured board is the
-run recorded here. H100 is the same Hopper SM90 target as H200; the
-H200 retest ran package 0.5.1 on Qwen3.8-27B BF16, FP8 and NVFP4 (Marlin
-W4A16). The Jetson row is SM110.
+run recorded here. H100 is the same Hopper SM90 target as H200. The
+recorded H200 runs are the package 0.5.1 cross-engine retest (27B BF16,
+FP8, and NVFP4 through Marlin W4A16) and the later NVFP4 rerun, where
+the launcher uses Humming when `humming-kernels` is installed. A
+recognized H100 keeps Marlin. The Jetson row is SM110.
 
 | Platform | Host | Capability | Measured board | Evidence |
 |---|---|---|---|---|
-| NVIDIA Hopper | Linux amd64 | SM90 | H200 | [27B BF16, FP8 and NVFP4 retest](../results/cross_engine_2026-11-25/REPORT.md#h200-qwen38-27b-bf16-fp8-and-nvfp4) · [SGLang 0.5.22 baselines](../results/track_a_stage0_h200/REPORT.md) |
+| NVIDIA Hopper | Linux amd64 | SM90 | H200 | [27B NVFP4 Humming rerun](../results/h200_humming/REPORT.md) · [27B BF16, FP8 and NVFP4 retest](../results/cross_engine_2026-11-25/REPORT.md#h200-qwen38-27b-bf16-fp8-and-nvfp4) · [SGLang 0.5.22 baselines](../results/track_a_stage0_h200/REPORT.md) |
 | NVIDIA Blackwell | Linux amd64 | SM100 | B200 | [27B and Flash Next serving retest](../results/blackwell_nvfp4_serving_retest/REPORT.md) · [Dense NVFP4 verification](reports/2026-11-18-b200-27b-nvfp4.md) |
 | | | SM120 | RTX PRO 6000 Blackwell Server Edition | [27B NVFP4 serving](reports/2026-11-19-rtx-27b-nvfp4.md) · [Speed sweep and launch commands](../results/rtx_27b_nvfp4_speed/REPORT.md) |
 | | | SM120 | GeForce RTX 5090 | [27B NVFP4 throughput and launch settings](../results/rtx_5090_27b_nvfp4/REPORT.md) |
@@ -80,7 +82,7 @@ record applies to its checkpoint, GPU and serving configuration.
 | Model family | Measured target precision | Add-on route | Evidence |
 |---|---|---|---|
 | Qwen3.5-9B (Gated DeltaNet) | BF16 | DFlash v1 tree on eligible single requests. The tree launcher takes a matching drafter and n-gram table | [Jetson Thor 9B benchmark](reports/2026-11-19-jetson-thor.md#2-qwen35-9b-bf16-dflash-drafter-z-labqwen35-9b-dflash) |
-| Qwen3.8-27B dense (Gated DeltaNet) | BF16 and NVFP4 | DFlash2 tree for eligible single requests and chain verification for grouped requests. The current default tree has 32 nodes. Accepted-prefix GDN replay is an experimental chain option | [Dense 27B performance](performance.md) |
+| Qwen3.8-27B dense (Gated DeltaNet) | BF16 and NVFP4 | DFlash2 tree for eligible single requests and chain verification for grouped requests. The current default tree has 32 nodes. On SM120 the tree server's chain rounds use accepted-prefix GDN replay by default. On other GPUs that replay path is opt-in | [Dense 27B performance](performance.md) |
 | Qwen3.8-Flash-Next (Qwen4-Exp) | BF16 and NVFP4 | SGLang MTP with the QSA pending-ring fix. DFlash2 stays unavailable: this target does not expose the auxiliary hidden states the drafter reads. BF16 needs two GPUs | [NVFP4 serving retest](../results/blackwell_nvfp4_serving_retest/REPORT.md) · [BF16 on two B200s](performance.md#qwen38-flash-next-bf16-mtp) · [Single Thor NVFP4](reports/2026-11-21-flash-next-single-thor.md) |
 
 ### NVFP4 deployment

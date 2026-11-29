@@ -16,14 +16,18 @@ Each row compares output tokens per second within one workload and platform.
 The reports record checkpoint revisions, request limits and kernel settings.
 [Model routes and precision support](README.md#model-routes)
 
-For B200 and RTX PRO 6000, the matched serving retests are the current
-cross-route comparison: 128 greedy tokens, eight slots, and the same prompt
-corpus for code, math, and chat. The 1,024-token studies and the pooled
-ten-prompt sweeps use different budgets, so their tok/s do not substitute
-for the retest tables. Batched lattice trees (`AX_BTREE`) are a separate
-256-token study and are off by default. The verified profile is the
-current exact-output gate. The parity tables under it are the measurements
-that produced that gate.
+The current NVFP4 comparisons use 128 greedy tokens and report code / math /
+chat separately. For 27B they are the later same-pod reruns with the current
+launch defaults: Humming on SM90 except a recognized H100, FlashInfer GDN
+prefill and the verify kernels on SM100, and GDN replay for the tree server's
+chain rounds on SM120. The landing [README](../README.md#measured-throughput)
+shows those tables. The "Serving retest" subsections below are the earlier
+matched corpus (package 0.5.1 on B200, 0.4.0 on RTX PRO 6000). The 1,024-token
+studies and the pooled ten-prompt sweeps use different budgets, so their
+tok/s do not substitute for either set. Batched lattice trees (`AX_BTREE`)
+are a separate 256-token study and are off by default. The verified profile
+is the current exact-output gate. The parity tables under it are the
+measurements that produced that gate.
 
 ## B200 · Qwen3.8-27B
 
@@ -123,6 +127,9 @@ outputs matched the previous defaults on every server.
 
 ### Serving retest
 
+Earlier matched corpus (package 0.5.1, eager prefills). The GDN verify and
+prefill-graph section above is the current SM100 launch.
+
 Each route ran two streamed passes with the same inputs and exactly 128
 greedy output tokens per request. Each pass used eight prompts per
 workload at one client and 24 at eight clients. Values are code / math /
@@ -184,10 +191,13 @@ check matched all **64 of 64** stock greedy sequences.
 
 ### Serving retest
 
+Earlier matched corpus. Package version at measurement was 0.4.0; the later
+B200 retest used 0.5.1 on the same prompt corpus. The tree-server section
+below is the current SM120 launch.
+
 Two passes per route used 128 greedy output tokens. Cells are code / math /
 chat output tok/s. The add-on used a 32-node tree for one eligible request
-and a width-eight chain for grouped requests. Package version at measurement
-was 0.4.0; the later B200 retest used 0.5.1 on the same prompt corpus.
+and a width-eight chain for grouped requests.
 
 ![RTX PRO 6000 Qwen3.8-27B BF16 and NVFP4 throughput at concurrency eight by workload and serving route.](figures/rtx-pro-6000-27b-retest-throughput.svg)
 
@@ -498,8 +508,9 @@ DFlash2 on the same pod. Output tok/s, code / math / chat:
 | AX GDN replay 8, SGLang verify kernels | 4 | 328.7 / 267.0 / 174.5 | 1,382.9 / 1,285.1 / 783.2 | +37.9 / +41.6 / +11.5% |
 | AX GDN replay 8 (SM120 defaults) | 8 | 335.8 / 272.8 / 178.9 | 1,350.0 / 1,291.3 / 802.3 | +34.6 / +42.3 / +14.2% |
 
-Mean request time of the tree server at eight clients fell 13.2 / 11.5 / 14.8% (607.0 / 692.9 /
-1,129.6 ms, against 908.7 / 1,071.3 / 1,333.0 ms for vLLM). Eight-client tok/s of a sweep depends on
+Mean request time of the tree server at eight clients was 607.0 / 692.9 / 1,129.6 ms, 33.2 / 35.3 /
+15.3% below vLLM (908.7 / 1,071.3 / 1,333.0 ms). Against the snapshot tree (699.4 / 782.5 / 1,325.8 ms)
+it fell 13.2 / 11.5 / 14.8%. Eight-client tok/s of a sweep depends on
 when its last request ends, so compare lanes on request time: the replay route's code cell ranged
 1,184–1,446 tok/s between its eight servers. One-client greedy outputs matched
 the snapshot tree on 24/24 prompts on all eight servers, and peak GPU memory fell from 42,110 to
@@ -715,7 +726,9 @@ Tree 16 and tree 32 finish within 2% of each other over the three workloads, so 
 stays on SM90. A tree-32 round costs 1.3 ms more than a stock round on FP8 and 2.7 ms more on NVFP4.
 GEMMs are about 80% of a verify round; on NVFP4, Marlin W4A16 (the MLP) is 44-50%. Forcing other Marlin
 tiles found no faster bit-identical configuration: the kernel reaches about 40% of the H200's memory
-bandwidth at eight rows. GDN replay showed no reliable gain at eight clients on SM90. Skipping the
+bandwidth at eight rows. On this Marlin sweep, GDN replay showed no reliable gain at eight clients.
+With Humming and one-at-a-time admission, both AX routes led vLLM at eight clients; see the rerun
+above. Skipping the
 lattice on chain-only servers (`AX_TREE=0`) gained 1.2-1.3% at one client with identical outputs.
 The Gated-DeltaNet update, convolution and state commit take 1.4-1.6 ms (8.4%) of a round on both
 stock and tree routes.

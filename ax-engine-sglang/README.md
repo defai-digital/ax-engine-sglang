@@ -159,12 +159,15 @@ only. It needs the fused tree (`FC1_FUSED=1`, `AX_TREE=1`) with
 replay launch, and is refused with `AX_BTREE`, `AX_CHAIN_ATTN`,
 `AX_CHAIN_SCHEDULE`, `AX_POLICY_MODE=adaptive` and the parity profiles.
 
-On an RTX PRO 6000 (27B NVFP4, eight servers against six) the tree server's
-mean request time at eight clients fell 13.2 / 11.5 / 14.8% on code / math /
-chat, one-client throughput rose 0.9%, peak GPU memory fell from 41.1 to
-31.2 GB, and one-client greedy outputs were identical on 24 of 24 prompts.
-A 2,000-request stress run with cancellations returned every slot and left
-the reference outputs unchanged.
+On an RTX PRO 6000 (27B NVFP4) the tree server with replay chain rounds ran
+436.1 / 366.6 / 211.5 output tok/s at one client and 1,403.7 / 1,340.6 /
+826.2 at eight (eight servers). Mean request time at eight clients was
+33.2 / 35.3 / 15.3% below six stock vLLM servers on the same pod, and
+13.2 / 11.5 / 14.8% below the same tree server with state snapshots.
+One-client throughput rose 0.9%, peak GPU memory fell from 41.1 to 31.2 GB,
+and one-client greedy outputs were identical on 24 of 24 prompts. A
+600-request stress run (53 cancellations) returned every slot and left the
+reference outputs unchanged.
 [RTX PRO 6000 tree server with replay](../results/rtx_pro_6000_tree_replay/REPORT.md)
 
 ## Humming on Hopper

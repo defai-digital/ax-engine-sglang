@@ -181,14 +181,16 @@ Host RAM was not measured.
 
 ## Measured throughput
 
-Compare numbers inside one study. The current cross-route comparison is
-the serving retest: SGLang 0.5.23, 128 greedy output tokens, eight request
-slots, two streamed passes, and the same prompt corpus. Cells are code /
-math / chat output tokens per second. Studies with 256, 512, or 1,024
+Compare numbers inside one study. Cells are code / math / chat output tokens
+per second from SGLang 0.5.23 and 128 greedy output tokens. Flash Next rows
+are the matched serving retest. The 27B rows are the later same-pod reruns
+with the current launch defaults: Humming on SM90 except a recognized H100,
+FlashInfer GDN prefill and the verify kernels on SM100, and GDN replay for
+the tree server's chain rounds on SM120. Studies with 256, 512, or 1,024
 tokens, a different slot count, or a pooled prompt mix do not substitute
 for these rates. This section shows NVFP4 checkpoints only, by GPU and then
-model (Flash Next before 27B). BF16 and FP8 results, full tables, the
-TensorRT-LLM comparison, and the kernel ablations are in
+model (Flash Next before 27B). BF16 and FP8 results, the earlier matched
+corpus, the TensorRT-LLM comparison, and the kernel ablations are in
 [Serving performance](docs/performance.md).
 
 ### B200

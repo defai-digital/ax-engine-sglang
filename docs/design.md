@@ -20,17 +20,23 @@ Only the accepted path advances the request's cache and recurrent state.
 
 When multiple requests are active, AX verifies a linear chain per request.
 Batching already lets one target pass serve several requests, and a chain
-avoids spending verification rows on extra branches for each request. The
-chain can also use an attention backend tuned for batched decoding.
+avoids spending verification rows on extra branches for each request. On
+SM120 the tree server's chain rounds use accepted-prefix GDN replay by
+default, so the pool keeps no per-position state snapshots. Tree rounds
+are unchanged. On other GPUs the chain keeps the snapshots unless
+`AX_GDN_CHAIN_REPLAY=1` is set.
 
-On an RTX PRO 6000 with SGLang's prefill CUDA graphs, the 32-node tree led
-stock DFlash2 and stock vLLM DFlash2 on every single-request workload:
-464.8 / 389.5 / 222.0 output tok/s against 337.5 / 273.6 / 177.9 and
-317.2 / 292.0 / 182.9 on code / math / chat. At eight clients,
-accepted-prefix GDN replay led, at 1,464.4 / 1,389.7 / 835.2. The tree and
-chain route stayed ahead of stock on code and math and was slower on chat.
-[Round and backend design](decisions/2026-11-16-dual-attention-backend.md) ·
-[Prefill-graph rerun](../results/rtx_pro_6000_prefill_graph/REPORT.md)
+On an RTX PRO 6000 Workstation Edition with those SM120 defaults, the
+32-node tree server led stock vLLM DFlash2 on every workload: 436.1 /
+366.6 / 211.5 output tok/s at one client and 1,403.7 / 1,340.6 / 826.2 at
+eight, against 293.9 / 281.8 / 170.8 and 1,002.6 / 907.4 / 702.7. Mean
+request time at eight clients was 33.2% / 35.3% / 15.3% below vLLM on
+code / math / chat. An earlier prefill-graph pod, before replay chain
+rounds were the default, measured the snapshot tree at 464.8 / 389.5 /
+222.0 at one client and standalone GDN replay at 1,464.4 / 1,389.7 /
+835.2 at eight.
+[Tree server with replay](../results/rtx_pro_6000_tree_replay/REPORT.md) ·
+[Earlier prefill-graph rerun](../results/rtx_pro_6000_prefill_graph/REPORT.md)
 
 ## Fit the verifier to the model
 
