@@ -41,8 +41,11 @@ def fusable(q, k, v) -> bool:
         return False
     T, h_qk, d = q.shape
     return (h_qk == TILE_HEADS and v.shape[0] == T and q.device == k.device == v.device
-            and T * q.stride(0) < 2**31   # token offsets are int32 in the kernel and v.shape[2] == d and v.shape[1] % TILE_HEADS == 0
-            and d <= 512 and d == triton.next_power_of_2(d)
+            and v.shape[1] > 0 and q.stride(0) > 0
+            and T * q.stride(0) < 2**31   # token offsets are int32 in the kernel
+            and T * max(h_qk, v.shape[1]) * d < 2**31
+            and v.shape[2] == d and v.shape[1] % TILE_HEADS == 0
+            and 0 < d <= 512 and d == triton.next_power_of_2(d)
             and all(x.stride(2) == 1 and x.stride(1) == d and x.stride(0) == q.stride(0) for x in (q, k, v))
             and not (q.is_contiguous() and k.is_contiguous() and v.is_contiguous()))
 

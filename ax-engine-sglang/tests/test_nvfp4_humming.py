@@ -8,7 +8,7 @@ from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang.ax_nvfp4_humming import COMPUTE_CONFIG, _apply, _process, convert
 from ax_engine_sglang.config import PluginConfig
-from ax_engine_sglang.defaults import LaunchConfigError, plan
+from ax_engine_sglang.defaults import LaunchConfigError, plan, resolve
 from test_defaults import DFLASH2, QWEN38_27B, QWEN38_27B_NVFP4, args
 
 
@@ -204,6 +204,32 @@ class LaunchTests(unittest.TestCase):
                     self.assertNotIn("AX_NVFP4_HUMMING", result.env)
         with patch("ax_engine_sglang.defaults.humming_available", return_value=False):
             self.assertNotIn("AX_NVFP4_HUMMING", plan(launch, {}, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0)).env)
+
+    def test_h100_keeps_marlin_by_default_but_allows_explicit_humming(self):
+        from unittest.mock import patch
+        launch = args("DFLASH", speculative_num_draft_tokens=8)
+        with patch("ax_engine_sglang.defaults.humming_available", return_value=True):
+            h100 = plan(launch, {}, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0),
+                        device_name="NVIDIA H100 80GB HBM3")
+            self.assertNotIn("AX_NVFP4_HUMMING", h100.env)
+            self.assertNotIn("fp4_gemm_runner_backend", h100.args)
+            h200 = plan(launch, {}, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0),
+                        device_name="NVIDIA H200")
+            self.assertEqual(h200.env["AX_NVFP4_HUMMING"][0], "1")
+            explicit = plan(launch, {"AX_NVFP4_HUMMING": "1"}, QWEN38_27B_NVFP4, DFLASH2,
+                            capability=(9, 0), device_name="NVIDIA H100 80GB HBM3")
+            self.assertEqual(explicit.args["fp4_gemm_runner_backend"][0], "marlin")
+
+    def test_resolve_passes_the_h100_name_to_automatic_routing(self):
+        from unittest.mock import patch
+        launch = args("DFLASH", speculative_num_draft_tokens=8, model_path="target",
+                      speculative_draft_model_path="draft")
+        configs = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2}
+        with (patch("ax_engine_sglang.defaults.humming_available", return_value=True),
+              patch("ax_engine_sglang.defaults.cuda_device_name", return_value="NVIDIA H100 NVL")):
+            result = resolve(launch, environ={}, capability=(9, 0),
+                             load=lambda path, name, revision: configs.get((path, name)))
+        self.assertNotIn("AX_NVFP4_HUMMING", result.env)
 
 
 if __name__ == "__main__":

@@ -60,6 +60,7 @@ class GDNPrefillGraphMetadata:
         self.state_indices = torch.zeros(self.max_seqs, dtype=cache_index_dtype, device=device)
         self.has_initial_state = torch.zeros(self.max_seqs, dtype=torch.bool, device=device)
         self.token_index = torch.arange(num_tokens, dtype=torch.int32, device=device)
+        self.pad_mask = torch.empty(num_tokens, dtype=torch.bool, device=device)
         # The FlashInfer launch between segments reads the batch's own sequences: prefix views of the tables.
         self.num_seqs = self.max_seqs
         self.cu_views = [None] + [self.cu_seqlens[:n + 1] for n in range(1, self.max_seqs + 1)]
@@ -101,6 +102,7 @@ class GDNPrefillGraphMetadata:
         torch.clamp(self.cache_indices, min=0, out=self.state_indices)
         torch.gt(extend_prefix_lens[:bs], 0, out=self.has_initial_state[:bs])
         self.has_initial_state[bs:].fill_(False)
+        torch.ge(self.token_index, self.num_logical_tokens, out=self.pad_mask)
         self.num_seqs = bs
 
 
@@ -163,7 +165,7 @@ def extend_in_graph(backend, layer, meta, mixed_qkv, a, b, output, deps):
                    torch.exp(g[0].to(torch.float32)), beta[0].to(torch.float32), ssm_states, out)
     core = out.view(1, seq_len, layer.num_v_heads, layer.head_v_dim)
     # Rows past the batch belong to no sequence; keep the padded output finite for the following layers.
-    core.masked_fill_((meta.token_index[:seq_len] >= meta.num_logical_tokens).view(1, -1, 1, 1), 0)
+    core.masked_fill_(meta.pad_mask[:seq_len].view(1, -1, 1, 1), 0)
     return core
 
 

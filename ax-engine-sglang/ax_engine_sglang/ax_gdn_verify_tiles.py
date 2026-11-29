@@ -18,6 +18,7 @@ tokens per verify within 1% (results/b200_gdn_verify). A Qwen3.8-27B eight-clien
 a 12.4 ms round in the ring verify and 0.5 ms in the verify conv.
 """
 
+from contextvars import ContextVar
 from functools import wraps
 import sys
 
@@ -26,6 +27,7 @@ from .compat import patch_attribute
 FEATURE = "AX_GDN_VERIFY_TILES"
 RING_BLOCK_V = 16
 CONV_TILE = {"BLOCK_N": 64, "num_warps": 2}
+_RING_VERIFY = ContextVar(f"{FEATURE}_active", default=False)
 _installed = False
 
 
@@ -38,19 +40,26 @@ def ring_verify_call(kwargs, torch) -> bool:
                 and state.dtype == torch.float32 and v is not None and v.shape[-1] >= RING_BLOCK_V)
 
 
-def _wrap_ring(original, module, torch):
+def _wrap_ring(original, torch):
     @wraps(original)
     def fused_sigmoid_gating_delta_rule_update(*args, **kwargs):
-        if args or not ring_verify_call(kwargs, torch):
-            return original(*args, **kwargs)
-        select = module._select_recurrent_launch_config
-        module._select_recurrent_launch_config = lambda *a, **k: (RING_BLOCK_V, 1)
+        token = _RING_VERIFY.set(not args and ring_verify_call(kwargs, torch))
         try:
-            return original(**kwargs)
+            return original(*args, **kwargs)
         finally:
-            module._select_recurrent_launch_config = select
+            _RING_VERIFY.reset(token)
 
     return fused_sigmoid_gating_delta_rule_update
+
+
+def _select_with_ring_tile(native):
+    @wraps(native)
+    def select(*args, **kwargs):
+        if _RING_VERIFY.get():
+            return RING_BLOCK_V, 1
+        return native(*args, **kwargs)
+
+    return select
 
 
 class ConvUpdateKernel:
@@ -83,8 +92,10 @@ def install():
 
     if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] != 10:
         raise RuntimeError(f"{FEATURE} is measured on SM100 only")
+    patch_attribute(recurrent, "_select_recurrent_launch_config",
+                    _select_with_ring_tile(recurrent._select_recurrent_launch_config))
     patch_attribute(recurrent, "fused_sigmoid_gating_delta_rule_update",
-                    _wrap_ring(recurrent.fused_sigmoid_gating_delta_rule_update, recurrent, torch))
+                    _wrap_ring(recurrent.fused_sigmoid_gating_delta_rule_update, torch))
     patch_attribute(conv, "_causal_conv1d_update_kernel", ConvUpdateKernel(conv._causal_conv1d_update_kernel))
     patch_attribute(sys.modules[__name__], "_installed", True)
     print(f"ax-engine-sglang: GDN verify on a {RING_BLOCK_V}-wide ring tile and a {CONV_TILE['BLOCK_N']}-channel "

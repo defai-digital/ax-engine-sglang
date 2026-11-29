@@ -1,11 +1,15 @@
 """AX_GDN_VERIFY_TILES: only fp32-state GDN ring verifies and window-saving verify convs change tiles, offline."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
+import threading
 from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ax_engine_sglang.ax_gdn_verify_tiles import CONV_TILE, RING_BLOCK_V, ConvUpdateKernel, _wrap_ring, ring_verify_call
+from ax_engine_sglang.ax_gdn_verify_tiles import (
+    CONV_TILE, RING_BLOCK_V, ConvUpdateKernel, _select_with_ring_tile, _wrap_ring, ring_verify_call,
+)
 from ax_engine_sglang.config import PluginConfig
 
 torch = SimpleNamespace(float32="fp32", bfloat16="bf16")
@@ -21,19 +25,20 @@ def ring_kwargs(**extra):
 
 class RingVerify(unittest.TestCase):
     def setUp(self):
-        self.module = SimpleNamespace(_select_recurrent_launch_config=lambda *a, **k: (32, 1))
+        self.native = lambda *a, **k: (32, 1)
+        self.select = _select_with_ring_tile(self.native)
         self.seen = []
 
         def original(*args, **kwargs):
-            self.seen.append(self.module._select_recurrent_launch_config(8, 16, 48, 128, 128, False))
+            self.seen.append(self.select(8, 16, 48, 128, 128, False))
             return "o"
 
-        self.call = _wrap_ring(original, self.module, torch)
+        self.call = _wrap_ring(original, torch)
 
-    def test_fp32_ring_verify_runs_the_narrow_tile_then_restores_the_selector(self):
+    def test_fp32_ring_verify_runs_the_narrow_tile_then_resets_the_call_local_state(self):
         self.assertEqual(self.call(**ring_kwargs()), "o")
         self.assertEqual(self.seen, [(RING_BLOCK_V, 1)])
-        self.assertEqual(self.module._select_recurrent_launch_config(), (32, 1))
+        self.assertEqual(self.select(), (32, 1))
 
     def test_other_calls_keep_sglang_selection(self):
         for kwargs in (ring_kwargs(cache_ring=False), ring_kwargs(is_kda=True),
@@ -44,14 +49,51 @@ class RingVerify(unittest.TestCase):
         self.call("positional")
         self.assertEqual(self.seen, [(32, 1)] * 6)
 
-    def test_selector_restored_after_an_error(self):
+    def test_call_local_state_reset_after_an_error(self):
         def failing(**kwargs):
             raise RuntimeError("launch")
 
-        call = _wrap_ring(failing, self.module, torch)
+        call = _wrap_ring(failing, torch)
         with self.assertRaises(RuntimeError):
             call(**ring_kwargs())
-        self.assertEqual(self.module._select_recurrent_launch_config(), (32, 1))
+        self.assertEqual(self.select(), (32, 1))
+
+    def test_nested_unrelated_call_keeps_the_native_tile_and_restores_the_outer_tile(self):
+        seen = []
+
+        def original(**kwargs):
+            seen.append(self.select())
+            if kwargs.get("nested"):
+                self.call(**ring_kwargs(cache_ring=False))
+                seen.append(self.select())
+
+        self.call = _wrap_ring(original, torch)
+        self.call(**ring_kwargs(nested=True))
+        self.assertEqual(seen, [(RING_BLOCK_V, 1), (32, 1), (RING_BLOCK_V, 1)])
+        self.assertEqual(self.select(), (32, 1))
+
+    def test_concurrent_unrelated_call_keeps_the_native_tile(self):
+        entered, release = threading.Event(), threading.Event()
+        seen = []
+
+        def original(**kwargs):
+            seen.append(self.select())
+            if kwargs.get("pause"):
+                entered.set()
+                assert release.wait(2)
+                seen.append(self.select())
+
+        call = _wrap_ring(original, torch)
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            future = executor.submit(call, **ring_kwargs(pause=True))
+            try:
+                self.assertTrue(entered.wait(2))
+                call(**ring_kwargs(cache_ring=False))
+            finally:
+                release.set()
+            future.result(timeout=2)
+        self.assertEqual(seen, [(RING_BLOCK_V, 1), (32, 1), (RING_BLOCK_V, 1)])
+        self.assertEqual(self.select(), (32, 1))
 
     def test_flag(self):
         self.assertTrue(PluginConfig.from_env({"AX_GDN_VERIFY_TILES": "1"}).gdn_verify_tiles)

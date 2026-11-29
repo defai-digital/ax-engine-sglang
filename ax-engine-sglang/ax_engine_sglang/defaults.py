@@ -249,15 +249,17 @@ def humming_available() -> bool:
 
 
 def _humming_by_default(args, environ: Mapping[str, str], target: Mapping | None, target_quant: Mapping | None,
-                        capability: tuple[int, int] | None) -> bool:
+                        capability: tuple[int, int] | None, device_name: str | None) -> bool:
     """Dense 27B NVFP4 DFlash routes on SM90 with humming-kernels installed: the measured launch.
 
     On an H200 (five servers each against two of same-pod vLLM 0.34, results/h200_humming)
     Humming with --min-free-slots-delay 1 took the eight-client replay8 lane from -2/-10/-14% to
-    +6/+7/+1% (code/math/chat) and tree32 from -3/-10/-14% to +9/+9/+1%; one client moved -2..+4%."""
+    +6/+7/+1% (code/math/chat) and tree32 from -3/-10/-14% to +9/+9/+1%; one client moved -2..+4%.
+    An H100 retest was slower end to end, so a recognized H100 keeps Marlin unless Humming is explicit."""
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
     return (environ.get("AX_NVFP4_HUMMING") in (None, "") and environ.get("AX_AUTO_DEFAULTS", "1") != "0"
             and algorithm in ("DFLASH", TREE_ALGORITHM) and capability is not None and capability[0] == 9
+            and (device_name is None or "H100" not in device_name.upper())
             and is_nvfp4(target or {}, target_quant) and not has_nvfp4_moe(target or {}, target_quant)
             and not parity_requested(environ)
             and getattr(args, "fp4_gemm_runner_backend", None) in (None, "auto", "marlin")
@@ -265,9 +267,10 @@ def _humming_by_default(args, environ: Mapping[str, str], target: Mapping | None
 
 
 def _plan_nvfp4_humming(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
-                        target_quant: Mapping | None, capability: tuple[int, int] | None) -> None:
+                        target_quant: Mapping | None, capability: tuple[int, int] | None,
+                        device_name: str | None) -> None:
     feature = "AX_NVFP4_HUMMING"
-    by_default = _humming_by_default(args, environ, target, target_quant, capability)
+    by_default = _humming_by_default(args, environ, target, target_quant, capability, device_name)
     if by_default or environ.get(feature) == "1":
         if environ.get(SILU_FP4_FUSION_ENV) == "0":
             raise LaunchConfigError(f"ax-engine-sglang: {feature} requires {SILU_FP4_FUSION_ENV}=1 "
@@ -408,10 +411,17 @@ def _plan_gdn_prefill_sm100(result: Plan, args, environ: Mapping[str, str], targ
         return
     result.default_env(environ, "AX_GDN_PREFILL_GRAPH", "1",
                        "GDN prefill on SM100: captured in the breakable prefill graph instead of eager layers")
+    max_running = getattr(args, "max_running_requests", None)
+    if (environ.get("AX_GDN_PREFILL_GRAPH") != "0"
+            and environ.get("AX_GDN_PREFILL_GRAPH_KERNEL", "break") == "break"
+            and max_running is not None and max_running > 8):
+        result.default_env(environ, "AX_GDN_PREFILL_GRAPH_SEQS", str(max_running),
+                           "GDN prefill on SM100: cover every running slot; exact launches have no padding cost")
 
 
 def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapping | None,
-         target_quant: Mapping | None = None, capability: tuple[int, int] | None = None) -> Plan:
+         target_quant: Mapping | None = None, capability: tuple[int, int] | None = None,
+         device_name: str | None = None) -> Plan:
     """Decide defaults for one launch. `args` is the raw (unresolved) ServerArgs."""
     result = Plan()
     verified = verified_requested(environ)
@@ -434,7 +444,7 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
         result.notes.append("--disable-prefill-cuda-graph: prefills run eagerly and stall the decode batch; "
                             "this cost 16-45% of the 4- and 8-client throughput measured on B200 and RTX PRO "
                             "6000. Drop the flag unless the parity path needs it")
-    _plan_nvfp4_humming(result, args, environ, target, target_quant, capability)
+    _plan_nvfp4_humming(result, args, environ, target, target_quant, capability, device_name)
     if environ.get("AX_AUTO_DEFAULTS", "1") != "0":
         _plan_dflash_admission(result, args, environ)
         _plan_gdn_flashinfer_prefill(result, args, environ, target, capability)
@@ -661,6 +671,19 @@ def device_capability(server_args) -> tuple[int, int] | None:
     return None
 
 
+def cuda_device_name(server_args) -> str | None:
+    if getattr(server_args, "device", None) not in (None, "cuda"):
+        return None
+    try:
+        import torch
+        if torch.cuda.is_available():
+            gpu_id = getattr(server_args, "base_gpu_id", None)
+            return torch.cuda.get_device_name(0 if gpu_id is None else gpu_id)
+    except Exception:
+        pass
+    return None
+
+
 def describe(result: Plan, environ: Mapping[str, str]) -> str:
     lines = ["ax-engine-sglang: launch settings (auto = derived here; env = set by you)"]
     for name, (value, reason) in sorted(result.env.items()):
@@ -674,7 +697,7 @@ def describe(result: Plan, environ: Mapping[str, str]) -> str:
     return "\n".join(lines)
 
 
-def resolve(server_args, *, environ=None, load: Callable = read_json, capability=None,
+def resolve(server_args, *, environ=None, load: Callable = read_json, capability=None, device_name=None,
             declare: Callable | None = None, on_env_change: Callable | None = None) -> Plan:
     """Apply `plan()` to a ServerArgs record once (both resolution hooks call this)."""
     environ = os.environ if environ is None else environ
@@ -690,7 +713,8 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
     drafter = load(getattr(server_args, "speculative_draft_model_path", None), "config.json",
                    getattr(server_args, "speculative_draft_model_revision", None))
     result = plan(server_args, environ, target, drafter, quant,
-                  device_capability(server_args) if capability is None else capability)
+                  device_capability(server_args) if capability is None else capability,
+                  cuda_device_name(server_args) if device_name is None else device_name)
     for name, (value, _) in result.env.items():
         environ[name] = value
     if result.args and declare is not None:

@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang.ax_gdn_prefill_graph import GDNPrefillGraphMetadata, launch_exact, launch_padded, supported
@@ -12,6 +13,10 @@ try:
     import numpy as np
 except ImportError:  # the tables are built with numpy, as in SGLang's kda_prefill_graph
     np = None
+try:
+    import torch
+except ImportError:
+    torch = None
 
 PAD = -1
 
@@ -54,6 +59,30 @@ class Tables(unittest.TestCase):
         self.assertTrue(meta.can_fit([8, 8]))
         self.assertFalse(meta.can_fit([9, 8]))
         self.assertFalse(meta.can_fit([1] * 9))
+
+
+@unittest.skipIf(np is None or torch is None, "numpy and torch not installed")
+class Fill(unittest.TestCase):
+    def test_replay_refreshes_one_static_padding_mask(self):
+        meta = GDNPrefillGraphMetadata(num_tokens=16, max_seqs_cap=8, cache_index_dtype=torch.int32,
+                                       device="cpu", torch=torch, np=np, block_m=8, pad_slot_id=-1)
+        mask = meta.pad_mask
+        with patch.object(torch.Tensor, "pin_memory", lambda tensor: tensor):
+            meta.fill(extend_seq_lens=[9, 1], cache_indices=torch.tensor([3, 4], dtype=torch.int32),
+                      extend_prefix_lens=torch.tensor([0, 5], dtype=torch.int32))
+            self.assertEqual(meta.pad_mask.tolist(), [False] * 10 + [True] * 6)
+            self.assertEqual(meta.state_indices[:3].tolist(), [3, 4, 0])
+            self.assertEqual(meta.has_initial_state[:3].tolist(), [False, True, False])
+            meta.fill(extend_seq_lens=[3], cache_indices=torch.tensor([7], dtype=torch.int32),
+                      extend_prefix_lens=torch.tensor([4], dtype=torch.int32))
+        self.assertIs(meta.pad_mask, mask)
+        self.assertEqual(meta.pad_mask.tolist(), [False] * 3 + [True] * 13)
+        self.assertEqual(meta.state_indices[:3].tolist(), [7, 0, 0])
+        self.assertEqual(meta.has_initial_state[:3].tolist(), [True, False, False])
+        with patch.object(torch.Tensor, "pin_memory", lambda tensor: tensor):
+            meta.fill(extend_seq_lens=[16], cache_indices=torch.tensor([9], dtype=torch.int32),
+                      extend_prefix_lens=torch.tensor([0], dtype=torch.int32))
+        self.assertFalse(meta.pad_mask.any())
 
 
 class Launch(unittest.TestCase):

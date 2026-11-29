@@ -277,6 +277,22 @@ class StockRouteDefaultsTests(unittest.TestCase):
                 self.assertNotIn("AX_GDN_PREFILL_POOL", result.env)
                 self.assertNotIn("AX_GDN_PREFILL_GRAPH", result.env)
 
+    def test_sm100_prefill_graph_scales_exact_launch_capacity_with_running_slots(self):
+        launch = dict(speculative_num_draft_tokens=8, chunked_prefill_size=8192, max_running_requests=16,
+                      disable_radix_cache=True)
+        result = plan(args("DFLASH", **launch), {}, QWEN38_27B, DFLASH2, capability=(10, 0))
+        self.assertEqual(result.env["AX_GDN_PREFILL_GRAPH_SEQS"][0], "16")
+        for overrides, environ in (
+                ({"max_running_requests": None}, {}),
+                ({"max_running_requests": 8}, {}),
+                ({"max_running_requests": 16}, {"AX_GDN_PREFILL_GRAPH_SEQS": "12"}),
+                ({"max_running_requests": 16}, {"AX_GDN_PREFILL_GRAPH_KERNEL": "graph"}),
+                ({"max_running_requests": 16}, {"AX_GDN_PREFILL_GRAPH": "0"})):
+            with self.subTest(overrides=overrides, environ=environ):
+                options = {**launch, **overrides}
+                result = plan(args("DFLASH", **options), environ, QWEN38_27B, DFLASH2, capability=(10, 0))
+                self.assertNotIn("AX_GDN_PREFILL_GRAPH_SEQS", result.env)
+
     def test_sm100_gdn_verify_tiles_and_views(self):
         launch = dict(speculative_num_draft_tokens=8, chunked_prefill_size=8192)
         for route, environ in ((args("DFLASH", **launch), {}), (args(chunked_prefill_size=8192), {}),
