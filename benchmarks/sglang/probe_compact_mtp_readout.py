@@ -43,11 +43,11 @@ def mtp_states(record, hidden, embed, weights, cfg):
         )
         return torch.cat([rotated.to(x.dtype), x[..., dims:]], dim=-1).transpose(1, 2)
 
-    tokens = torch.tensor(record["tokens"], device="cuda")
+    tokens = torch.tensor(record["tokens"], device=embed.device)
     count = tokens.numel() - 1
     h = torch.tensor(
-        hidden[record["row"] : record["row"] + count], device="cuda"
-    ).bfloat16()
+        hidden[record["row"] : record["row"] + count], device=embed.device, dtype=embed.dtype
+    )
     x = linear(
         torch.cat(
             [
@@ -91,7 +91,13 @@ def main():
         "--student", type=Path,
         help="AX fitted MTP directory containing ax-draft.json and ax-draft.safetensors",
     )
+    parser.add_argument(
+        "--incremental-check-positions", type=int, default=0,
+        help="compare single-position KV replay to the full causal oracle on a prefix of each request",
+    )
     args = parser.parse_args()
+    if args.incremental_check_positions < 0:
+        parser.error("incremental check positions must be nonnegative")
     idx = json.loads((args.pack / "model.safetensors.index.json").read_text())[
         "weight_map"
     ]
@@ -128,6 +134,9 @@ def main():
             if k.startswith("mtp.")
         }
     compact = head.index_select(0, ids).contiguous()
+    def compact_ids(states):
+        return ids[(F.linear(states, compact).float() + bias).argmax(-1)]
+
     metadata = json.loads((args.teacher / "metadata.json").read_text())
     hidden = np.memmap(
         args.teacher / "states.f32",
@@ -137,6 +146,11 @@ def main():
     )
     names = set(args.heldout_ids.read_text().splitlines())
     states, targets, details = [], [], []
+    incremental = None
+    if args.incremental_check_positions:
+        from ax_engine_sglang.fitted_mtp import FittedMtpStep
+        incremental = FittedMtpStep(weights, cfg)
+    parity = {"positions": 0, "matching_compact_ids": 0, "max_abs_hidden_error": 0.0}
     for line in (args.teacher / "sequences.jsonl").read_text().splitlines():
         r = json.loads(line)
         if r["id"] not in names:
@@ -148,6 +162,19 @@ def main():
         if len(r["tokens"]) < 2:
             continue
         h, gold = mtp_states(r, hidden, embed, weights, cfg)
+        if incremental is not None:
+            cache = None
+            replayed = []
+            for j, token in enumerate(r["tokens"][:min(len(gold), args.incremental_check_positions)]):
+                predecessor = torch.tensor(hidden[r["row"] + j], device=embed.device, dtype=embed.dtype)
+                state, cache = incremental(predecessor[None], embed[token][None], cache)
+                replayed.append(state)
+            actual = torch.cat(replayed)
+            expected = h[:len(actual)]
+            parity["positions"] += len(actual)
+            parity["matching_compact_ids"] += (compact_ids(actual) == compact_ids(expected)).sum().item()
+            error = (actual.float() - expected.float()).abs().amax().item()
+            parity["max_abs_hidden_error"] = max(parity["max_abs_hidden_error"], error)
         states.append(h)
         targets.append(gold)
         details.append({"id": r["id"], "positions": len(gold)})
@@ -156,8 +183,7 @@ def main():
     def full_fn(h):
         return F.linear(h, head).argmax(dim=-1)
 
-    def short_fn(h):
-        return ids[(F.linear(h, compact).float() + bias).argmax(dim=-1)]
+    short_fn = compact_ids
 
     base = torch.cat([full_fn(batch) for batch in x.split(64)])
     short = torch.cat([short_fn(batch) for batch in x.split(64)])
@@ -196,6 +222,8 @@ def main():
         median_ms={k: median(v) for k, v in timings.items()},
         timings_ms=timings,
     )
+    if incremental is not None:
+        result["incremental_teacher_forced_parity"] = parity
     if student_sha256:
         result["student_sha256"] = student_sha256
     result["readout_sha256"] = hashlib.sha256(args.readout.read_bytes()).hexdigest()
