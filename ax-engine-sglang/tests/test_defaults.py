@@ -283,12 +283,16 @@ class StockRouteDefaultsTests(unittest.TestCase):
                                (args("DFLASH", disable_radix_cache=True, **launch), {"AX_GDN_CHAIN_REPLAY": "1"})):
             result = plan(route, environ, QWEN38_27B, DFLASH2, capability=(10, 0))
             tree = route.speculative_algorithm == "FC1_DFLASH_TREE"
-            for name in ("AX_GDN_VERIFY_TILES",) + (() if tree else ("AX_GDN_VERIFY_VIEWS",)):
+            for name in ("AX_GDN_VERIFY_TILES",) + (() if tree else ("AX_GDN_VERIFY_VIEWS", "AX_GDN_VERIFY_CONV")):
                 value, reason = result.env[name]
                 self.assertEqual(value, "1")
                 self.assertIn("SM100", reason)
             if tree:
                 self.assertNotIn("AX_GDN_VERIFY_VIEWS", result.env)
+                self.assertNotIn("AX_GDN_VERIFY_CONV", result.env)
+        self.assertNotIn("AX_GDN_VERIFY_CONV",
+                         plan(args("DFLASH", **launch), {"AX_GDN_VERIFY_CONV": "0"}, QWEN38_27B, DFLASH2,
+                              capability=(10, 0)).env)
         self.assertNotIn("AX_GDN_VERIFY_TILES",
                          plan(args("DFLASH", **launch), {"AX_GDN_VERIFY_TILES": "0"}, QWEN38_27B, DFLASH2,
                               capability=(10, 0)).env)
@@ -303,6 +307,7 @@ class StockRouteDefaultsTests(unittest.TestCase):
                     continue
                 self.assertNotIn("AX_GDN_VERIFY_TILES", result.env)
                 self.assertNotIn("AX_GDN_VERIFY_VIEWS", result.env)
+                self.assertNotIn("AX_GDN_VERIFY_CONV", result.env)
 
     def test_b12x_down128_is_scoped_to_the_measured_replay_launch(self):
         launch = args("DFLASH", speculative_num_draft_tokens=8, disable_radix_cache=True)

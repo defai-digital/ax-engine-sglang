@@ -11,11 +11,21 @@ DFlash replay) the eager GDN layers cost 0.4 ms of host time each, 19 ms per pre
 This module gives the GDN backend those hooks for the FlashInfer SM100 extend with an fp32 state pool,
 following the KDA design: per bucket, a static cu_seqlens / conv block table / slot table sized for at most
 AX_GDN_PREFILL_GRAPH_SEQS sequences, rebuilt before each replay with one host-to-device copy. The captured
-chain launches fixed grids over the bounds; padded sequences are empty and carry PAD_SLOT_ID (conv) or the
-reserved slot 0 (FlashInfer, which reads but does not change an empty sequence's state; slot 0 never
-holds a request, so the repeated id touches only the dummy row), and rows past the batch are zeroed. The kernels are the ones the eager extend runs (causal conv, gating, Q/K/V prepare,
-FlashInfer chunked prefill in place on the pool), so outputs and states match the eager path. Batches with
-more sequences than the tables hold replay no graph (SGLang's own vote), and the eager path is unchanged.
+chain launches fixed grids over the bounds; padded sequences are empty and carry PAD_SLOT_ID (conv), and
+rows past the batch are zeroed. The kernels are the ones the eager extend runs (causal conv, gating, Q/K/V
+prepare, FlashInfer chunked prefill in place on the pool), so outputs and states match the eager path.
+Batches with more sequences than the tables hold replay no graph (SGLang's own vote), and the eager path
+is unchanged.
+
+FlashInfer's chunked prefill is the one launch that stays out of the segments (AX_GDN_PREFILL_GRAPH_KERNEL,
+default "break"): it runs between two segments over the batch's own sequences. Its GPU time follows the
+sequence count, about 36 us per ceil(sequences x 48 / 148) on a B200, and an empty padded sequence costs
+as much as a real one (the state round trip): captured over eight table slots it ran 121 us for a
+one-sequence batch against 35 us, and about 60% of eight-client prefill steps carry one sequence. Leaving
+it out raises the host time of a prefill step from 2.8 to 4.8 ms (65 segments) and lowered the mean
+request time at eight clients by 5 to 6% on code, math and chat (results/b200_gdn_prefill_break). "graph"
+captures it over every table slot: padded sequences then read the reserved slot 0 (FlashInfer takes no
+negative slot and reads but does not change an empty sequence's state; slot 0 never holds a request).
 """
 
 import sys
@@ -50,6 +60,10 @@ class GDNPrefillGraphMetadata:
         self.state_indices = torch.zeros(self.max_seqs, dtype=cache_index_dtype, device=device)
         self.has_initial_state = torch.zeros(self.max_seqs, dtype=torch.bool, device=device)
         self.token_index = torch.arange(num_tokens, dtype=torch.int32, device=device)
+        # The FlashInfer launch between segments reads the batch's own sequences: prefix views of the tables.
+        self.num_seqs = self.max_seqs
+        self.cu_views = [None] + [self.cu_seqlens[:n + 1] for n in range(1, self.max_seqs + 1)]
+        self.state_views = [None] + [self.state_indices[:n] for n in range(1, self.max_seqs + 1)]
 
     def can_fit(self, extend_seq_lens) -> bool:
         return len(extend_seq_lens) <= self.max_seqs and sum(extend_seq_lens) <= self.num_tokens
@@ -87,6 +101,7 @@ class GDNPrefillGraphMetadata:
         torch.clamp(self.cache_indices, min=0, out=self.state_indices)
         torch.gt(extend_prefix_lens[:bs], 0, out=self.has_initial_state[:bs])
         self.has_initial_state[bs:].fill_(False)
+        self.num_seqs = bs
 
 
 def pool_state_dtype(backend):
@@ -100,6 +115,22 @@ def supported(backend, flashinfer_kernel_cls, extra_buffer, fp32) -> bool:
     return bool(isinstance(kernel, flashinfer_kernel_cls) and kernel.use_state_pool
                 and not kernel._prefill_needs_fp32_state and not getattr(backend, "enable_mis", False)
                 and not extra_buffer and pool_state_dtype(backend) == fp32)
+
+
+def launch_padded(prefill_fn, meta, q, k, v, g, beta, ssm_states, out):
+    """FlashInfer over every table slot, captured in the segment (AX_GDN_PREFILL_GRAPH_KERNEL=graph)."""
+    prefill_fn(q=q, k=k, v=v, g=g, beta=beta, scale=None, initial_state=ssm_states, output_final_state=True,
+               cu_seqlens=meta.cu_seqlens, use_qk_l2norm_in_kernel=False, output=out, output_state=ssm_states,
+               state_indices=meta.state_indices)
+
+
+def launch_exact(prefill_fn, meta, q, k, v, g, beta, ssm_states, out):
+    """FlashInfer over the batch's own sequences. Run between graph segments: its grid follows the sequence
+    count, and a padded sequence costs it as much as a real one (the state round trip)."""
+    n = meta.num_seqs
+    prefill_fn(q=q, k=k, v=v, g=g, beta=beta, scale=None, initial_state=ssm_states, output_final_state=True,
+               cu_seqlens=meta.cu_views[n], use_qk_l2norm_in_kernel=False, output=out, output_state=ssm_states,
+               state_indices=meta.state_views[n])
 
 
 def extend_in_graph(backend, layer, meta, mixed_qkv, a, b, output, deps):
@@ -128,10 +159,8 @@ def extend_in_graph(backend, layer, meta, mixed_qkv, a, b, output, deps):
     q_fi, k_fi, v_fi = deps["prepare"](query[0], key[0], value[0])
     out = output[0] if output is not None else torch.empty(
         (seq_len, layer.num_v_heads, layer.head_v_dim), dtype=value.dtype, device=value.device)
-    backend.kernel_dispatcher.extend_kernel._prefill_fn(
-        q=q_fi, k=k_fi, v=v_fi, g=torch.exp(g[0].to(torch.float32)), beta=beta[0].to(torch.float32), scale=None,
-        initial_state=ssm_states, output_final_state=True, cu_seqlens=meta.cu_seqlens,
-        use_qk_l2norm_in_kernel=False, output=out, output_state=ssm_states, state_indices=meta.state_indices)
+    deps["launch"](backend.kernel_dispatcher.extend_kernel._prefill_fn, meta, q_fi, k_fi, v_fi,
+                   torch.exp(g[0].to(torch.float32)), beta[0].to(torch.float32), ssm_states, out)
     core = out.view(1, seq_len, layer.num_v_heads, layer.head_v_dim)
     # Rows past the batch belong to no sequence; keep the padded output finite for the following layers.
     core.masked_fill_((meta.token_index[:seq_len] >= meta.num_logical_tokens).view(1, -1, 1, 1), 0)
@@ -158,8 +187,20 @@ def install():
     max_seqs = int(__import__("os").environ.get("AX_GDN_PREFILL_GRAPH_SEQS", "8"))
     from .ax_gdn_qkv_prepare import make_prepare
 
+    kernel_mode = __import__("os").environ.get("AX_GDN_PREFILL_GRAPH_KERNEL", "break")
+    if kernel_mode not in ("break", "graph"):
+        raise RuntimeError(f"AX_GDN_PREFILL_GRAPH_KERNEL must be break or graph, got {kernel_mode!r}")
+    if kernel_mode == "break":
+        from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph.breakable_cuda_graph import (
+            eager_on_graph,
+        )
+
+        launch = eager_on_graph(launch_exact)
+    else:
+        launch = launch_padded
     deps = {"torch": torch, "conv": conv.causal_conv1d_fn, "prepare": make_prepare(gdn_prefill_qkv_prepare_fwd),
-            "fused_split": fused_qkv_split_gdn_prefill, "max_fused_split": gdn_backend.MAX_FUSED_QKV_SPLIT_DIM}
+            "fused_split": fused_qkv_split_gdn_prefill, "max_fused_split": gdn_backend.MAX_FUSED_QKV_SPLIT_DIM,
+            "launch": launch}
     original_init = cls.init_forward_metadata
     original_extend = cls.forward_extend
 
@@ -221,5 +262,6 @@ def install():
                         ("forward_extend", forward_extend)):
         patch_attribute(cls, name, value)
     patch_attribute(sys.modules[__name__], "_installed", True)
+    where = "FlashInfer launched between segments" if kernel_mode == "break" else "FlashInfer captured"
     print(f"ax-engine-sglang: Gated-DeltaNet prefill captured in the breakable prefill graph, up to {max_seqs} "
-          f"sequences per bucket ({FEATURE}=1)", flush=True)
+          f"sequences per bucket, {where} ({FEATURE}=1)", flush=True)

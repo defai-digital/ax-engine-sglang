@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ax_engine_sglang.ax_gdn_prefill_graph import GDNPrefillGraphMetadata, supported
+from ax_engine_sglang.ax_gdn_prefill_graph import GDNPrefillGraphMetadata, launch_exact, launch_padded, supported
 from ax_engine_sglang.config import PluginConfig
 
 try:
@@ -54,6 +54,31 @@ class Tables(unittest.TestCase):
         self.assertTrue(meta.can_fit([8, 8]))
         self.assertFalse(meta.can_fit([9, 8]))
         self.assertFalse(meta.can_fit([1] * 9))
+
+
+class Launch(unittest.TestCase):
+    """FlashInfer between segments takes the batch's sequences, captured it takes every table slot."""
+
+    def setUp(self):
+        self.calls = []
+        self.meta = SimpleNamespace(num_seqs=2, cu_seqlens="cu[:9]", state_indices="slots[:8]",
+                                    cu_views=[None] + [f"cu[:{n + 1}]" for n in range(1, 9)],
+                                    state_views=[None] + [f"slots[:{n}]" for n in range(1, 9)])
+
+    def launch(self, fn):
+        fn(lambda **kw: self.calls.append(kw), self.meta, "q", "k", "v", "g", "beta", "pool", "out")
+        (kw,) = self.calls
+        self.assertEqual((kw["q"], kw["k"], kw["v"], kw["g"], kw["beta"]), ("q", "k", "v", "g", "beta"))
+        self.assertEqual((kw["initial_state"], kw["output_state"], kw["output"]), ("pool", "pool", "out"))
+        self.assertTrue(kw["output_final_state"])
+        self.assertFalse(kw["use_qk_l2norm_in_kernel"])
+        return kw["cu_seqlens"], kw["state_indices"]
+
+    def test_exact_reads_the_batch_prefix(self):
+        self.assertEqual(self.launch(launch_exact), ("cu[:3]", "slots[:2]"))
+
+    def test_padded_reads_every_slot(self):
+        self.assertEqual(self.launch(launch_padded), ("cu[:9]", "slots[:8]"))
 
 
 class Support(unittest.TestCase):

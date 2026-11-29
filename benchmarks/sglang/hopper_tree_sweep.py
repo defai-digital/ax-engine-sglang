@@ -10,7 +10,8 @@ stage.log with a "ready <model>" line per staged model; results go to <work dir>
 Lanes come from benchmarks/sglang/bench_27b_nvfp4.py (stock8, tree16 / tree32 / tree64, chain8,
 replay8). A `prof-<lane>` lane launches <lane>, warms it up, and records a torch-profiler trace of C1 code
 requests (compare two with benchmarks/sglang/trace_kernels.py); it reports no throughput. AX_SWEEP_PROFILE
-("<clients>:<workload>", default "1:code") profiles that many concurrent requests of that workload instead.
+("<clients>:<workload>[:<requests>]", default "1:code") profiles that many concurrent requests of that
+workload instead (24 requests at 8 clients with "8:chat:24").
 AX_SWEEP_FP4_BACKEND picks the NVFP4 GEMM backend (default marlin; on Blackwell e.g. flashinfer_cutlass or
 flashinfer_cutedsl). NVFP4 has no SM90 tensor-core path, so on Hopper NVFP4 targets use SGLang's Marlin W4A16 fallback, which needs
 SGLANG_DISABLE_SILU_FP4_QUANT_FUSION=1 (SGLang 0.5.23 otherwise hands Marlin an (fp4, scale) tuple)."""
@@ -146,12 +147,13 @@ def profile(out, ids, speculative):
     trace = out / "torch_profile"
     trace.mkdir(exist_ok=True)
     clients, _, family = os.environ.get("AX_SWEEP_PROFILE", "1:code").partition(":")
-    clients = int(clients)
+    family, _, count = family.partition(":")
+    clients, count = int(clients), int(count or clients)
     post("/start_profile", {"output_dir": str(trace), "activities": ["CPU", "GPU"]})
     if clients == 1:
         rows = [run_pass(ids[family][i:i + 1], 1, LENGTH, speculative) for i in range(PROFILE_REQUESTS)]
     else:
-        rows = [run_pass(ids[family][:clients], clients, LENGTH, speculative)]
+        rows = [run_pass(ids[family][:count], clients, LENGTH, speculative)]
     post("/stop_profile")
     deadline = time.monotonic() + 300
     while not list(trace.rglob("*.json.gz")) + list(trace.rglob("*.trace.json")):

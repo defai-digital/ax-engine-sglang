@@ -62,7 +62,7 @@ FlashInfer prefill alone added 9–11% to replay at eight clients.
 
 ### B200 GDN verify and prefill graph
 
-Two later same-pod reruns of AX GDN replay 8 against stock vLLM DFlash2 (`trtllm_mha`, cute-dsl FP4,
+Three later same-pod reruns of AX GDN replay 8 against stock vLLM DFlash2 (`trtllm_mha`, cute-dsl FP4,
 8,192-token chunks, first sweep of every server dropped). Output tok/s, code / math / chat, with the
 change against vLLM.
 
@@ -93,8 +93,33 @@ servers, FlashInfer autotune off:
 Host time per prefill step went from 23.2 ms (65 graph segments, 64 eager attention and Gated-DeltaNet
 breaks) to 2.8 ms (17 segments, 16 attention breaks). All 24 one-client greedy outputs matched the
 baseline at every step.
+
+FlashInfer prefill between graph segments and the one-store verify conv (now SM100 defaults), another
+fresh pod, five vLLM servers. Request time is the mean from send to last token:
+
+| Eight clients | n | tok/s | Against vLLM | First token p50 / p90 | Request time |
+|---|---:|---:|---:|---:|---:|
+| Previous defaults (FlashInfer captured) | 3 | **3,088.7** / 3,192.8 / 1,961.9 | +16.8 / +15.5 / +10.0% | 0.042 / 0.065 s | 0.283 / 0.295 / 0.473 s |
+| + FlashInfer between segments | 6 | 3,042.2 / 3,284.4 / 1,987.2 | +15.0 / +18.8 / +11.4% | 0.036 / 0.054 s | 0.266 / 0.278 / 0.448 s |
+| + `AX_GDN_VERIFY_CONV`, every batch | 6 | 2,988.9 / 3,332.1 / 2,143.6 | +13.0 / +20.5 / +20.2% | 0.035 / 0.056 s | 0.264 / 0.277 / 0.436 s |
+| + `AX_GDN_VERIFY_CONV`, four requests or more (defaults) | 6 | 2,899.5 / **3,304.1 / 2,170.8** | +9.6 / +19.5 / +21.7% | **0.035 / 0.056 s** | **0.265 / 0.280 / 0.429 s** |
+| Stock vLLM DFlash2 | 5 | 2,644.6 / 2,764.4 / 1,783.5 | | 0.080 / 0.105 s | 0.299 / 0.340 / 0.519 s |
+
+| One client | n | tok/s | Against vLLM |
+|---|---:|---:|---:|
+| Previous defaults | 3 | 813.8 / 722.8 / 451.2 | −2.2 / +4.6 / +0.7% |
+| + FlashInfer between segments | 6 | **836.3 / 741.7 / 458.0** | +0.5 / +7.3 / +2.2% |
+| + `AX_GDN_VERIFY_CONV`, every batch | 6 | 832.1 / 737.2 / 456.0 | −0.0 / +6.7 / +1.8% |
+| + `AX_GDN_VERIFY_CONV`, four requests or more (defaults) | 6 | 835.3 / 740.7 / 457.6 | +0.3 / +7.2 / +2.1% |
+| Stock vLLM DFlash2 | 5 | 832.5 / 691.2 / 448.1 | |
+
+Eight-client code tok/s follows the last request of the sweep, which has two greedy continuations
+(28 to 35 or 55 to 60 verify rounds) and finishes alone: sweeps read about 2,700 or 3,100 to 3,400
+tok/s, and vLLM's about 2,400 or 2,900. The request time does not depend on it. All 24 one-client greedy
+outputs matched the previous defaults on every server.
 [GDN verify report](../results/b200_gdn_verify/REPORT.md) ·
-[GDN prefill graph report](../results/b200_gdn_prefill_graph/REPORT.md)
+[GDN prefill graph report](../results/b200_gdn_prefill_graph/REPORT.md) ·
+[FlashInfer between segments and verify conv report](../results/b200_gdn_prefill_break/REPORT.md)
 
 ### Serving retest
 

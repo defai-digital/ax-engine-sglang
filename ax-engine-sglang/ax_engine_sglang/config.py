@@ -55,6 +55,7 @@ class PluginConfig:
     norm_fp4: bool = False
     gdn_verify_tiles: bool = False
     gdn_verify_views: bool = False
+    gdn_verify_conv: bool = False
     gdn_prefill_pool: bool = False
     gdn_prefill_graph: bool = False
     nvfp4_verify_parity: bool = False
@@ -178,6 +179,7 @@ class PluginConfig:
             norm_fp4=flag("AX_NORM_FP4"),
             gdn_verify_tiles=flag("AX_GDN_VERIFY_TILES"),
             gdn_verify_views=flag("AX_GDN_VERIFY_VIEWS"),
+            gdn_verify_conv=flag("AX_GDN_VERIFY_CONV"),
             gdn_prefill_pool=flag("AX_GDN_PREFILL_POOL"),
             gdn_prefill_graph=flag("AX_GDN_PREFILL_GRAPH"),
             nvfp4_verify_parity=flag("AX_NVFP4_VERIFY_PARITY"),

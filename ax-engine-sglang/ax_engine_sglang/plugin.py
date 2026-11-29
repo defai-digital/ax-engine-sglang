@@ -95,6 +95,9 @@ def _install_fixes(config):
     if config.gdn_verify_views:
         from . import ax_gdn_verify_views
         ax_gdn_verify_views.install()
+    if config.gdn_verify_conv:   # after the tiles: it wraps their conv launch
+        from . import ax_gdn_verify_conv
+        ax_gdn_verify_conv.install()
     if config.gdn_prefill_pool:
         from . import ax_gdn_prefill_pool
         ax_gdn_prefill_pool.install()

@@ -184,25 +184,25 @@ def main():
 
     gdn_graph = [
         {"title": "1 concurrent client", "categories": WORKLOADS,
-         "values": split("846.6 / 691.9 / 448.8", "771.6 / 689.1 / 439.7", "827.4 / 736.4 / 459.7")},
+         "values": split("832.5 / 691.2 / 448.1", "813.8 / 722.8 / 451.2", "835.3 / 740.7 / 457.6")},
         {"title": "8 concurrent clients", "categories": WORKLOADS,
-         "values": split("2,606.8 / 2,808.5 / 1,822.7", "2,832.1 / 2,884.3 / 1,788.8", "3,046.9 / 3,137.7 / 1,921.6")},
+         "values": split("2,644.6 / 2,764.4 / 1,783.5", "3,088.7 / 3,192.8 / 1,961.9", "2,899.5 / 3,304.1 / 2,170.8")},
     ]
     bar_chart(
         OUT / "b200-27b-nvfp4-gdn-prefill-graph.svg",
-        title="B200 · Qwen3.8-27B NVFP4 · GDN prefill in the prefill graph",
+        title="B200 · Qwen3.8-27B NVFP4 · AX GDN replay against stock vLLM",
         subtitle="128 greedy output tokens per request · 8 prompts at C1, 24 at C8 per workload · "
-                 "same pod · vLLM n = 5, AX n = 7 and 4 servers",
-        series=[("Stock vLLM DFlash2", VLLM), ("AX GDN replay, verify defaults", AX),
-                ("AX GDN replay + prefill graph", AX_DARK)],
+                 "same pod · vLLM n = 5, AX n = 3 and 6 servers",
+        series=[("Stock vLLM DFlash2", VLLM), ("AX GDN replay, previous defaults", AX),
+                ("AX GDN replay, new defaults", AX_DARK)],
         panels=[{**panel, "suffix": against(panel["values"], ref=0)} for panel in gdn_graph],
         xlabel="End-to-end output tokens per second · labels: change against stock vLLM",
         headroom=0.34,
-        note="Prefill graph: AX_GDN_PREFILL_POOL + AX_GDN_PREFILL_GRAPH (SM100 launch defaults). "
-             "First sweep of every server dropped (both engines).",
+        note="New defaults: FlashInfer prefill between graph segments + one-store verify conv "
+             "(AX_GDN_VERIFY_CONV). First sweep of every server dropped (both engines).",
         share_scale=False,
-        description="On one B200 AX GDN replay with the Gated-DeltaNet prefill captured in the breakable prefill "
-                    "graph leads stock vLLM DFlash2 on every workload at eight clients.",
+        description="On one B200 AX GDN replay leads stock vLLM DFlash2 on every workload at one and eight "
+                    "clients with the new launch defaults.",
     )
 
     bar_chart(

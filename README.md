@@ -160,29 +160,37 @@ Chat stayed with a three-step MTP window.
 
 The 128-token retest on one B200 against five stock vLLM servers on the same
 pod, with the current SM100 launch defaults. AX GDN replay leads vLLM on
-every workload at eight clients, and on math and chat at one.
+every workload at eight clients, where a request takes 11% / 17% / 17% less
+time, and on math and chat at one (code is level).
 
-![B200 Qwen3.8-27B NVFP4: stock vLLM DFlash2 and AX GDN replay before and after the Gated-DeltaNet prefill moved into the prefill graph, at one and eight clients.](docs/figures/b200-27b-nvfp4-gdn-prefill-graph.svg)
+![B200 Qwen3.8-27B NVFP4: stock vLLM DFlash2 and AX GDN replay with the previous and the new launch defaults, at one and eight clients.](docs/figures/b200-27b-nvfp4-gdn-prefill-graph.svg)
 
-| Clients | Stock vLLM DFlash2 (n = 5) | AX GDN replay, verify defaults (n = 7) | AX GDN replay + prefill graph (n = 4) |
+| Clients | Stock vLLM DFlash2 (n = 5) | AX GDN replay, previous defaults (n = 3) | AX GDN replay, new defaults (n = 6) |
 |---:|---:|---:|---:|
-| 1 | **846.6** / 691.9 / 448.8 | 771.6 / 689.1 / 439.7 | 827.4 / **736.4 / 459.7** |
-| 8 | 2,606.8 / 2,808.5 / 1,822.7 | 2,832.1 / 2,884.3 / 1,788.8 | **3,046.9 / 3,137.7 / 1,921.6** |
+| 1 | 832.5 / 691.2 / 448.1 | 813.8 / 722.8 / 451.2 | **835.3 / 740.7 / 457.6** |
+| 8 | 2,644.6 / 2,764.4 / 1,783.5 | **3,088.7** / 3,192.8 / 1,961.9 | 2,899.5 / **3,304.1 / 2,170.8** |
 
 Against stock vLLM on the same pod (code / math / chat):
 
-| Clients | AX GDN replay, verify defaults | AX GDN replay + prefill graph |
+| Clients | AX GDN replay, previous defaults | AX GDN replay, new defaults |
 |---:|---:|---:|
-| 1 | −8.9% / −0.4% / −2.0% | −2.3% / +6.4% / +2.4% |
-| 8 | +8.6% / +2.7% / −1.9% | +16.9% / +11.7% / +5.4% |
+| 1 | −2.2% / +4.6% / +0.7% | +0.3% / +7.2% / +2.1% |
+| 8 | +16.8% / +15.5% / +10.0% | +9.6% / +19.5% / +21.7% |
 
-SGLang's breakable prefill graph ran every Gated-DeltaNet layer eagerly: 23 ms
-of host time per prefill step against about 10 ms of GPU work. The plugin
-captures those layers, as SGLang already does for KDA (`AX_GDN_PREFILL_GRAPH`,
-with `AX_GDN_PREFILL_POOL`), which cut the host time to 2.8 ms and the
-eight-client first-token p50 from 63 to 41 ms (vLLM 79 ms). One-client greedy
-outputs are unchanged. Chat has the thinnest lead: the slowest AX server
-trailed the fastest vLLM server.
+Two changes since the previous defaults. FlashInfer's Gated-DeltaNet prefill
+kernel now runs between the captured segments of the prefill graph over the
+batch's own sequences: captured over eight table slots it took 121 µs for a
+one-sequence batch against 35 µs. And the DFlash verify conv stores each
+window column once (`AX_GDN_VERIFY_CONV`): 5.0 µs per launch against 9.4 µs
+at eight requests, bitwise equal. One-client greedy outputs are unchanged, and
+the eight-client first-token p50 fell from 42 to 35 ms (vLLM 80 ms).
+
+Eight-client code reads lower with the new defaults although its requests
+got faster (0.265 s against 0.283 s on average). A sweep is 24 requests in
+about one second, and the last code request has two greedy continuations: one
+needs twice the verify rounds and finishes alone. Four of the six new-default
+servers took the long one and none of the three previous-default servers;
+vLLM shows the same two levels (about 2,400 and 2,900 tok/s).
 
 An earlier pod compared every route at the previous launch defaults. The
 32-node tree led every workload at one client:
@@ -194,6 +202,7 @@ An earlier pod compared every route at the previous launch defaults. The
 | 1 | 692.7 / 581.7 / 370.2 (−17.4 / −16.4 / −18.0%) | 838.4 / 695.6 / 451.6 | **945.6 / 766.5 / 459.1** (+12.8 / +10.2 / +1.7%) | 717.1 / 645.7 / 406.2 (−14.5 / −7.2 / −10.1%) |
 | 8 | 2,271.3 / 1,976.9 / 1,329.0 (−14.6 / −30.7 / −27.0%) | **2,660.1 / 2,851.6 / 1,819.6** | 2,634.3 / 2,551.6 / 1,538.8 (−1.0 / −10.5 / −15.4%) | 2,613.2 / 2,656.8 / 1,707.0 (−1.8 / −6.8 / −6.2%) |
 
+[Latest report](results/b200_gdn_prefill_break/REPORT.md) ·
 [GDN prefill graph report](results/b200_gdn_prefill_graph/REPORT.md) ·
 [GDN verify report](results/b200_gdn_verify/REPORT.md) ·
 [Cross-engine rerun](results/cross_engine_2026-11-28/REPORT.md#b200) ·

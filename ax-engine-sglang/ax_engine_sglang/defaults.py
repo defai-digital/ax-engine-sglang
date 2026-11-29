@@ -370,6 +370,13 @@ def _plan_gdn_verify_sm100(result: Plan, args, environ: Mapping[str, str], targe
         return
     result.default_env(environ, "AX_GDN_VERIFY_VIEWS", "1",
                        "GDN verify on SM100: projection views replace a per-layer copy, outputs unchanged")
+    # The chain verify conv on deduplicated windows: 5.0 against 9.4 us per launch at eight requests,
+    # bitwise equal; six servers each way on a B200 lowered the eight-client mean request time 1.0 / 0.1 /
+    # 2.7% (code / math / chat); launches of fewer than four requests keep SGLang's kernel, which was 0.5%
+    # faster at one client (results/b200_gdn_prefill_break).
+    result.default_env(environ, "AX_GDN_VERIFY_CONV", "1",
+                       "GDN verify on SM100: the chain verify conv stores each window column once, "
+                       "outputs unchanged")
 
 
 def _plan_gdn_prefill_sm100(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
