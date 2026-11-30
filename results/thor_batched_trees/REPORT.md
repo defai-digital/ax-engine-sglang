@@ -3,8 +3,9 @@
 Run on November 29, 2026 on two Jetson Thor hosts (Thor-01 and Thor-02), one
 server per host at a time. The runs retest ax-engine-sglang 0.6.3 on SM110
 and measure the launch defaults that 0.6.4 adds for it (replay
-chain rounds, batched trees, and the ring verify kernels) and the Triton
-attention default that 0.6.5 adds.
+chain rounds, batched trees, and the ring verify kernels), the Triton
+attention default that 0.6.5 adds and the experimental tree size by batch
+that 0.6.6 adds (run on November 29 and 30).
 
 | Item | Value |
 |---|---|
@@ -341,6 +342,51 @@ servers in the tables above ran without them: a launch with
 `AX_BTREE=min(8, slots)` reaches a chain round only for a batch that is not
 all greedy.
 
+## Tree size by batch (`AX_BTREE_NODES_BY_BATCH`, experimental)
+
+0.6.6 adds `AX_BTREE_NODES_BY_BATCH`, a table of `requests:nodes` entries
+that chooses the node count of the batched trees from the number of
+requests in the round. It is off by default: the launch defaults keep one
+32-node tree per request at every batch size. With `2:32,3:16`, one or two
+requests keep 32 nodes and three to eight requests take 16 each.
+
+Eight slots on Thor-02 with the 0.6.5 defaults (Triton attention), three
+servers with `AX_BTREE_NODES_BY_BATCH=2:32,3:16` against three default
+servers, started in turn. Mean request time with a 95% bootstrap interval
+over prompts:
+
+| Clients | Code | Math | Chat | The three workloads together |
+|---:|---:|---:|---:|---:|
+| 1 | −0.8% [−1.3, −0.2] | −0.7% [−1.3, −0.3] | −0.8% [−1.1, −0.5] | −0.8% [−1.0, −0.6] |
+| 2 | −0.1% [−0.4, +0.2] | −0.2% [−0.4, +0.1] | +0.1% [−0.1, +0.3] | −0.0% [−0.2, +0.1] |
+| 4 | +9.9% [+1.4, +22.5] | +0.9% [−2.9, +5.5] | −4.2% [−7.5, −0.9] | +0.5% [−2.6, +4.2] |
+| 8 | +10.8% [+7.1, +15.0] | +3.6% [+0.2, +7.3] | +5.1% [+0.6, +9.9] | +6.0% [+3.4, +8.8] |
+
+A 16-node round is shorter and accepts fewer tokens. At four clients a
+round took 128.7 / 129.5 / 123.4 ms against 134.9 / 144.0 / 136.1 ms, and
+the 24 prompts needed 5.6% fewer rounds on code, 10.8% more on math and
+15.7% more on chat. At eight clients a round took 150.4 / 157.3 / 147.7 ms
+against 180.9 / 187.4 / 173.9 ms, with 6.5% / 16.1% / 12.1% more rounds.
+
+One and two clients run the same 32-node rounds as the default launch: the
+round counts and the outputs were identical (24 of 24 and 72 of 72). The
+three server pairs measured +0.2%, −1.4% and −1.3% at one client, and
+servers of one launch differ by 1.0–1.6% on these hosts, so the one-client
+row is not separable from the spread between servers.
+
+**Greedy outputs change at four and eight clients**: 17 of 72 and 20 of 72
+outputs equal those of the 32-node launch. The node count follows the
+number of requests in a round, so the outputs depend on which requests
+share a round: servers of the table launch agreed with each other on 72 of
+72 outputs at four clients and on 62 and 71 of 72 at eight.
+
+The three pairs ran `c2079d8` and two revisions of its fixes (`62f9a5b`).
+The default launch gave the outputs of 0.6.5 with each: 24 of 24 at one
+client, 72 of 72 at two and four, and 72, 72 and 71 of 72 at eight, where
+the sweeps of one 0.6.5 server already differ on up to 5 of 72.
+
+Other tables, four slots and other GPU families were not measured.
+
 ## `main` against the release batched-tree code
 
 `main` at `f761bea` reads the sampler's lattice buffers in place in the
@@ -386,6 +432,14 @@ defaults.
   and one-slot launches and stood aside for `AX_BTREE=0`,
   `AX_GDN_CHAIN_REPLAY=0`, a launch without `AX_SSM_POSITIONS`,
   `FC1_TREE_N=64` and `AX_AUTO_DEFAULTS=0`.
+- With `AX_BTREE_NODES_BY_BATCH=2:32,3:16` and no `AX_BTREE` in the
+  environment, eight slots on Thor-02: the launch took `AX_BTREE=8` from the
+  defaults, the mixed and stress check passed (600 requests, 0 errors, 65
+  aborts, references identical), and with the radix cache on 48 of 48
+  checkpoints were served at one, two and eight clients (first token equal
+  on 44 of 48, largest probability gap 0.24). The checks ran on the first
+  revision of the fixes. The changes after it do not alter a round of this
+  launch: a decode graph list without batch size 1 is refused at capture.
 - With `--attention-backend triton` and eight slots on Thor-01: the mixed
   and stress check passed (600 requests, 0 errors, 64 aborts, references
   identical), and with the radix cache on 48 of 48 checkpoints were served
@@ -398,6 +452,7 @@ defaults.
 |---|---|
 | cute-dsl FP4 GEMMs | FlashInfer refuses `mm_fp4` with `cute-dsl` on capability 110 |
 | 16-node tree at one client | +1.8 / −8.4 / −0.7% against 32 nodes |
+| 16-node batched trees for three to eight requests (`AX_BTREE_NODES_BY_BATCH=2:32,3:16`) | +6.0% [+3.4, +8.8] at eight clients, but chat −4.2% [−7.5, −0.9] at four, and the outputs change at four and eight clients; see [Tree size by batch](#tree-size-by-batch-ax_btree_nodes_by_batch-experimental) |
 | 64-node tree at one client | +1.0 / +1.6 / +3.3%, first token 6 ms later; with 512-token outputs 104.6 / 93.5 / 46.3 tok/s against 108.8 / 93.8 / 44.3 |
 | `--attention-backend triton` with the 0.6.3 launch (chain rounds, no replay), four slots, one server | +5.2 / −0.5 / +9.2% at one client, −4.3 / −1.0 / +2.3% at two, −0.5 / −0.7 / −6.0% at four. The 0.6.5 default applies only to the launch with replay and batched trees; see [Triton attention](#triton-attention) |
 | 16-node batched trees | +32.0 / +32.6 / +22.3% at four clients against the 0.6.3 default, −10.3% on math at one client; no better than 32-node trees |

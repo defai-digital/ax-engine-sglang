@@ -15,17 +15,17 @@ SGLang code and validates the expected upstream integration points.
 ## Install and run
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
-fresh virtual environment, install the [v0.6.5 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.5/ax_engine_sglang-0.6.5-py3-none-any.whl)
+fresh virtual environment, install the [v0.6.6 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.6/ax_engine_sglang-0.6.6-py3-none-any.whl)
 to install the add-on and SGLang 0.5.23.
 
 ```bash
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.5/ax_engine_sglang-0.6.5-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.6/ax_engine_sglang-0.6.6-py3-none-any.whl
 ```
 
 Use `python -m pip install ./ax-engine-sglang` from a source checkout. Add
 `--no-deps` when you already have the pinned SGLang environment. An earlier
 installed-wheel check on Jetson Thor used the 0.2.1 wheel in
-`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.6.5.
+`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.6.6.
 
 ```bash
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
@@ -39,7 +39,7 @@ startup if AX fails to load. An existing `SGLANG_PLUGINS` allowlist retains
 its entries. To use the upstream launcher directly, set `SGLANG_PLUGINS=ax-engine`.
 On Jetson Thor, the 0.2.1 wheel served a 32-token request with six tree
 rounds and rejected a checkpoint setting mismatch before loading weights.
-That check is a startup record for the installed wheel, not a 0.6.5
+That check is a startup record for the installed wheel, not a 0.6.6
 throughput result.
 [Smoke test and exact launch flags](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/README.md#installed-wheel-smoke-on-jetson-thor-v021)
 
@@ -262,7 +262,7 @@ The tree is refused on Qwen4-Exp targets. If the target's or drafter's `config.j
 | `FC1_NGRAM_PATH` | n-gram table of the DForkTree release, used to score trees with a DFlash (v1) drafter; lattice trees (`AX_LATTICE=1`) do not use it. The measured runs set it, so the example does too |
 | `AX_CHECK=1` | validation only: checks the mask and length bound every round (synchronous, slow) |
 | `AX_BTREE=K` | a greedy decode batch of 2..K requests (K at most 8) gets one DFlash2 lattice tree per request (`FC1_TREE_N` nodes each), verified in one target forward, instead of a chain round. Off (`0`) unless the [launch defaults](#launch-defaults) set it: on SM120, with replay chain rounds, K is `--max-running-requests` up to 8. Needs `AX_LATTICE=1`, `FC1_TREE64=1` and `FC1_BRANCH_PILOT=1`. With `FC1_FUSED=1`, `FC1_TREE_N` is 16, 32 or 64, so the 32-node default can serve one request and a batch of 2..K. With `AX_SSM_POSITIONS=P` the fused kernels commit the accepted state in place, as for the one-request tree, so the intermediate SSM cache keeps P positions per slot (needed on a 32 GB RTX 5090); `AX_BTREE_NATIVE=1` leaves the rounds to SGLang's native GDN tree verify and then needs the radix cache off when `AX_SSM_POSITIONS` is set. On SM120 a fused `AX_BTREE` launch takes the replay default for its chain rounds. The earlier RTX PRO 6000 study used 16-node trees (`results/rtx_pro_6000_tree_width/REPORT.md`): +17% at two requests and +26% at four over the chain rounds, while the native kernels gain 0-2%. Host prefix lengths are read back from the device once per batched round |
-| `AX_BTREE_NODES_BY_BATCH` | experimental, off by default: batched-tree size by live request count, as ascending `requests:nodes` entries starting at 2. With `FC1_TREE_N=32 AX_BTREE=8 AX_BTREE_NODES_BY_BATCH="2:32,3:16"`, one or two requests use 32 nodes and batches of three to eight use 16. The table is read at the batch size of the CUDA graph the round replays (the smallest captured size that holds the requests), so a step between two captured sizes follows the larger one. Each `(batch size, node count)` has its own lattice builder and fused context, and each graph captures its selected size. `AX_BTREE` may come from the launch defaults. Only 16 and 32 are supported, no entry may exceed the static `FC1_TREE_N` buffers, and it requires fused `AX_BTREE` (not `AX_BTREE_NATIVE`). Leave unset for one fixed tree size |
+| `AX_BTREE_NODES_BY_BATCH` | experimental, off by default: batched-tree size by live request count, as ascending `requests:nodes` entries starting at 2. With `FC1_TREE_N=32 AX_BTREE=8 AX_BTREE_NODES_BY_BATCH="2:32,3:16"`, one or two requests use 32 nodes and batches of three to eight use 16. The table is read at the batch size of the CUDA graph the round replays (the smallest captured size that holds the requests), so a step between two captured sizes follows the larger one. Each `(batch size, node count)` has its own lattice builder and fused context, and each graph captures its selected size. `AX_BTREE` may come from the launch defaults. Only 16 and 32 are supported, no entry may exceed the static `FC1_TREE_N` buffers, and it requires fused `AX_BTREE` (not `AX_BTREE_NATIVE`). Measured only on Jetson Thor with `2:32,3:16` and eight slots: +6.0% mean request time at eight clients, chat −4.2% at four, and different greedy outputs at four and eight clients ([report](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/thor_batched_trees/REPORT.md#tree-size-by-batch-ax_btree_nodes_by_batch-experimental)). Leave unset for one fixed tree size |
 | `AX_TREE_TEMP`, `AX_TREE_BRANCH_PENALTY`, `AX_TREE_TAIL`, `AX_TREE_LMAX` | need `AX_LATTICE=1`. The launch defaults set `AX_TREE_TEMP=1.55` (see above); `AX_TREE_TEMP=1` with the other defaults `0`, `1`, `99` keeps the plain lattice search. They shape which `FC1_TREE_N` nodes the lattice tree verifies (one tree per request, `AX_BTREE` included): rows and tail divided by the temperature before the softmax, a log-score cost per branch off a row's argmax, whether the mass outside the top-k counts, and at most `AX_TREE_LMAX` such branches along a path. Greedy outputs do not change; only the accepted length does. `benchmarks/sglang/tune_tree_optuna.py` searches them offline on lattice traces |
 | `AX_LATTICE_TRACE=<file>` | diagnostics only, needs `AX_LATTICE=1`: one JSON line per request and decode round with the round's verified tokens, its accept length and, when the draft graph ran, the DFlash2 lattice it was drafted from. `benchmarks/sglang/simulate_lattice_tree.py` replays the recording to price chain widths and tree shapes offline. Reads back to the host every round; keep it out of speed runs |
 | `AX_QSA_RING=16` | Qwen4-Exp (Qwen3.8-Flash-Next) QSA sparse attention: widen the per-request pending index-key ring from 4 to 16 slots. Fixes compressed index keys built from overwritten ring members whenever a verify window crosses a 4-token group (stock SGLang 0.5.23, MTP 1-3 included) and allows verify windows up to 13 tokens (stock refuses more than 4). Works with stock MTP (`--speculative-algorithm EAGLE`); the tree is not supported on Qwen4-Exp |
