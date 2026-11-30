@@ -4,8 +4,9 @@ Run on November 29, 2026 on two Jetson Thor hosts (Thor-01 and Thor-02), one
 server per host at a time. The runs retest ax-engine-sglang 0.6.3 on SM110
 and measure the launch defaults that 0.6.4 adds for it (replay
 chain rounds, batched trees, and the ring verify kernels), the Triton
-attention default that 0.6.5 adds and the experimental tree size by batch
-that 0.6.6 adds (run on November 29 and 30).
+attention default that 0.6.5 adds, the experimental tree size by batch
+that 0.6.6 adds and the measured tree size that 0.6.7 adds (run on
+November 29 and 30).
 
 | Item | Value |
 |---|---|
@@ -482,9 +483,9 @@ one and two clients; the earlier rows were not re-measured.
 
 ### Tree size from measurements (`AX_BTREE_NODES_BY_BATCH=adaptive`)
 
-`main` after 0.6.6 adds a setting that derives the table while the server
-runs. It is experimental and off by default. For each batch-size group (two
-requests, three to four, five to eight) it runs the batched trees at 32
+0.6.7 adds a setting that derives the table while the server runs. It is
+experimental and off by default. For each batch-size group (two requests,
+three to four, five to eight) it runs the batched trees at 32
 nodes on the main graph runner or at 16 on a private one (0.39–0.44 GB at
 eight slots), whichever commits more tokens per second:
 
@@ -670,6 +671,11 @@ defaults.
   equal on 47 of 48, largest probability gap 0.31). The node policy's unit
   tests, with the one that guards against a blocking read of the token
   sums, passed on the Thor GPU (26 tests).
+- The default launch of the 0.6.7 code against three default servers of
+  the 0.6.6 code, eight slots on Thor-02: the same greedy outputs and the
+  same number of rounds on 24 of 24 prompts at one client and on 72 of 72
+  at two, in both sweeps. Four and eight clients were not compared on one
+  prompt set.
 
 ## Not made a default on SM110
 

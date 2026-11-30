@@ -57,12 +57,12 @@ The target model still decides every emitted token.
 
 Use Python 3.11 or 3.12 on Linux with a Hopper, Blackwell, or Jetson GPU
 and a CUDA 13-compatible driver. SGLang 0.5.23 is the reference runtime. Install the
-v0.6.6 wheel in a fresh virtual environment:
+v0.6.7 wheel in a fresh virtual environment:
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.6/ax_engine_sglang-0.6.6-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.6.7/ax_engine_sglang-0.6.7-py3-none-any.whl
 ```
 
 From a source checkout, use `python -m pip install ./ax-engine-sglang`.
@@ -118,7 +118,7 @@ trees and one for chain widths. They cannot run together.
 | Shape of the round | Fixed rules. One eligible greedy request gets a tree. With `AX_BTREE=K`, a batch of 2 to K greedy requests gets one tree per request in one target pass. Every other batch gets a chain round | launch default; `AX_BTREE` is on by default on SM110 and SM120 |
 | Tree size | `FC1_TREE_N`: 16, 32 or 64 nodes, one value for the whole launch | launch default of 32, the size in the serving tables. 16 and 64 are supported and were measured; 32 stayed the default |
 | Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | experimental, off by default, since 0.6.6. Measured on Jetson Thor only |
-| Tree size from measurements | `AX_BTREE_NODES_BY_BATCH=adaptive`: each batch-size group (2, 3 to 4, 5 to 8 requests) runs its batched trees at 16 or 32 nodes, whichever commits more tokens per second. A 32-node round also counts what a 16-node tree would have committed, and short probes time the other size. The one-request tree keeps `FC1_TREE_N` | experimental, off by default, on `main` after 0.6.6. Measured on Jetson Thor only, eight slots, two hosts: +6.5% and +6.4% mean request time at eight clients (the table `2:32,5:16`: +7.3% to +8.3%), +2.1% and +1.8% at four, −0.5% and −1.7% at two, where it keeps 32 nodes and pays for measuring |
+| Tree size from measurements | `AX_BTREE_NODES_BY_BATCH=adaptive`: each batch-size group (2, 3 to 4, 5 to 8 requests) runs its batched trees at 16 or 32 nodes, whichever commits more tokens per second. A 32-node round also counts what a 16-node tree would have committed, and short probes time the other size. The one-request tree keeps `FC1_TREE_N` | experimental, off by default, since 0.6.7. Measured on Jetson Thor only, eight slots, two hosts: +6.5% and +6.4% mean request time at eight clients (the table `2:32,5:16`: +7.3% to +8.3%), +2.1% and +1.8% at four, −0.5% and −1.7% at two, where it keeps 32 nodes and pays for measuring |
 | Chain width by batch size | `AX_CHAIN_WIDTH_BY_BATCH`: a static table of `requests:width` entries | experimental, off by default. Measured on RTX PRO 6000 |
 | Chain width from measurements | `AX_POLICY_MODE=adaptive`: chooses each chain round's width from the accepted tokens and round time it measures, per batch-size group. It does not choose the tree size, and it cannot run with GDN replay, which the tree servers on SM100, SM110 and SM120 use by default | experimental, off by default |
 | MTP draft length on Flash Next | SGLang's own `--speculative-adaptive`, which picks the draft length from observed acceptance; the add-on supplies the wider QSA ring that longer drafts need | SGLang feature, measured with the add-on on Jetson Thor |
