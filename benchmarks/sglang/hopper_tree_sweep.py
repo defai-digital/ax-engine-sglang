@@ -52,6 +52,9 @@ SLOTS = int(os.environ.get("AX_SWEEP_SLOTS", "8"))
 LEVELS = tuple(int(c) for c in os.environ.get("AX_SWEEP_CONCURRENCY", "1,8").split(","))
 LOW, HIGH = LEVELS[0], LEVELS[-1]
 PROMPTS = {str(level): 8 if level == LOW else 24 for level in LEVELS}
+# AX_SWEEP_PROMPTS=N measures the first N prompts of each family at every client count in the second sweep;
+# the first sweep, which the reports drop, keeps the counts above. prompts.json must hold N per family.
+MEASURED = max(0, int(os.environ.get("AX_SWEEP_PROMPTS") or 0))
 
 
 def request(input_ids, length, speculative):
@@ -181,7 +184,10 @@ def model_ids(model, target):
     prompts = json.loads(raw)
     ids = {family: [token.apply_chat_template([{"role": "user", "content": prompt}],
                    tokenize=True, return_dict=False, add_generation_prompt=True,
-                   enable_thinking=False) for prompt in prompts[family][:24]] for family in FAMILIES}
+                   enable_thinking=False) for prompt in prompts[family][:max(24, MEASURED)]]
+           for family in FAMILIES}
+    if MEASURED and min(map(len, ids.values())) < MEASURED:
+        raise SystemExit(f"prompts.json holds fewer than {MEASURED} prompts per family")
     write_json(OUT / model / "inputs.json", {
         "prompt_source_sha256": sha256(raw).hexdigest(), "input_ids": ids,
         "token_range": [min(map(len, sum(ids.values(), []))), max(map(len, sum(ids.values(), [])))]})
@@ -224,8 +230,8 @@ def run_lane(model, lane, target, ids):
             for sweep, concurrencies in enumerate((LEVELS[::-1], LEVELS), 1):
                 for concurrency in concurrencies:
                     for family in FAMILIES:
-                        result = run_pass(ids[family][:PROMPTS[str(concurrency)]], concurrency,
-                                          LENGTH, algorithm is not None)
+                        count = MEASURED if MEASURED and sweep == 2 else PROMPTS[str(concurrency)]
+                        result = run_pass(ids[family][:count], concurrency, LENGTH, algorithm is not None)
                         result.update(sweep=sweep, family=family)
                         passes.append(result)
                         write_json(out / "passes.json", passes)
@@ -243,7 +249,7 @@ def main():
                                                       "transformers", "triton", "ax-engine-sglang")},
         "gpu": subprocess.check_output(["nvidia-smi", "--query-gpu=name,memory.total,driver_version",
                                         "--format=csv,noheader"], text=True).strip(),
-        "tokens": LENGTH, "requests_by_concurrency": PROMPTS, "seed": 42,
+        "tokens": LENGTH, "requests_by_concurrency": PROMPTS, "measured_prompts": MEASURED or None, "seed": 42,
         "workloads": list(FAMILIES)})
     selected = []
     for item in sys.argv[1:] or list(MODELS):

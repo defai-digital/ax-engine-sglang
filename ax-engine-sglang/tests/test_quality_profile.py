@@ -11,7 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang import cli, doctor
 from ax_engine_sglang.config import PluginConfig, startup_config
-from ax_engine_sglang.defaults import LaunchConfigError, plan
+from ax_engine_sglang.defaults import ATTENTION_FLAGS, LaunchConfigError, plan
 from ax_engine_sglang.qualification import EXACT_MEASURED, EXPERIMENTAL, UNSUPPORTED, lookup, target_key
 
 QWEN38_27B = {"architectures": ["Qwen3_5ForConditionalGeneration"],
@@ -172,6 +172,33 @@ class VerifiedProfileTests(unittest.TestCase):
                          {"prefill": {"backend": "disabled"}, "decode": {"max_bs": 1}})
         self.assertTrue(declared["disable_prefill_cuda_graph"])
         self.assertEqual(built["prefill"]["backend"], "breakable")   # SGLang's record is replaced, not edited
+
+    def test_the_attention_default_is_declared_before_sglang_resolves_the_backend(self):
+        # SGLang fills in the attention backend in handle_attention_backend_compatibility, before the steps
+        # resolve() wraps: the default has to be declared ahead of the built-in step.
+        import sys
+        from types import ModuleType
+        from unittest.mock import patch
+        from ax_engine_sglang import defaults
+
+        events, hooks = [], {}
+        fake = {name: ModuleType(name) for name in (
+            "sglang", "sglang.srt", "sglang.srt.arg_groups", "sglang.srt.arg_groups.overrides",
+            "sglang.srt.arg_groups.resolution_hooks")}
+        fake["sglang.srt.arg_groups.overrides"].declare_resolution = (
+            lambda server_args, source, **fields: events.append(("declare", fields)))
+        fake["sglang.srt.arg_groups.resolution_hooks"].register_resolution_hook = (
+            lambda name: lambda hook: hooks.setdefault(name, hook))
+        configs = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2}
+        launch = args(model_path="target", speculative_draft_model_path="draft")
+        with patch.dict(sys.modules, fake), patch.dict("os.environ", {}, clear=True), \
+                patch.object(defaults, "read_json", side_effect=lambda p, f, r=None: configs.get((p, f))), \
+                patch.object(defaults, "device_capability", return_value=(11, 0)):
+            self.assertTrue(defaults.install())
+            self.assertEqual(set(hooks), {"handle_attention_backend_compatibility", "handle_moe_kernel_config",
+                                          "handle_speculative_decoding"})
+            hooks["handle_attention_backend_compatibility"](launch, lambda server_args: events.append("built-in"))
+        self.assertEqual(events, [("declare", {"attention_backend": "triton"}), "built-in"])
 
     def test_the_resolver_does_not_skip_a_verified_launch(self):
         from ax_engine_sglang.defaults import resolve
@@ -368,7 +395,8 @@ class DoctorTests(unittest.TestCase):
     def test_every_server_argument_the_rules_read_is_a_flag(self):
         import re
         source = (Path(__file__).resolve().parents[1] / "ax_engine_sglang/defaults.py").read_text()
-        read = set(re.findall(r'getattr\((?:args|server_args), "([a-z_0-9]+)"', source)) - {"_ax_defaults_resolved"}
+        read = set(re.findall(r'getattr\((?:args|server_args), "([a-z_0-9]+)"', source)) - {"_ax_defaults_resolved", "_ax_attention_choice"}
+        read |= set(ATTENTION_FLAGS)   # read through a loop in tree_attention_sm110
         self.assertEqual(read - {field for _, field, _, _ in doctor.SERVER_FLAGS}, set())
 
     def test_replay_rules_see_the_parallelism_flags(self):

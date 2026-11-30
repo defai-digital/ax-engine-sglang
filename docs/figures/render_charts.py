@@ -528,7 +528,8 @@ def main():
     )
 
     # NVFP4: the chain 16, tree 32 and both Edge-LLM DFlash2 rows are the same-day rerun of
-    # results/thor_batched_trees; AR, MTP3 and vLLM are the earlier runs.
+    # results/thor_batched_trees; AR, MTP3 and vLLM are the earlier runs. The NVFP4 tree runs Triton attention,
+    # the SM110 launch default since 0.6.5 (three servers); BF16 keeps FlashInfer attention.
     thor = [("Stock SGLang AR", SGLANG_LIGHT, "13.4 / 13.5 / 13.5", "4.6 / 4.6 / 4.6"),
             ("Edge-LLM AR", EDGE_LIGHT, "13.3 / 13.3 / 13.3", "4.7 / 4.7 / 4.7"),
             ("Stock SGLang MTP3", SGLANG, "36.2 / 35.2 / 27.0", "13.5 / 12.9 / 9.9"),
@@ -537,7 +538,7 @@ def main():
             ("Edge-LLM DDTree 32", EDGE_DARK, "70.6 / 68.7 / 43.7", "30.1 / 28.8 / 18.2"),
             ("Stock vLLM DFlash2 chain 8", VLLM, "65.9 / 57.6 / 33.1", "28.7 / 24.4 / 13.6"),
             ("Stock SGLang DFlash2 chain 16", SGLANG_DARK, "93.7 / 73.5 / 30.8", "43.1 / 29.6 / 12.5"),
-            ("AX Engine tree 32", AX_DARK, "108.8 / 93.8 / 44.3", "47.5 / 37.6 / 18.3")]
+            ("AX Engine tree 32", AX_DARK, "113.2 / 94.7 / 47.5", "47.5 / 37.6 / 18.3")]
     bar_chart(
         OUT / "jetson-thor-27b-throughput.svg",
         title="Jetson Thor · Qwen3.8-27B",
@@ -560,7 +561,7 @@ def main():
         panels=[{"title": "NVFP4", "categories": WORKLOADS, "values": split(*[row[2] for row in thor])}],
         xlabel="Output tokens per second",
         description="Stock SGLang, stock vLLM, TensorRT Edge-LLM and the add-on on one Jetson Thor for NVFP4. "
-                    "The AX tree leads on code and math and is 1% ahead of Edge-LLM DDTree 32 on chat.",
+                    "The AX tree leads Edge-LLM DDTree 32 by 60% on code, 38% on math and 9% on chat.",
     )
 
     # results/thor_batched_trees: eight slots on Thor-02, vLLM and stock SGLang two servers, AX one and three.
@@ -588,7 +589,7 @@ def main():
         xlabel="End-to-end output tokens per second · labels: change against stock vLLM · each panel has its own scale",
         share_scale=False, headroom=0.62,
         note="Batched trees: replay chain rounds and one 32-node tree per request for two to eight grouped requests "
-             "(the SM110 launch defaults since 0.6.4).",
+             "(the 0.6.4 defaults, FlashInfer attention).",
         description="On one Jetson Thor the AX tree server with batched trees leads stock vLLM DFlash2 and stock "
                     "SGLang DFlash2 on every workload from one to eight clients.",
     )

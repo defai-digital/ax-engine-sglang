@@ -910,7 +910,7 @@ z
    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: middle; fill: #485971" x="378" y="355.68" transform="rotate(-0 378 355.68)">End-to-end output tokens per second · labels: change against stock vLLM · each panel has its own scale</text>
   </g>
   <g id="text_85">
-   <text style="font-size: 8.5px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #485971" x="25.2" y="383.04" transform="rotate(-0 25.2 383.04)">Batched trees: replay chain rounds and one 32-node tree per request for two to eight grouped requests (the SM110 launch defaults since 0.6.4).</text>
+   <text style="font-size: 8.5px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #485971" x="25.2" y="383.04" transform="rotate(-0 25.2 383.04)">Batched trees: replay chain rounds and one 32-node tree per request for two to eight grouped requests (the 0.6.4 defaults, FlashInfer attention).</text>
   </g>
  </g>
  <defs>

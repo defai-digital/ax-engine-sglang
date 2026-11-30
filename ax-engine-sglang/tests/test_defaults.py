@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ax_engine_sglang.defaults import LaunchConfigError, plan, resolve
+from ax_engine_sglang.defaults import LaunchConfigError, plan, resolve, resolve_attention, tree_attention_sm110
 
 # Excerpts of the published config.json files.
 QWEN35_9B = {"architectures": ["Qwen3_5ForConditionalGeneration"],
@@ -511,6 +511,58 @@ class StockRouteDefaultsTests(unittest.TestCase):
         self.assertEqual(env_of(sixty_four)["AX_GDN_CHAIN_REPLAY"], "1")    # replay yes, batched 64-node trees no
         self.assertNotIn("AX_BTREE", sixty_four.env)
 
+    def test_sm110_nvfp4_tree_server_defaults_to_triton_attention(self):
+        # Jetson Thor, Qwen3.8-27B NVFP4 with DFlash2: the measured launch only.
+        tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        for slots in (None, 1, 4, 8):
+            with self.subTest(slots=slots):
+                result = plan(args(max_running_requests=slots, disable_radix_cache=True), dict(tree_env),
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+                self.assertEqual(result.args["attention_backend"][0], "triton")
+                self.assertIn("SM110", result.args["attention_backend"][1])
+        launch = dict(max_running_requests=8, disable_radix_cache=True)
+        for options, environ, target, drafter, capability in (
+                (launch, tree_env, QWEN38_27B, DFLASH2, (11, 0)),                         # BF16: not measured
+                (launch, tree_env, QWEN38_27B_NVFP4, DFLASH2, (12, 0)),
+                (launch, tree_env, QWEN38_27B_NVFP4, DFLASH2, (10, 0)),
+                (launch, tree_env, QWEN38_27B_NVFP4, DFLASH2, None),
+                ({**launch, "attention_backend": "flashinfer"}, tree_env, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                ({**launch, "decode_attention_backend": "fa3"}, tree_env, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                ({**launch, "prefill_attention_backend": "fa3"}, tree_env, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "AX_AUTO_DEFAULTS": "0"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "AX_CHAIN_ATTN": "fa3"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "AX_TREE": "0"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "FC1_TREE_N": "64"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "FC1_TREE_N": "16"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "AX_GDN_CHAIN_REPLAY": "0"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),   # 0.6.3 launch
+                (launch, {**tree_env, "AX_BTREE": "0"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "AX_BTREE": "00"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),               # no replay default: chain rounds
+                ({**launch, "enable_mis": True}, tree_env, QWEN38_27B_NVFP4, DFLASH2, (11, 0))):  # needs FlashInfer
+            with self.subTest(options=options, environ=environ, capability=capability):
+                result = plan(args(**options), dict(environ), target, drafter, capability=capability)
+                self.assertNotIn("attention_backend", result.args)
+        self.assertIsNone(tree_attention_sm110(args(**launch), tree_env, QWEN38_27B_NVFP4, None, DFLASH, (11, 0)))
+        self.assertIsNone(tree_attention_sm110(args(**launch), tree_env, FLASH_NEXT, None, DFLASH2, (11, 0)))
+        for architectures in (["Qwen3_5ForCausalLM"], None):                       # the same GDN shape
+            other = {**QWEN38_27B_NVFP4, "architectures": architectures}
+            self.assertIsNone(tree_attention_sm110(args(**launch), tree_env, other, None, DFLASH2, (11, 0)))
+        padded = tree_attention_sm110(args(**launch), {**tree_env, "FC1_TREE_N": "032"}, QWEN38_27B_NVFP4, None,
+                                      DFLASH2, (11, 0))
+        self.assertEqual(padded[0], "triton")                                      # PluginConfig reads it as 32
+        self.assertIsNone(tree_attention_sm110(args(**launch), {**tree_env, "FC1_TREE_N": "many"},
+                                               QWEN38_27B_NVFP4, None, DFLASH2, (11, 0)))
+        by_hand = plan(args(**launch), {**tree_env, "AX_GDN_CHAIN_REPLAY": "1", "AX_BTREE": "4"},
+                       QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+        self.assertEqual(by_hand.args["attention_backend"][0], "triton")           # replay and trees set by the user
+        chain = plan(args("DFLASH", speculative_num_draft_tokens=8, **launch), {"AX_GDN_CHAIN_REPLAY": "1"},
+                     QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+        self.assertNotIn("attention_backend", chain.args)                              # the tree server only
+        parity = plan(args(attention_backend=None, fp4_gemm_runner_backend="auto", linear_attn_verify_backend=None,
+                           **launch), {**tree_env, "AX_NVFP4_VERIFY_PARITY": "1"}, QWEN38_27B_NVFP4, DFLASH2,
+                      capability=(11, 0))
+        self.assertEqual(parity.args["attention_backend"][0], "flashinfer")           # the parity backend
+
     def test_sm100_tree_server_chain_rounds_default_to_replay(self):
         launch = dict(max_running_requests=8, chunked_prefill_size=8192)
         tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8",
@@ -684,6 +736,83 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(result.args, {})
         cuda_available.assert_not_called()
         probe.assert_not_called()
+
+    def test_resolve_attention_declares_triton_before_the_attention_step(self):
+        configs = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2}
+        load = lambda p, f, r=None: configs.get((p, f))   # noqa: E731
+        declared = []
+        tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8"}
+        server_args = args(model_path="target", speculative_draft_model_path="draft", max_running_requests=8)
+        for _ in range(2):
+            resolve_attention(server_args, environ=dict(tree_env), load=load, capability=(11, 0),
+                              declare=lambda a, source, **f: declared.append(f))
+        self.assertEqual(declared, [{"attention_backend": "triton"}])
+        later = []   # resolve() lists the same choice with its other defaults
+        result = resolve(server_args, environ=dict(tree_env), load=load,
+                         capability=(11, 0), declare=lambda a, source, **f: later.append(f))
+        self.assertEqual(result.args["attention_backend"][0], "triton")
+        self.assertEqual(later[0]["attention_backend"], "triton")
+        probe = Mock(return_value=(11, 0))
+        reads = Mock(side_effect=load)
+        cuda = SimpleNamespace(is_available=lambda: True, get_device_capability=probe)
+        with patch.dict(sys.modules, {"torch": SimpleNamespace(cuda=cuda)}):
+            for launch, environ in ((dict(attention_backend="flashinfer"), {}), ({}, {"AX_AUTO_DEFAULTS": "0"}),
+                                    (dict(algorithm="DFLASH"), {}), ({}, {"AX_NVFP4_VERIFY_PARITY": "1"}),
+                                    ({}, {"AX_QUALITY_PROFILE": "verified"}), ({}, {"AX_TREE": "0"})):
+                with self.subTest(launch=launch, environ=environ):
+                    choice = resolve_attention(args(model_path="target", speculative_draft_model_path="draft",
+                                                    **launch), environ=environ, load=reads,
+                                               declare=lambda a, source, **f: declared.append(f))
+                    self.assertIsNone(choice)
+            probe.assert_not_called()   # decided before the CUDA probe
+            reads.assert_not_called()   # and before the config reads
+            choice = resolve_attention(args(model_path="target", speculative_draft_model_path="draft"), environ={},
+                                       load=load, declare=lambda a, source, **f: declared.append(f))
+        self.assertEqual(choice[0], "triton")
+        self.assertEqual(len(declared), 2)
+        other = resolve_attention(args(model_path="target", speculative_draft_model_path="draft"), environ={},
+                                  load=reads, capability=(12, 0), declare=lambda a, source, **f: declared.append(f))
+        self.assertIsNone(other)
+        reads.assert_not_called()   # another GPU family: no config reads
+        self.assertEqual(len(declared), 2)
+        # Two or more slots: only with replay chain rounds and batched trees, as plan() decides them.
+        eight = dict(model_path="target", speculative_draft_model_path="draft", max_running_requests=8)
+        for environ in ({}, {**tree_env, "AX_GDN_CHAIN_REPLAY": "0"}, {**tree_env, "AX_BTREE": "0"},
+                        {**tree_env, "AX_BTREE": "00"}, {**tree_env, "AX_CHAIN_SCHEDULE": "8x31,8x1"}):
+            with self.subTest(environ=environ):
+                self.assertIsNone(resolve_attention(args(**eight), environ=environ, load=load, capability=(11, 0),
+                                                    declare=lambda a, source, **f: declared.append(f)))
+        # A launch plan() refuses, or a config it cannot use, raises at resolve(), never in this hook.
+        broken = lambda p, f, r=None: {"text_config": "x"} if p == "target" else configs.get((p, f))   # noqa: E731
+        self.assertIsNone(resolve_attention(args(**eight), environ=dict(tree_env), load=broken, capability=(11, 0)))
+        self.assertIsNone(resolve_attention(args(**eight), environ={**tree_env, "AX_SSM_POSITIONS": "many"},
+                                            load=load, capability=(11, 0)))
+        for nodes in ("\u00b2", "0" * 5000 + "32x", "+32"):
+            self.assertIsNone(resolve_attention(args(**eight), environ={**tree_env, "FC1_TREE_N": nodes},
+                                                load=load, capability=(11, 0)))
+        self.assertIsNone(resolve_attention(args(**eight), environ=dict(tree_env), capability=(11, 0),
+                                            load=Mock(side_effect=OSError("hub"))))
+        self.assertEqual(len(declared), 2)
+
+    def test_resolve_keeps_the_attention_decision_of_the_early_hook(self):
+        # A config file that reads differently at the second hook must not move the backend after
+        # SGLang's attention step has run.
+        configs = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2}
+        load = lambda p, f, r=None: configs.get((p, f))   # noqa: E731
+        tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8"}
+        missed = args(model_path="target", speculative_draft_model_path="draft", max_running_requests=8)
+        self.assertIsNone(resolve_attention(missed, environ={}, load=lambda *a: None, capability=(11, 0)))
+        declared = {}
+        result = resolve(missed, environ=dict(tree_env), load=load, capability=(11, 0),
+                         declare=lambda a, source, **f: declared.update(f))
+        self.assertNotIn("attention_backend", result.args)
+        self.assertNotIn("attention_backend", declared)
+        found = args(model_path="target", speculative_draft_model_path="draft", max_running_requests=8)
+        self.assertEqual(resolve_attention(found, environ=dict(tree_env), load=load, capability=(11, 0))[0],
+                         "triton")
+        result = resolve(found, environ=dict(tree_env), capability=(11, 0),     # reads without the quantization
+                         load=lambda p, f, r=None: QWEN38_27B if p == "target" else configs.get((p, f)))
+        self.assertEqual(result.args["attention_backend"][0], "triton")     # still listed in the launch settings
 
     def test_resolve_writes_env_declares_args_once(self):
         configs = {("target", "config.json"): QWEN38_27B, ("draft", "config.json"): DFLASH2}

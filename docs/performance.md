@@ -895,7 +895,8 @@ not repeatable between servers on this card, so the 16-node rows are another tre
 ## Jetson Thor · Qwen3.8-27B
 
 All rows are single-request runs on a Linux arm64 Jetson Thor. SGLang
-0.5.23 used FlashInfer. TensorRT Edge-LLM 0.12.0 served the same
+0.5.23 used FlashInfer attention, except the NVFP4 tree 32 row (Triton
+attention, the SM110 default since 0.6.5). TensorRT Edge-LLM 0.12.0 served the same
 checkpoints, DFlash2 drafter and prompts through `trtedge serve`. The 27B
 NVFP4 run used 12 prompts per family with a 512-token output limit. The
 BF16 run used eight prompts per family with a 384-token limit. Each cell
@@ -913,19 +914,23 @@ gives code / math / chat output tok/s for that checkpoint's workload.
 | Edge-LLM DDTree 32 (`draft_top_k` 4) | 70.6 / 68.7 / 43.7 | 30.1 / 28.8 / 18.2 |
 | Stock vLLM DFlash2 chain 8 | 65.9 / 57.6 / 33.1 | 28.7 / 24.4 / 13.6 |
 | Stock SGLang + DFlash2 chain 16 | 93.7 / 73.5 / 30.8 | 43.1 / 29.6 / 12.5 |
-| SGLang + ax-engine-sglang tree 32 | **108.8 / 93.8 / 44.3** | **47.5 / 37.6 / 18.3** |
-| SGLang + ax-engine-sglang tree 32, `--attention-backend triton` | 112.2 / 93.8 / 47.0 | not run |
+| SGLang + ax-engine-sglang tree 32 | **113.2 / 94.7 / 47.5** | **47.5 / 37.6 / 18.3** |
+| SGLang + ax-engine-sglang tree 32, `--attention-backend flashinfer` | 108.8 / 93.8 / 44.3 | the row above |
 
 Edge-LLM's AR matched stock SGLang AR and its MTP3 ran 0–8% faster. Its
 DFlash2 chain verifies the drafter's `block_size` of 8 tokens per round,
 against SGLang's 16. The NVFP4 rows for stock chain 16, both Edge-LLM
 DFlash2 routes and tree 32 are the November 29 rerun on Thor-02, one host
-and one day; the tree 32 row is the mean of two servers (109.4 / 94.0 /
-44.4 and 108.1 / 93.6 / 44.2). The add-on's tree 32 ran 1.54 / 1.37 / 1.01
-times as fast as Edge-LLM's DDTree 32 on NVFP4 and 1.58 / 1.31 / 1.01 times
-on BF16. The chat differences are within the spread between two servers
-of one launch. With Triton attention the NVFP4 tree ran 1.59 / 1.37 / 1.08 times
-as fast, with greedy outputs that differ from the FlashInfer server's.
+and one day. Since 0.6.5 the NVFP4 tree server on SM110 starts with Triton
+attention: its row is the mean of three servers (112.2 / 93.8 / 47.0 with
+the flag given by hand, 113.9 / 95.4 / 47.8 and 113.4 / 95.0 / 47.6 from
+the default about four hours later). The FlashInfer row, the 0.6.4 launch
+and the BF16 launch, is the mean of two servers (109.4 / 94.0 / 44.4 and
+108.1 / 93.6 / 44.2); the two backends write different greedy outputs. The
+add-on's tree 32 ran 1.60 / 1.38 / 1.09 times as fast as Edge-LLM's DDTree
+32 on NVFP4 (1.54 / 1.37 / 1.01 times with FlashInfer attention) and 1.58 /
+1.31 / 1.01 times on BF16. The chat differences of 1% are within the spread
+between two servers of one launch.
 Edge-LLM returned the first token in 120–132 ms against 190–206 ms. The
 earlier runs (November 19 for SGLang, November 25 for Edge-LLM) gave 106.1 /
 92.1 / 43.1 for tree 32, 93.0 / 73.5 / 30.6 for stock chain 16, 71.4 / 68.8
@@ -933,7 +938,7 @@ earlier runs (November 19 for SGLang, November 25 for Edge-LLM) gave 106.1 /
 Stock vLLM `0.34.0rc1.dev1105+g2f170a0fe` ran the same drafter with
 `num_speculative_tokens: 7` on November 25. It accepted 7.6 / 6.2 / 3.5
 tokens per verify on NVFP4, but this build runs speculative verification on
-Thor without CUDA graphs. Tree 32 ran 1.65 / 1.63 / 1.34 times as fast on
+Thor without CUDA graphs. Tree 32 ran 1.72 / 1.64 / 1.44 times as fast on
 NVFP4 and 1.66 / 1.54 / 1.35 times on BF16. Stock vLLM refuses Flash Next
 with DFlash2.
 [Edge-LLM setup and failed lanes](../results/edgellm_thor/REPORT.md) · [Stock vLLM lanes](../results/cross_engine_2026-11-25/REPORT.md#jetson-thor-qwen38-27b-dflash2)
@@ -956,25 +961,57 @@ with the first dropped. Each cell is code / math / chat output tok/s.
 | Stock vLLM DFlash2 | 2 | 58.2 / 48.2 / 30.1 | 85.4 / 86.6 / 49.6 | 138.4 / 156.1 / 88.0 | 191.5 / 238.5 / 146.3 |
 | Stock SGLang DFlash2 | 2 | 58.9 / 50.6 / 31.5 | 87.1 / 86.7 / 53.9 | 131.6 / 145.6 / 87.7 | 185.8 / 200.9 / 124.1 |
 | AX tree 32, 0.6.3 default | 1 | 89.4 / 75.8 / 41.8 | 98.5 / 89.9 / 51.5 | 141.2 / 145.8 / 86.6 | 203.7 / 215.5 / 128.8 |
-| AX tree 32, SM110 defaults | 3 | **90.6 / 76.6 / 42.4** | **124.3 / 122.0 / 65.5** | **214.3 / 200.8 / 104.1** | **313.5 / 313.6 / 161.8** |
+| AX tree 32, SM110 defaults of 0.6.4 (FlashInfer attention) | 3 | 90.6 / 76.6 / 42.4 | 124.3 / 122.0 / 65.5 | 214.3 / 200.8 / 104.1 | 313.5 / 313.6 / 161.8 |
+| AX tree 32, SM110 defaults of 0.6.5 (Triton attention) | 2 | 94.3 / 75.7 / 45.9 | 120.6 / 126.5 / 70.4 | 186.1 / 208.3 / 112.3 | 323.4 / 311.5 / 167.6 |
 
 Mean request time (positive is faster):
 
 | Comparison | 1 client | 2 clients | 4 clients | 8 clients |
 |---|---:|---:|---:|---:|
-| SM110 defaults against stock vLLM DFlash2 | +55.8 / +59.0 / +41.1% | +44.8 / +41.7 / +31.6% | +39.7 / +27.7 / +21.7% | +36.8 / +27.0 / +16.3% |
-| SM110 defaults against stock SGLang DFlash2 | +53.8 / +51.3 / +34.8% | +40.7 / +39.0 / +21.9% | +46.2 / +36.9 / +20.9% | +48.3 / +42.5 / +27.0% |
-| SM110 defaults against the 0.6.3 default | +1.3 / +1.1 / +1.5% | +30.1 / +36.8 / +27.7% | +44.2 / +37.6 / +22.3% | +45.6 / +41.5 / +27.0% |
+| 0.6.5 defaults (Triton attention) against stock vLLM DFlash2 | +62.2 / +57.1 / +52.5% | +41.4 / +45.4 / +41.3% | +36.3 / +32.1 / +30.6% | +36.1 / +30.4 / +21.8% |
+| 0.6.5 defaults against stock SGLang DFlash2 | +60.0 / +49.5 / +45.7% | +37.4 / +42.6 / +30.9% | +42.6 / +41.6 / +29.8% | +47.6 / +46.3 / +32.9% |
+| 0.6.5 defaults against FlashInfer attention, two servers each | +3.6 / −1.7 / +7.9% | −2.8 / +1.8 / +7.0% | −3.0 / +2.8 / +6.6% | +1.8 / +2.0 / +3.8% |
+| 0.6.4 defaults against stock vLLM DFlash2 | +55.8 / +59.0 / +41.1% | +44.8 / +41.7 / +31.6% | +39.7 / +27.7 / +21.7% | +36.8 / +27.0 / +16.3% |
+| 0.6.4 defaults against stock SGLang DFlash2 | +53.8 / +51.3 / +34.8% | +40.7 / +39.0 / +21.9% | +46.2 / +36.9 / +20.9% | +48.3 / +42.5 / +27.0% |
+| 0.6.4 defaults against the 0.6.3 default | +1.3 / +1.1 / +1.5% | +30.1 / +36.8 / +27.7% | +44.2 / +37.6 / +22.3% | +45.6 / +41.5 / +27.0% |
 | 0.6.3 default against stock vLLM DFlash2 | +53.8 / +57.4 / +39.0% | +11.2 / +3.6 / +3.1% | −3.1 / −7.2 / −0.5% | −6.1 / −10.3 / −8.4% |
 
-One-client outputs are identical to the 0.6.3 default on 24 of 24 prompts.
-The lowest available memory during a lane was 82.8–84.1 GB against 74.1 GB.
+With the 0.6.4 defaults one-client outputs are identical to the 0.6.3
+default on 24 of 24 prompts, and the lowest available memory during a lane
+was 82.8–84.1 GB against 74.1 GB.
+
+Since 0.6.5 the Qwen3.8-27B NVFP4 tree server on SM110 also starts with
+`--attention-backend triton` when the launch names no attention backend
+(`--attention-backend flashinfer` keeps the 0.6.4 launch). The comparison
+with FlashInfer attention ran two servers of each in turn in one evening;
+the vLLM and stock SGLang references are the servers above. A tree round
+took 101.5 ms against 104.6 ms. One-client outputs equal the FlashInfer
+server's on 7 of 24 prompts, so the two launches decode different text and
+need different numbers of rounds: the 24 code prompts took 8–12% more
+rounds at two and four clients and chat 4–5% fewer. Over the three
+workloads together Triton attention was +4.1% [+0.4, +8.1] at one client,
++3.1% [−0.0, +6.1] at two, +3.1% [−0.5, +6.5] at four and +2.8% [−0.4,
++6.1] at eight (95% paired bootstrap over prompts). Per workload only chat
+at one, two and four clients excludes zero, so the split by workload
+belongs to these 8 and 24 prompts. With 120 prompts per family at every
+client count (one server of each launch on each of two Thors) the three
+workloads together were +3.2% [+1.8, +4.6], +4.9% [+3.3, +6.4], +1.6%
+[+0.0, +3.2] and +1.3% [−0.3, +2.9]; code was −0.9 / +6.4 / −0.5 / +0.6%,
+math +2.7 / +3.5 / +2.0 / +0.9% and chat +5.3 / +4.9 / +2.4 / +1.8%. A plain SGLang server scored the tokens of both trees: more than
+0.5 nats from its choice were 1.07–1.43% of the Triton tree's tokens and
+1.19–1.46% of stock SGLang's with Triton attention (its DFlash2 chain and
+plain decoding), against 1.01–1.24% and 1.02–1.39% with FlashInfer
+attention (ranges over a FlashInfer and a Triton reference). The default
+applies with one slot, or with the replay chain rounds and batched trees
+above; a launch of two or more slots without them keeps FlashInfer
+attention.
 Thor-01 reproduced the eight-slot rows within 2%, apart from code at eight
 clients with the defaults (304.1 tok/s), and with four slots the
 defaults (`AX_BTREE=4`) were +27.5 / +34.4 / +25.0% at two clients and
 +41.5 / +35.0 / +20.2% at four against the 0.6.3 default. The mixed and
 stress check (600 requests, 0 errors) and the radix cache check (48 of 48
-checkpoints) passed at four and eight slots.
+checkpoints) passed at four and eight slots, and again at eight slots on a
+server that took Triton attention from the default.
 [Thor batched trees](../results/thor_batched_trees/REPORT.md)
 
 The Thor report also records Qwen3.5-9B BF16 with the original DFlash

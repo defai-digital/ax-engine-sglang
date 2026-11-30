@@ -42,6 +42,8 @@ SERVER_FLAGS = (
     ("--disable-prefill-cuda-graph", "disable_prefill_cuda_graph", None, False),
     ("--chunked-prefill-size", "chunked_prefill_size", int, None),
     ("--attention-backend", "attention_backend", str, None),
+    ("--decode-attention-backend", "decode_attention_backend", str, None),
+    ("--prefill-attention-backend", "prefill_attention_backend", str, None),
     ("--fp4-gemm-backend", "fp4_gemm_runner_backend", str, None),
     ("--linear-attn-backend", "linear_attn_backend", str, None),
     ("--linear-attn-prefill-backend", "linear_attn_prefill_backend", str, None),

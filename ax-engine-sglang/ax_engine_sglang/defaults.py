@@ -476,6 +476,72 @@ def _plan_btree(result: Plan, args, environ: Mapping[str, str], capability: tupl
                        "gets one tree each instead of a chain round (AX_BTREE=0 keeps chain rounds)")
 
 
+ATTENTION_FLAGS = ("attention_backend", "decode_attention_backend", "prefill_attention_backend")
+TREE_ATTENTION_SM110 = (
+    "triton", "Qwen3.8-27B NVFP4 tree server on SM110: Triton target attention has no host-side plan per call "
+              "and measured faster on chat (greedy outputs differ from FlashInfer attention; "
+              "--attention-backend flashinfer keeps it)")
+
+
+def tree_attention_candidate(args, environ: Mapping[str, str]) -> bool:
+    """The conditions of `tree_attention_sm110` that need neither the GPU nor a config file."""
+    algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
+    nodes = environ.get("FC1_TREE_N") or "32"
+    return (algorithm == TREE_ALGORITHM and environ.get("AX_AUTO_DEFAULTS", "1") != "0"
+            and route_of(algorithm, environ) == "tree" and not parity_requested(environ)
+            and not environ.get("AX_CHAIN_ATTN") and nodes.strip().lstrip("0") == "32"
+            and not getattr(args, "enable_mis", False)   # SGLang's multi-item scoring needs FlashInfer attention
+            and all(getattr(args, name, None) is None for name in ATTENTION_FLAGS))
+
+
+def tree_rounds_as_measured(args, environ: Mapping[str, str], result: Plan) -> bool:
+    """Whether a tree launch serves its rounds the way Triton attention was measured on SM110: one slot
+    (tree rounds only), or replay chain rounds with batched trees, set by the user or by this plan."""
+    if (getattr(args, "max_running_requests", None) or 1) == 1:
+        return True
+
+    def setting(name):
+        value = environ.get(name)
+        return result.env.get(name, ("",))[0] if value in (None, "") else value
+    batch = setting("AX_BTREE").strip()
+    return setting("AX_GDN_CHAIN_REPLAY") == "1" and batch.isdecimal() and int(batch) >= 2
+
+
+def tree_attention_sm110(args, environ: Mapping[str, str], target: Mapping | None,
+                         target_quant: Mapping | None, drafter: Mapping | None,
+                         capability: tuple[int, int] | None) -> tuple[str, str] | None:
+    """Triton target attention for the Qwen3.8-27B NVFP4 tree server on a Jetson Thor (SM110).
+
+    FlashInfer attention plans every call on the host; in a profile of tree rounds the GPU was busy 93.7%
+    of the time with it and 99.6% with Triton, and a round took 101.5 against 104.6 ms. Mean request time
+    against the FlashInfer launch, eight slots, two servers each on one Thor (code / math / chat): +3.6 /
+    -1.7 / +7.9% at one client, -2.8 / +1.8 / +7.0% at two, -3.0 / +2.8 / +6.6% at four and +1.8 / +2.0 /
+    +3.8% at eight; the other Thor measured +4.2 / -1.3 / +8.4%, -1.8 / +2.7 / +8.0%, -2.6 / +3.0 / +7.1%
+    and +1.9 / +0.5 / +3.9% (two servers against one). Greedy outputs differ from the FlashInfer launch
+    (7 of 24 one-client prompts equal) and the rounds per request differ with them: where one client
+    decoded code in the same 92 rounds it was 3.6% faster, the 24 code prompts of two and four clients took
+    8-12% more rounds and chat 4-5% fewer. The split by workload therefore belongs to these prompts; the
+    shorter round does not. `--attention-backend flashinfer` keeps the 0.6.4 launch. SGLang gives the
+    DFlash2 drafter the target's backend unless `--speculative-draft-attention-backend` names one, so the
+    drafter runs Triton attention too, as in every measured lane (results/thor_batched_trees).
+
+    Measured with the NVFP4 checkpoint, a DFlash2 drafter and 32-node trees only, on the launch with replay
+    chain rounds and batched trees. `plan()` therefore takes it only with `tree_rounds_as_measured()`: a
+    launch of two or more slots without replay or without batched trees (`AX_GDN_CHAIN_REPLAY=0`,
+    `AX_BTREE=0`, or a launch the replay rules refuse) keeps FlashInfer attention. With the 0.6.3 chain rounds
+    four slots measured +5.2 / -0.5 / +9.2% at one client, -4.3 / -1.0 / +2.3% at two and -0.5 / -0.7 / -6.0%
+    at four (one server each). SGLang resolves the attention backend before the steps `resolve()` hooks
+    into, so `resolve_attention()` runs the same plan ahead of that step and declares the choice."""
+    target = target or {}
+    if (capability is None or capability[0] != 11 or not tree_attention_candidate(args, environ)
+            or gdn_shape(target) != (48, 48)
+            or "Qwen3_5ForConditionalGeneration" not in (target.get("architectures") or ())
+            or not is_nvfp4(target, target_quant) or has_nvfp4_moe(target, target_quant)
+            or drafter_kind(drafter) != "dflash2"):
+        return None
+    return TREE_ATTENTION_SM110
+
+
 def _plan_gdn_verify_sm100(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
                            capability: tuple[int, int] | None, replay: bool = False) -> None:
     """Narrower verify tiles and projection views for the fp32-state GDN DFlash verify on SM100.
@@ -757,6 +823,9 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
         result.default_env(environ, "AX_TREE_TEMP", LATTICE_TREE_TEMP,
                            "measured lattice tree shape (+3-4% accepted length at one request)")
     _plan_btree(result, args, environ, capability, replay and lattice == "1" and not parity)
+    attention = tree_attention_sm110(args, environ, target, target_quant, drafter, capability)
+    if attention and tree_rounds_as_measured(args, environ, result):
+        result.args["attention_backend"] = attention
 
     if getattr(args, "max_running_requests", None) is None:
         reason = ("tree rounds serve one request; the tree's GDN state cache is sized per slot. "
@@ -844,6 +913,14 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
     result = plan(server_args, environ, target, drafter, quant,
                   device_capability(server_args) if capability is None else capability,
                   cuda_device_name(server_args) if device_name is None else device_name)
+    early = getattr(server_args, "_ax_attention_choice", False)   # False: resolve_attention() did not run
+    if early is not False:
+        # SGLang's attention step has run with the early decision; a config file read differently now
+        # (a hub error on one of the two reads) must not move the backend after it.
+        if early is None and result.args.get("attention_backend") == TREE_ATTENTION_SM110:
+            del result.args["attention_backend"]
+        elif early is not None:
+            result.args.setdefault("attention_backend", early)
     for name, (value, _) in result.env.items():
         environ[name] = value
     if result.args and declare is not None:
@@ -854,6 +931,41 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
             or environ.get("AX_QUALITY_PROFILE")):
         print(describe(result, environ), file=sys.stderr, flush=True)
     return result
+
+
+def resolve_attention(server_args, *, environ=None, load: Callable | None = None, capability=None,
+                      declare: Callable | None = None) -> tuple[str, str] | None:
+    """Declare the attention backend default before SGLang's attention step reads it.
+
+    `resolve()` runs at the MoE and speculative steps, after SGLang has filled in the attention backend
+    and the steps that depend on it. Only the SM110 tree default changes that backend, so this early
+    hook decides it alone, with the same `plan()`, and leaves every other default where it was. A launch
+    that `plan()` refuses, or a config file it cannot use, keeps SGLang's backend here; `resolve()` reports it."""
+    environ = os.environ if environ is None else environ
+    load = read_json if load is None else load
+    if getattr(server_args, "_ax_attention_choice", False) is not False:
+        return None
+    server_args._ax_attention_choice = None   # private marker, read by resolve()
+    if not tree_attention_candidate(server_args, environ):
+        return None   # before the CUDA probe and the config reads
+    capability = device_capability(server_args) if capability is None else capability
+    if capability is None or capability[0] != 11:
+        return None
+    try:
+        revision = getattr(server_args, "revision", None)
+        target = load(getattr(server_args, "model_path", None), "config.json", revision)
+        quant = load(getattr(server_args, "model_path", None), "hf_quant_config.json", revision)
+        drafter = load(getattr(server_args, "speculative_draft_model_path", None), "config.json",
+                       getattr(server_args, "speculative_draft_model_revision", None))
+        choice = plan(server_args, environ, target, drafter, quant, capability).args.get("attention_backend")
+    except Exception:   # noqa: BLE001  (resolve() reads and plans again and raises its error at its own step)
+        choice = None
+    if choice != TREE_ATTENTION_SM110:
+        choice = None
+    if choice and declare is not None:
+        declare(server_args, SOURCE, attention_backend=choice[0])
+    server_args._ax_attention_choice = choice
+    return choice
 
 
 def algorithm_uses_plugin(server_args) -> bool:
@@ -901,6 +1013,12 @@ def install():
         get_config.cache_clear()
         previous(server_args)
 
+    def attention_hook(server_args, previous):
+        resolve_attention(server_args, declare=declare_resolution)
+        previous(server_args)
+
+    # The attention step comes first in the pipeline and reads only the attention default.
+    register_resolution_hook("handle_attention_backend_compatibility")(attention_hook)
     # MoE backends resolve first (pipeline order), the speculative step reads the tree settings.
     register_resolution_hook("handle_moe_kernel_config")(hook)
     register_resolution_hook("handle_speculative_decoding")(hook)

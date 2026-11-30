@@ -2,8 +2,9 @@
 
 Run on November 29, 2026 on two Jetson Thor hosts (Thor-01 and Thor-02), one
 server per host at a time. The runs retest ax-engine-sglang 0.6.3 on SM110
-and measure the launch defaults that 0.6.4 adds for it: replay
-chain rounds, batched trees, and the ring verify kernels.
+and measure the launch defaults that 0.6.4 adds for it (replay
+chain rounds, batched trees, and the ring verify kernels) and the Triton
+attention default that 0.6.5 adds.
 
 | Item | Value |
 |---|---|
@@ -26,6 +27,11 @@ The default launch on SM110 is now `FC1_DFLASH_TREE` with
 request gets a 32-node tree, two to eight grouped greedy requests get one
 32-node tree each in one target pass, and other batches get a replay chain
 round. `AX_GDN_CHAIN_REPLAY=0` and `AX_BTREE=0` restore the 0.6.3 launch.
+
+Since 0.6.5 the launch also takes `--attention-backend triton` when it
+names no attention backend; see [Triton attention](#triton-attention). The
+sections before that one were measured with FlashInfer attention, the 0.6.4
+launch, which `--attention-backend flashinfer` keeps.
 
 ## Eight slots (Thor-02)
 
@@ -134,17 +140,22 @@ Every row was measured on November 29 on Thor-02.
 | Stock SGLang DFlash2 chain 16 | 93.7 | 73.5 | 30.8 | 214 / 208 / 199 |
 | TensorRT Edge-LLM 0.12.0 DFlash2 chain 8 | 71.3 | 62.8 | 35.1 | 133 / 125 / 121 |
 | TensorRT Edge-LLM 0.12.0 DDTree 32 (`draft_top_k` 4) | 70.6 | 68.7 | 43.7 | 132 / 123 / 120 |
-| AX tree 32 (SM110 defaults), two servers | 108.8 | 93.8 | 44.3 | 206 / 201 / 190 |
-| AX tree 32 with `--attention-backend triton` | 112.2 | 93.8 | 47.0 | 206 / 202 / 192 |
+| AX tree 32, FlashInfer attention (0.6.4 defaults), two servers | 108.8 | 93.8 | 44.3 | 206 / 201 / 190 |
+| AX tree 32, Triton attention (0.6.5 defaults), three servers | 113.2 | 94.7 | 47.5 | 205 / 201 / 191 |
 | AX tree 64 | 104.6 | 93.5 | 46.3 | 214 / 209 / 197 |
 
-The two default tree 32 servers measured 109.4 / 94.0 / 44.4 and 108.1 /
-93.6 / 44.2. The other rows are one server each.
+The two FlashInfer tree 32 servers measured 109.4 / 94.0 / 44.4 and 108.1 /
+93.6 / 44.2. The three Triton servers measured 112.2 / 93.8 / 47.0 (the
+flag given by hand, in the same session as the other rows) and 113.9 / 95.4
+/ 47.8 and 113.4 / 95.0 / 47.6 (two servers that took it from the 0.6.5
+default, about four hours later, with no FlashInfer server beside them).
+The other rows are one server each.
 
-Against Edge-LLM DDTree 32 the default tree 32 is 1.54 / 1.37 / 1.01 times
-as fast on code / math / chat, and 1.59 / 1.37 / 1.08 times with Triton
-attention. The 1.4% on chat is no larger than the difference between two
-servers of one launch; both tree servers measured above Edge-LLM's 43.7.
+Against Edge-LLM DDTree 32 the tree 32 is 1.54 / 1.37 / 1.01 times as fast
+on code / math / chat with FlashInfer attention and 1.60 / 1.38 / 1.09
+times with Triton attention. The 1.4% on chat with FlashInfer attention is
+no larger than the difference between two servers of one launch; every
+tree server measured above Edge-LLM's 43.7.
 Edge-LLM returns the first token 70–80 ms earlier. On November 19 and 25 the same
 workload gave 106.1 / 92.1 / 43.1 for tree 32, 93.0 / 73.5 / 30.6 for stock
 chain 16, 71.4 / 68.8 / 44.2 for DDTree 32 and 73.0 / 65.7 / 34.5 for
@@ -153,24 +164,140 @@ run (891 s to ready).
 
 ## Triton attention
 
-`--attention-backend triton` replaces FlashInfer attention on the target.
-Eight slots on Thor-01, two servers against one default server:
+Since 0.6.5 the Qwen3.8-27B NVFP4 tree server on SM110 starts with
+`--attention-backend triton` when the launch names no attention backend
+(`--attention-backend`, `--decode-attention-backend` or
+`--prefill-attention-backend`). SGLang gives the DFlash2 drafter the
+target's backend unless `--speculative-draft-attention-backend` names one,
+so the drafter runs Triton attention too. `--attention-backend flashinfer`
+keeps the 0.6.4 launch. The default stands aside with `FC1_TREE_N` other
+than 32, `AX_CHAIN_ATTN`, `--enable-mis`, a parity profile and
+`AX_AUTO_DEFAULTS=0`, none of which was measured with Triton attention. With
+two or more slots it applies only when the launch has replay chain rounds
+and batched trees, from the defaults or set by hand: `AX_GDN_CHAIN_REPLAY=0`,
+`AX_BTREE=0` or a launch the replay rules refuse keeps FlashInfer
+attention, because the 0.6.3 chain rounds
+[measured mixed](#not-made-a-default-on-sm110). With one slot every round
+is a tree round and the default applies.
+
+Eight slots on Thor-02: two servers that took Triton attention from the
+default against two FlashInfer servers, the four run in turn in one
+evening. The vLLM and stock SGLang rows compare with the servers of the
+[eight-slot section](#eight-slots-thor-02), run earlier that day.
 
 | | 1 client | 2 clients | 4 clients | 8 clients |
 |---|---:|---:|---:|---:|
-| SM110 defaults, tok/s | 90.4 / 76.7 / 42.3 | 123.7 / 121.4 / 65.1 | 214.4 / 201.4 / 104.3 | 304.1 / 311.6 / 162.0 |
-| Triton attention, tok/s | 94.2 / 75.7 / 45.9 | 120.6 / 126.1 / 70.5 | 186.0 / 207.9 / 112.2 | 323.1 / 307.0 / 166.7 |
-| Triton attention, mean request time | +4.2 / −1.3 / +8.4% | −1.8 / +2.7 / +8.0% | −2.6 / +3.0 / +7.1% | +1.9 / +0.5 / +3.9% |
+| FlashInfer attention, tok/s | 91.0 / 77.0 / 42.5 | 124.9 / 123.0 / 65.7 | 215.6 / 202.1 / 104.8 | 304.8 / 313.8 / 163.2 |
+| Triton attention, tok/s | 94.3 / 75.7 / 45.9 | 120.6 / 126.5 / 70.4 | 186.1 / 208.3 / 112.3 | 323.4 / 311.5 / 167.6 |
+| Triton attention, mean request time, ms | 1,357.8 / 1,691.7 / 2,789.6 | 1,971.2 / 1,983.2 / 3,618.3 | 2,248.2 / 2,389.2 / 4,238.9 | 2,751.0 / 2,990.8 / 5,413.6 |
+| Against FlashInfer attention | +3.6 / −1.7 / +7.9% | −2.8 / +1.8 / +7.0% | −3.0 / +2.8 / +6.6% | +1.8 / +2.0 / +3.8% |
+| The three families together, 95% interval | +4.1% [+0.4, +8.1] | +3.1% [−0.0, +6.1] | +3.1% [−0.5, +6.5] | +2.8% [−0.4, +6.1] |
+| Against stock vLLM DFlash2 | +62.2 / +57.1 / +52.5% | +41.4 / +45.4 / +41.3% | +36.3 / +32.1 / +30.6% | +36.1 / +30.4 / +21.8% |
+| Against stock SGLang DFlash2 | +60.0 / +49.5 / +45.7% | +37.4 / +42.6 / +30.9% | +42.6 / +41.6 / +29.8% | +47.6 / +46.3 / +32.9% |
 
-One-client outputs equal the FlashInfer server's on 7 of 24 prompts, so the
-two servers decode different token sequences and the accepted tokens per
-round differ with them (9.07 against 8.54 on math, 4.68 against 4.91 on
-chat). A round took 102.0 ms against 105.1 ms. It is faster by more than
-the 1.6% between servers on eight of twelve cells, including chat at every
-client count, slower on code at two and four clients, and within that
-noise on the other two cells. It stays a launch option: the default keeps
-FlashInfer attention and the outputs of 0.6.3. Triton
-attention for the drafter as well changed nothing (within 0.3%).
+Thor-01 had measured the flag earlier in the day, two Triton servers
+against one FlashInfer server: +4.2 / −1.3 / +8.4% at one client, −1.8 /
++2.7 / +8.0% at two, −2.6 / +3.0 / +7.1% at four and +1.9 / +0.5 / +3.9% at
+eight. With four slots on Thor-02 (one server each) the default was +3.6 /
+−1.8 / +7.8% at one client, −2.3 / +2.1 / +7.3% at two and −2.7 / +3.3 /
++7.1% at four. Both hosts serve the same prompts and decode the same
+outputs, so their agreement says nothing about other prompts.
+
+One-client outputs equal the FlashInfer server's on 7 of 24 prompts, and
+two servers of one launch agree on 24 of 24. The two launches decode
+different token sequences, and the rounds per request differ with them.
+Where the rounds are equal the request is shorter: one client decoded the
+eight code prompts in 92 rounds on both and was 3.6% faster, and a round
+took 101.5 ms against 104.6 ms. The 24 code prompts took 8.3% more rounds
+at two clients and 12.3% more at four; chat took 4.3–4.6% fewer rounds at
+one to four clients.
+
+The interval is a paired bootstrap over prompts (10,000 resamples of the
+per-prompt request times, servers of a launch averaged). Per family, with 8
+or 24 prompts, only chat at one, two and four clients excludes zero (+7.9%
+[+2.0, +14.4], +7.0% [+2.4, +11.6], +6.6% [+2.5, +10.8]); code at two and
+four clients is −2.8% [−8.7, +3.4] and −3.0% [−12.7, +5.7]. The shorter
+round is measured. The split by workload belongs to these prompts: the
+[120-prompt run](#120-prompts-per-family) does not repeat the code deficit.
+
+Mean first-token time at one client was 191 / 185 / 175 ms against 204 /
+198 / 177 ms. The lowest `MemAvailable` during a lane was 84.5–84.8 GB
+against 82.8–83.4 GB.
+
+An earlier version of this report said that Triton attention for the
+drafter as well changed nothing. The two lanes it compared were the same
+launch: with `--attention-backend triton` the drafter already ran Triton
+attention. A FlashInfer drafter under a Triton target was not measured.
+
+### 120 prompts per family
+
+One server of each launch on each Thor with eight slots, Triton attention
+first on Thor-02 and FlashInfer attention first on Thor-01.
+`AX_SWEEP_PROMPTS=120` measured the first 120 prompts of each family at
+every client count (HumanEval, GSM8K, and the 16 chat prompts filled up
+from UltraChat; the first 24 of each family are the prompts of the tables
+above), 128 output tokens per request. Mean request time of Triton
+attention against FlashInfer attention, the two hosts averaged per prompt,
+with the same paired bootstrap:
+
+| | 1 client | 2 clients | 4 clients | 8 clients |
+|---|---:|---:|---:|---:|
+| Code | −0.9% [−3.6, +2.0] | +6.4% [+2.2, +10.8] | −0.5% [−4.9, +4.1] | +0.6% [−3.2, +4.6] |
+| Math | +2.7% [+0.7, +4.8] | +3.5% [+1.5, +5.5] | +2.0% [−0.1, +4.0] | +0.9% [−1.1, +3.0] |
+| Chat | +5.3% [+3.2, +7.4] | +4.9% [+2.7, +7.2] | +2.4% [+0.4, +4.6] | +1.8% [−0.4, +4.1] |
+| The three families together | +3.2% [+1.8, +4.6] | +4.9% [+3.3, +6.4] | +1.6% [+0.0, +3.2] | +1.3% [−0.3, +2.9] |
+| Thor-02 alone, together | +3.4% | +5.1% | +1.7% | +1.4% |
+| Thor-01 alone, together | +3.0% | +4.6% | +1.6% | +1.1% |
+
+The interval covers the choice of prompts, not the difference between two
+starts of one launch, which was about 1% in the table above. Over the three
+families Triton attention is ahead at one and two clients; at four and
+eight the gain is 1.3–1.6% and the interval reaches zero. No family is
+behind with an interval that excludes zero. Code is level except at two
+clients: on the first 24 prompts it was −1.4% at two clients and −5.0% at
+four, on the other 96 it was +8.8% and +0.8%. One-client outputs equal the
+FlashInfer server's on 84 code, 14 math and 1 chat prompt of 120. Code took
+4.4% more rounds at one client and 3.9% more at four, and chat 2.1% fewer
+at one. A round took 100.2 ms against 103.3 ms at one client; at eight
+clients the rounds were level (code 207.4 against 207.0 ms, math 198.4
+against 195.8, chat 182.9 against 184.2).
+
+### Teacher-forced check
+
+The two launches write different text, so each one's tokens were scored by
+plain SGLang on Thor-01: 40 prompts per family, 128 tokens, each sent alone
+and with eight clients (15,360 tokens per cell). A server without the
+plugin and without speculative decoding reads prompt + output in one
+prefill, as `benchmarks/sglang/sglang_teacher_check.py` does, and a token
+counts when the reference prefers another token by more than 0.5 nats.
+NVFP4 has a floor here: a fresh prefill disagrees with plain decoding
+itself, so stock SGLang outputs are the control, and both attention
+backends served as the reference.
+
+| Outputs | FlashInfer reference | Triton reference |
+|---|---:|---:|
+| AX tree 32, FlashInfer attention | 1.01 / 1.15% | 1.22 / 1.24% |
+| Stock SGLang DFlash2 chain 8, FlashInfer attention | 1.13 / 1.05% | 1.36 / 1.39% |
+| Plain decoding, FlashInfer attention | 1.02% | 1.21% |
+| AX tree 32, Triton attention | 1.29 / 1.43% | 1.07 / 1.13% |
+| Stock SGLang DFlash2 chain 8, Triton attention | 1.37 / 1.46% | 1.19 / 1.22% |
+| Plain decoding, Triton attention | 1.39% | 1.25% |
+
+Cells are one client / eight clients; plain decoding ran with eight clients
+only. Outputs score 1.0–1.25% under a reference of their own backend and
+1.2–1.5% under the other, plain decoding included. Under both references
+the Triton tree is at or below stock SGLang with Triton attention. The
+FlashInfer tree is 0.10 points above the stock FlashInfer chain in one cell
+(eight clients, FlashInfer reference) and below it in the other three. All
+mismatches, near-ties included, were 2.6–3.4% in every cell. Of the 34 and
+31 tokens with a regret over 7 nats, 23 and 28 involve the chat template's
+turn tokens and the rest fall late in code outputs: the requests set
+`ignore_eos`, so an output runs past the model's own end. Stock lanes have
+them too.
+
+The check has no higher-precision reference for NVFP4. It shows that the
+Triton tree follows the target as closely as stock SGLang with Triton
+attention does, not which backend is closer to the unquantized model.
 
 ## One tree round at one client
 
@@ -244,6 +371,21 @@ defaults.
   with the cache on, on stock SGLang as well. With four slots on Thor-01,
   48 of 48 were served at one, two and four clients (first token equal on
   47 of 48, largest probability gap 0.34).
+- On a server that took Triton attention from the 0.6.5 default, eight
+  slots on Thor-02: the mixed and stress check passed (600 requests, 0
+  errors, 66 aborts sent and 65 seen, references identical), and with the
+  radix cache on 48 of 48 checkpoints were served at one, two and eight
+  clients (first token equal on 46 of 48, largest probability gap 0.24).
+- The 0.6.5 code as released, one server with eight slots on Thor-02: the
+  launch resolved to Triton attention for the target and the drafter,
+  one-client outputs were identical to the two default servers of the
+  [Triton attention](#triton-attention) table on 24 of 24 prompts, and mean
+  request time was within 0.2–1.2% of theirs. A four-slot launch with
+  `AX_BTREE=0` kept FlashInfer attention. Called on the host without a
+  server, the default chose Triton attention for the eight-slot, four-slot
+  and one-slot launches and stood aside for `AX_BTREE=0`,
+  `AX_GDN_CHAIN_REPLAY=0`, a launch without `AX_SSM_POSITIONS`,
+  `FC1_TREE_N=64` and `AX_AUTO_DEFAULTS=0`.
 - With `--attention-backend triton` and eight slots on Thor-01: the mixed
   and stress check passed (600 requests, 0 errors, 64 aborts, references
   identical), and with the radix cache on 48 of 48 checkpoints were served
@@ -257,7 +399,7 @@ defaults.
 | cute-dsl FP4 GEMMs | FlashInfer refuses `mm_fp4` with `cute-dsl` on capability 110 |
 | 16-node tree at one client | +1.8 / −8.4 / −0.7% against 32 nodes |
 | 64-node tree at one client | +1.0 / +1.6 / +3.3%, first token 6 ms later; with 512-token outputs 104.6 / 93.5 / 46.3 tok/s against 108.8 / 93.8 / 44.3 |
-| `--attention-backend triton` | mixed by workload and different outputs; see [Triton attention](#triton-attention). With four slots and the 0.6.3 launch (one server): +5.2 / −0.5 / +9.2% at one client, −4.3 / −1.0 / +2.3% at two, −0.5 / −0.7 / −6.0% at four |
+| `--attention-backend triton` with the 0.6.3 launch (chain rounds, no replay), four slots, one server | +5.2 / −0.5 / +9.2% at one client, −4.3 / −1.0 / +2.3% at two, −0.5 / −0.7 / −6.0% at four. The 0.6.5 default applies only to the launch with replay and batched trees; see [Triton attention](#triton-attention) |
 | 16-node batched trees | +32.0 / +32.6 / +22.3% at four clients against the 0.6.3 default, −10.3% on math at one client; no better than 32-node trees |
 
 At one client a 32-node tree round took 104 ms and accepted 11.04 / 9.07 /

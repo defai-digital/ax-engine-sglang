@@ -139,6 +139,7 @@ by compute capability:
 | Gated-DeltaNet verify launch defaults (`AX_GDN_VERIFY_*`) | SM100, and SM110 and SM120 with GDN replay | off |
 | GDN replay for the tree server's chain rounds as a launch default | SM100, SM110, SM120 | the tree keeps state snapshots; `AX_GDN_CHAIN_REPLAY=1` opts in |
 | Batched trees for two to eight grouped requests as a launch default (`AX_BTREE`) | SM110, SM120 | chain rounds; `AX_BTREE=K` opts in |
+| Triton attention for the Qwen3.8-27B NVFP4 tree server as a launch default | SM110 | FlashInfer attention; `--attention-backend triton` opts in |
 
 The plugin also accepts SGLang 0.5.22 when its source anchors match. On
 0.5.22, supply the launch settings yourself. `AX_AUTO_DEFAULTS` fills them
@@ -516,12 +517,13 @@ was 69 / 68 / 44 ms at one request against 41 / 40 / 31 ms.
 
 #### Qwen3.8-27B NVFP4
 
-On one Jetson Thor, tree 32 reached 108.8 / 93.8 / 44.3 tok/s for one
-request at a time. TensorRT Edge-LLM DDTree 32 reached 70.6 / 68.7 / 43.7 on
-the same host and day: the tree leads by 54% on code and 37% on math and is
-level on chat (1% ahead, within the spread between two servers). With
-`--attention-backend triton` the tree reached 112.2 / 93.8 / 47.0, 8% ahead
-on chat, with different greedy outputs.
+On one Jetson Thor, tree 32 reached 113.2 / 94.7 / 47.5 tok/s for one
+request at a time (three servers). TensorRT Edge-LLM DDTree 32 reached 70.6
+/ 68.7 / 43.7 on the same host and day: the tree leads by 60% on code, 38%
+on math and 9% on chat. Since 0.6.5 the tree server on Thor starts with
+Triton attention. With FlashInfer attention, the 0.6.4 launch that
+`--attention-backend flashinfer` keeps, it reached 108.8 / 93.8 / 44.3;
+the two launches write different greedy outputs.
 
 ![Jetson Thor Qwen3.8-27B NVFP4 throughput for stock SGLang, stock vLLM, TensorRT Edge-LLM, and the add-on by prompt family.](docs/figures/jetson-thor-27b-nvfp4-throughput.svg)
 
@@ -530,16 +532,26 @@ one tree per request for two to eight grouped requests. With eight slots,
 mean request time against stock vLLM DFlash2 on the same host (code / math /
 chat, positive is faster):
 
-| Clients | Stock SGLang DFlash2 | AX tree 32, 0.6.3 default | AX tree 32, batched trees |
-|---:|---:|---:|---:|
-| 1 | +1.3% / +5.1% / +4.7% | +53.8% / +57.4% / +39.0% | +55.8% / +59.0% / +41.1% |
-| 2 | +2.9% / +2.0% / +8.0% | +11.2% / +3.6% / +3.1% | +44.8% / +41.7% / +31.6% |
-| 4 | −4.4% / −6.7% / +0.7% | −3.1% / −7.2% / −0.5% | +39.7% / +27.7% / +21.7% |
-| 8 | −7.8% / −10.9% / −8.4% | −6.1% / −10.3% / −8.4% | +36.8% / +27.0% / +16.3% |
+| Clients | Stock SGLang DFlash2 | AX tree 32, 0.6.3 default | AX tree 32, batched trees (0.6.4) | AX tree 32, Triton attention (0.6.5) |
+|---:|---:|---:|---:|---:|
+| 1 | +1.3% / +5.1% / +4.7% | +53.8% / +57.4% / +39.0% | +55.8% / +59.0% / +41.1% | +62.2% / +57.1% / +52.5% |
+| 2 | +2.9% / +2.0% / +8.0% | +11.2% / +3.6% / +3.1% | +44.8% / +41.7% / +31.6% | +41.4% / +45.4% / +41.3% |
+| 4 | −4.4% / −6.7% / +0.7% | −3.1% / −7.2% / −0.5% | +39.7% / +27.7% / +21.7% | +36.3% / +32.1% / +30.6% |
+| 8 | −7.8% / −10.9% / −8.4% | −6.1% / −10.3% / −8.4% | +36.8% / +27.0% / +16.3% | +36.1% / +30.4% / +21.8% |
 
-Two vLLM and two stock SGLang servers, one server of the 0.6.3 default and
-three with batched trees; 128 output tokens per request. One-client outputs
-are the same as with the 0.6.3 default on 24 of 24 prompts.
+Two vLLM and two stock SGLang servers, one server of the 0.6.3 default,
+three with batched trees and two with Triton attention; 128 output tokens
+per request. With batched trees one-client outputs are the same as with the
+0.6.3 default on 24 of 24 prompts; with Triton attention 7 of 24 are. Against
+two FlashInfer servers of the same evening, Triton attention was +4.1% at
+one client, +3.1% at two and four and +2.8% at eight over the three
+workloads together (the 95% intervals over the prompts reach zero from
+two clients up); code was 2.8–3.0% slower at two and four clients, where
+its 24 prompts took 8–12% more rounds. With 120 prompts per workload it
+was +3.2%, +4.9%, +1.6% and +1.3%, and code was within 1% at one, four and
+eight clients and 6.4% faster at two. A round is 3% shorter. A plain
+SGLang server scored the Triton tree's tokens no worse than stock SGLang's
+with Triton attention.
 
 ![Jetson Thor Qwen3.8-27B NVFP4 throughput at one to eight clients for stock SGLang, stock vLLM and the add-on.](docs/figures/jetson-thor-27b-nvfp4-serving-retest.svg)
 
