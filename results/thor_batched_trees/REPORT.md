@@ -385,7 +385,14 @@ The default launch gave the outputs of 0.6.5 with each: 24 of 24 at one
 client, 72 of 72 at two and four, and 72, 72 and 71 of 72 at eight, where
 the sweeps of one 0.6.5 server already differ on up to 5 of 72.
 
-Other tables, four slots and other GPU families were not measured.
+The table is static: it is read at launch and does not look at acceptance
+or round time. The code and chat rows at four clients point the other way
+from each other, which a table keyed on batch size alone cannot follow.
+
+Other tables, four slots and other GPU families were not measured, and the
+[teacher-forced check](#teacher-forced-check) was not run with the table,
+so nothing here says how closely the 16-node batched trees follow the
+target.
 
 ## `main` against the release batched-tree code
 

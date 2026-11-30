@@ -31,6 +31,7 @@ specific to each runtime.
 - [Components and workflow](#components-and-workflow)
 - [Quick start](#quick-start)
 - [What it accelerates](#what-it-accelerates)
+- [How a round is chosen](#how-a-round-is-chosen)
 - [Supported platforms](#supported-platforms)
 - [GPU memory](#gpu-memory)
 - [Measured throughput](#measured-throughput): [B200](#b200) · [Four B200s](#four-b200s) · [H200](#h200) · [RTX PRO 6000](#rtx-pro-6000) · [RTX 5090](#rtx-5090) · [Jetson Thor](#jetson-thor) · [Exact outputs](#exact-outputs)
@@ -103,6 +104,25 @@ SGLang supports them. The add-on adds these routes.
 A route is faster when the tokens accepted per target pass save more time
 than drafting and verification add.
 [Model routes](docs/README.md#model-routes) · [Design](docs/design.md)
+
+## How a round is chosen
+
+On the dense Qwen tree server every decode round is a tree, a set of
+batched trees or a chain. Fixed rules pick the shape and one launch setting
+picks the tree size. The other rows are optional and off by default.
+Nothing chooses the tree size from runtime measurements: the only measured
+policy covers chain widths.
+
+| Decision | Set by | Status |
+|---|---|---|
+| Shape of the round | Fixed rules. One eligible greedy request gets a tree. With `AX_BTREE=K`, a batch of 2 to K greedy requests gets one tree per request in one target pass. Every other batch gets a chain round | launch default; `AX_BTREE` is on by default on SM110 and SM120 |
+| Tree size | `FC1_TREE_N`: 16, 32 or 64 nodes, one value for the whole launch | launch default of 32, the size in the serving tables. 16 and 64 are supported and were measured; 32 stayed the default |
+| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | experimental, off by default, since 0.6.6. Measured on one Jetson Thor only |
+| Chain width by batch size | `AX_CHAIN_WIDTH_BY_BATCH`: a static table of `requests:width` entries | experimental, off by default. Measured on RTX PRO 6000 |
+| Chain width from measurements | `AX_POLICY_MODE=adaptive`: chooses each chain round's width from the accepted tokens and round time it measures, per batch-size group. It does not choose the tree size, and it cannot run with GDN replay, which the tree servers on SM100, SM110 and SM120 use by default | experimental, off by default |
+| MTP draft length on Flash Next | SGLang's own `--speculative-adaptive`, which picks the draft length from observed acceptance; the add-on supplies the wider QSA ring that longer drafts need | SGLang feature, measured with the add-on on Jetson Thor |
+
+[Settings](ax-engine-sglang/README.md#launch-defaults) · [Static tables and the adaptive chain width](ax-engine-sglang/README.md#launch-check-quality-profile-and-adaptive-chain-width) · [Tree size by batch on Jetson Thor](results/thor_batched_trees/REPORT.md#tree-size-by-batch-ax_btree_nodes_by_batch-experimental)
 
 ## Supported platforms
 
@@ -565,6 +585,23 @@ matched serialized AR at 128 and 1,024 tokens. The 16-node tree diverged
 on two of ten prompts at 1,024 tokens, so the profile refuses the tree.
 The speed tables above do not carry that match.
 [Verified profile](docs/reports/2026-11-21-verified-profile-gate.md)
+
+The tree launches in the speed tables make no exact-output claim, on any
+GPU and with any tree size. The target still decides every token, but
+batched verification and one-token decoding run different kernels, so
+greedy text can differ between launches, backends and batch sizes. Stock
+SGLang's own NVFP4 outputs differ in the same way. For the NVFP4 tree on
+Jetson Thor a plain SGLang server without speculative decoding scored the
+committed tokens instead: the 32-node tree chose a token the reference
+ranked more than 0.5 nats lower on 1.01–1.43% of tokens, against
+1.05–1.46% for stock SGLang's DFlash2 chain and 1.02–1.39% for plain
+decoding.
+[Teacher-forced check](results/thor_batched_trees/REPORT.md#teacher-forced-check)
+
+The experimental `AX_BTREE_NODES_BY_BATCH` table has not had that check.
+With it the node count follows the number of requests in a round, so
+greedy outputs also depend on which requests share a round: at four and
+eight clients 17 and 20 of 72 outputs equalled those of the 32-node launch.
 
 ## Repository
 

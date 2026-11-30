@@ -21,10 +21,26 @@ Only the accepted path advances the request's cache and recurrent state.
 When multiple requests are active, AX verifies a linear chain per request.
 Batching already lets one target pass serve several requests, and a chain
 avoids spending verification rows on extra branches for each request. On
-SM120 the tree server's chain rounds use accepted-prefix GDN replay by
-default, so the pool keeps no per-position state snapshots. Tree rounds
-are unchanged. On other GPUs the chain keeps the snapshots unless
+SM100, SM110 and SM120 the tree server's chain rounds use accepted-prefix
+GDN replay by default, so the pool keeps no per-position state snapshots.
+Tree rounds are unchanged. On SM90 the chain keeps the snapshots unless
 `AX_GDN_CHAIN_REPLAY=1` is set.
+
+On SM110 and SM120 a batch of two to eight greedy requests gets one tree
+per request instead, all verified in one target pass (`AX_BTREE`). It is
+the default there because it measured faster than chain rounds on those
+GPUs. On H200 and B200 batched trees were slower at eight clients (−5.9 /
+−8.5 / −14.9% and −6.9 / −8.1 / −18.1% mean request time on code / math /
+chat), so SM90 and SM100 keep chain rounds for grouped requests.
+[H200](../results/h200_tree_replay/REPORT.md) · [B200](../results/b200_tree_replay/REPORT.md)
+
+These choices are fixed rules and launch settings. The tree size
+(`FC1_TREE_N`: 16, 32 or 64 nodes) is one value per launch.
+`AX_BTREE_NODES_BY_BATCH` and `AX_CHAIN_WIDTH_BY_BATCH` are static tables
+by batch size. Only `AX_POLICY_MODE=adaptive` decides from what the server
+measures, and it covers chain widths, not the tree size. All three are
+experimental and off by default.
+[How a round is chosen](../README.md#how-a-round-is-chosen)
 
 On an RTX PRO 6000 Workstation Edition with those SM120 defaults, the
 32-node tree server led stock vLLM DFlash2 on every workload: 436.1 /
