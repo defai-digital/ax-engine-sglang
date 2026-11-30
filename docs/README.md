@@ -35,7 +35,8 @@ the GitHub release. [Release workflow](../.github/workflows/pypi.yml) · [GitHub
 |---|---|
 | SGLang | Server and client-facing API, model loading, request batching, KV cache allocation and CUDA execution |
 | AX Engine for SGLang | SGLang launch defaults, tree and chain speculative verification, GDN state handling and the Flash Next QSA pending-ring fix |
-| AX Engine for Apple Silicon | The MLX inference runtime and its AXQ model packs |
+| AX Engine for Apple Silicon | The MLX inference runtime |
+| AX Quant | AXQ model packs: MXFP for MLX and NVFP4 for NVIDIA GPUs |
 | AX Serving | Fleet orchestration and NVIDIA/CUDA worker management |
 
 This edition ports the acceleration approach into SGLang's execution

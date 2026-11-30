@@ -21,10 +21,11 @@ verification when requests are grouped, and a QSA pending-ring fix so
 Flash Next multi-token prediction can verify a longer draft. The target
 model still decides every emitted token.
 
-The Apple Silicon edition runs on MLX. The editions share acceptance rules
-and the benchmark record schema. Serving paths and checkpoints stay
-specific to each runtime.
-[Documentation](docs/README.md) · [How it works](docs/design.md) · [Benchmarks](docs/performance.md) · [AX Engine](https://github.com/defai-digital/ax-engine)
+The [Apple Silicon edition](https://github.com/defai-digital/ax-engine)
+runs on MLX. The editions share acceptance rules and the benchmark record
+schema. Serving paths and checkpoints stay specific to each runtime.
+
+[Documentation](docs/README.md) · [How it works](docs/design.md) · [Benchmarks](docs/performance.md) · [Related projects](#related-projects)
 
 ## Contents
 
@@ -36,7 +37,9 @@ specific to each runtime.
 - [GPU memory](#gpu-memory)
 - [Measured throughput](#measured-throughput): [B200](#b200) · [Four B200s](#four-b200s) · [H200](#h200) · [RTX PRO 6000](#rtx-pro-6000) · [RTX 5090](#rtx-5090) · [Jetson Thor](#jetson-thor) · [Exact outputs](#exact-outputs)
 - [Repository](#repository)
+- [Related projects](#related-projects)
 - [Contributing](#contributing)
+- [Community](#community)
 - [License](#license)
 
 ## Components and workflow
@@ -633,6 +636,12 @@ four and eight clients 17 and 20 of 72 outputs equalled those of the
 The project started as Next-Concept Model experiments and moved to
 target-verified speculative decoding.
 [Research history](docs/results-history.md)
+
+## Related projects
+
+- [AX Quant](https://github.com/defai-digital/ax-quant) — Builds AXQ model packs: MXFP for MLX on Apple Silicon and NVFP4 for NVIDIA GPUs.
+- [AX Engine](https://github.com/defai-digital/ax-engine) — Runs models on Apple Silicon with MLX.
+- [AX Tendem](https://github.com/defai-digital/ax-tendem) — Develops speculative draft models and integrations for MLX and SGLang.
 
 ## Contributing
 
