@@ -408,6 +408,49 @@ class PluginConfig:
                                  f"allocated per slot by FC1_TREE_N={self.tree_nodes}")
 
 
+def _decode_graph_part(server_args):
+    import json
+    raw = getattr(server_args, "cuda_graph_config", None)
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except (TypeError, ValueError):
+            return None, False
+    if isinstance(raw, dict):
+        decode = raw.get("decode")
+        return (decode, False) if isinstance(decode, dict) else (None, False)
+    decode = getattr(raw, "decode", None)
+    return (decode, True) if decode is not None else (None, False)
+
+
+def _decode_graph_backend(server_args):
+    decode, _ = _decode_graph_part(server_args)
+    if decode is not None:
+        backend = decode.get("backend") if isinstance(decode, dict) else getattr(decode, "backend", None)
+        if backend is not None:
+            return backend
+    backend = getattr(server_args, "cuda_graph_backend_decode", None)
+    if backend is not None:
+        return backend
+    if (getattr(server_args, "disable_decode_cuda_graph", False)
+            or getattr(server_args, "disable_cuda_graph", False)
+            or getattr(server_args, "disaggregation_mode", None) == "prefill"):
+        return "disabled"
+    return None
+
+
+def _decode_graph_bounds(server_args):
+    decode, resolved = _decode_graph_part(server_args)
+    if decode is not None:
+        if resolved:
+            return getattr(decode, "bs", None), getattr(decode, "max_bs", None)
+        bs = decode.get("bs", getattr(server_args, "cuda_graph_bs_decode", None))
+        max_bs = decode.get("max_bs", getattr(server_args, "cuda_graph_max_bs_decode", None))
+        return bs, max_bs
+    return (getattr(server_args, "cuda_graph_bs_decode", None),
+            getattr(server_args, "cuda_graph_max_bs_decode", None))
+
+
 def server_args_error(config: PluginConfig, server_args) -> str | None:
     """Rules that need SGLang's server arguments (TreeSpec.handle_server_args and the doctor)."""
     if config.ssm_positions and config.gdn_recurrent_verify and (getattr(server_args, "pp_size", 1) or 1) != 1:
@@ -429,6 +472,32 @@ def server_args_error(config: PluginConfig, server_args) -> str | None:
         # PD multiplexing replays decode graphs through one shared backend group; the 16-node runner
         # needs an attention backend of its own, and the combination was not run.
         return "AX_BTREE_NODES_BY_BATCH=adaptive does not support --enable-pdmux"
+    graph_feature = ("AX_CHAIN_WIDTH_BY_BATCH" if config.chain_width_table else
+                     "AX_BTREE_NODES_BY_BATCH=adaptive" if config.btree_nodes_adaptive else
+                     "AX_CHAIN_ATTN" if config.chain_attention else None)
+    backend = _decode_graph_backend(server_args)
+    if graph_feature and backend == "disabled":
+        return f"{graph_feature} needs decode CUDA graphs; the resolved decode backend is disabled"
+    if config.btree and backend != "disabled":
+        sizes, largest = _decode_graph_bounds(server_args)
+        try:
+            captured = {int(size) for size in (sizes or ())}
+            largest = int(largest) if largest is not None else None
+            requests = int(getattr(server_args, "max_running_requests", None) or 48)
+        except (TypeError, ValueError):
+            captured, largest, requests = set(), None, 48
+        if captured:
+            largest = max(captured)   # memory_hook ignores max_bs when an explicit list is present
+            if largest > requests:
+                captured.add(requests)   # get_batch_sizes_to_capture clamps the list to the request pool
+            captured = {size for size in captured if size <= requests}
+        if config.btree and config.fused and sizes is not None and 1 not in captured:
+            return "AX_BTREE needs batch size 1 among the decode graph sizes (--cuda-graph-bs-decode)"
+        if (config.btree_nodes_adaptive
+                and ((sizes is not None and not any(2 <= size <= config.btree for size in captured))
+                     or (largest is not None and largest < 2))):
+            return (f"AX_BTREE_NODES_BY_BATCH=adaptive needs a decode graph size between 2 and "
+                    f"AX_BTREE={config.btree}")
     # The worker drafts FC1_DRAFT_BLOCK tokens with FC1_TREE64=1, else --speculative-num-draft-tokens.
     block = config.draft_block if config.tree64 else getattr(server_args, "speculative_num_draft_tokens", None)
     if config.ssm_positions and not config.tree64 and block is not None:

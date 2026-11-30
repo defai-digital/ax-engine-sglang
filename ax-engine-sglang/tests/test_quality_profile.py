@@ -376,6 +376,94 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(self.report(self.TREE_ARGV, sglang=None)["status"], "experimental")
         self.assertEqual(self.report(self.TREE_ARGV, capability=None)["status"], "experimental")
 
+    def test_decode_graph_rules_match_the_plugin(self):
+        from ax_engine_sglang.config import server_args_error
+        environ = {"AX_CHAIN_WIDTH_BY_BATCH": "1:16,4:8", "AX_CHAIN_GRAPH_WIDTHS": "16 8"}
+        config = PluginConfig.from_env(environ)
+        for options in ({"disable_decode_cuda_graph": True}, {"disable_cuda_graph": True},
+                        {"cuda_graph_backend_decode": "disabled"}, {"disaggregation_mode": "prefill"},
+                        {"cuda_graph_config": {"decode": {"backend": "disabled"}},
+                         "cuda_graph_backend_decode": "full"},
+                        {"cuda_graph_config": SimpleNamespace(decode=SimpleNamespace(backend="disabled"))}):
+            with self.subTest(options=options):
+                launch = SimpleNamespace(speculative_num_draft_tokens=16, **options)
+                self.assertIn("needs decode CUDA graphs", server_args_error(config, launch))
+        for options in ({}, {"disable_decode_cuda_graph": True, "cuda_graph_backend_decode": "full"},
+                        {"disable_cuda_graph": True, "cuda_graph_config": {"decode": {"backend": "full"}}},
+                        {"disaggregation_mode": "prefill", "cuda_graph_backend_decode": "full"},
+                        {"disable_decode_cuda_graph": True,
+                         "cuda_graph_config": SimpleNamespace(decode=SimpleNamespace(backend="full"))}):
+            with self.subTest(options=options):
+                launch = SimpleNamespace(speculative_num_draft_tokens=16, **options)
+                self.assertIsNone(server_args_error(config, launch))
+
+        argv = self.TREE_ARGV + ["--max-running-requests", "8"]
+        for extra in (["--disable-decode-cuda-graph"], ["--disable-cuda-graph"],
+                      ["--cuda-graph-backend-decode", "disabled"]):
+            with self.subTest(extra=extra):
+                report = self.report(argv + extra, environ)
+                self.assertEqual(report["status"], "unsupported", report)
+                self.assertIn("AX_CHAIN_WIDTH_BY_BATCH needs decode CUDA graphs", report["errors"][0])
+                self.assertEqual(report["unchecked_flags"], [])
+        for extra in (["--disable-decode-cuda-graph", "--cuda-graph-backend-decode", "full"],
+                      ["--disable-cuda-graph", "--cuda-graph-config", '{"decode":{"backend":"full"}}']):
+            with self.subTest(extra=extra):
+                report = self.report(argv + extra, environ)
+                self.assertEqual((report["errors"], report["unchecked_flags"]), ([], []), report)
+
+        private = self.report(argv + ["--disable-decode-cuda-graph"], {
+            "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8", "AX_CHAIN_ATTN": "trtllm_mha",
+        })
+        self.assertIn("AX_CHAIN_ATTN needs decode CUDA graphs", private["errors"][0])
+
+        adaptive_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8",
+                        "AX_BTREE_NODES_BY_BATCH": "adaptive"}
+        adaptive = PluginConfig.from_env({
+            "AX_LATTICE": "1", "FC1_TREE64": "1", "FC1_BRANCH_PILOT": "1", "FC1_TREE_N": "32",
+            "FC1_FUSED": "1", "AX_BTREE": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8",
+            "AX_BTREE_NODES_BY_BATCH": "adaptive",
+        })
+        launch = SimpleNamespace(speculative_num_draft_tokens=16, disable_decode_cuda_graph=True)
+        self.assertIn("AX_BTREE_NODES_BY_BATCH=adaptive needs decode CUDA graphs",
+                      server_args_error(adaptive, launch))
+        static = PluginConfig.from_env({
+            "AX_LATTICE": "1", "FC1_TREE64": "1", "FC1_BRANCH_PILOT": "1", "FC1_TREE_N": "32",
+            "FC1_FUSED": "1", "AX_BTREE": "8", "AX_CHAIN_WIDTH": "8",
+        })
+        launch.cuda_graph_bs_decode = [2, 4]
+        self.assertIsNone(server_args_error(static, launch))
+        report = self.report(argv + ["--disable-decode-cuda-graph"], adaptive_env)
+        self.assertIn("AX_BTREE_NODES_BY_BATCH=adaptive needs decode CUDA graphs", report["errors"][0])
+
+        report = self.report(argv + ["--cuda-graph-bs-decode", "1"], adaptive_env)
+        self.assertIn("needs a decode graph size between 2 and AX_BTREE=8", report["errors"][0])
+        for extra in (["--cuda-graph-bs-decode", "1", "2", "4"],
+                      ["--cuda-graph-bs-decode", "1", "2", "4", "--cuda-graph-max-bs-decode", "1"],
+                      ["--cuda-graph-bs-decode", "1", "16"]):
+            with self.subTest(extra=extra):
+                report = self.report(argv + extra, adaptive_env)
+                self.assertEqual(report["errors"], [], report)
+        for sizes in (["2", "4"], ["16"]):
+            with self.subTest(sizes=sizes):
+                report = self.report(argv + ["--cuda-graph-bs-decode", *sizes], adaptive_env)
+                self.assertIn("AX_BTREE needs batch size 1", report["errors"][0])
+        report = self.report(argv + ["--cuda-graph-config", '{"decode":{"bs":[]}}'], adaptive_env)
+        self.assertIn("AX_BTREE needs batch size 1", report["errors"][0])
+        manual = {"AX_AUTO_DEFAULTS": "0", "AX_LATTICE": "1", "FC1_TREE64": "1",
+                  "FC1_BRANCH_PILOT": "1", "FC1_TREE_N": "32", "FC1_FUSED": "1", "AX_BTREE": "8",
+                  "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8", "AX_BTREE_NODES_BY_BATCH": "adaptive"}
+        report = self.report(self.TREE_ARGV + ["--cuda-graph-bs-decode", "1", "2"], manual)
+        self.assertEqual(report["errors"], [], report)   # native DFlash defaults an omitted request limit to 48
+        report = self.report(argv + ["--enable-pdmux"], adaptive_env)
+        self.assertIn("does not support --enable-pdmux", report["errors"][0])
+        self.assertEqual(report["unchecked_flags"], [])
+
+        for extra in (["--cuda-graph-backend-decode", "bogus"], ["--cuda-graph-config", "[]"]):
+            with self.subTest(extra=extra), contextlib.redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit) as stopped:
+                doctor.parse(argv + extra)
+            self.assertEqual(stopped.exception.code, 2)
+
     def test_replay_eligibility_names_the_missing_requirement(self):
         argv = ["target", "--speculative-algorithm", "DFLASH", "--speculative-draft-model-path", "draft",
                 "--speculative-num-draft-tokens"]
@@ -476,9 +564,11 @@ class DoctorTests(unittest.TestCase):
 
     def test_every_server_argument_the_rules_read_is_a_flag(self):
         import re
-        source = (Path(__file__).resolve().parents[1] / "ax_engine_sglang/defaults.py").read_text()
-        read = set(re.findall(r'getattr\((?:args|server_args), "([a-z_0-9]+)"', source)) - {"_ax_defaults_resolved", "_ax_attention_choice"}
-        read |= set(ATTENTION_FLAGS)   # read through a loop in tree_attention_sm110
+        read = set(ATTENTION_FLAGS)   # read through a loop in tree_attention_sm110
+        for name in ("defaults.py", "config.py"):
+            source = (Path(__file__).resolve().parents[1] / "ax_engine_sglang" / name).read_text()
+            read |= set(re.findall(r'getattr\((?:args|server_args), "([a-z_0-9]+)"', source))
+        read -= {"_ax_defaults_resolved", "_ax_attention_choice"}
         self.assertEqual(read - {field for _, field, _, _ in doctor.SERVER_FLAGS}, set())
 
     def test_replay_rules_see_the_parallelism_flags(self):

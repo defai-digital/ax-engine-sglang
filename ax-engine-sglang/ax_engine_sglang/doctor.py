@@ -22,6 +22,37 @@ from .qualification import lookup, target_key
 SUPPORTED, EXPERIMENTAL, UNSUPPORTED = "supported", "experimental", "unsupported"
 
 
+def _cuda_graph_backend(value):
+    if value not in ("full", "breakable", "disabled"):
+        raise argparse.ArgumentTypeError(f"expected full, breakable or disabled, got {value!r}")
+    return value
+
+
+def _cuda_graph_config(value):
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError as error:
+        raise argparse.ArgumentTypeError(f"--cuda-graph-config must be JSON: {error}") from None
+    if not isinstance(parsed, dict):
+        raise argparse.ArgumentTypeError(f"--cuda-graph-config must be a JSON object, got {type(parsed).__name__}")
+    allowed = {
+        "decode": ("backend", "max_bs", "bs"),
+        "prefill": ("backend", "max_bs", "bs", "max_context_size", "full_prefill_max_req",
+                    "full_prefill_prefix_chunk_tokens", "max_seq_len"),
+    }
+    for phase, settings in parsed.items():
+        if phase not in allowed:
+            raise argparse.ArgumentTypeError(f"--cuda-graph-config: unknown phase {phase!r}")
+        if not isinstance(settings, dict):
+            raise argparse.ArgumentTypeError(f"--cuda-graph-config[{phase!r}] must be a JSON object")
+        if "backend" in settings:
+            _cuda_graph_backend(settings["backend"])
+        unknown = set(settings) - set(allowed[phase])
+        if unknown:
+            raise argparse.ArgumentTypeError(f"--cuda-graph-config[{phase!r}]: unknown key {sorted(unknown)[0]!r}")
+    return parsed
+
+
 # The server arguments the launch rules read: flag, ServerArgs field, type (None: a switch), SGLang's default.
 SERVER_FLAGS = (
     ("--model-path", "model_path", str, None),
@@ -37,6 +68,10 @@ SERVER_FLAGS = (
     ("--min-free-slots-delay", "min_free_slots_delay", int, None),
     ("--cuda-graph-max-bs-decode", "cuda_graph_max_bs_decode", int, None),
     ("--cuda-graph-bs-decode", "cuda_graph_bs_decode", [int], None),     # a list: one or more sizes
+    ("--cuda-graph-backend-decode", "cuda_graph_backend_decode", _cuda_graph_backend, None),
+    ("--cuda-graph-config", "cuda_graph_config", _cuda_graph_config, None),
+    ("--disable-cuda-graph", "disable_cuda_graph", None, False),
+    ("--disable-decode-cuda-graph", "disable_decode_cuda_graph", None, False),
     ("--disable-radix-cache", "disable_radix_cache", None, False),
     ("--enable-mixed-chunk", "enable_mixed_chunk", None, False),
     ("--disable-flashinfer-autotune", "disable_flashinfer_autotune", None, False),
@@ -53,6 +88,7 @@ SERVER_FLAGS = (
     ("--enable-dynamic-chunking", "enable_dynamic_chunking", None, False),
     ("--rl-on-policy-target", "rl_on_policy_target", str, None),
     ("--enable-mis", "enable_mis", None, False),
+    ("--enable-pdmux", "enable_pdmux", None, False),
     ("--mamba-ssm-dtype", "mamba_ssm_dtype", str, None),
     ("--moe-runner-backend", "moe_runner_backend", str, "auto"),
     ("--speculative-moe-runner-backend", "speculative_moe_runner_backend", str, None),
@@ -101,7 +137,7 @@ def parse(argv):
             start = end = argv.index(flag)
             while end + 1 < len(argv) and argv[end + 1].isdecimal():
                 end += 1
-            lists[field] = [kind[0](value) for value in argv[start + 1:end + 1]] or None
+            lists[field] = [kind[0](value) for value in argv[start + 1:end + 1]]
             del argv[start:end + 1]
     options, unchecked = parser().parse_known_args(argv)
     for field, values in lists.items():
