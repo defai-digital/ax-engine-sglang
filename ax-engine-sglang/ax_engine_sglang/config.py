@@ -8,6 +8,13 @@ import os
 from typing import Mapping
 
 
+def btree_nodes_setting(environ: Mapping[str, str]) -> str:
+    """AX_BTREE_NODES_BY_BATCH as given. "0" is no table: one tree size (FC1_TREE_N) at every batch size,
+    also where the launch defaults would set a table."""
+    value = (environ.get("AX_BTREE_NODES_BY_BATCH") or "").strip()
+    return "" if value == "0" else value
+
+
 @dataclass(frozen=True)
 class PluginConfig:
     tree: bool = True
@@ -140,8 +147,9 @@ class PluginConfig:
         if (env.get("AX_CHAIN_WIDTH_BY_BATCH") or "").strip() and not table:
             raise ValueError("AX_CHAIN_WIDTH_BY_BATCH must contain requests:width entries, such as 1:16,4:8")
         btree_nodes = []
-        nodes_adaptive = (env.get("AX_BTREE_NODES_BY_BATCH") or "").strip().lower() == "adaptive"
-        for part in ("" if nodes_adaptive else env.get("AX_BTREE_NODES_BY_BATCH") or "").split(","):
+        nodes_by_batch = btree_nodes_setting(env)
+        nodes_adaptive = nodes_by_batch.lower() == "adaptive"
+        for part in ("" if nodes_adaptive else nodes_by_batch).split(","):
             if not part.strip():
                 continue
             try:
@@ -150,9 +158,9 @@ class PluginConfig:
                 raise ValueError("AX_BTREE_NODES_BY_BATCH must contain requests:nodes entries, "
                                  "such as 2:32,3:16") from error
             btree_nodes.append((first, nodes))
-        if (env.get("AX_BTREE_NODES_BY_BATCH") or "").strip() and not btree_nodes and not nodes_adaptive:
+        if nodes_by_batch and not btree_nodes and not nodes_adaptive:
             raise ValueError("AX_BTREE_NODES_BY_BATCH must contain requests:nodes entries, such as 2:32,3:16, "
-                             "or be adaptive")
+                             "or be adaptive, or 0 for one tree size")
 
         def number(name, default):
             try:
@@ -487,7 +495,7 @@ def startup_config(environ=None, hooks_available=None):
         # AX_BTREE, and the lattice it needs, may come from the model- and GPU-derived launch defaults,
         # which are not known yet. The table was parsed above; it is left out here and
         # unresolved_table_error() refuses the launch if the resolved settings still do not take it.
-        waiting = bool(merged.get("AX_BTREE_NODES_BY_BATCH")) and not merged.get("AX_BTREE")
+        waiting = bool(btree_nodes_setting(merged)) and not merged.get("AX_BTREE")
         if not tree and not parity_requested(environ) and not waiting:
             raise
         if waiting:
@@ -498,8 +506,7 @@ def startup_config(environ=None, hooks_available=None):
 def unresolved_table_error(config: PluginConfig, environ: Mapping[str, str] | None = None) -> str | None:
     """After the launch defaults are resolved: AX_BTREE_NODES_BY_BATCH set, but no AX_BTREE came with it."""
     environ = os.environ if environ is None else environ
-    if ((environ.get("AX_BTREE_NODES_BY_BATCH") or "").strip()
-            and not config.btree_nodes_table and not config.btree_nodes_adaptive):
+    if btree_nodes_setting(environ) and not config.btree_nodes_table and not config.btree_nodes_adaptive:
         return ("AX_BTREE_NODES_BY_BATCH needs AX_BTREE and the fused kernels (FC1_FUSED=1, not "
                 "AX_BTREE_NATIVE); the launch defaults did not turn AX_BTREE on for this launch")
     return None

@@ -563,6 +563,91 @@ class StockRouteDefaultsTests(unittest.TestCase):
                       capability=(11, 0))
         self.assertEqual(parity.args["attention_backend"][0], "flashinfer")           # the parity backend
 
+    def test_sm110_nvfp4_tree_server_defaults_to_16_nodes_from_five_requests(self):
+        # Jetson Thor, the launch that takes Triton attention, with batched trees for five or more requests.
+        from ax_engine_sglang.config import PluginConfig
+        from ax_engine_sglang.policy import round_nodes
+        tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        launch = dict(max_running_requests=8, disable_radix_cache=True)
+        for slots in (5, 6, 8, 16):
+            with self.subTest(slots=slots):
+                result = plan(args(**{**launch, "max_running_requests": slots}), dict(tree_env),
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+                self.assertEqual(result.env["AX_BTREE_NODES_BY_BATCH"][0], "2:32,5:16")
+                self.assertIn("SM110", result.env["AX_BTREE_NODES_BY_BATCH"][1])
+                self.assertIn("AX_BTREE_NODES_BY_BATCH=0", result.env["AX_BTREE_NODES_BY_BATCH"][1])
+                self.assertEqual(result.args["attention_backend"][0], "triton")
+                # The settings as resolved are a launch the plugin accepts, with the table in force.
+                config = PluginConfig.from_env({**tree_env, "AX_TREE": "1", **env_of(result)})
+                self.assertEqual(config.btree_nodes_table, ((2, 32), (5, 16)))
+                self.assertEqual([round_nodes(config, requests) for requests in (1, 2, 4, 5, config.btree)],
+                                 [32, 32, 32, 16, 16])
+        for slots in (None, 1, 2, 4):          # no batch of five: nothing for the table to change
+            with self.subTest(slots=slots):
+                result = plan(args(**{**launch, "max_running_requests": slots}), dict(tree_env),
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+                self.assertEqual(result.args["attention_backend"][0], "triton")
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
+        for value in ("0", "2:32,3:16", "2:32", "adaptive"):       # set by the user either way
+            with self.subTest(value=value):
+                result = plan(args(**launch), {**tree_env, "AX_BTREE_NODES_BY_BATCH": value},
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
+        blank = plan(args(**launch), {**tree_env, "AX_BTREE_NODES_BY_BATCH": ""}, QWEN38_27B_NVFP4, DFLASH2,
+                     capability=(11, 0))
+        self.assertEqual(env_of(blank)["AX_BTREE_NODES_BY_BATCH"], "2:32,5:16")   # an empty value is not a choice
+        by_hand = {**tree_env, "AX_GDN_CHAIN_REPLAY": "1"}
+        # One slot takes Triton attention whatever AX_BTREE says, and never has a batch for the table.
+        for slots in (1, 4):
+            with self.subTest(slots=slots):
+                result = plan(args(**{**launch, "max_running_requests": slots}), {**by_hand, "AX_BTREE": "8"},
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+                self.assertEqual(result.args["attention_backend"][0], "triton")
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
+        # The table is read at the size of the graph a round replays: a decode graph list without size 4
+        # would give four requests 16 nodes.
+        for sizes, expected in ((None, True), ([1, 2, 4, 8], True), ([1, 2, 3, 4, 5, 6, 7, 8], True),
+                                (["1", "4", "8"], True), ([1, 8], False), ([1, 2, 3, 8], False),
+                                ([1, 2, 8], False), (["1", "x"], False), (8, False)):
+            with self.subTest(sizes=sizes):
+                result = plan(args(**{**launch, "cuda_graph_bs_decode": sizes}), dict(tree_env),
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+                self.assertEqual("AX_BTREE_NODES_BY_BATCH" in result.env, expected)
+        for largest, expected in ((None, True), (8, True), (5, True), (4, False), (1, False)):
+            with self.subTest(largest=largest):       # no decode graph for a batch of five
+                result = plan(args(**{**launch, "cuda_graph_max_bs_decode": largest}), dict(tree_env),
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+                self.assertEqual("AX_BTREE_NODES_BY_BATCH" in result.env, expected)
+        for environ, expected in (({**by_hand, "AX_BTREE": "8"}, True), ({**by_hand, "AX_BTREE": "5"}, True),
+                                  ({**by_hand, "AX_BTREE": " 5 "}, True),       # read as PluginConfig reads it
+                                  ({**tree_env, "AX_BTREE": "4"}, False),       # the user's smaller batch
+                                  ({**by_hand, "AX_BTREE": "8", "AX_BTREE_NATIVE": "1"}, False),
+                                  ({**by_hand, "AX_BTREE": "8", "FC1_FUSED": "0"}, False)):
+            with self.subTest(environ=environ):
+                result = plan(args(**launch), dict(environ), QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+                self.assertEqual("AX_BTREE_NODES_BY_BATCH" in result.env, expected)
+        # Only where the plan takes Triton attention: the launch the table was measured on.
+        for options, environ, target, drafter, capability in (
+                (launch, tree_env, QWEN38_27B, DFLASH2, (11, 0)),                         # BF16
+                (launch, tree_env, QWEN38_27B_NVFP4, DFLASH2, (12, 0)),
+                (launch, tree_env, QWEN38_27B_NVFP4, DFLASH2, (10, 0)),
+                (launch, tree_env, QWEN38_27B_NVFP4, DFLASH2, None),
+                ({**launch, "attention_backend": "flashinfer"}, tree_env, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                ({**launch, "attention_backend": "triton"}, tree_env, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "AX_AUTO_DEFAULTS": "0"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "AX_TREE": "0"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "FC1_TREE_N": "16"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "FC1_TREE_N": "64"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "AX_GDN_CHAIN_REPLAY": "0"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "AX_BTREE": "0"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {**tree_env, "AX_NVFP4_VERIFY_PARITY": "1"}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
+                (launch, {}, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),               # no replay default: chain rounds
+                ({**launch, "enable_mis": True}, tree_env, QWEN38_27B_NVFP4, DFLASH2, (11, 0))):
+            with self.subTest(options=options, environ=environ, capability=capability):
+                keep = dict(attention_backend=None, fp4_gemm_runner_backend="auto", linear_attn_verify_backend=None)
+                result = plan(args(**{**keep, **options}), dict(environ), target, drafter, capability=capability)
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
+
     def test_sm100_tree_server_chain_rounds_default_to_replay(self):
         launch = dict(max_running_requests=8, chunked_prefill_size=8192)
         tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8",
@@ -747,11 +832,12 @@ class ResolveTests(unittest.TestCase):
             resolve_attention(server_args, environ=dict(tree_env), load=load, capability=(11, 0),
                               declare=lambda a, source, **f: declared.append(f))
         self.assertEqual(declared, [{"attention_backend": "triton"}])
-        later = []   # resolve() lists the same choice with its other defaults
-        result = resolve(server_args, environ=dict(tree_env), load=load,
+        later, written = [], dict(tree_env)   # resolve() lists the same choice with its other defaults
+        result = resolve(server_args, environ=written, load=load,
                          capability=(11, 0), declare=lambda a, source, **f: later.append(f))
         self.assertEqual(result.args["attention_backend"][0], "triton")
         self.assertEqual(later[0]["attention_backend"], "triton")
+        self.assertEqual(written["AX_BTREE_NODES_BY_BATCH"], "2:32,5:16")
         probe = Mock(return_value=(11, 0))
         reads = Mock(side_effect=load)
         cuda = SimpleNamespace(is_available=lambda: True, get_device_capability=probe)
@@ -802,11 +888,13 @@ class ResolveTests(unittest.TestCase):
         tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8"}
         missed = args(model_path="target", speculative_draft_model_path="draft", max_running_requests=8)
         self.assertIsNone(resolve_attention(missed, environ={}, load=lambda *a: None, capability=(11, 0)))
-        declared = {}
-        result = resolve(missed, environ=dict(tree_env), load=load, capability=(11, 0),
+        declared, written = {}, dict(tree_env)
+        result = resolve(missed, environ=written, load=load, capability=(11, 0),
                          declare=lambda a, source, **f: declared.update(f))
         self.assertNotIn("attention_backend", result.args)
         self.assertNotIn("attention_backend", declared)
+        self.assertEqual(written["AX_BTREE"], "8")
+        self.assertNotIn("AX_BTREE_NODES_BY_BATCH", written)   # the table goes with the Triton launch
         found = args(model_path="target", speculative_draft_model_path="draft", max_running_requests=8)
         self.assertEqual(resolve_attention(found, environ=dict(tree_env), load=load, capability=(11, 0))[0],
                          "triton")

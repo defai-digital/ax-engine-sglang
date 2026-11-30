@@ -305,6 +305,34 @@ class DoctorTests(unittest.TestCase):
         report = self.report(self.TREE_ARGV + ["--max-running-requests", "4"], {**table, **replay})
         self.assertEqual((report["errors"], report["derived"]["env"]["AX_BTREE"]["value"]), ([], "4"), report)
 
+    def test_doctor_reports_the_thor_node_table_default(self):
+        # Jetson Thor, eight slots: the launch defaults write the table, unless the decode graph list
+        # would give four requests the graph of a larger batch.
+        replay = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        argv = self.TREE_ARGV + ["--max-running-requests", "8"]
+        report = self.report(argv, replay, capability=(11, 0))
+        self.assertEqual((report["errors"], report["derived"]["env"]["AX_BTREE_NODES_BY_BATCH"]["value"]),
+                         ([], "2:32,5:16"), report)
+        self.assertIn("AX_BTREE_NODES_BY_BATCH", report["experimental_features"])
+        self.assertEqual(doctor.parse(argv + ["--cuda-graph-bs-decode", "1", "8"]).cuda_graph_bs_decode, [1, 8])
+        self.assertIsNone(doctor.parse(argv).cuda_graph_bs_decode)
+        # The list ends at the first token that is not a number: a model path after it is not a size.
+        late = doctor.parse(["--cuda-graph-bs-decode", "1", "8", "target", "--max-running-requests", "8"])
+        self.assertEqual((late.cuda_graph_bs_decode, late.max_running_requests, late.unchecked, late.model_path),
+                         ([1, 8], 8, ["target"], None))
+        between = doctor.parse(["target", "--cuda-graph-bs-decode", "2", "--max-running-requests", "8"])
+        self.assertEqual((between.cuda_graph_bs_decode, between.max_running_requests, between.model_path),
+                         ([2], 8, "target"))
+        for extra, environ in ((["--cuda-graph-bs-decode", "1", "8"], replay),
+                               ([], {**replay, "AX_BTREE_NODES_BY_BATCH": "0"})):
+            with self.subTest(extra=extra, environ=environ):
+                report = self.report(argv + extra, environ, capability=(11, 0))
+                self.assertEqual(report["errors"], [], report)
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", report["derived"]["env"])
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", report["experimental_features"])
+        kept = self.report(argv + ["--cuda-graph-bs-decode", "1", "2", "4", "8"], replay, capability=(11, 0))
+        self.assertEqual(kept["derived"]["env"]["AX_BTREE_NODES_BY_BATCH"]["value"], "2:32,5:16")
+
     def test_a_tree_launch_is_supported_without_an_exact_output_claim(self):
         report = self.report(self.TREE_ARGV)
         self.assertEqual((report["status"], report["errors"], report["route"]), ("supported", [], "tree"))

@@ -36,6 +36,7 @@ SERVER_FLAGS = (
     ("--max-running-requests", "max_running_requests", int, None),
     ("--min-free-slots-delay", "min_free_slots_delay", int, None),
     ("--cuda-graph-max-bs-decode", "cuda_graph_max_bs_decode", int, None),
+    ("--cuda-graph-bs-decode", "cuda_graph_bs_decode", [int], None),     # a list: one or more sizes
     ("--disable-radix-cache", "disable_radix_cache", None, False),
     ("--enable-mixed-chunk", "enable_mixed_chunk", None, False),
     ("--disable-flashinfer-autotune", "disable_flashinfer_autotune", None, False),
@@ -80,6 +81,8 @@ def parser() -> argparse.ArgumentParser:
     for flag, field, kind, default in SERVER_FLAGS:
         if kind is None:
             result.add_argument(flag, dest=field, action="store_true")
+        elif isinstance(kind, list):   # taken out of argv by parse(): nargs="+" would claim a model path after it
+            result.add_argument(flag, dest=field, type=kind[0], nargs="*", default=default)
         else:
             result.add_argument(flag, dest=field, type=kind, default=default)
     result.add_argument("--sm", type=_capability,
@@ -92,7 +95,17 @@ def parse(argv):
     """The model comes first, as with `serve`; a value after an unknown flag is not taken for it."""
     argv = list(argv)
     model = argv.pop(0) if argv and not argv[0].startswith("-") else None
+    lists = {}
+    for flag, field, kind, _ in SERVER_FLAGS:
+        while isinstance(kind, list) and flag in argv:   # the flag and the integers that follow it
+            start = end = argv.index(flag)
+            while end + 1 < len(argv) and argv[end + 1].isdecimal():
+                end += 1
+            lists[field] = [kind[0](value) for value in argv[start + 1:end + 1]] or None
+            del argv[start:end + 1]
     options, unchecked = parser().parse_known_args(argv)
+    for field, values in lists.items():
+        setattr(options, field, values)
     options.model_path = options.model_path or model
     options.unchecked = unchecked
     return options

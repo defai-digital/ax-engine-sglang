@@ -476,6 +476,62 @@ def _plan_btree(result: Plan, args, environ: Mapping[str, str], capability: tupl
                        "gets one tree each instead of a chain round (AX_BTREE=0 keeps chain rounds)")
 
 
+# Nodes per request of the batched trees by request count on the Jetson Thor tree server (_plan_btree_nodes).
+BTREE_NODES_SM110 = "2:32,5:16"
+
+
+def _resolved(environ: Mapping[str, str], result: Plan, name: str, default: str = "") -> str:
+    """A setting as the launch will see it: the user's value, else this plan's default."""
+    value = environ.get(name)
+    return result.env.get(name, (default,))[0] if value in (None, "") else value
+
+
+def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str]) -> None:
+    """16-node batched trees from five requests on the Jetson Thor tree server (Qwen3.8-27B NVFP4, DFlash2,
+    32-node trees, Triton attention, replay chain rounds; `plan()` calls this only where it takes
+    TREE_ATTENTION_SM110).
+
+    A 16-node round is shorter and commits fewer tokens. The round-time ratio of 32 to 16 nodes grows with
+    the batch (1.07-1.08 at two requests, 1.11-1.12 at four, 1.19-1.20 at eight) and passes the share of
+    tokens a 16-node round keeps (0.88-0.95) between four and five requests. Mean request time of
+    AX_BTREE_NODES_BY_BATCH=2:32,5:16 against the launch with 32 nodes at every batch size, eight slots, 72
+    prompts per workload, the three workloads together: +0.1% and +0.3% at two clients, +0.5% and +0.6% at
+    four, +7.3% and +8.3% at eight (two servers against two on one Thor) and -0.4% / -0.5% / +7.5% on the
+    other (one server against two; its two default servers differ by 0.6-0.9%). With 24 prompts per
+    workload: +5.4% at six clients and +7.2% at eight (+13.7 / +3.8 / +6.0% code / math / chat). One, two
+    and four clients run the rounds of the 32-node launch and gave its greedy outputs. From five requests
+    the outputs differ from the 32-node launch's (17, 3 and 0 of 24 equal at eight clients). A table that
+    starts 16 nodes at three requests lost 4.2% on chat at four clients, and 16 nodes at every batch size
+    lost on math and chat at two.
+
+    As the default, against AX_BTREE_NODES_BY_BATCH=0 (two servers against two and three against three
+    on two Thors, 72 prompts per workload): +8.3% and +8.0% at eight clients, +5.0% and +4.8% at six, the
+    same rounds and outputs at one, two and four (-0.3% to +0.7%, inside the 1.6% between servers of one
+    launch); six slots: +5.3% at six clients (results/thor_batched_trees).
+
+    Measured with eight and six slots. AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes at every batch size.
+
+    The table is read at the batch size of the decode graph a round replays. SGLang captures every size up
+    to eight unless the launch lists its own (`--cuda-graph-bs-decode`); a list without size 4 would run
+    four requests on a larger graph and so on 16 nodes, which was not measured, and keeps 32 nodes. So
+    does a launch whose largest decode graph is below five (`--cuda-graph-max-bs-decode`)."""
+    batch = _resolved(environ, result, "AX_BTREE").strip()
+    sizes, largest = getattr(args, "cuda_graph_bs_decode", None), getattr(args, "cuda_graph_max_bs_decode", None)
+    try:
+        padded = ((sizes is not None and 4 not in {int(size) for size in sizes})
+                  or (largest is not None and int(largest) < 5))
+    except (TypeError, ValueError):
+        padded = True
+    if (not batch.isdecimal() or int(batch) < 5 or (getattr(args, "max_running_requests", None) or 1) < 5
+            or padded or _resolved(environ, result, "FC1_FUSED", "1") != "1"
+            or environ.get("AX_BTREE_NATIVE") == "1"):   # the table needs the fused batched trees
+        return
+    result.default_env(environ, "AX_BTREE_NODES_BY_BATCH", BTREE_NODES_SM110,
+                       "Qwen3.8-27B NVFP4 tree server on SM110: batches of five or more requests take 16-node "
+                       "trees, measured faster at eight clients (greedy outputs differ from five requests; "
+                       "AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes)")
+
+
 ATTENTION_FLAGS = ("attention_backend", "decode_attention_backend", "prefill_attention_backend")
 TREE_ATTENTION_SM110 = (
     "triton", "Qwen3.8-27B NVFP4 tree server on SM110: Triton target attention has no host-side plan per call "
@@ -500,11 +556,8 @@ def tree_rounds_as_measured(args, environ: Mapping[str, str], result: Plan) -> b
     if (getattr(args, "max_running_requests", None) or 1) == 1:
         return True
 
-    def setting(name):
-        value = environ.get(name)
-        return result.env.get(name, ("",))[0] if value in (None, "") else value
-    batch = setting("AX_BTREE").strip()
-    return setting("AX_GDN_CHAIN_REPLAY") == "1" and batch.isdecimal() and int(batch) >= 2
+    batch = _resolved(environ, result, "AX_BTREE").strip()
+    return _resolved(environ, result, "AX_GDN_CHAIN_REPLAY") == "1" and batch.isdecimal() and int(batch) >= 2
 
 
 def tree_attention_sm110(args, environ: Mapping[str, str], target: Mapping | None,
@@ -826,6 +879,7 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     attention = tree_attention_sm110(args, environ, target, target_quant, drafter, capability)
     if attention and tree_rounds_as_measured(args, environ, result):
         result.args["attention_backend"] = attention
+        _plan_btree_nodes(result, args, environ)
 
     if getattr(args, "max_running_requests", None) is None:
         reason = ("tree rounds serve one request; the tree's GDN state cache is sized per slot. "
@@ -919,6 +973,7 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
         # (a hub error on one of the two reads) must not move the backend after it.
         if early is None and result.args.get("attention_backend") == TREE_ATTENTION_SM110:
             del result.args["attention_backend"]
+            result.env.pop("AX_BTREE_NODES_BY_BATCH", None)   # the table belongs to the Triton launch
         elif early is not None:
             result.args.setdefault("attention_backend", early)
     for name, (value, _) in result.env.items():

@@ -117,7 +117,7 @@ trees and one for chain widths. They cannot run together.
 |---|---|---|
 | Shape of the round | Fixed rules. One eligible greedy request gets a tree. With `AX_BTREE=K`, a batch of 2 to K greedy requests gets one tree per request in one target pass. Every other batch gets a chain round | launch default; `AX_BTREE` is on by default on SM110 and SM120 |
 | Tree size | `FC1_TREE_N`: 16, 32 or 64 nodes, one value for the whole launch | launch default of 32, the size in the serving tables. 16 and 64 are supported and were measured; 32 stayed the default |
-| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | experimental, off by default, since 0.6.6. Measured on Jetson Thor only |
+| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | experimental, since 0.6.6. Off by default except on Jetson Thor: on `main` after 0.6.7 the Qwen3.8-27B NVFP4 tree server with five or more slots starts with `2:32,5:16`, and `AX_BTREE_NODES_BY_BATCH=0` keeps 32 nodes. Measured on Jetson Thor only |
 | Tree size from measurements | `AX_BTREE_NODES_BY_BATCH=adaptive`: each batch-size group (2, 3 to 4, 5 to 8 requests) runs its batched trees at 16 or 32 nodes, whichever commits more tokens per second. A 32-node round also counts what a 16-node tree would have committed, and short probes time the other size. The one-request tree keeps `FC1_TREE_N` | experimental, off by default, since 0.6.7. Measured on Jetson Thor only, eight slots, two hosts: +6.5% and +6.4% mean request time at eight clients (the table `2:32,5:16`: +7.3% to +8.3%), +2.1% and +1.8% at four, −0.5% and −1.7% at two, where it keeps 32 nodes and pays for measuring |
 | Chain width by batch size | `AX_CHAIN_WIDTH_BY_BATCH`: a static table of `requests:width` entries | experimental, off by default. Measured on RTX PRO 6000 |
 | Chain width from measurements | `AX_POLICY_MODE=adaptive`: chooses each chain round's width from the accepted tokens and round time it measures, per batch-size group. It does not choose the tree size, and it cannot run with GDN replay, which the tree servers on SM100, SM110 and SM120 use by default | experimental, off by default |
@@ -161,6 +161,7 @@ by compute capability:
 | GDN replay for the tree server's chain rounds as a launch default | SM100, SM110, SM120 | the tree keeps state snapshots; `AX_GDN_CHAIN_REPLAY=1` opts in |
 | Batched trees for two to eight grouped requests as a launch default (`AX_BTREE`) | SM110, SM120 | chain rounds; `AX_BTREE=K` opts in |
 | Triton attention for the Qwen3.8-27B NVFP4 tree server as a launch default | SM110 | FlashInfer attention; `--attention-backend triton` opts in |
+| 16-node batched trees from five grouped requests for the Qwen3.8-27B NVFP4 tree server as a launch default (`AX_BTREE_NODES_BY_BATCH=2:32,5:16`, on `main` after 0.6.7) | SM110 | 32 nodes at every batch size; `AX_BTREE_NODES_BY_BATCH` opts in where `AX_BTREE` is on |
 
 The plugin also accepts SGLang 0.5.22 when its source anchors match. On
 0.5.22, supply the launch settings yourself. `AX_AUTO_DEFAULTS` fills them
@@ -573,6 +574,16 @@ was +3.2%, +4.9%, +1.6% and +1.3%, and code was within 1% at one, four and
 eight clients and 6.4% faster at two. A round is 3% shorter. A plain
 SGLang server scored the Triton tree's tokens no worse than stock SGLang's
 with Triton attention.
+
+On `main` after 0.6.7 the same server, with five or more slots, gives
+batches of five or more requests 16-node trees
+(`AX_BTREE_NODES_BY_BATCH=2:32,5:16`). Against the launch with 32 nodes at
+every batch size, two and three servers each on two hosts and 72 prompts per
+workload: +8.3% and +8.0% mean request time at eight clients and +5.0% and
++4.8% at six. One, two and four clients ran the same rounds and wrote the
+same outputs. From five requests the greedy outputs differ.
+`AX_BTREE_NODES_BY_BATCH=0` keeps 32 nodes. The table above was measured
+before this default.
 
 ![Jetson Thor Qwen3.8-27B NVFP4 throughput at one to eight clients for stock SGLang, stock vLLM and the add-on.](docs/figures/jetson-thor-27b-nvfp4-serving-retest.svg)
 

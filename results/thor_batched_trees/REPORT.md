@@ -5,8 +5,8 @@ server per host at a time. The runs retest ax-engine-sglang 0.6.3 on SM110
 and measure the launch defaults that 0.6.4 adds for it (replay
 chain rounds, batched trees, and the ring verify kernels), the Triton
 attention default that 0.6.5 adds, the experimental tree size by batch
-that 0.6.6 adds and the measured tree size that 0.6.7 adds (run on
-November 29 and 30).
+that 0.6.6 adds, the measured tree size that 0.6.7 adds and the table that
+`main` takes as a launch default after 0.6.7 (run on November 29 and 30).
 
 | Item | Value |
 |---|---|
@@ -605,6 +605,75 @@ outputs equal. Its two-request group stayed on 32 nodes (gain 0.98 after
 A workload that changes while the server runs was not measured (simulation
 only). Four slots and other GPU families were not measured.
 
+### The table `2:32,5:16` as the launch default
+
+`main` after 0.6.7 starts the Qwen3.8-27B NVFP4 tree server on SM110 with
+`AX_BTREE_NODES_BY_BATCH=2:32,5:16`: batches of five to eight requests take
+16-node trees, and one to four requests keep 32. The default applies where
+the launch takes Triton attention from the defaults (32-node trees, replay
+chain rounds, batched trees), has five or more slots and an `AX_BTREE` of
+five or more, and runs four requests on a decode graph of their own size.
+SGLang captures every decode graph size up to eight; a launch that lists
+other sizes without size 4 (`--cuda-graph-bs-decode`), or caps the largest
+below five, keeps 32 nodes, because the table is read at the size of the
+graph a round replays. `AX_BTREE_NODES_BY_BATCH=0` keeps 32 nodes at every
+batch size.
+
+Why this table and not another setting measured above:
+
+- A 32-node round takes 1.07–1.08 times a 16-node round at two requests,
+  1.11–1.12 at four and 1.19–1.20 at eight, and a 16-node round keeps
+  0.88–0.95 of the tokens. The shorter round outweighs the lost tokens
+  from five requests up.
+- `2:32,3:16` lost 4.2% on chat at four clients, and 16 nodes at every
+  batch size lost on math and chat at two.
+- The measured tree size (`adaptive`) reached +6.5% and +6.4% at eight
+  clients, about one point less, and cost 0.5–1.7% at two clients.
+
+The default launch against the same launch with
+`AX_BTREE_NODES_BY_BATCH=0`, eight slots, 72 prompts per workload, servers
+started in turn: two against two on Thor-02 and three against three on
+Thor-01. Mean request time, code / math / chat and the three workloads
+together with a 95% interval over prompts:
+
+| Clients | Thor-02 by workload | Thor-02 together | Thor-01 by workload | Thor-01 together |
+|---:|---:|---:|---:|---:|
+| 1 | +0.6 / +0.6 / +0.7% | +0.7% [+0.6, +0.7] | −0.2 / −0.2 / −0.3% | −0.2% [−0.3, −0.2] |
+| 2 | +0.0 / +0.2 / +0.0% | +0.1% [+0.1, +0.1] | −0.4 / −0.3 / −0.3% | −0.3% [−0.4, −0.3] |
+| 4 | −0.1 / −0.0 / −0.2% | −0.1% [−0.1, −0.1] | −0.3 / −0.2 / −0.4% | −0.3% [−0.3, −0.3] |
+| 6 | +4.4 / +3.6 / +6.2% | +5.0% [+2.8, +7.3] | +5.1 / +3.0 / +5.6% | +4.8% [+2.5, +7.1] |
+| 8 | +10.5 / +4.8 / +9.3% | +8.3% [+6.0, +10.7] | +10.2 / +4.4 / +9.0% | +8.0% [+5.7, +10.3] |
+
+- One, two and four clients ran the same number of rounds and wrote the
+  same outputs as the launch with the table off, on 72 of 72 prompts of
+  every workload on both hosts. Their differences are inside the spread
+  between servers of one launch: two servers with the table off differed
+  by up to 0.9%, two default servers by up to 1.6% (one client, Thor-02).
+- Six clients: +5.0% and +4.8%, with 7.7–8.9% / 9.1% / 9.4% more rounds
+  (code / math / chat). Eight clients: +8.3% and +8.0%, with 7.8% / 13.9%
+  / 9.2% more rounds.
+- Outputs from five requests up differ from the 32-node launch: 50–51, 14
+  and 0 of 72 equal at six clients and 52, 9 and 0 of 72 at eight. No tree
+  launch claims exact outputs. The teacher-forced check of 16-node batched
+  trees is under [Tree size by batch](#tree-size-by-batch-ax_btree_nodes_by_batch-experimental).
+- The single servers measured +7.8% to +8.5% at eight clients and +4.6% to
+  +5.2% at six.
+
+The third pair on Thor-01 ran the code as merged, which adds the rules on
+slots and decode graph sizes; they do not change this launch. Its default
+server against its server with the table off: −0.3% / −0.0% / −0.0% at
+one, two and four clients, +4.6% [+2.3, +6.9] at six and +7.8%
+[+5.5, +10.1] at eight.
+
+Six slots on Thor-02 (`AX_BTREE=6` from the defaults, decode graphs of
+sizes one to six), one default server against one with the table off:
++0.1% at two clients and −0.0% at four, with the same rounds and outputs
+on 72 of 72, and +5.3% [+3.0, +7.6] at six (+5.5 / +3.5 / +6.2%).
+
+Five and seven slots, other targets and other GPU families were not
+measured. The default is not taken with fewer than five slots, where no
+batch reaches five.
+
 ## `main` against the release batched-tree code
 
 `main` at `f761bea` reads the sampler's lattice buffers in place in the
@@ -671,6 +740,12 @@ defaults.
   equal on 47 of 48, largest probability gap 0.31). The node policy's unit
   tests, with the one that guards against a blocking read of the token
   sums, passed on the Thor GPU (26 tests).
+- With the table `2:32,5:16` from the launch defaults (`main` after
+  0.6.7), eight slots on Thor-02: the mixed and stress check passed (600
+  requests, 0 errors, 61 aborts sent and 60 seen, references identical),
+  and with the radix cache on 48 of 48 checkpoints were served at one, two
+  and eight clients (first token equal on 46 of 48, largest probability
+  gap 0.24).
 - The default launch of the 0.6.7 code against three default servers of
   the 0.6.6 code, eight slots on Thor-02: the same greedy outputs and the
   same number of rounds on 24 of 24 prompts at one client and on 72 of 72

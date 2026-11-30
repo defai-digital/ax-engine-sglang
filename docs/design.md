@@ -40,7 +40,9 @@ These choices are fixed rules and launch settings. The tree size
 by batch size. Two settings decide from what the server measures:
 `AX_POLICY_MODE=adaptive` for chain widths, and
 `AX_BTREE_NODES_BY_BATCH=adaptive` for 16 or 32 nodes in batched trees. All
-four are experimental and off by default.
+four are experimental and off by default, with one exception: on Jetson
+Thor the Qwen3.8-27B NVFP4 tree server with five or more slots starts with
+the table `2:32,5:16`, the best one measured there.
 
 The measured tree size rests on one property: the 16-node tree is the best
 15 nodes of the 32-node tree, so a 32-node round also tells how many tokens

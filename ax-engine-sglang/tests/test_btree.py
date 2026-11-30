@@ -223,6 +223,21 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "needs AX_BTREE"):
             PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1",
                                    "AX_BTREE": "0", "AX_BTREE_NODES_BY_BATCH": "2:32,3:16"})
+        # 0 is no table: FC1_TREE_N at every batch size, also where a launch default would set one.
+        from ax_engine_sglang.config import unresolved_table_error
+        for value in ("0", " 0 "):
+            off = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1",
+                                        "AX_BTREE_NODES_BY_BATCH": value})
+            self.assertEqual((off.btree_nodes_table, off.btree_nodes_adaptive), ((), False))
+            self.assertEqual([btree_nodes(off, requests) for requests in (1, 2, 4)], [32, 32, 32])
+            self.assertIsNone(unresolved_table_error(off, {"AX_BTREE_NODES_BY_BATCH": value}))
+        without = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1", "AX_BTREE": "0",
+                                        "AX_BTREE_NODES_BY_BATCH": "0"})     # nothing for it to need
+        self.assertEqual(without.btree_nodes_table, ())
+        for value in ("00", "off", "0:0"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "AX_BTREE_NODES_BY_BATCH"):
+                PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1",
+                                       "AX_BTREE_NODES_BY_BATCH": value})
 
     def test_round_nodes_follow_the_replayed_graph(self):
         from ax_engine_sglang.config import PluginConfig
