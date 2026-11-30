@@ -12,6 +12,7 @@ server arguments through SGLang's own resolution record (`declare_resolution`).
 """
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 import json
 import os
@@ -964,10 +965,17 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
     quant = load(getattr(server_args, "model_path", None), "hf_quant_config.json", revision)
     drafter = load(getattr(server_args, "speculative_draft_model_path", None), "config.json",
                    getattr(server_args, "speculative_draft_model_revision", None))
-    result = plan(server_args, environ, target, drafter, quant,
+    early = getattr(server_args, "_ax_attention_choice", False)   # False: resolve_attention() did not run
+    launched = server_args
+    if early and getattr(server_args, "attention_backend", None) == early[0]:
+        # The early declaration is on the record already. plan() takes the attention default, and the
+        # node table that goes with it, only for a launch that names no attention backend, and the
+        # early hook declared only for such a launch: plan it as it was launched.
+        launched = copy.copy(server_args)
+        launched.attention_backend = None
+    result = plan(launched, environ, target, drafter, quant,
                   device_capability(server_args) if capability is None else capability,
                   cuda_device_name(server_args) if device_name is None else device_name)
-    early = getattr(server_args, "_ax_attention_choice", False)   # False: resolve_attention() did not run
     if early is not False:
         # SGLang's attention step has run with the early decision; a config file read differently now
         # (a hub error on one of the two reads) must not move the backend after it.

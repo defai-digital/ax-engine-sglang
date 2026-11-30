@@ -880,6 +880,35 @@ class ResolveTests(unittest.TestCase):
                                             load=Mock(side_effect=OSError("hub"))))
         self.assertEqual(len(declared), 2)
 
+    def test_resolve_plans_the_launch_as_given_when_the_early_choice_is_on_the_record(self):
+        # A resolver that writes a declared value onto the record at once: the second hook then sees
+        # --attention-backend triton, which a user could also have passed. The early hook declared it
+        # only for a launch without an attention flag, so the plan and its node table are unchanged.
+        configs = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2}
+        load = lambda p, f, r=None: configs.get((p, f))   # noqa: E731
+        tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8"}
+
+        def declare(record, source, **fields):
+            vars(record).update(fields)
+
+        server_args = args(model_path="target", speculative_draft_model_path="draft", max_running_requests=8)
+        self.assertEqual(resolve_attention(server_args, environ=dict(tree_env), load=load, capability=(11, 0),
+                                           declare=declare)[0], "triton")
+        self.assertEqual(server_args.attention_backend, "triton")
+        written = dict(tree_env)
+        result = resolve(server_args, environ=written, load=load, capability=(11, 0), declare=declare)
+        self.assertEqual(result.args["attention_backend"][0], "triton")
+        self.assertEqual((written["AX_BTREE"], written["AX_BTREE_NODES_BY_BATCH"]), ("8", "2:32,5:16"))
+        self.assertEqual(server_args.attention_backend, "triton")
+        # The user's own --attention-backend triton is not that launch: no early choice, no table.
+        by_hand = args(model_path="target", speculative_draft_model_path="draft", max_running_requests=8,
+                       attention_backend="triton")
+        self.assertIsNone(resolve_attention(by_hand, environ=dict(tree_env), load=load, capability=(11, 0),
+                                            declare=declare))
+        written = dict(tree_env)
+        resolve(by_hand, environ=written, load=load, capability=(11, 0), declare=declare)
+        self.assertNotIn("AX_BTREE_NODES_BY_BATCH", written)
+
     def test_resolve_keeps_the_attention_decision_of_the_early_hook(self):
         # A config file that reads differently at the second hook must not move the backend after
         # SGLang's attention step has run.

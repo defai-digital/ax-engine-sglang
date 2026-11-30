@@ -446,8 +446,9 @@ class NodeController:
 
     def counted(self, bucket: int) -> bool:
         """True when the group has settled on the large tree and its share kept spans the token window:
-        its rounds are then counted in part, to see a change of workload. A group whose decision is
-        open has every round counted."""
+        its rounds are then counted in part, to see a change of workload. A group with no round time
+        yet is settled in this sense (it cannot move), so it is counted in part too once the window is
+        full; a group whose decision is open has every round counted."""
         state = self.buckets.get(bucket)
         return (state is not None and state.nodes == self.large and state.settled
                 and state.kept_samples >= (2.0 - self.token_alpha) / self.token_alpha)
