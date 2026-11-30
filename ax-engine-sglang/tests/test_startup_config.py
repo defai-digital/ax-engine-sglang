@@ -48,6 +48,14 @@ class StartupConfigTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "AX_SSM_POSITIONS needs FC1_FUSED=1"):
                 get_config()
 
+    def test_dynamic_btree_nodes_wait_for_the_fused_defaults(self):
+        environ = {**CHAIN8, "AX_LATTICE": "1", "FC1_TREE64": "1", "FC1_BRANCH_PILOT": "1",
+                   "FC1_TREE_N": "32", "AX_BTREE": "4", "AX_BTREE_NODES_BY_BATCH": "2:32,3:16"}
+        config, provisional = startup_config(environ, hooks_available=True)
+        self.assertTrue(provisional)
+        self.assertTrue(config.fused)
+        self.assertEqual(config.btree_nodes_table, ((2, 32), (3, 16)))
+
     def test_parity_alone_waits_for_its_defaults(self):
         config, provisional = startup_config({"AX_NVFP4_VERIFY_PARITY": "1"}, hooks_available=True)
         self.assertTrue(provisional)

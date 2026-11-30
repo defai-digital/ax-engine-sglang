@@ -180,11 +180,14 @@ def _install_tree_hooks(config):
                     or not config.tree or getattr(self, '_ax_chain_width', None) is not None
                     or current_runtime().kind == 'chain'):
                 return original(self, num_tokens)   # ax-engine-sglang: chain runners capture the stock input
-            return EagleVerifyInput(draft_token=None, custom_mask=self.buffers.custom_mask, positions=None, retrieve_index=None, retrieve_next_token=None, retrieve_next_sibling=None, retrieve_cum_len=None, spec_steps=config.draft_block - 1, topk=2, draft_token_num=self.speculative_num_draft_tokens, capture_hidden_mode=CaptureHiddenMode.FULL, seq_lens_sum=None, seq_lens_cpu=None)
+            nodes = current_runtime().tree_nodes or self.speculative_num_draft_tokens
+            return EagleVerifyInput(draft_token=None, custom_mask=self.buffers.custom_mask, positions=None, retrieve_index=None, retrieve_next_token=None, retrieve_next_sibling=None, retrieve_cum_len=None, spec_steps=config.draft_block - 1, topk=2, draft_token_num=nodes, capture_hidden_mode=CaptureHiddenMode.FULL, seq_lens_sum=None, seq_lens_cpu=None)
         patch_attribute(DecodeCudaGraphRunner, 'get_spec_info', tree_capture_info)
 
 def _verify_width(self, num_draft_tokens, is_draft_worker):
     config = get_config()
+    if not is_draft_worker and current_runtime().kind in ("tree", "btree"):
+        return current_runtime().tree_nodes or num_draft_tokens
     if config.tree64 and is_draft_worker:
         override = current_runtime().draft_width_override
         if override is not None:   # ax-engine-sglang: a narrower drafter graph (ax_chain._build_draft_runners)

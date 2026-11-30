@@ -31,6 +31,7 @@ class PluginConfig:
     lattice_trace: str | None = None
     btree: int = 0
     btree_native: bool = False
+    btree_nodes_table: tuple[tuple[int, int], ...] = ()   # (first batched request count, nodes), ascending
     tree_temp: float = 1.0
     tree_branch_penalty: float = 0.0
     tree_tail: bool = True
@@ -136,6 +137,18 @@ class PluginConfig:
             table.append((first, width))
         if (env.get("AX_CHAIN_WIDTH_BY_BATCH") or "").strip() and not table:
             raise ValueError("AX_CHAIN_WIDTH_BY_BATCH must contain requests:width entries, such as 1:16,4:8")
+        btree_nodes = []
+        for part in (env.get("AX_BTREE_NODES_BY_BATCH") or "").split(","):
+            if not part.strip():
+                continue
+            try:
+                first, nodes = (int(x) for x in part.strip().split(":"))
+            except ValueError as error:
+                raise ValueError("AX_BTREE_NODES_BY_BATCH must contain requests:nodes entries, "
+                                 "such as 2:32,3:16") from error
+            btree_nodes.append((first, nodes))
+        if (env.get("AX_BTREE_NODES_BY_BATCH") or "").strip() and not btree_nodes:
+            raise ValueError("AX_BTREE_NODES_BY_BATCH must contain requests:nodes entries, such as 2:32,3:16")
 
         def number(name, default):
             try:
@@ -158,6 +171,7 @@ class PluginConfig:
             chain_check=flag("AX_CHAIN_CHECK"), round_dump=env.get("AX_ROUND_DUMP") or None,
             lattice_trace=env.get("AX_LATTICE_TRACE") or None,
             btree=integer("AX_BTREE", 0), btree_native=flag("AX_BTREE_NATIVE"),
+            btree_nodes_table=tuple(btree_nodes),
             tree_temp=number("AX_TREE_TEMP", 1.0), tree_branch_penalty=number("AX_TREE_BRANCH_PENALTY", 0.0),
             tree_tail=flag("AX_TREE_TAIL", True), tree_lmax=integer("AX_TREE_LMAX", 99),
             ssm_positions=integer("AX_SSM_POSITIONS", 0), ssm_conv_share=share,
@@ -252,6 +266,19 @@ class PluginConfig:
                                  "not AX_BTREE_NATIVE)")
             if self.fused and not self.btree_native and self.tree_nodes not in (16, 32, 64):
                 raise ValueError("AX_BTREE with FC1_FUSED=1 runs the fused tree kernels: FC1_TREE_N 16, 32 or 64")
+        if self.btree_nodes_table:
+            firsts = [first for first, _ in self.btree_nodes_table]
+            nodes = [nodes for _, nodes in self.btree_nodes_table]
+            if not self.btree or not self.fused or self.btree_native:
+                raise ValueError("AX_BTREE_NODES_BY_BATCH needs AX_BTREE and the fused kernels (FC1_FUSED=1, "
+                                 "not AX_BTREE_NATIVE)")
+            if firsts[0] != 2 or any(b <= a for a, b in zip(firsts, firsts[1:])) or firsts[-1] > self.btree:
+                raise ValueError("AX_BTREE_NODES_BY_BATCH entries start at 2 requests and ascend within AX_BTREE, "
+                                 "such as 2:32,3:16")
+            if any(n not in (16, 32) for n in nodes):
+                raise ValueError("AX_BTREE_NODES_BY_BATCH supports 16 or 32 nodes")
+            if any(n > self.tree_nodes for n in nodes):
+                raise ValueError("AX_BTREE_NODES_BY_BATCH cannot exceed FC1_TREE_N, which sizes the static verify buffers")
         shaped = (self.tree_temp != 1.0 or self.tree_branch_penalty != 0.0 or not self.tree_tail
                   or self.tree_lmax != 99)
         if shaped and not self.lattice:

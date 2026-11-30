@@ -27,7 +27,12 @@ class DistributionTests(unittest.TestCase):
                     files = archive.namelist()
                     for name in ("ax_fast.py", "ax_lattice.py", "config.py", "policy.py", "runtime.py", "compat.py", "contracts.py", "qsa_topk.py"):
                         self.assertIn(f"ax_engine_sglang/{name}", files)
-                    dist_info = Path(next(name for name in files if name.endswith(".dist-info/METADATA"))).parent
+                    metadata_name = next(name for name in files if name.endswith(".dist-info/METADATA"))
+                    metadata = archive.read(metadata_name).decode()
+                    self.assertIn("Requires-Dist: sglang==0.5.23\n", metadata)
+                    self.assertIn("Requires-Dist: numpy\n", metadata)
+                    self.assertIn('Requires-Dist: flashinfer-cubin==0.6.13; platform_machine == "x86_64" and sys_platform == "linux"\n', metadata)
+                    dist_info = Path(metadata_name).parent
                     for license_file in ("LICENSE", "NOTICE", "licenses/FLASH_LINEAR_ATTENTION-LICENSE"):
                         self.assertIn((dist_info / "licenses" / license_file).as_posix(), files)
                 result = subprocess.run([

@@ -343,6 +343,10 @@ class StartupTests(unittest.TestCase):
                 chain.begin_round(worker)
                 self.assertFalse(chain.is_tree())
                 self.assertIsNone(state.host_kv_len)
+                state.kind, state.tree_nodes = "btree", 16
+                self.assertEqual(plugin._verify_width(None, 32, False), 16)
+                chain.begin_round(worker)
+                self.assertIsNone(state.tree_nodes)
 
     def test_kv_trace_can_retry_after_a_partial_install(self):
         from ax_engine_sglang import ax_nxt_debug

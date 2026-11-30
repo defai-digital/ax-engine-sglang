@@ -153,7 +153,10 @@ class TreeRoundVerifyTests(unittest.TestCase):
                          retrieve_parent_token="parents")
         self.state = current_runtime()
         self.kind = self.state.kind
+        self.nodes = self.state.tree_nodes
+        self.state.tree_nodes = None
         self.addCleanup(setattr, self.state, "kind", self.kind)
+        self.addCleanup(setattr, self.state, "tree_nodes", self.nodes)
 
     def test_chain_rounds_write_the_ring(self):
         for kind in ("chain", None):
@@ -173,3 +176,12 @@ class TreeRoundVerifyTests(unittest.TestCase):
             A_log="A", dt_bias="dt", q="q", k="k", v="v", a="a", b="b", ssm_states="states",
             cache_indices="slots", query_start_loc="starts", intermediate_states_buffer=None,
             intermediate_state_indices=None, cache_steps=32, retrieve_parent_token="parents", stable_rows=False)
+
+    def test_batched_tree_uses_the_round_node_count(self):
+        self.state.kind = "btree"
+        self.state.tree_nodes = 16
+        self.assertEqual(self.verify(self.backend, **self.call), "tree")
+        self.dispatcher.target_verify.assert_called_once_with(
+            A_log="A", dt_bias="dt", q="q", k="k", v="v", a="a", b="b", ssm_states="states",
+            cache_indices="slots", query_start_loc="starts", intermediate_states_buffer=None,
+            intermediate_state_indices=None, cache_steps=16, retrieve_parent_token="parents", stable_rows=False)

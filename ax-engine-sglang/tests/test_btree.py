@@ -137,6 +137,28 @@ class BatchedTreeTests(unittest.TestCase):
                         later = [c for c in range(node + 1, nodes) if c > 0 and int(p1[c]) == int(p1[node])]
                         self.assertEqual(int(sib[b, node]), later[0] if node > 0 and later else -1)
 
+    def test_graph_metadata_is_selected_by_node_count(self):
+        from ax_engine_sglang.ax_btree_graph import select_metadata_buffers
+        names = ("retrieve_next_token_list", "retrieve_next_sibling_list", "retrieve_parent_token_list")
+        backend = SimpleNamespace(cached_cuda_graph_verify_query_start_loc=torch.arange(0, 65, 32))
+        for name in names:
+            setattr(backend, name, [torch.zeros((1, 32), dtype=torch.int32),
+                                    torch.zeros((2, 32), dtype=torch.int32)])
+        original = {name: list(getattr(backend, name)) for name in names}
+        spec = SimpleNamespace(draft_token_num=16)
+        select_metadata_buffers(backend, spec)
+        for name in names:
+            self.assertEqual([tuple(t.shape) for t in getattr(backend, name)], [(1, 16), (2, 16)])
+        first16 = backend.retrieve_next_token_list[1]
+        self.assertEqual(backend.cached_cuda_graph_verify_query_start_loc.tolist(), [0, 16, 32])
+        spec.draft_token_num = 32
+        select_metadata_buffers(backend, spec)
+        for name in names:
+            self.assertEqual(getattr(backend, name), original[name])
+        spec.draft_token_num = 16
+        select_metadata_buffers(backend, spec)
+        self.assertIs(backend.retrieve_next_token_list[1], first16)
+
     def test_mask_blocks_follow_each_prefix(self):
         cand, lat, tail = self.lattices(1, 2)
         logs = [self.lattice_logc(lat[b], tail[b]) for b in range(2)]
@@ -170,6 +192,24 @@ class ConfigTests(unittest.TestCase):
                                 ({"FC1_TREE_N": "24", "FC1_FUSED": "1"}, "FC1_TREE_N 16, 32 or 64")):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
                 PluginConfig.from_env({**BTREE_ENV, **change})
+
+    def test_btree_nodes_by_batch(self):
+        from ax_engine_sglang.config import PluginConfig
+        from ax_engine_sglang.policy import btree_nodes
+        config = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1",
+                                       "AX_BTREE_NODES_BY_BATCH": "2:32,3:16"})
+        self.assertEqual(config.btree_nodes_table, ((2, 32), (3, 16)))
+        self.assertEqual([btree_nodes(config, requests) for requests in (1, 2, 3, 4)], [32, 32, 16, 16])
+        for value, message in ((("2:32,3:64"), "16 or 32"), (("1:32,3:16"), "start at 2"),
+                               (("2:32,2:16"), "ascend"), (("2:32,3:16", "16"), "cannot exceed")):
+            table, *base = value if isinstance(value, tuple) else (value,)
+            environ = {**BTREE_ENV, "FC1_FUSED": "1", "FC1_TREE_N": base[0] if base else "32",
+                       "AX_BTREE_NODES_BY_BATCH": table}
+            with self.subTest(table=table), self.assertRaisesRegex(ValueError, message):
+                PluginConfig.from_env(environ)
+        with self.assertRaisesRegex(ValueError, "needs AX_BTREE"):
+            PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1",
+                                   "AX_BTREE": "0", "AX_BTREE_NODES_BY_BATCH": "2:32,3:16"})
 
     def test_policy(self):
         from ax_engine_sglang.config import PluginConfig
@@ -221,24 +261,51 @@ class RoutingTests(unittest.TestCase):
         chain.current_runtime().kind = "btree"
         self.assertFalse(chain.is_tree())     # the fused one-request hooks decline a batched round
 
+    def test_choose_selects_the_node_count_with_the_round_kind(self):
+        from ax_engine_sglang.config import PluginConfig
+        config = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1",
+                                       "AX_BTREE_NODES_BY_BATCH": "2:32,3:16"})
+        runner = SimpleNamespace(captured_req_width=32)
+        worker = SimpleNamespace(target_worker=SimpleNamespace(
+            model_runner=SimpleNamespace(attn_backend=None, decode_cuda_graph_runner=runner)))
+        with patch.object(self.chain, "_CONFIG", config):
+            for requests, kind, nodes in ((1, "tree", 32), (2, "btree", 32), (3, "btree", 16),
+                                          (4, "btree", 16), (5, "chain", None)):
+                with self.subTest(requests=requests):
+                    self.assertEqual(self.chain.choose(worker, self.batch(requests), draft_features_ready=True), kind)
+                    self.assertEqual(self.chain.current_runtime().tree_nodes, nodes)
+        self.assertEqual(self.chain.current_runtime().stats["btree_nodes"], {32: 1, 16: 2})
+        self.assertEqual(runner.captured_req_width, 16)
+        self.chain._restore_req_width(worker)
+        self.assertEqual(runner.captured_req_width, 32)
+
     def test_capture_kind_per_shape(self):
+        from ax_engine_sglang.config import PluginConfig
         chain = self.chain
         seen = []
+        config = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1",
+                                       "AX_BTREE_NODES_BY_BATCH": "2:32,3:16"})
 
         class Runner:
+            captured_req_width = 32
+
             def capture_one_shape(self, size, forward):
-                seen.append((size, chain.current_runtime().kind))
+                seen.append((size, chain.current_runtime().kind, chain.current_runtime().tree_nodes,
+                             self.captured_req_width))
 
         chain._install_shape_kind(Runner)
         runner = Runner()
         runner._ax_main_tree = True
         chain.current_runtime().kind = "tree"
-        for size in (4, 2, 1):
-            runner.capture_one_shape(size, None)
-        other = Runner()
-        other.capture_one_shape(3, None)          # a chain or drafter runner keeps the capture's kind
-        self.assertEqual(seen, [(4, "btree"), (2, "btree"), (1, "tree"), (3, "tree")])
+        with patch.object(chain, "_CONFIG", config):
+            for size in (4, 2, 1):
+                runner.capture_one_shape(size, None)
+            other = Runner()
+            other.capture_one_shape(3, None)      # a chain or drafter runner keeps the capture's kind
+        self.assertEqual(seen, [(4, "btree", 16, 16), (2, "btree", 32, 32), (1, "tree", 32, 32),
+                                (3, "tree", None, 32)])
         self.assertEqual(chain.current_runtime().kind, "tree")
+        self.assertEqual(runner.captured_req_width, 32)
 
     def test_tree_accept_path_uses_each_request_nodes(self):
         chain = self.chain

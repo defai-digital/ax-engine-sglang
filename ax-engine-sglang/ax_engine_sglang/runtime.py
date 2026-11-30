@@ -7,6 +7,7 @@ from weakref import WeakSet
 @dataclass(eq=False)
 class WorkerRuntime:
     kind: str | None = None
+    tree_nodes: int | None = None
     round_index: int = 0
     draft_width_override: int | None = None
     main_backend: str | None = None
@@ -25,7 +26,8 @@ class WorkerRuntime:
     accept_counts: dict = field(default_factory=dict)
     accept_rounds: int = 0
     stats: dict = field(default_factory=lambda: {
-        "tree": 0, "btree": 0, "chain": 0, "chain_width": {}, "hook_tree": 0, "hook_btree": 0, "hook_chain": 0,
+        "tree": 0, "btree": 0, "chain": 0, "chain_width": {}, "btree_nodes": {},
+        "hook_tree": 0, "hook_btree": 0, "hook_chain": 0,
         "alloc_checked": 0, "alloc_short": 0, "alloc_shrunk": 0, "replay": {},
     })
 

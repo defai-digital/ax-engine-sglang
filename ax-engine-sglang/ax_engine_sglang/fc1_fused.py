@@ -19,6 +19,19 @@ import triton
 import triton.language as tl
 import tree_kernels as TK
 
+class BatchedContext:
+
+    def __init__(self, nodes):
+        self.nodes = nodes
+        self.keys = torch.empty(GL, KMAX, GH, nodes, 128, device='cuda')
+        self.values = torch.empty_like(self.keys)
+        self.gains = torch.empty(GL, KMAX, GH, nodes, device='cuda')
+        self.anc = torch.eye(nodes, device='cuda', dtype=torch.float32).repeat(KMAX, 1, 1)
+        self.cidx = torch.zeros(KMAX, nodes, 4, device='cuda', dtype=torch.int32)
+        self.layers = {}
+        self.inter_indices = None
+
+
 class Context:
 
     def __init__(self):
@@ -35,16 +48,7 @@ class Context:
             self.ax_kv_done = False
         self.layers = {}
         self.inter_indices = None
-        if KMAX > 1:   # batched tree rounds: aux arrays (layer, request, head, node, ...), trees per request
-            self.bkeys = torch.empty(GL, KMAX, GH, NN, 128, device='cuda')
-            self.bvalues = torch.empty_like(self.bkeys)
-            self.bgains = torch.empty(GL, KMAX, GH, NN, device='cuda')
-            self.banc = torch.eye(NN, device='cuda', dtype=torch.float32).repeat(KMAX, 1, 1)
-            self.bcidx = torch.zeros(KMAX, NN, 4, device='cuda', dtype=torch.int32)
-            # SGLang's positional scratch-row table (request row i -> row i, gdn_backend
-            # verify_intermediate_state_indices; one tensor for every batch size, so a graph padded to a
-            # larger captured size reads the same rows); a commit takes its first bs entries
-            self.binter = None
+        self.batched = {}
 def context():
     return current_runtime().fused_context
 
@@ -53,6 +57,19 @@ def ensure_context():
     if context() is None:
         current_runtime().fused_context = Context()
     return context()
+
+
+def ensure_batched_context(nodes):
+    ctx = ensure_context()
+    if nodes not in ctx.batched:
+        ctx.batched[nodes] = BatchedContext(nodes)
+    return ctx.batched[nodes]
+
+
+def batched_context(nodes):
+    ctx = context()
+    return None if ctx is None else ctx.batched.get(nodes)
+
 
 NATIVE_REFERENCE = False
 
@@ -110,8 +127,9 @@ def install():
 
     def fused(self, A_log, dt_bias, q, k, v, a, b, **kw):
 
-        if kw['cache_steps'] == NN and _batched_round():
-            return fused_batched(A_log, dt_bias, q, v, a, b, kw)
+        nodes = current_runtime().tree_nodes or NN
+        if kw['cache_steps'] == nodes and _batched_round():
+            return fused_batched(A_log, dt_bias, q, v, a, b, kw, nodes)
         if kw['cache_steps'] != NN or not _tree_round():   # ax-engine-sglang: tree rounds only
             return original(self, A_log, dt_bias, q, k, v, a, b, **kw)
         ensure_context()
@@ -136,25 +154,25 @@ def install():
             context().ax_amax[li, 2] = (y.float() * y.float()).reshape(NN, -1)[:, :q.shape[2] * q.shape[3] * 2].sum(-1).min()
         return out.unsqueeze(0)
 
-    def fused_batched(A_log, dt_bias, q, v, a, b, kw):
+    def fused_batched(A_log, dt_bias, q, v, a, b, kw, nodes):
         import ax_btree_kernels as TKB
-        ctx = ensure_context()
+        ctx = ensure_batched_context(nodes)
         key = A_log.data_ptr()
         if key not in ctx.layers:
             ctx.layers[key] = (len(ctx.layers), -A_log.float().exp())
         li, neg = ctx.layers[key]
-        bs = q.shape[1] // NN
-        assert li < GL and q.shape[0] == 1 and q.shape[1] == bs * NN and 1 <= bs <= KMAX
-        ctx.binter = kw['intermediate_state_indices']
+        bs = q.shape[1] // nodes
+        assert li < GL and q.shape[0] == 1 and q.shape[1] == bs * nodes and 1 <= bs <= KMAX
+        ctx.inter_indices = kw['intermediate_state_indices']
         pool = kw['ssm_states']
-        aux = (ctx.bkeys[li, :bs].view(bs * GH, NN, 128), ctx.bvalues[li, :bs].view(bs * GH, NN, 128),
-               ctx.bgains[li, :bs].view(bs * GH, NN))
-        out = TKB.tree_gdn(ctx.current_mixed, a.reshape(bs * NN, -1), b.reshape(bs * NN, -1), A_log, dt_bias,
-                           pool[0].transpose(-1, -2), ctx.banc[:bs], bs, q.shape[2], v.shape[2], q.shape[3], v.shape[3],
+        aux = (ctx.keys[li, :bs].view(bs * GH, nodes, 128), ctx.values[li, :bs].view(bs * GH, nodes, 128),
+               ctx.gains[li, :bs].view(bs * GH, nodes))
+        out = TKB.tree_gdn(ctx.current_mixed, a.reshape(bs * nodes, -1), b.reshape(bs * nodes, -1), A_log, dt_bias,
+                           pool[0].transpose(-1, -2), ctx.anc[:bs], bs, q.shape[2], v.shape[2], q.shape[3], v.shape[3],
                            aux=aux, neg_exp_A=neg, state_indices=kw['cache_indices'], state_slot_stride=pool.stride(0))
         return out.unsqueeze(0)
 
-    def track_checkpoint(target_worker, batch, state, slots, accept_lens, accept_index, keys, values, gains, anc):
+    def track_checkpoint(target_worker, batch, state, slots, accept_lens, accept_index, keys, values, gains, anc, nodes):
         """Radix cache with state checkpoints (SGLang's extra-buffer strategy) under AX_SSM_POSITIONS.
 
         When a request's accepted path reaches a checkpoint boundary, the scheduler names the state at that
@@ -175,18 +193,19 @@ def install():
         if prefix is None or prefix.shape[0] != bs:
             raise RuntimeError("ax-engine: the tree round's committed lengths are missing at the state commit")
         pool = target_worker.model_runner.req_to_token_pool
-        _, nodes = fused_commit_track_indices(accept_index, accept_lens, prefix.contiguous(), NN,
-                                              mamba_track_grid(batch.tree_cache.page_size))
+        _, endpoints = fused_commit_track_indices(accept_index, accept_lens, prefix.contiguous(), nodes,
+                                                  mamba_track_grid(batch.tree_cache.page_size))
         track_slots = pool.translate_mamba_indices(batch.mamba_track_indices[:bs]).contiguous()
         t = state.temporal
-        TKB.snapshots(t, keys, values, gains, anc, accept_index, nodes, slots, track_slots,
-                      t.unsqueeze(2).expand(t.shape[0], t.shape[1], NN, *t.shape[2:]), GH, NN)
+        TKB.snapshots(t, keys, values, gains, anc, accept_index, endpoints, slots, track_slots,
+                      t.unsqueeze(2).expand(t.shape[0], t.shape[1], nodes, *t.shape[2:]), GH, nodes)
         for conv, window in zip(state.conv, state.intermediate_conv_window):
             if conv.numel() > 0:
-                fused_conv_window_scatter_with_mask(conv, window, track_slots, nodes, None)
+                fused_conv_window_scatter_with_mask(conv, window, track_slots, endpoints, None)
 
     def fused_commit(target_worker, batch, accept_lens, accept_index, draft_token_num, prepared_step_indices=None):
-        if context() is not None and draft_token_num == NN and accept_index.numel() and _batched_round():
+        ctx = batched_context(draft_token_num) if _batched_round() else None
+        if ctx is not None and accept_index.numel():
             import ax_btree_kernels as TKB
             last, track = _verify_commit_step_indices(batch=batch, accept_index=accept_index, accept_lens=accept_lens, draft_token_num=draft_token_num)
             if track is None and __import__('os').environ.get('AX_FAST') == '1':
@@ -204,19 +223,20 @@ def install():
                 # slot's persistent state (an out view with node stride 0), then only the conv windows,
                 # which keep one position per node, are rolled back from SGLang's positional scratch rows.
                 if batch.mamba_track_indices is not None:
-                    track_checkpoint(target_worker, batch, state, slots, accept_lens, accept_index, context().bkeys,
-                                     context().bvalues, context().bgains, context().banc)
+                    track_checkpoint(target_worker, batch, state, slots, accept_lens, accept_index, ctx.keys,
+                                     ctx.values, ctx.gains, ctx.anc, draft_token_num)
                 t = state.temporal
-                TKB.snapshots(t, context().bkeys, context().bvalues, context().bgains, context().banc, accept_index,
-                              last.contiguous(), slots, slots, t.unsqueeze(2).expand(t.shape[0], t.shape[1], NN,
-                                                                                    *t.shape[2:]), GH, NN)
+                TKB.snapshots(t, ctx.keys, ctx.values, ctx.gains, ctx.anc, accept_index,
+                              last.contiguous(), slots, slots, t.unsqueeze(2).expand(t.shape[0], t.shape[1],
+                                                                                    draft_token_num, *t.shape[2:]),
+                              GH, draft_token_num)
                 from sglang.kernels.ops.mamba.mamba_state_scatter_triton import fused_conv_window_scatter_with_mask
                 for conv, window in zip(state.conv, state.intermediate_conv_window):
                     if conv.numel() > 0:
                         fused_conv_window_scatter_with_mask(conv, window, slots, last, None)
                 return None
-            TKB.snapshots(state.temporal, context().bkeys, context().bvalues, context().bgains, context().banc,
-                          accept_index, ends, slots, context().binter[:bs], state.intermediate_ssm, GH, NN)
+            TKB.snapshots(state.temporal, ctx.keys, ctx.values, ctx.gains, ctx.anc,
+                          accept_index, ends, slots, ctx.inter_indices[:bs], state.intermediate_ssm, GH, draft_token_num)
             return commit(target_worker, batch, accept_lens, accept_index, draft_token_num, prepared_step_indices)
         if context() is not None and draft_token_num == NN and accept_index.numel() and _tree_round():
             last, track = _verify_commit_step_indices(batch=batch, accept_index=accept_index, accept_lens=accept_lens, draft_token_num=draft_token_num)
@@ -232,7 +252,7 @@ def install():
                 if batch.mamba_track_indices is not None:
                     track_checkpoint(target_worker, batch, state, slots, accept_lens, accept_index,
                                      context().keys.unsqueeze(1), context().values.unsqueeze(1),
-                                     context().gains.unsqueeze(1), context().anc.unsqueeze(0))
+                                     context().gains.unsqueeze(1), context().anc.unsqueeze(0), NN)
                 t = state.temporal
                 snapshots[GL * GH, 4, 4](t, context().keys, context().values, context().gains, context().anc, accept_index, last.contiguous(), slots, slots, t, NN, accept_index.shape[1], *t.stride(), t.stride(0), t.stride(1), 0, t.stride(2), t.stride(3), t.stride(4), GH=GH, num_warps=4)
                 from sglang.kernels.ops.mamba.mamba_state_scatter_triton import fused_conv_window_scatter_with_mask
@@ -285,7 +305,8 @@ def install():
     routing = GDNAttnBackend._target_verify_supports_strided_qkv
 
     def direct_routing(self, **kwargs):
-        if not NATIVE_REFERENCE and kwargs['draft_token_num'] == NN and (_tree_round() or _batched_round()):
+        nodes = current_runtime().tree_nodes or NN
+        if not NATIVE_REFERENCE and kwargs['draft_token_num'] == nodes and (_tree_round() or _batched_round()):
             return True
         return routing(self, **kwargs)
     patch_attribute(GDNAttnBackend, '_target_verify_supports_strided_qkv', direct_routing)
@@ -302,4 +323,7 @@ def install():
         patch_attribute(RadixAttention, 'forward', ax_dbg_fwd)
     patch_attribute(TritonGDNKernel, 'target_verify', fused)
     patch_attribute(common, 'commit_mamba_states_after_verify', fused_commit)
+    if get_config().btree_nodes_table:
+        from ax_engine_sglang.ax_btree_graph import install as install_btree_graph
+        install_btree_graph()
 

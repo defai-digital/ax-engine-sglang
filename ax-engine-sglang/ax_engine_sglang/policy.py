@@ -27,6 +27,13 @@ def use_btree(config: PluginConfig, features: RoundFeatures) -> bool:
             and not features.logprobs and not features.custom_processor and features.greedy)
 
 
+def btree_nodes(config: PluginConfig, requests: int) -> int:
+    """Node count of a tree round; FC1_TREE_N remains the single-request and static-buffer size."""
+    if requests <= 1 or not config.btree_nodes_table:
+        return config.tree_nodes
+    return next(nodes for first, nodes in reversed(config.btree_nodes_table) if first <= requests)
+
+
 def chain_width(config: PluginConfig, block: int, round_index: int, requests: int = 1) -> int:
     if config.chain_width_table:
         # AX_CHAIN_WIDTH_BY_BATCH: the last entry whose first batch size is not above this round's.

@@ -1,0 +1,131 @@
+import argparse
+import json
+from pathlib import Path
+import time
+import urllib.request
+
+
+def request_batch(base, prompts, length, temperature=0):
+    body = {
+        "text": prompts,
+        "sampling_params": {"temperature": temperature, "max_new_tokens": length, "ignore_eos": True},
+    }
+    if temperature:
+        body["sampling_params"]["top_p"] = 0.95
+    req = urllib.request.Request(base + "/generate", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=300) as response:
+        results = json.load(response)
+    if not isinstance(results, list) or len(results) != len(prompts):
+        raise AssertionError(f"expected {len(prompts)} responses, got {type(results).__name__}")
+    rows = []
+    for result in results:
+        meta = result["meta_info"]
+        if meta.get("completion_tokens") != length or meta.get("finish_reason", {}).get("type") != "length":
+            raise AssertionError(f"incomplete generation: {meta}")
+        if not meta.get("spec_verify_ct"):
+            raise AssertionError(f"no speculative verification reported: {meta}")
+        rows.append({"completion_tokens": meta["completion_tokens"], "spec_verify_ct": meta["spec_verify_ct"]})
+    return rows
+
+
+def server_exited(pid):
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z"
+    except FileNotFoundError:
+        return True
+
+
+def wait_for_server(base, model_path, timeout, pid):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if server_exited(pid):
+            raise RuntimeError(f"server process {pid} exited during startup")
+        try:
+            with urllib.request.urlopen(base + "/get_server_info", timeout=2) as response:
+                info = json.load(response)
+            if info.get("speculative_algorithm") != "FC1_DFLASH_TREE":
+                raise RuntimeError(f"unexpected server at {base}: {info.get('speculative_algorithm')}")
+            if Path(info.get("model_path", "")).resolve() != model_path.resolve():
+                raise RuntimeError(f"unexpected model at {base}: {info.get('model_path')}")
+            return info
+        except OSError:
+            pass
+        time.sleep(2)
+    raise TimeoutError(f"server did not become ready within {timeout} seconds")
+
+
+def read_rounds(path):
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def wait_for_rounds(path, predicate, description):
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        rounds = read_rounds(path)
+        matching = [row for row in rounds if predicate(row)]
+        if matching:
+            return rounds, matching
+        time.sleep(1)
+    raise AssertionError(f"no rounds recorded for {description}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--model-path", type=Path, required=True)
+    parser.add_argument("--server-pid", type=int, required=True)
+    parser.add_argument("--rounds", type=Path, required=True)
+    parser.add_argument("--server-log", type=Path, required=True)
+    parser.add_argument("--summary", type=Path, required=True)
+    parser.add_argument("--ready-timeout", type=int, default=2400)
+    args = parser.parse_args()
+
+    info = wait_for_server(args.base, args.model_path, args.ready_timeout, args.server_pid)
+    prompts = [
+        "Write a Python function that returns the nth Fibonacci number.",
+        "Solve 37 * 19 and explain the calculation.",
+        "Summarize the benefits of tests in one paragraph.",
+    ]
+    results = {}
+    for clients, nodes in ((2, 32), (3, 16)):
+        rows = request_batch(args.base, prompts[:clients], 128)
+        rounds, matching = wait_for_rounds(
+            args.rounds,
+            lambda row: row.get("kind") == "tree" and row.get("bs") == clients
+            and len(row.get("nodes", ())) == nodes,
+            f"batch {clients} with {nodes} nodes",
+        )
+        if any(row.get("graph") is not True for row in matching):
+            raise AssertionError(f"batch {clients} did not consistently replay its graph: {matching}")
+        results[f"c{clients}"] = {"requests": rows, "rounds": len(matching), "nodes": nodes}
+
+    for row in rounds:
+        if row.get("bs") not in (2, 3):
+            continue
+        expected = 32 if row["bs"] == 2 else 16
+        if row.get("kind") != "tree" or len(row.get("nodes", ())) != expected or row.get("graph") is not True:
+            raise AssertionError(f"unexpected greedy batched round: {row}")
+
+    results["chain"] = {"requests": request_batch(args.base, prompts[:2], 64, temperature=0.7)}
+    _, chain = wait_for_rounds(
+        args.rounds,
+        lambda row: row.get("kind") == "chain" and row.get("bs") == 2 and row.get("graph") is True,
+        "two-request replay chain",
+    )
+    results["chain"]["rounds"] = len(chain)
+
+    log = args.server_log.read_text(errors="replace")
+    failures = [marker for marker in ("Scheduler hit an exception", "Capture cuda graph failed",
+                                      "illegal memory access") if marker in log]
+    if failures:
+        raise AssertionError(f"server log contains failures: {failures}")
+    summary = {"server": {key: info.get(key) for key in (
+        "model_path", "speculative_algorithm", "attention_backend", "fp4_gemm_backend")},
+        "checks": results}
+    args.summary.write_text(json.dumps(summary, indent=2) + "\n")
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    main()

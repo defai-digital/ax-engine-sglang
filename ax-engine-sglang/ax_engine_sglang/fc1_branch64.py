@@ -18,17 +18,18 @@ def _verify_batched(w, batch, tokens, prefix, n, on_publish):
     bs = tokens.shape[0]
     dev = tokens.device
     builders = w.__dict__.setdefault('fc1_btree_builders', {})
-    if bs not in builders:
-        builders[bs] = ax_btree.BatchedLatticeBuilder(w._draft_sampler, bs, n,
-                                                      chain_first=__import__('os').environ.get('FC1_CHAIN_FIRST', '0') == '1')
-    builder = builders[bs]
+    key = bs, n
+    if key not in builders:
+        builders[key] = ax_btree.BatchedLatticeBuilder(w._draft_sampler, bs, n,
+                                                       chain_first=__import__('os').environ.get('FC1_CHAIN_FIRST', '0') == '1')
+    builder = builders[key]
     builder.check_sampler(w._draft_sampler)
     tree, depth, parent, anc, nxt, sib = builder(tokens[:, 0])
     import fc1_fused
     if fc1_fused.KMAX > 1:   # the fused batched kernels read each request's tree from the context
-        ctx = fc1_fused.ensure_context()
-        ctx.banc[:bs].copy_(anc)
-        ctx.bcidx[:bs].copy_(builders[bs].cidx)
+        ctx = fc1_fused.ensure_batched_context(n)
+        ctx.anc[:bs].copy_(anc)
+        ctx.cidx[:bs].copy_(builder.cidx)
     from sglang.kernels.ops.speculative.cache_locs import assign_extend_cache_locs_func
     cache = assign_extend_cache_locs_func(req_pool_indices=batch.req_pool_indices, req_to_token=w.model_runner.req_to_token_pool.req_to_token, start_offset=prefix, end_offset=prefix + n, batch_size=bs, draft_token_num=n, device=dev)
     # The FlashInfer planner packs the multi-request mask at host offsets, so they must equal the device
@@ -37,19 +38,21 @@ def _verify_batched(w, batch, tokens, prefix, n, on_publish):
     host_mirror = batch.seq_lens_cpu
     host = prefix.detach().to('cpu', torch.int64)
     batch.seq_lens_cpu = host
-    plan = w.target_worker.model_runner.kv_index_translator.plan(req_pool_indices=batch.req_pool_indices, seq_lens=prefix, seq_lens_cpu=host, write_virtual=cache, read_extent=n)
-    current_runtime().host_kv_len = None   # fc1_plan's shortcut is for one request
-    entries = int((n * (host + n)).sum())
-    mask = ax_btree.tree_mask(ax_btree.mask_buffer(w, entries, dev), prefix, anc, host)
-    rows = torch.arange(n, device=dev)
-    vi = EagleVerifyInput(draft_token=tree.flatten(), custom_mask=mask, positions=(prefix[:, None] + depth).flatten(), retrieve_index=(torch.arange(bs, device=dev)[:, None] * n + rows[None]).long(), retrieve_next_token=nxt.long(), retrieve_next_sibling=sib.long(), retrieve_cum_len=None, spec_steps=min(w.block_size - 1, n - 1), topk=2, draft_token_num=n, capture_hidden_mode=CaptureHiddenMode.FULL, seq_lens_sum=int(host.sum()), seq_lens_cpu=host, prepared_out_cache_loc=cache, kv_loc_plan=plan)
-    vi.retrieve_parent_token = parent.long()
-    batch.spec_info = vi
-    target = w.target_worker
-    result = run_eagle_verify(batch, target_worker=target, req_to_token_pool=target.model_runner.req_to_token_pool, token_to_kv_pool_allocator=target.model_runner.token_to_kv_pool_allocator, plan_stream=None, plan_stream_ctx=nullcontext(), topk=2, num_draft_tokens=n, device=str(dev), metadata_ready_pre_pad=False, finalize_tree_path=True)
-    ax_chain.record_tree(batch, None, tree, result.accept_index, result.accept_lens, worker=w)
-    _append_draft_kv(w, result, plan, prefix, bs, n, dev)
-    batch.seq_lens_cpu = host_mirror
+    try:
+        plan = w.target_worker.model_runner.kv_index_translator.plan(req_pool_indices=batch.req_pool_indices, seq_lens=prefix, seq_lens_cpu=host, write_virtual=cache, read_extent=n)
+        current_runtime().host_kv_len = None   # fc1_plan's shortcut is for one request
+        entries = int((n * (host + n)).sum())
+        mask = ax_btree.tree_mask(ax_btree.mask_buffer(w, entries, dev), prefix, anc, host)
+        rows = torch.arange(n, device=dev)
+        vi = EagleVerifyInput(draft_token=tree.flatten(), custom_mask=mask, positions=(prefix[:, None] + depth).flatten(), retrieve_index=(torch.arange(bs, device=dev)[:, None] * n + rows[None]).long(), retrieve_next_token=nxt.long(), retrieve_next_sibling=sib.long(), retrieve_cum_len=None, spec_steps=min(w.block_size - 1, n - 1), topk=2, draft_token_num=n, capture_hidden_mode=CaptureHiddenMode.FULL, seq_lens_sum=int(host.sum()), seq_lens_cpu=host, prepared_out_cache_loc=cache, kv_loc_plan=plan)
+        vi.retrieve_parent_token = parent.long()
+        batch.spec_info = vi
+        target = w.target_worker
+        result = run_eagle_verify(batch, target_worker=target, req_to_token_pool=target.model_runner.req_to_token_pool, token_to_kv_pool_allocator=target.model_runner.token_to_kv_pool_allocator, plan_stream=None, plan_stream_ctx=nullcontext(), topk=2, num_draft_tokens=n, device=str(dev), metadata_ready_pre_pad=False, finalize_tree_path=True)
+        ax_chain.record_tree(batch, None, tree, result.accept_index, result.accept_lens, worker=w)
+        _append_draft_kv(w, result, plan, prefix, bs, n, dev)
+    finally:
+        batch.seq_lens_cpu = host_mirror
     if on_publish is not None:
         on_publish(result.new_seq_lens)
     return result
@@ -73,7 +76,7 @@ def _append_draft_kv(w, result, plan, prefix, bs, n, dev):
 
 def verify_branch(w, batch, tokens, prefix, positions, plan, cache2d, on_publish):
     bs = tokens.shape[0]
-    n = get_config().tree_nodes
+    n = current_runtime().tree_nodes or get_config().tree_nodes
     # ax-engine-sglang AX_BTREE: a "btree" round verifies one lattice tree per request (2..K requests)
     batched = current_runtime().kind == 'btree'
     assert bs == 1 or batched, 'one request, or a batched lattice tree round'
@@ -112,42 +115,42 @@ def verify_branch(w, batch, tokens, prefix, positions, plan, cache2d, on_publish
     plan = w.target_worker.model_runner.kv_index_translator.plan(req_pool_indices=batch.req_pool_indices, seq_lens=prefix, seq_lens_cpu=_ax_plan_cpu, write_virtual=cache, read_extent=n)
     positions = (prefix[:, None] + torch.arange(n, device=dev)[None]).flatten()
     seq_lens_cpu_was_none = batch.seq_lens_cpu is None   # ax-engine-sglang: host mirror may be absent
-    if _ax_mode == 'fast':
-        import fc1_plan
-        current_runtime().host_kv_len = None
-        mask = ax_fast.tree_mask(w, prefix, anc, n, _ax_plan_cpu)
-    else:
-        if seq_lens_cpu_was_none:
-            batch.seq_lens_cpu = _ax_plan_cpu if _ax_mode == 'dedupe' else prefix.detach().to('cpu', torch.int64)
-        plen = int(batch.seq_lens_cpu[0])
-        import fc1_plan
-        current_runtime().host_kv_len = plen + n
-        mask = torch.cat((torch.ones((n, plen), device=dev, dtype=torch.bool), anc.bool()), dim=1).flatten()
-    vi = EagleVerifyInput(draft_token=tree.flatten(), custom_mask=mask, positions=(prefix[:, None] + depth[None]).flatten(), retrieve_index=torch.arange(n, device=dev, dtype=torch.long)[None], retrieve_next_token=nxt[None].long(), retrieve_next_sibling=sib[None].long(), retrieve_cum_len=None, spec_steps=min(w.block_size - 1, n - 1), topk=2, draft_token_num=n, capture_hidden_mode=CaptureHiddenMode.FULL, seq_lens_sum=batch.seq_lens_sum, seq_lens_cpu=batch.seq_lens_cpu, prepared_out_cache_loc=cache2d.flatten(), kv_loc_plan=plan)
-    vi.retrieve_parent_token = parent[None].long()
-    batch.spec_info = vi
-    target = w.target_worker
     try:
+        if _ax_mode == 'fast':
+            import fc1_plan
+            current_runtime().host_kv_len = None
+            mask = ax_fast.tree_mask(w, prefix, anc, n, _ax_plan_cpu)
+        else:
+            if seq_lens_cpu_was_none:
+                batch.seq_lens_cpu = _ax_plan_cpu if _ax_mode == 'dedupe' else prefix.detach().to('cpu', torch.int64)
+            plen = int(batch.seq_lens_cpu[0])
+            import fc1_plan
+            current_runtime().host_kv_len = plen + n
+            mask = torch.cat((torch.ones((n, plen), device=dev, dtype=torch.bool), anc.bool()), dim=1).flatten()
+        vi = EagleVerifyInput(draft_token=tree.flatten(), custom_mask=mask, positions=(prefix[:, None] + depth[None]).flatten(), retrieve_index=torch.arange(n, device=dev, dtype=torch.long)[None], retrieve_next_token=nxt[None].long(), retrieve_next_sibling=sib[None].long(), retrieve_cum_len=None, spec_steps=min(w.block_size - 1, n - 1), topk=2, draft_token_num=n, capture_hidden_mode=CaptureHiddenMode.FULL, seq_lens_sum=batch.seq_lens_sum, seq_lens_cpu=batch.seq_lens_cpu, prepared_out_cache_loc=cache2d.flatten(), kv_loc_plan=plan)
+        vi.retrieve_parent_token = parent[None].long()
+        batch.spec_info = vi
+        target = w.target_worker
         result = run_eagle_verify(batch, target_worker=target, req_to_token_pool=target.model_runner.req_to_token_pool, token_to_kv_pool_allocator=target.model_runner.token_to_kv_pool_allocator, plan_stream=None, plan_stream_ctx=nullcontext(), topk=2, num_draft_tokens=n, device=str(dev), metadata_ready_pre_pad=False, finalize_tree_path=True)
+        if not use_lattice:
+            last = result.accept_index.gather(1, (result.accept_lens.long() - 1)[:, None])
+            pre1 = tree.gather(1, last.long()).flatten()
+        ax_chain.record_tree(batch, pre1, tree, result.accept_index, result.accept_lens, worker=w)
+        bonus = result.next_draft_input.bonus_tokens
+        hidden = result.logits_output.hidden_states
+        assert hidden is not None
+        loc = w._draft_write_ids(plan)
+        width = min(n, w.block_size)
+        hidden = hidden.view(bs, n, -1)[:, :width].contiguous()
+        loc = loc.view(bs, n)[:, :width].contiguous()
+        positions = positions.view(bs, n)[:, :width].contiguous().flatten()
+        w._append_target_hidden_to_draft_kv_by_loc(target_hidden=hidden.reshape(bs * width, -1), cache_loc=loc.flatten(), cache_loc_2d=loc, positions=positions, commit_lens=result.accept_lens)
+        result.logits_output.hidden_states = None
+        result.next_draft_input = w._make_next_draft_input_decode(bonus_tokens=bonus, new_seq_lens=result.new_seq_lens)
     finally:
         current_runtime().host_kv_len = None   # only this verify's plan may use the host length
-    if not use_lattice:
-        last = result.accept_index.gather(1, (result.accept_lens.long() - 1)[:, None])
-        pre1 = tree.gather(1, last.long()).flatten()
-    ax_chain.record_tree(batch, pre1, tree, result.accept_index, result.accept_lens, worker=w)
-    bonus = result.next_draft_input.bonus_tokens
-    hidden = result.logits_output.hidden_states
-    assert hidden is not None
-    loc = w._draft_write_ids(plan)
-    width = min(n, w.block_size)
-    hidden = hidden.view(bs, n, -1)[:, :width].contiguous()
-    loc = loc.view(bs, n)[:, :width].contiguous()
-    positions = positions.view(bs, n)[:, :width].contiguous().flatten()
-    w._append_target_hidden_to_draft_kv_by_loc(target_hidden=hidden.reshape(bs * width, -1), cache_loc=loc.flatten(), cache_loc_2d=loc, positions=positions, commit_lens=result.accept_lens)
-    result.logits_output.hidden_states = None
-    result.next_draft_input = w._make_next_draft_input_decode(bonus_tokens=bonus, new_seq_lens=result.new_seq_lens)
-    if seq_lens_cpu_was_none:
-        batch.seq_lens_cpu = None
+        if seq_lens_cpu_was_none:
+            batch.seq_lens_cpu = None
     if on_publish is not None:
         on_publish(result.new_seq_lens)
     return result

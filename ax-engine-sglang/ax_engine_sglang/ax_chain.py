@@ -54,7 +54,7 @@ import time
 import torch
 
 from ax_engine_sglang.config import get_config
-from ax_engine_sglang.policy import RoundFeatures, WidthController, batch_bucket, chain_width, use_btree, use_tree
+from ax_engine_sglang.policy import RoundFeatures, WidthController, batch_bucket, btree_nodes, chain_width, use_btree, use_tree
 from ax_engine_sglang.runtime import activate_worker, current_runtime, runtime_statistics
 from ax_engine_sglang.compat import patch_attribute
 
@@ -179,12 +179,30 @@ def tree_round(batch):
     ))
 
 
+def _restore_req_width(w):
+    saved = getattr(w, "_ax_live_req_width", None)
+    if saved is not None:
+        runner, width = saved
+        runner.captured_req_width = width
+        w._ax_live_req_width = None
+
+
+def _set_req_width(w, nodes):
+    runner = getattr(w.target_worker.model_runner, "decode_cuda_graph_runner", None)
+    if runner is None or not hasattr(runner, "captured_req_width"):
+        return
+    if getattr(w, "_ax_live_req_width", None) is None:
+        w._ax_live_req_width = (runner, runner.captured_req_width)
+    runner.captured_req_width = nodes
+
+
 def begin_round(w, batch=None):
     """Start of forward_batch_generation: restore the drafter block after a narrowed chain round,
     the main attention backend and graph runner after a chain round on a private pair, and the
     drafter's state after a round drafted at a narrower width. Then, for a decode round that will be
     a chain round drafted at width W (AX_CHAIN_DRAFT_WIDTHS), switch the drafter to W."""
     state = activate_worker(w)
+    _restore_req_width(w)
     if _ADAPTIVE:
         _settle_round_time(state)
     _leave_draft_width(w)
@@ -200,6 +218,7 @@ def begin_round(w, batch=None):
     w._ax_round_width = None
     w._ax_tree_round = None
     state.kind = None
+    state.tree_nodes = None
     state.host_kv_len = None
     state.round_info.update(backend=None, graph=None, width=None, draft_graph=None)
     sets = getattr(w, "_ax_draft_sets", None)
@@ -286,18 +305,22 @@ def _install_main_only():
         if not self.model_runner.is_draft_worker:
             activate_worker(self.model_runner)
         previous_kind = current_runtime().kind
+        previous_nodes = current_runtime().tree_nodes
         main = not self.model_runner.is_draft_worker
         if main and _TREE:
             current_runtime().kind = "tree"
+            current_runtime().tree_nodes = _CONFIG.tree_nodes
             self._ax_main_tree = True
             self.capture_bs = [b for b in self.capture_bs if b <= _MAIN_BS]
             self.compile_bs = [b for b in (self.compile_bs or []) if b <= _MAIN_BS]
         else:
             current_runtime().kind = "chain"           # stock capture input (plugin.tree_capture_info)
+            current_runtime().tree_nodes = None
         try:
             return original_capture(self)
         finally:
             current_runtime().kind = previous_kind
+            current_runtime().tree_nodes = previous_nodes
             if main and _TREE:
                 self.max_bs = max(self.capture_bs)
 
@@ -317,8 +340,8 @@ def _install_main_only():
 
 
 def _install_shape_kind(R):
-    """The main tree runner captures batch 1 as a tree round (the fused hooks) and batches 2..K as
-    batched tree rounds (native GDN tree verify)."""
+    """The main tree runner captures batch 1 as a tree round and batches 2..K with their selected
+    batched-tree node count."""
     if _MAIN_BS == 1 or getattr(R, "_ax_shape_kind", False):
         return     # without AX_BTREE every main-runner shape is a tree round (the capture sets it)
     original = getattr(R, "capture_one_shape", None)
@@ -330,12 +353,18 @@ def _install_shape_kind(R):
         if not getattr(self, "_ax_main_tree", False):
             return original(self, size, *args, **kwargs)
         state = current_runtime()
-        previous = state.kind
+        previous = state.kind, state.tree_nodes
+        previous_width = getattr(self, "captured_req_width", None)
         state.kind = "tree" if size == 1 else "btree"
+        state.tree_nodes = btree_nodes(_CONFIG, size)
+        if previous_width is not None:
+            self.captured_req_width = state.tree_nodes
         try:
             return original(self, size, *args, **kwargs)
         finally:
-            state.kind = previous
+            state.kind, state.tree_nodes = previous
+            if previous_width is not None:
+                self.captured_req_width = previous_width
 
     patch_attribute(R, 'capture_one_shape', capture_one_shape)
     patch_attribute(R, '_ax_shape_kind', True)
@@ -367,6 +396,7 @@ def _install_graphs(W):
         if not self.model_runner.is_draft_worker:
             activate_worker(self.model_runner)
         previous_kind = current_runtime().kind
+        previous_nodes = current_runtime().tree_nodes
         target = not self.model_runner.is_draft_worker
         width = getattr(self, "_ax_chain_width", None)
         main = target and width is None
@@ -377,10 +407,12 @@ def _install_graphs(W):
             self.compile_bs = [b for b in (self.compile_bs or []) if b <= _MAIN_BS]
             self._ax_main_tree = _TREE
         current_runtime().kind = "tree" if main and _TREE else "chain"
+        current_runtime().tree_nodes = _CONFIG.tree_nodes if main and _TREE else None
         try:
             return original_capture(self)
         finally:
             current_runtime().kind = previous_kind
+            current_runtime().tree_nodes = previous_nodes
             if main:
                 self.max_bs = max(self.capture_bs)
 
@@ -641,9 +673,15 @@ def choose(w, batch, *, draft_features_ready):
         # "btree": one tree per request, on SGLang's native GDN tree verify (the fused tree
         # hooks serve one request and decline it)
         current_runtime().kind = "tree" if len(batch.reqs) == 1 else "btree"
+        current_runtime().tree_nodes = btree_nodes(_CONFIG, len(batch.reqs))
+        _set_req_width(w, current_runtime().tree_nodes)
         current_runtime().stats[current_runtime().kind] += 1
+        if current_runtime().kind == "btree":
+            counts = current_runtime().stats["btree_nodes"]
+            counts[current_runtime().tree_nodes] = counts.get(current_runtime().tree_nodes, 0) + 1
     else:
         current_runtime().kind = "chain"
+        current_runtime().tree_nodes = None
         current_runtime().stats["chain"] += 1
         current_runtime().host_kv_len = None
     _set_topk(w, current_runtime().kind == "chain")

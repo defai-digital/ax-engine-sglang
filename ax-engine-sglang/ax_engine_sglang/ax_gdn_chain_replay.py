@@ -98,8 +98,8 @@ def _tree_round_verify(original, nodes):
         return self.kernel_dispatcher.target_verify(
             A_log=layer.A_log, dt_bias=layer.dt_bias, q=query, k=key, v=value, a=a, b=b, ssm_states=ssm_states,
             cache_indices=cache_indices, query_start_loc=query_start_loc, intermediate_states_buffer=None,
-            intermediate_state_indices=None, cache_steps=nodes, retrieve_parent_token=retrieve_parent_token,
-            stable_rows=False)
+            intermediate_state_indices=None, cache_steps=current_runtime().tree_nodes or nodes,
+            retrieve_parent_token=retrieve_parent_token, stable_rows=False)
 
     return verify
 
