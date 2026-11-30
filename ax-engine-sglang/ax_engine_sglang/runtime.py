@@ -25,6 +25,18 @@ class WorkerRuntime:
     round_started: float | None = None
     accept_counts: dict = field(default_factory=dict)
     accept_rounds: int = 0
+    # AX_BTREE_NODES_BY_BATCH=adaptive: the node controller, the (bucket, nodes) of the batched tree
+    # round in flight, when the last round began, and committed-token sums not yet read back.
+    node_controller: object | None = None
+    node_pending: tuple[int, int, int] | None = None      # (group, nodes, requests)
+    node_previous: tuple[int, int, int] | None = None
+    node_started: float | None = None
+    node_sums: object | None = None           # (groups, 2) on the GPU: tokens committed, and by the small tree
+    node_counts: list = field(default_factory=list)   # requests behind node_sums, per group
+    node_host: object | None = None           # pinned copy of node_sums
+    node_copy: tuple | None = None            # (event, counts) of a copy to node_host still in flight
+    node_rounds: int = 0                      # FC1_TREE_N rounds whose tokens were counted
+    node_seen: dict = field(default_factory=dict)     # FC1_TREE_N rounds to the next counted one, per group
     stats: dict = field(default_factory=lambda: {
         "tree": 0, "btree": 0, "chain": 0, "chain_width": {}, "btree_nodes": {},
         "hook_tree": 0, "hook_btree": 0, "hook_chain": 0,

@@ -20,8 +20,11 @@ def _verify_batched(w, batch, tokens, prefix, n, on_publish):
     builders = w.__dict__.setdefault('fc1_btree_builders', {})
     key = bs, n
     if key not in builders:
+        # The adaptive node policy reads each node's rank from a round of FC1_TREE_N nodes.
+        ranked = get_config().btree_nodes_adaptive and n == get_config().tree_nodes
         builders[key] = ax_btree.BatchedLatticeBuilder(w._draft_sampler, bs, n,
-                                                       chain_first=__import__('os').environ.get('FC1_CHAIN_FIRST', '0') == '1')
+                                                       chain_first=__import__('os').environ.get('FC1_CHAIN_FIRST', '0') == '1',
+                                                       **({"with_rank": True} if ranked else {}))
     builder = builders[key]
     builder.check_sampler(w._draft_sampler)
     tree, depth, parent, anc, nxt, sib = builder(tokens[:, 0])
@@ -50,6 +53,8 @@ def _verify_batched(w, batch, tokens, prefix, n, on_publish):
         target = w.target_worker
         result = run_eagle_verify(batch, target_worker=target, req_to_token_pool=target.model_runner.req_to_token_pool, token_to_kv_pool_allocator=target.model_runner.token_to_kv_pool_allocator, plan_stream=None, plan_stream_ctx=nullcontext(), topk=2, num_draft_tokens=n, device=str(dev), metadata_ready_pre_pad=False, finalize_tree_path=True)
         ax_chain.record_tree(batch, None, tree, result.accept_index, result.accept_lens, worker=w)
+        if get_config().btree_nodes_adaptive:
+            ax_chain.record_nodes(getattr(builder, "rank", None), result.accept_index, result.new_seq_lens - prefix)
         _append_draft_kv(w, result, plan, prefix, bs, n, dev)
     finally:
         batch.seq_lens_cpu = host_mirror

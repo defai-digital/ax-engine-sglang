@@ -23,12 +23,20 @@ def select_metadata_buffers(backend, spec_info):
             values[index] = store[key]
     saved = backend.cached_cuda_graph_verify_query_start_loc
     if saved is not None:
-        store.setdefault(("verify_query_start_loc", int(saved[1] - saved[0])), saved)
-        key = "verify_query_start_loc", nodes
-        if key not in store:
-            count = len(backend.retrieve_next_token_list)
-            store[key] = torch.arange(0, count * nodes + 1, step=nodes, dtype=saved.dtype, device=saved.device)
-        backend.cached_cuda_graph_verify_query_start_loc = store[key]
+        # The buffer in place and its node count. Reading the count from the tensor waits for the GPU,
+        # so that happens once per buffer SGLang allocates, not every round.
+        held = store.get("verify_query_start_loc")
+        if held is None or held[0] is not saved:
+            held = saved, int(saved[1] - saved[0])
+            store.setdefault(("verify_query_start_loc", held[1]), saved)
+        if held[1] != nodes:
+            key = "verify_query_start_loc", nodes
+            if key not in store:
+                count = len(backend.retrieve_next_token_list)
+                store[key] = torch.arange(0, count * nodes + 1, step=nodes, dtype=saved.dtype, device=saved.device)
+            held = store[key], nodes
+            backend.cached_cuda_graph_verify_query_start_loc = held[0]
+        store["verify_query_start_loc"] = held
 
 
 def install():

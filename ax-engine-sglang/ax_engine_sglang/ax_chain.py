@@ -49,12 +49,14 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import time
 
 import torch
 
 from ax_engine_sglang.config import get_config
-from ax_engine_sglang.policy import RoundFeatures, WidthController, batch_bucket, chain_width, round_nodes, use_btree, use_tree
+from ax_engine_sglang.policy import (BUCKET_LIMITS, NodeController, RoundFeatures, WidthController, batch_bucket,
+                                     chain_width, round_nodes, use_btree, use_tree)
 from ax_engine_sglang.runtime import activate_worker, current_runtime, runtime_statistics
 from ax_engine_sglang.compat import patch_attribute
 
@@ -69,6 +71,13 @@ _DRAFT_WIDTHS = _CONFIG.draft_widths
 _CHECK = _CONFIG.chain_check
 _CHAIN_ATTN = _CONFIG.chain_attention
 _ADAPTIVE = _CONFIG.policy_mode == "adaptive"
+# AX_BTREE_NODES_BY_BATCH=adaptive: a batched tree round takes FC1_TREE_N nodes per request on the main
+# runner or _SMALL_NODES on a private runner, chosen per batch-size group from measured tokens and time.
+_NODES_ADAPTIVE = _CONFIG.btree_nodes_adaptive
+_SMALL_NODES = 16
+_NODE_READBACK = 4      # FC1_TREE_N rounds between copies of the token sums to the host: one probe block
+_NODE_SAMPLE = 8        # a group settled on FC1_TREE_N counts tokens in one round of this many, on average
+_NODE_GAPS = random.Random(0)    # the rounds to the next counted one: no fixed step a workload could keep time with
 _ACCEPT_READBACK = 16   # rounds between host reads of the accept-length counts
 # Batch sizes of the main target graph runner: the tree graph (1) and, with AX_BTREE=K, the batched
 # tree graphs (2..K: the fused batched GDN kernels, or SGLang's native GDN tree verify with
@@ -149,6 +158,103 @@ def _count_accepts(state, accept_len):
         state.stats["adaptive"] = state.controller.snapshot()
 
 
+def _node_controller(state):
+    if state.node_controller is None:
+        state.node_controller = NodeController(
+            _SMALL_NODES, _CONFIG.tree_nodes, min_samples=_CONFIG.adaptive_min_samples,
+            margin=_CONFIG.btree_nodes_margin, cooldown=_CONFIG.adaptive_cooldown,
+            explore=_CONFIG.adaptive_explore)
+    return state.node_controller
+
+
+def _choose_nodes(state, requests):
+    """Node count of this batched tree round: the controller's choice for the batch-size group."""
+    bucket = batch_bucket(requests)
+    nodes = _node_controller(state).choose(bucket)
+    state.node_pending = (bucket, nodes, requests)
+    return nodes
+
+
+def _settle_node_time(state):
+    """Time the batched tree round that just ended, from its start to the start of this round. The host
+    returns before the GPU finishes a round, so only a round that follows one of the same node count
+    and batch size is charged."""
+    now = time.perf_counter()
+    _poll_node_sums(state)
+    pending = state.node_pending
+    if pending is not None and state.node_started is not None:
+        _node_controller(state).observe_cost(pending[0], pending[1], now - state.node_started, pending[2],
+                                             pending == state.node_previous)
+    state.node_previous, state.node_pending = pending, None
+    state.node_started = now
+
+
+def _feed_node_sums(state, sums, counts):
+    controller = _node_controller(state)
+    for bucket, (large, small) in enumerate(sums):
+        controller.observe_kept(bucket, large, small, counts[bucket])
+    state.stats["adaptive_nodes"] = controller.snapshot()
+
+
+def _poll_node_sums(state):
+    """Hand a finished copy of the token sums to the controller; never waits for the GPU."""
+    copy = state.node_copy
+    if copy is not None and copy[0].query():
+        state.node_copy = None
+        _feed_node_sums(state, state.node_host.tolist(), copy[1])
+
+
+def record_nodes(rank, accept_index, committed):
+    """After a batched tree round of FC1_TREE_N nodes under the adaptive node policy: add the tokens each
+    request committed and the tokens the _SMALL_NODES tree would have committed (the accepted path up to
+    its first node outside the best _SMALL_NODES - 1).
+
+    Nothing here waits for the GPU: a read in the middle of a round makes the host wait for the verify
+    it could have worked beside, which lengthened these rounds by about 4% on Jetson Thor and made the
+    small tree look better than it is. The sums go to pinned memory with a non-blocking copy, and a
+    later round takes them once the copy's event has passed.
+
+    The dozen small tensor operations below take about 0.4 ms of host time there (a round of two
+    requests takes 115 ms). A group that has settled on FC1_TREE_N with its token window full counts one
+    round in _NODE_SAMPLE on average, 1 to 2 * _NODE_SAMPLE - 1 rounds apart; a group on the small
+    tree counts every FC1_TREE_N round, which it runs only in probes."""
+    state = current_runtime()
+    if state.node_pending is None or rank is None:
+        return
+    _poll_node_sums(state)
+    bucket = state.node_pending[0]
+    if _node_controller(state).counted(bucket):
+        left = state.node_seen[bucket] = state.node_seen.get(bucket, 1) - 1    # per group: each keeps its sample
+        if left > 0:
+            return
+        state.node_seen[bucket] = _NODE_GAPS.randrange(1, 2 * _NODE_SAMPLE)
+    if state.node_sums is None:
+        groups = len(BUCKET_LIMITS) + 1
+        state.node_sums = torch.zeros((groups, 2), dtype=torch.int64, device=committed.device)
+        state.node_counts = [0] * groups
+    committed = committed.reshape(-1)
+    valid = accept_index >= 0
+    outside = valid & (rank.reshape(-1)[accept_index.clamp(min=0).long()] >= _SMALL_NODES - 1)
+    total = committed.sum()
+    state.node_sums[bucket] += torch.stack((total, total - outside.sum()))
+    state.node_counts[bucket] += committed.numel()
+    state.node_rounds += 1
+    if state.node_rounds % _NODE_READBACK == 0 and state.node_copy is None:
+        sums, counts = state.node_sums, state.node_counts
+        state.node_counts = [0] * len(counts)
+        if not sums.is_cuda:
+            _feed_node_sums(state, sums.tolist(), counts)
+            sums.zero_()
+            return
+        if state.node_host is None:
+            state.node_host = torch.zeros(sums.shape, dtype=sums.dtype).pin_memory()
+        state.node_host.copy_(sums, non_blocking=True)
+        sums.zero_()
+        event = torch.cuda.Event()
+        event.record()
+        state.node_copy = (event, counts)
+
+
 def _configured_widths(block):
     """Chain widths this server can choose (Stage 0: pinned, schedule or the block)."""
     if _ADAPTIVE:
@@ -215,6 +321,8 @@ def begin_round(w, batch=None):
         mr = w.target_worker.model_runner
         mr.attn_backend, mr.decode_cuda_graph_runner = saved
         w._ax_saved_runner = None
+    if _NODES_ADAPTIVE:
+        _settle_node_time(state)    # after the main pair is back: this polls a CUDA event
     w._ax_round_width = None
     w._ax_tree_round = None
     state.kind = None
@@ -365,7 +473,8 @@ def _install_shape_kind(R):
         previous = state.kind, state.tree_nodes
         previous_width = getattr(self, "captured_req_width", None)
         state.kind = "tree" if size == 1 else "btree"
-        state.tree_nodes = round_nodes(_CONFIG, size)
+        # A private runner of the adaptive node policy captures every size at its own node count.
+        state.tree_nodes = getattr(self, "_ax_tree_nodes", None) or round_nodes(_CONFIG, size)
         if previous_width is not None and state.tree_nodes is not None:
             self.captured_req_width = state.tree_nodes
         try:
@@ -417,8 +526,13 @@ def _install_graphs(W):
             self._ax_main_tree = _TREE
             if _TREE:
                 _check_single_graph(self)
+            if getattr(self, "_ax_tree_nodes", None) is not None:
+                # the batched tree graphs at another node count: one request stays on the main runner
+                self.capture_bs = batched_graph_sizes(self.capture_bs)
+                self.compile_bs = batched_graph_sizes(self.compile_bs)
         current_runtime().kind = "tree" if main and _TREE else "chain"
-        current_runtime().tree_nodes = round_nodes(_CONFIG, 1) if main and _TREE else None
+        current_runtime().tree_nodes = ((getattr(self, "_ax_tree_nodes", None) or round_nodes(_CONFIG, 1))
+                                        if main and _TREE else None)
         try:
             return original_capture(self)
         finally:
@@ -437,6 +551,7 @@ def _install_graphs(W):
     def init_cuda_graphs(self):
         out = original_init(self)
         _build_chain_runners(self, R)
+        _build_tree_runner(self, R)
 
         mr = self.target_worker.model_runner
         current_runtime().main_backend = _backend_name(mr, main=True)
@@ -534,6 +649,52 @@ def _build_chain_runners(w, R):
         print(f"[ax_chain] chain graph runner width {wid}: backend {_backend_name(mr)} "
               f"({type(backend).__name__}), batch sizes {runner.capture_bs}, {used:.2f} GB", flush=True)
     _build_draft_runners(w, R)
+
+
+def batched_graph_sizes(sizes):
+    """The decode graph sizes that serve batched tree rounds: 2..AX_BTREE."""
+    return [size for size in (sizes or ()) if 2 <= size <= _MAIN_BS]
+
+
+def _build_tree_runner(w, R):
+    """AX_BTREE_NODES_BY_BATCH=adaptive: a private target runner and attention backend that capture the
+    batched tree verify of 2..AX_BTREE requests at _SMALL_NODES nodes, as a server with that FC1_TREE_N
+    would on its main runner. The main runner keeps the FC1_TREE_N graphs."""
+    w._ax_tree_runner = None
+    if not (_NODES_ADAPTIVE and _TREE and _MAIN_BS > 1):
+        return
+    mr = w.target_worker.model_runner
+    if mr.decode_cuda_graph_runner is None:
+        raise RuntimeError("ax-engine: AX_BTREE_NODES_BY_BATCH=adaptive needs decode CUDA graphs")
+    if not batched_graph_sizes(mr.decode_cuda_graph_runner.capture_bs):
+        raise RuntimeError("ax-engine: AX_BTREE_NODES_BY_BATCH=adaptive needs a decode graph size between 2 and "
+                           f"AX_BTREE={_MAIN_BS} (this launch captures {list(mr.decode_cuda_graph_runner.capture_bs)}): "
+                           "add one to --cuda-graph-bs-decode")
+    from sglang.srt.runtime_context import get_spec
+    free0 = torch.cuda.mem_get_info()[0]
+    flag = mr.init_new_workspace
+    try:
+        with get_spec().override(speculative_num_draft_tokens=_SMALL_NODES):
+            backend = mr._get_attention_backend(init_new_workspace=True)
+            runner = R.__new__(R)
+            runner._ax_tree_nodes = _SMALL_NODES
+            R.__init__(runner, mr, attn_backend=backend, speculative_num_draft_tokens=_SMALL_NODES)
+    finally:
+        mr.init_new_workspace = flag
+    _count_replays(runner, f"tree{_SMALL_NODES}", _backend_name(mr, main=True))
+    w._ax_tree_runner = runner
+    used = (free0 - torch.cuda.mem_get_info()[0]) / 2 ** 30
+    print(f"[ax_chain] tree graph runner {_SMALL_NODES} nodes: batch sizes {runner.capture_bs}, "
+          f"request width {getattr(runner, 'captured_req_width', None)}, {used:.2f} GB", flush=True)
+
+
+def _use_tree_runner(w):
+    """A batched tree round at _SMALL_NODES: swap in the private pair; begin_round restores the main one."""
+    runner = w._ax_tree_runner
+    mr = w.target_worker.model_runner
+    w._ax_saved_runner = (mr.attn_backend, mr.decode_cuda_graph_runner)
+    mr.attn_backend, mr.decode_cuda_graph_runner = runner.attn_backend, runner
+    current_runtime().round_info["backend"] = runner._ax_backend_name
 
 
 # every buffer `_ensure_draft_block_buffers` (re)allocates together: it sizes them all from the capacity
@@ -689,6 +850,11 @@ def choose(w, batch, *, draft_features_ready):
         current_runtime().tree_nodes = nodes
         if nodes is not None:
             _set_req_width(w, nodes)
+        small = False
+        if _NODES_ADAPTIVE and current_runtime().kind == "btree" and getattr(w, "_ax_tree_runner", None) is not None:
+            nodes = _choose_nodes(current_runtime(), len(batch.reqs))
+            small = nodes != _CONFIG.tree_nodes
+            current_runtime().tree_nodes = nodes if small else None
         current_runtime().stats[current_runtime().kind] += 1
         if current_runtime().kind == "btree":
             counts = current_runtime().stats["btree_nodes"]
@@ -699,6 +865,8 @@ def choose(w, batch, *, draft_features_ready):
         current_runtime().stats["chain"] += 1
         current_runtime().host_kv_len = None
     _set_topk(w, current_runtime().kind == "chain")
+    if is_tree and small:
+        _use_tree_runner(w)     # after _set_topk, which finds the main backend's objects on its first call
     if _CHECK:
         _check_alloc(batch)
     current_runtime().round_index += 1

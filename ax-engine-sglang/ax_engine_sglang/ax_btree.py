@@ -21,7 +21,7 @@ import torch
 NEG = float("-inf")
 
 
-def beam_tree_batched(c0, logc, nodes, lmax=99, chain_first=False, positions=None):
+def beam_tree_batched(c0, logc, nodes, lmax=99, chain_first=False, positions=None, with_rank=False):
     """c0 (B, M) anchor-row log-probs, logc (B, S-1, M, M) transition log-probs.
 
     Returns, per request, the N-1 selected nodes sorted by depth as in `tree_ops.beam_tree`:
@@ -73,6 +73,13 @@ def beam_tree_batched(c0, logc, nodes, lmax=99, chain_first=False, positions=Non
     pb = Pb.gather(1, flat)
     up = inv.gather(1, (ss - 1).clamp(min=0) * W + pb.clamp(min=0))
     parent = torch.where(ss == 0, torch.zeros_like(ss), up) - 1
+    if with_rank:
+        # topk returns the selected nodes best first: `order` is each depth-sorted node's place in that
+        # ranking. A path's score falls with depth, so the best R nodes are the tree a search for R
+        # nodes selects (the beam keeps them: an ancestor never scores below its descendant). Equal
+        # scores can order differently in the two searches; the adaptive node policy, which reads the
+        # ranks, counts tokens over many rounds and does not need them exact.
+        return ss, Cb.gather(1, flat), parent, Fb.gather(1, flat), order
     return ss, Cb.gather(1, flat), parent, Fb.gather(1, flat)
 
 
@@ -108,16 +115,20 @@ def tree_arrays(parent_full, conv_width=4):
     return anc, depth, torch.where(nxt < N, nxt, -1), torch.where(sib < N, sib, -1), cidx
 
 
-def build_trees(cand_ids, c0, logc, anchors, nodes, chain_first=False, positions=None, lmax=99):
+def build_trees(cand_ids, c0, logc, anchors, nodes, chain_first=False, positions=None, lmax=99, with_rank=False):
     """Draft trees for B requests: tokens (B, N) with the anchor at node 0, parent (B, N) with -1 at
     the anchor, and the arrays of `tree_arrays` (anc, depth, nxt, sib, cidx). cand_ids (B, S, M) are the
-    lattice candidates."""
-    ss, cidx, parent, _ = beam_tree_batched(c0, logc, nodes, lmax, chain_first, positions)
+    lattice candidates. with_rank appends rank (B, N): each node's place among the selected nodes by
+    score, 0 for the best, and -1 for the anchor."""
+    ss, cidx, parent, _, *rank = beam_tree_batched(c0, logc, nodes, lmax, chain_first, positions, with_rank)
     B = cand_ids.shape[0]
     M = cand_ids.shape[2]
     picked = cand_ids.reshape(B, -1).gather(1, ss * M + cidx)
     tokens = torch.cat((anchors.reshape(B, 1).to(picked.dtype), picked), 1)
     parent_full = torch.cat((torch.full((B, 1), -1, dtype=torch.long, device=parent.device), parent + 1), 1)
+    if with_rank:
+        rank_full = torch.cat((torch.full((B, 1), -1, dtype=torch.long, device=parent.device), rank[0]), 1)
+        return (tokens, parent_full, *tree_arrays(parent_full), rank_full)
     return (tokens, parent_full, *tree_arrays(parent_full))
 
 
@@ -192,8 +203,9 @@ class BatchedLatticeBuilder:
     read in place; only the root needs a private copy. Captured and non-captured builders reject a
     different sampler, and captured builders reject rebound or resized sampler storage."""
 
-    def __init__(self, sampler, bs, nodes, chain_first=False, graph=True):
+    def __init__(self, sampler, bs, nodes, chain_first=False, graph=True, with_rank=False):
         self.sampler, self.bs, self.nodes, self.chain_first = sampler, bs, nodes, chain_first
+        self.with_rank, self.rank = with_rank, None
         from ax_engine_sglang.ax_lattice import tree_shape
         self.shape = tree_shape()
         self.graph = None
@@ -239,8 +251,11 @@ class BatchedLatticeBuilder:
     def run(self):
         temp, penalty, use_tail, lmax = self.shape
         c0, logc = lattice_logc_batched(self.lat, self.tail, temp, penalty, use_tail)
-        (self.tokens, self.parent, self.anc, self.depth, self.nxt, self.sib,
-         self.cidx) = build_trees(self.cand, c0, logc, self.root, self.nodes, self.chain_first, lmax=lmax)
+        (self.tokens, self.parent, self.anc, self.depth, self.nxt, self.sib, self.cidx,
+         *rank) = build_trees(self.cand, c0, logc, self.root, self.nodes, self.chain_first, lmax=lmax,
+                              with_rank=getattr(self, "with_rank", False))
+        if rank:
+            self.rank = rank[0]
 
     def __call__(self, root):
         if self.graph is None:

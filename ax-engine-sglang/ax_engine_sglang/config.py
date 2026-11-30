@@ -32,6 +32,8 @@ class PluginConfig:
     btree: int = 0
     btree_native: bool = False
     btree_nodes_table: tuple[tuple[int, int], ...] = ()   # (first batched request count, nodes), ascending
+    btree_nodes_adaptive: bool = False                    # AX_BTREE_NODES_BY_BATCH=adaptive
+    btree_nodes_margin: float = 0.03
     tree_temp: float = 1.0
     tree_branch_penalty: float = 0.0
     tree_tail: bool = True
@@ -138,7 +140,8 @@ class PluginConfig:
         if (env.get("AX_CHAIN_WIDTH_BY_BATCH") or "").strip() and not table:
             raise ValueError("AX_CHAIN_WIDTH_BY_BATCH must contain requests:width entries, such as 1:16,4:8")
         btree_nodes = []
-        for part in (env.get("AX_BTREE_NODES_BY_BATCH") or "").split(","):
+        nodes_adaptive = (env.get("AX_BTREE_NODES_BY_BATCH") or "").strip().lower() == "adaptive"
+        for part in ("" if nodes_adaptive else env.get("AX_BTREE_NODES_BY_BATCH") or "").split(","):
             if not part.strip():
                 continue
             try:
@@ -147,8 +150,9 @@ class PluginConfig:
                 raise ValueError("AX_BTREE_NODES_BY_BATCH must contain requests:nodes entries, "
                                  "such as 2:32,3:16") from error
             btree_nodes.append((first, nodes))
-        if (env.get("AX_BTREE_NODES_BY_BATCH") or "").strip() and not btree_nodes:
-            raise ValueError("AX_BTREE_NODES_BY_BATCH must contain requests:nodes entries, such as 2:32,3:16")
+        if (env.get("AX_BTREE_NODES_BY_BATCH") or "").strip() and not btree_nodes and not nodes_adaptive:
+            raise ValueError("AX_BTREE_NODES_BY_BATCH must contain requests:nodes entries, such as 2:32,3:16, "
+                             "or be adaptive")
 
         def number(name, default):
             try:
@@ -171,7 +175,8 @@ class PluginConfig:
             chain_check=flag("AX_CHAIN_CHECK"), round_dump=env.get("AX_ROUND_DUMP") or None,
             lattice_trace=env.get("AX_LATTICE_TRACE") or None,
             btree=integer("AX_BTREE", 0), btree_native=flag("AX_BTREE_NATIVE"),
-            btree_nodes_table=tuple(btree_nodes),
+            btree_nodes_table=tuple(btree_nodes), btree_nodes_adaptive=nodes_adaptive,
+            btree_nodes_margin=number("AX_BTREE_NODES_MARGIN", 0.03) if nodes_adaptive else 0.03,
             tree_temp=number("AX_TREE_TEMP", 1.0), tree_branch_penalty=number("AX_TREE_BRANCH_PENALTY", 0.0),
             tree_tail=flag("AX_TREE_TAIL", True), tree_lmax=integer("AX_TREE_LMAX", 99),
             ssm_positions=integer("AX_SSM_POSITIONS", 0), ssm_conv_share=share,
@@ -279,6 +284,23 @@ class PluginConfig:
                 raise ValueError("AX_BTREE_NODES_BY_BATCH supports 16 or 32 nodes")
             if any(n > self.tree_nodes for n in nodes):
                 raise ValueError("AX_BTREE_NODES_BY_BATCH cannot exceed FC1_TREE_N, which sizes the static verify buffers")
+        if self.btree_nodes_adaptive:
+            if not self.btree or not self.fused or self.btree_native:
+                raise ValueError("AX_BTREE_NODES_BY_BATCH needs AX_BTREE and the fused kernels (FC1_FUSED=1, "
+                                 "not AX_BTREE_NATIVE)")
+            if self.tree_nodes != 32:
+                raise ValueError("AX_BTREE_NODES_BY_BATCH=adaptive chooses between 16 and 32 nodes: FC1_TREE_N=32")
+            if not self.graph_widths:
+                raise ValueError("AX_BTREE_NODES_BY_BATCH=adaptive needs AX_CHAIN_GRAPH_WIDTHS (the launch with "
+                                 "private graph runners)")
+            if self.policy_mode == "adaptive":
+                raise ValueError("AX_BTREE_NODES_BY_BATCH=adaptive and AX_POLICY_MODE=adaptive share the round "
+                                 "timer; use one")
+            if self.adaptive_min_samples < 1 or self.adaptive_cooldown < 0 or self.adaptive_explore < 2:
+                raise ValueError("AX_ADAPTIVE_MIN_SAMPLES must be at least 1, AX_ADAPTIVE_COOLDOWN at least 0 "
+                                 "and AX_ADAPTIVE_EXPLORE at least 2")
+            if not math.isfinite(self.btree_nodes_margin) or not 0 <= self.btree_nodes_margin <= 1:
+                raise ValueError("AX_BTREE_NODES_MARGIN must be between 0 and 1")
         shaped = (self.tree_temp != 1.0 or self.tree_branch_penalty != 0.0 or not self.tree_tail
                   or self.tree_lmax != 99)
         if shaped and not self.lattice:
@@ -391,6 +413,14 @@ def server_args_error(config: PluginConfig, server_args) -> str | None:
         if any((getattr(server_args, name, 1) or 1) != 1 for name in ("tp_size", "pp_size", "dp_size")):
             # The checkpoint write was validated on one rank holding every Gated-DeltaNet head.
             return "AX_SSM_POSITIONS with the radix cache supports one GPU (TP1, PP1 and DP1); add --disable-radix-cache"
+    if config.btree_nodes_adaptive and any((getattr(server_args, name, 1) or 1) != 1
+                                           for name in ("tp_size", "pp_size", "dp_size")):
+        # Each rank would time its own rounds and could verify another node count in the same step.
+        return "AX_BTREE_NODES_BY_BATCH=adaptive supports one GPU (TP1, PP1 and DP1)"
+    if config.btree_nodes_adaptive and getattr(server_args, "enable_pdmux", False):
+        # PD multiplexing replays decode graphs through one shared backend group; the 16-node runner
+        # needs an attention backend of its own, and the combination was not run.
+        return "AX_BTREE_NODES_BY_BATCH=adaptive does not support --enable-pdmux"
     # The worker drafts FC1_DRAFT_BLOCK tokens with FC1_TREE64=1, else --speculative-num-draft-tokens.
     block = config.draft_block if config.tree64 else getattr(server_args, "speculative_num_draft_tokens", None)
     if config.ssm_positions and not config.tree64 and block is not None:
@@ -468,7 +498,8 @@ def startup_config(environ=None, hooks_available=None):
 def unresolved_table_error(config: PluginConfig, environ: Mapping[str, str] | None = None) -> str | None:
     """After the launch defaults are resolved: AX_BTREE_NODES_BY_BATCH set, but no AX_BTREE came with it."""
     environ = os.environ if environ is None else environ
-    if (environ.get("AX_BTREE_NODES_BY_BATCH") or "").strip() and not config.btree_nodes_table:
+    if ((environ.get("AX_BTREE_NODES_BY_BATCH") or "").strip()
+            and not config.btree_nodes_table and not config.btree_nodes_adaptive):
         return ("AX_BTREE_NODES_BY_BATCH needs AX_BTREE and the fused kernels (FC1_FUSED=1, not "
                 "AX_BTREE_NATIVE); the launch defaults did not turn AX_BTREE on for this launch")
     return None
