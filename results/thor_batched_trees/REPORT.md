@@ -6,7 +6,7 @@ and measure the launch defaults that 0.6.4 adds for it (replay
 chain rounds, batched trees, and the ring verify kernels), the Triton
 attention default that 0.6.5 adds, the experimental tree size by batch
 that 0.6.6 adds, the measured tree size that 0.6.7 adds and the table that
-`main` takes as a launch default after 0.6.7 (run on November 29 and 30).
+0.7.0 takes as a launch default (run on November 29 and 30).
 
 | Item | Value |
 |---|---|
@@ -607,7 +607,7 @@ only). Four slots and other GPU families were not measured.
 
 ### The table `2:32,5:16` as the launch default
 
-`main` after 0.6.7 starts the Qwen3.8-27B NVFP4 tree server on SM110 with
+0.7.0 starts the Qwen3.8-27B NVFP4 tree server on SM110 with
 `AX_BTREE_NODES_BY_BATCH=2:32,5:16`: batches of five to eight requests take
 16-node trees, and one to four requests keep 32. The default applies where
 the launch takes Triton attention from the defaults (32-node trees, replay
@@ -656,6 +656,15 @@ together with a 95% interval over prompts:
   and 0 of 72 equal at six clients and 52, 9 and 0 of 72 at eight. No tree
   launch claims exact outputs. The teacher-forced check of 16-node batched
   trees is under [Tree size by batch](#tree-size-by-batch-ax_btree_nodes_by_batch-experimental).
+- The tree size of a round follows the number of requests in it, and that
+  number depends on when requests arrive and finish. Servers of the default
+  launch wrote the same outputs on 72 of 72 prompts of every workload at
+  one, two and four clients. At six and eight clients the three servers on
+  Thor-01 agreed on every output, the two on Thor-02 differed on 12 of 72
+  code outputs at six clients, and the 0.7.0 server below differed from
+  them on 40 of 72 math outputs at eight. With the table off, two servers
+  differed on at most 2 of 72 outputs of a workload at six and eight
+  clients.
 - The single servers measured +7.8% to +8.5% at eight clients and +4.6% to
   +5.2% at six.
 
@@ -740,12 +749,25 @@ defaults.
   equal on 47 of 48, largest probability gap 0.31). The node policy's unit
   tests, with the one that guards against a blocking read of the token
   sums, passed on the Thor GPU (26 tests).
-- With the table `2:32,5:16` from the launch defaults (`main` after
-  0.6.7), eight slots on Thor-02: the mixed and stress check passed (600
+- With the table `2:32,5:16` from the launch defaults (0.7.0), eight slots on Thor-02: the mixed and stress check passed (600
   requests, 0 errors, 61 aborts sent and 60 seen, references identical),
   and with the radix cache on 48 of 48 checkpoints were served at one, two
   and eight clients (first token equal on 46 of 48, largest probability
   gap 0.24).
+- The 0.7.0 code, default launch, eight slots, one server on Thor-02. The
+  launch log shows Triton attention and the table, both from the defaults.
+  Against the two default servers measured above it ran the same number of
+  rounds and wrote the same outputs on 72 of 72 prompts of every workload
+  at one, two and four clients, and its mean request time was within
+  −0.7% to +1.0% at every client count. At six clients its outputs equal
+  those of one of the two servers on 72 / 72 / 72 and of the other on
+  60 / 72 / 72; at eight they equal both on 72 / 32 / 72 (code / math /
+  chat) with the same number of rounds. Against the two servers with the
+  table off: +5.3% [+3.0, +7.6] at six clients and +7.6% [+5.3, +9.9] at
+  eight. The mixed and stress check passed (600 requests, 0 errors, 61
+  aborts sent and 60 seen, references identical), and with the radix
+  cache on 48 of 48 checkpoints were served (first token equal on 46 of
+  48, largest probability gap 0.24).
 - The default launch of the 0.6.7 code against three default servers of
   the 0.6.6 code, eight slots on Thor-02: the same greedy outputs and the
   same number of rounds on 24 of 24 prompts at one client and on 72 of 72
