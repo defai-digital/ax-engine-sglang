@@ -3,11 +3,12 @@
 import importlib.util
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang.ax_gdn_recurrent import one_row, replay, verify
-from ax_engine_sglang.config import PluginConfig
+from ax_engine_sglang.config import PluginConfig, server_args_error
 
 
 class RecurrentVerifyTests(unittest.TestCase):
@@ -16,6 +17,16 @@ class RecurrentVerifyTests(unittest.TestCase):
         self.assertTrue(PluginConfig.from_env(env).gdn_recurrent_verify)
         with self.assertRaisesRegex(ValueError, "requires FC1_FUSED=0"):
             PluginConfig.from_env({**env, "FC1_FUSED": "1"})
+
+    def test_capped_recurrent_verify_requires_pp1(self):
+        config = PluginConfig.from_env({
+            "AX_GDN_RECURRENT_VERIFY": "1", "AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8",
+        })
+        args = SimpleNamespace(disable_radix_cache=True, tp_size=1, pp_size=2, dp_size=1,
+                               speculative_num_draft_tokens=16)
+        self.assertIn("requires PP1", server_args_error(config, args))
+        args.pp_size = 1
+        self.assertIsNone(server_args_error(config, args))
 
     @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch is required for the tensor check")
     def test_replay_uses_parent_snapshots_and_skips_padding(self):

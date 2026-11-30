@@ -380,6 +380,9 @@ class PluginConfig:
 
 def server_args_error(config: PluginConfig, server_args) -> str | None:
     """Rules that need SGLang's server arguments (TreeSpec.handle_server_args and the doctor)."""
+    if config.ssm_positions and config.gdn_recurrent_verify and (getattr(server_args, "pp_size", 1) or 1) != 1:
+        # verify() collapses every request's snapshot rows into one; PP stable-row commits index them separately.
+        return "AX_SSM_POSITIONS with AX_GDN_RECURRENT_VERIFY requires PP1"
     if config.ssm_positions and not getattr(server_args, "disable_radix_cache", False):
         # The fused tree writes the radix cache's state checkpoints itself (fc1_fused.track_checkpoint);
         # the recurrent verify path has no checkpoint write under the cap.
