@@ -165,13 +165,56 @@ class VerifiedProfileTests(unittest.TestCase):
         with patch.dict(sys.modules, fake), patch.object(defaults, "plan", return_value=result), \
                 patch.object(defaults, "read_json", return_value=None), \
                 patch.object(defaults, "device_capability", return_value=RTX), \
-                patch.object(defaults, "describe", return_value=""), patch.dict("os.environ", {}, clear=False):
+                patch.object(defaults, "describe", return_value=""), \
+                patch.dict("os.environ", {"AX_BTREE_NODES_BY_BATCH": "", "AX_AUTO_DEFAULTS": ""}, clear=False):
             self.assertTrue(defaults.install())
             hooks["handle_moe_kernel_config"](SimpleNamespace(), lambda server_args: None)
         self.assertEqual(declared["cuda_graph_config"],
                          {"prefill": {"backend": "disabled"}, "decode": {"max_bs": 1}})
         self.assertTrue(declared["disable_prefill_cuda_graph"])
         self.assertEqual(built["prefill"]["backend"], "breakable")   # SGLang's record is replaced, not edited
+
+    def test_a_node_table_without_a_resolved_btree_is_refused_at_resolution(self):
+        # AX_BTREE_NODES_BY_BATCH may wait for AX_BTREE from the launch defaults (config.startup_config);
+        # once they are resolved, a launch whose defaults leave AX_BTREE off must not drop the table.
+        import os
+        import sys
+        from types import ModuleType
+        from unittest.mock import patch
+        from ax_engine_sglang import defaults
+        from ax_engine_sglang.config import get_config
+
+        def run(environ, env_written):
+            hooks = {}
+            fake = {name: ModuleType(name) for name in (
+                "sglang", "sglang.srt", "sglang.srt.arg_groups", "sglang.srt.arg_groups.overrides",
+                "sglang.srt.arg_groups.resolution_hooks")}
+            fake["sglang.srt.arg_groups.overrides"].declare_resolution = lambda server_args, source, **fields: None
+            fake["sglang.srt.arg_groups.resolution_hooks"].register_resolution_hook = (
+                lambda name: lambda hook: hooks.setdefault(name, hook))
+            result = defaults.Plan()
+            for name, value in env_written.items():
+                result.default_env({}, name, value, "test")
+            reached = []
+            with patch.dict(sys.modules, fake), patch.dict(os.environ, environ, clear=True), \
+                    patch.object(defaults, "plan", return_value=result), \
+                    patch.object(defaults, "read_json", return_value=None), \
+                    patch.object(defaults, "device_capability", return_value=RTX), \
+                    patch.object(defaults, "describe", return_value=""):
+                get_config.cache_clear()
+                self.addCleanup(get_config.cache_clear)
+                self.assertTrue(defaults.install())
+                hooks["handle_speculative_decoding"](SimpleNamespace(), reached.append)
+                return reached, get_config().btree_nodes_table
+
+        table = {"AX_TREE": "1", "AX_LATTICE": "1", "FC1_TREE64": "1", "FC1_BRANCH_PILOT": "1", "FC1_FUSED": "1",
+                 "FC1_TREE_N": "32", "AX_BTREE_NODES_BY_BATCH": "2:32,3:16"}
+        reached, nodes = run(table, {"AX_BTREE": "4"})
+        self.assertEqual((len(reached), nodes), (1, ((2, 32), (3, 16))))
+        with self.assertRaisesRegex(ValueError, "did not turn AX_BTREE on"):
+            run(table, {})
+        reached, nodes = run({name: value for name, value in table.items() if name != "AX_BTREE_NODES_BY_BATCH"}, {})
+        self.assertEqual((len(reached), nodes), (1, ()))
 
     def test_the_attention_default_is_declared_before_sglang_resolves_the_backend(self):
         # SGLang fills in the attention backend in handle_attention_backend_compatibility, before the steps
@@ -250,6 +293,17 @@ class DoctorTests(unittest.TestCase):
                  "--speculative-num-draft-tokens", "16"]
 
     CHAIN_ARGV = TREE_ARGV[:-1] + ["8"]
+
+    def test_doctor_refuses_a_node_table_the_launch_defaults_leave_without_btree(self):
+        # One slot: no AX_BTREE default, and the resolution hook refuses the launch.
+        table = {"AX_BTREE_NODES_BY_BATCH": "2:32,3:16"}
+        report = self.report(self.TREE_ARGV + ["--max-running-requests", "1"], table)
+        self.assertEqual(report["status"], "unsupported", report)
+        self.assertRegex(" ".join(report["errors"]), "did not turn AX_BTREE on")
+        # Four slots on SM120 with the replay settings: the defaults write AX_BTREE=4 and the table is taken.
+        replay = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        report = self.report(self.TREE_ARGV + ["--max-running-requests", "4"], {**table, **replay})
+        self.assertEqual((report["errors"], report["derived"]["env"]["AX_BTREE"]["value"]), ([], "4"), report)
 
     def test_a_tree_launch_is_supported_without_an_exact_output_claim(self):
         report = self.report(self.TREE_ARGV)

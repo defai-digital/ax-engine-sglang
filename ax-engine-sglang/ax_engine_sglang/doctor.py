@@ -14,7 +14,7 @@ from typing import Callable, Mapping
 
 from . import __version__
 from .compat import TESTED_SGLANG
-from .config import server_args_error, startup_config
+from .config import server_args_error, startup_config, unresolved_table_error
 from .defaults import (LaunchConfigError, Plan, _plan_gdn_chain_replay, device_capability, drafter_kind,
                        gdn_shape, is_nvfp4, is_qwen4_exp, plan, read_json, route_of)
 from .qualification import lookup, target_key
@@ -151,6 +151,10 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
     except ValueError as error:
         if not errors:   # a refused plan leaves its defaults unset; report the first cause only
             errors.append(str(error))
+    if config and not errors:   # the resolution hook refuses a node table that no AX_BTREE came with
+        error = unresolved_table_error(config, resolved)
+        if error:
+            errors.append(error)
     if config and algorithm == "FC1_DFLASH_TREE" and not errors:   # TreeSpec.handle_server_args
         resolved_args = SimpleNamespace(**{**vars(args), **{name: value for name, (value, _) in settings.args.items()}})
         if resolved_args.speculative_num_draft_tokens is None:

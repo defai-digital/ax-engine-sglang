@@ -56,7 +56,14 @@ def wait_for_server(base, model_path, timeout, pid):
 
 
 def read_rounds(path):
-    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    lines = path.read_text().split("\n") if path.exists() else [""]
+    unfinished = lines.pop()    # empty when the last line is complete
+    rows = [json.loads(line) for line in lines]
+    try:
+        rows.append(json.loads(unfinished)) if unfinished else None
+    except json.JSONDecodeError:
+        pass    # the server is still writing its last line
+    return rows
 
 
 def wait_for_rounds(path, predicate, description):
@@ -115,13 +122,18 @@ def main():
     )
     results["chain"]["rounds"] = len(chain)
 
+    if server_exited(args.server_pid):
+        raise AssertionError(f"server process {args.server_pid} exited during the checks")
+    with urllib.request.urlopen(args.base + "/health", timeout=30) as response:
+        if response.status != 200:
+            raise AssertionError(f"server is not healthy after the checks: {response.status}")
     log = args.server_log.read_text(errors="replace")
     failures = [marker for marker in ("Scheduler hit an exception", "Capture cuda graph failed",
                                       "illegal memory access") if marker in log]
     if failures:
         raise AssertionError(f"server log contains failures: {failures}")
     summary = {"server": {key: info.get(key) for key in (
-        "model_path", "speculative_algorithm", "attention_backend", "fp4_gemm_backend")},
+        "model_path", "speculative_algorithm", "attention_backend", "fp4_gemm_runner_backend")},
         "checks": results}
     args.summary.write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))

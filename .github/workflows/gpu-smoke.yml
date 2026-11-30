@@ -1,9 +1,9 @@
 name: GPU wheel smoke
 
+# Manual only: the job needs a self-hosted runner with the gpu and b200 or h200 labels, and a
+# scheduled run would wait in the queue while none is online.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 6 * * 1'
 
 permissions:
   contents: read

@@ -31,7 +31,8 @@ class DistributionTests(unittest.TestCase):
                     metadata = archive.read(metadata_name).decode()
                     self.assertIn("Requires-Dist: sglang==0.5.23\n", metadata)
                     self.assertIn("Requires-Dist: numpy\n", metadata)
-                    self.assertIn('Requires-Dist: flashinfer-cubin==0.6.13; platform_machine == "x86_64" and sys_platform == "linux"\n', metadata)
+                    # SGLang 0.5.23 pins FlashInfer 0.7.2, which ignores a cubin package of another version.
+                    self.assertNotIn("flashinfer-cubin", metadata)
                     dist_info = Path(metadata_name).parent
                     for license_file in ("LICENSE", "NOTICE", "licenses/FLASH_LINEAR_ATTENTION-LICENSE"):
                         self.assertIn((dist_info / "licenses" / license_file).as_posix(), files)

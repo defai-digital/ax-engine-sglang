@@ -132,6 +132,7 @@ def verify_branch(w, batch, tokens, prefix, positions, plan, cache2d, on_publish
         batch.spec_info = vi
         target = w.target_worker
         result = run_eagle_verify(batch, target_worker=target, req_to_token_pool=target.model_runner.req_to_token_pool, token_to_kv_pool_allocator=target.model_runner.token_to_kv_pool_allocator, plan_stream=None, plan_stream_ctx=nullcontext(), topk=2, num_draft_tokens=n, device=str(dev), metadata_ready_pre_pad=False, finalize_tree_path=True)
+        current_runtime().host_kv_len = None   # the drafter's append below plans with its own lengths
         if not use_lattice:
             last = result.accept_index.gather(1, (result.accept_lens.long() - 1)[:, None])
             pre1 = tree.gather(1, last.long()).flatten()

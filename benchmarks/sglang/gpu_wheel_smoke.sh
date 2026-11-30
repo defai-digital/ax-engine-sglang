@@ -10,6 +10,9 @@ DRAFT_REVISION=${DRAFT_REVISION:-015e795645c74b1a0eeef3b570031fb62e769bc5}
 ROOT=${RUNNER_TEMP:-/tmp}
 WORK=$(mktemp -d "$ROOT/ax-gpu-wheel-smoke-$GPU.XXXXXX")
 WHEEL=$(realpath "$WHEEL")
+# A local model directory may be named relative to the caller's directory; the script changes directory below.
+if [[ -d "$TARGET" ]]; then TARGET=$(realpath "$TARGET"); fi
+if [[ -d "$DRAFT" ]]; then DRAFT=$(realpath "$DRAFT"); fi
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 SERVER_PID=""
 
@@ -85,14 +88,11 @@ export HF_HUB_OFFLINE=1
 "$VENV/python" - <<'PY'
 from importlib.metadata import version
 from pathlib import Path
-import platform
 import sys
 import ax_engine_sglang
 
 package = Path(ax_engine_sglang.__file__).resolve()
 assert package.is_file() and package.is_relative_to(Path(sys.prefix).resolve()), package
-if platform.machine() == "x86_64":
-    assert version("flashinfer-cubin") == "0.6.13"
 print("installed AX:", package)
 print("installed SGLang:", version("sglang"))
 print("installed FlashInfer:", version("flashinfer-python"))

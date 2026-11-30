@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ax_engine_sglang.config import get_config, server_args_error, startup_config
+from ax_engine_sglang.config import get_config, server_args_error, startup_config, unresolved_table_error
 
 # The width-eight multi-user settings from the README, on the minimal launch command.
 CHAIN8 = {"AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8", "AX_CHAIN_DRAFT_WIDTHS": "8",
@@ -55,6 +55,44 @@ class StartupConfigTests(unittest.TestCase):
         self.assertTrue(provisional)
         self.assertTrue(config.fused)
         self.assertEqual(config.btree_nodes_table, ((2, 32), (3, 16)))
+
+    def test_dynamic_btree_nodes_wait_for_a_derived_btree(self):
+        # AX_BTREE can come from the GPU-derived launch defaults; the final configuration checks the table.
+        environ = {**CHAIN8, "AX_TREE": "1", "AX_BTREE_NODES_BY_BATCH": "2:32,3:16"}
+        config, provisional = startup_config(environ, hooks_available=True)
+        self.assertTrue(provisional)
+        self.assertEqual(config.btree_nodes_table, ())    # checked once the defaults are resolved
+        with self.assertRaisesRegex(ValueError, "needs AX_BTREE"):
+            startup_config({**environ, "AX_BTREE": "0"}, hooks_available=True)
+        with self.assertRaisesRegex(ValueError, "needs AX_BTREE"):
+            startup_config(environ, hooks_available=False)
+        with self.assertRaisesRegex(ValueError, "requests:nodes entries"):
+            startup_config({**environ, "AX_BTREE_NODES_BY_BATCH": "2-32"}, hooks_available=True)
+        with patch.dict(os.environ, environ, clear=True), \
+                patch("ax_engine_sglang.defaults.resolution_hooks_available", return_value=True):
+            get_config.cache_clear()
+            self.addCleanup(get_config.cache_clear)
+            self.assertTrue(startup_config()[1])
+            os.environ.update({"AX_LATTICE": "1", "AX_BTREE": "2", "FC1_TREE64": "1", "FC1_BRANCH_PILOT": "1",
+                               "FC1_FUSED": "1", "FC1_TREE_N": "32"})    # as the resolver writes them
+            get_config.cache_clear()
+            with self.assertRaisesRegex(ValueError, "ascend within AX_BTREE"):
+                get_config()
+            os.environ["AX_BTREE"] = "4"
+            get_config.cache_clear()
+            self.assertFalse(startup_config()[1])     # final: nothing left to the provisional defaults
+            self.assertEqual(get_config().btree_nodes_table, ((2, 32), (3, 16)))
+            self.assertIsNone(unresolved_table_error(get_config()))
+            # Launch defaults that leave AX_BTREE off (SM90, SM100, one slot): refused, not dropped.
+            del os.environ["AX_BTREE"]
+            get_config.cache_clear()
+            self.assertEqual(get_config().btree_nodes_table, ())
+            self.assertRegex(unresolved_table_error(get_config()), "did not turn AX_BTREE on")
+        # The table as the only setting waits too (the minimal launch names no tree setting).
+        config, provisional = startup_config({"AX_BTREE_NODES_BY_BATCH": "2:32,3:16"}, hooks_available=True)
+        self.assertTrue(provisional)
+        self.assertRegex(unresolved_table_error(config, {"AX_BTREE_NODES_BY_BATCH": "2:32,3:16"}), "needs AX_BTREE")
+        self.assertIsNone(unresolved_table_error(config, {}))
 
     def test_parity_alone_waits_for_its_defaults(self):
         config, provisional = startup_config({"AX_NVFP4_VERIFY_PARITY": "1"}, hooks_available=True)

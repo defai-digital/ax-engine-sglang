@@ -54,7 +54,7 @@ import time
 import torch
 
 from ax_engine_sglang.config import get_config
-from ax_engine_sglang.policy import RoundFeatures, WidthController, batch_bucket, btree_nodes, chain_width, use_btree, use_tree
+from ax_engine_sglang.policy import RoundFeatures, WidthController, batch_bucket, chain_width, round_nodes, use_btree, use_tree
 from ax_engine_sglang.runtime import activate_worker, current_runtime, runtime_statistics
 from ax_engine_sglang.compat import patch_attribute
 
@@ -309,10 +309,11 @@ def _install_main_only():
         main = not self.model_runner.is_draft_worker
         if main and _TREE:
             current_runtime().kind = "tree"
-            current_runtime().tree_nodes = _CONFIG.tree_nodes
+            current_runtime().tree_nodes = round_nodes(_CONFIG, 1)
             self._ax_main_tree = True
             self.capture_bs = [b for b in self.capture_bs if b <= _MAIN_BS]
             self.compile_bs = [b for b in (self.compile_bs or []) if b <= _MAIN_BS]
+            _check_single_graph(self)
         else:
             current_runtime().kind = "chain"           # stock capture input (plugin.tree_capture_info)
             current_runtime().tree_nodes = None
@@ -339,6 +340,14 @@ def _install_main_only():
     patch_attribute(R, '_ax_main_only', True)
 
 
+def _check_single_graph(runner):
+    """The fused one-request tree gets its buffers when the batch-1 graph is captured, and a single request
+    padded into a larger graph would replay a batched-tree round."""
+    if _MAIN_BS > 1 and _CONFIG.fused and 1 not in runner.capture_bs:
+        raise RuntimeError("ax-engine: AX_BTREE needs batch size 1 among the decode graph sizes "
+                           f"(this launch captures {list(runner.capture_bs)}): add 1 to --cuda-graph-bs-decode")
+
+
 def _install_shape_kind(R):
     """The main tree runner captures batch 1 as a tree round and batches 2..K with their selected
     batched-tree node count."""
@@ -356,8 +365,8 @@ def _install_shape_kind(R):
         previous = state.kind, state.tree_nodes
         previous_width = getattr(self, "captured_req_width", None)
         state.kind = "tree" if size == 1 else "btree"
-        state.tree_nodes = btree_nodes(_CONFIG, size)
-        if previous_width is not None:
+        state.tree_nodes = round_nodes(_CONFIG, size)
+        if previous_width is not None and state.tree_nodes is not None:
             self.captured_req_width = state.tree_nodes
         try:
             return original(self, size, *args, **kwargs)
@@ -406,8 +415,10 @@ def _install_graphs(W):
             self.capture_bs = [b for b in self.capture_bs if b <= _MAIN_BS]
             self.compile_bs = [b for b in (self.compile_bs or []) if b <= _MAIN_BS]
             self._ax_main_tree = _TREE
+            if _TREE:
+                _check_single_graph(self)
         current_runtime().kind = "tree" if main and _TREE else "chain"
-        current_runtime().tree_nodes = _CONFIG.tree_nodes if main and _TREE else None
+        current_runtime().tree_nodes = round_nodes(_CONFIG, 1) if main and _TREE else None
         try:
             return original_capture(self)
         finally:
@@ -673,12 +684,15 @@ def choose(w, batch, *, draft_features_ready):
         # "btree": one tree per request, on SGLang's native GDN tree verify (the fused tree
         # hooks serve one request and decline it)
         current_runtime().kind = "tree" if len(batch.reqs) == 1 else "btree"
-        current_runtime().tree_nodes = btree_nodes(_CONFIG, len(batch.reqs))
-        _set_req_width(w, current_runtime().tree_nodes)
+        runner = getattr(w.target_worker.model_runner, "decode_cuda_graph_runner", None)
+        nodes = round_nodes(_CONFIG, len(batch.reqs), getattr(runner, "capture_bs", None))
+        current_runtime().tree_nodes = nodes
+        if nodes is not None:
+            _set_req_width(w, nodes)
         current_runtime().stats[current_runtime().kind] += 1
         if current_runtime().kind == "btree":
             counts = current_runtime().stats["btree_nodes"]
-            counts[current_runtime().tree_nodes] = counts.get(current_runtime().tree_nodes, 0) + 1
+            counts[nodes or _CONFIG.tree_nodes] = counts.get(nodes or _CONFIG.tree_nodes, 0) + 1
     else:
         current_runtime().kind = "chain"
         current_runtime().tree_nodes = None

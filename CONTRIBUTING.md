@@ -103,10 +103,12 @@ GPU=b200 WHEEL="$PWD/dist/ax_engine_sglang-0.6.5-py3-none-any.whl" bash benchmar
 ```
 
 Use `GPU=h200` on an H200. The check downloads the pinned Qwen3.8 target and
-drafter unless `TARGET` and `DRAFT` name local model directories. The scheduled
-and release GPU workflows require self-hosted runners with the `gpu` and
-matching `b200` or `h200` labels. Cold JIT compilation can make the first
-server start substantially slower.
+drafter unless `TARGET` and `DRAFT` name local model directories. The `GPU
+wheel smoke` workflow and the release workflow's `gpu_smoke` input run the
+same check on self-hosted runners with the `gpu` and matching `b200` or `h200`
+labels; both are started by hand, and a release without `gpu_smoke` publishes
+after the CPU suite and wheel checks alone. Cold JIT compilation can make the
+first server start substantially slower.
 
 ## License
 

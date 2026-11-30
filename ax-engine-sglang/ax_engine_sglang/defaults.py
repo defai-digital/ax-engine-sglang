@@ -988,7 +988,7 @@ def install():
         from sglang.srt.arg_groups.resolution_hooks import register_resolution_hook
     except ImportError:   # SGLang 0.5.22: no resolution hooks; explicit settings only
         return False
-    from .config import get_config
+    from .config import get_config, unresolved_table_error
 
     def declare(server_args, source, **fields):
         # SGLang builds cuda_graph_config from the graph flags before these hooks run, so a flag
@@ -1011,6 +1011,9 @@ def install():
         # The plugin may have loaded with a provisional configuration (config.startup_config);
         # read the resolved environment from here on, even when resolution wrote nothing.
         get_config.cache_clear()
+        error = unresolved_table_error(get_config())
+        if error:
+            raise ValueError(error)
         previous(server_args)
 
     def attention_hook(server_args, previous):

@@ -211,6 +211,25 @@ class ConfigTests(unittest.TestCase):
             PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1",
                                    "AX_BTREE": "0", "AX_BTREE_NODES_BY_BATCH": "2:32,3:16"})
 
+    def test_round_nodes_follow_the_replayed_graph(self):
+        from ax_engine_sglang.config import PluginConfig
+        from ax_engine_sglang.policy import graph_batch, round_nodes
+        self.assertEqual([graph_batch([1, 2, 4, 8], requests) for requests in (1, 2, 3, 4, 5, 8, 9)],
+                         [1, 2, 4, 4, 8, 8, 9])
+        self.assertEqual(graph_batch(None, 3), 3)
+        table = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1",
+                                      "AX_BTREE_NODES_BY_BATCH": "2:32,4:16"})
+        # Three requests replay the graph captured for four, which holds 16-node trees.
+        self.assertEqual([round_nodes(table, requests, [1, 2, 4]) for requests in (1, 2, 3, 4)], [32, 32, 16, 16])
+        self.assertEqual([round_nodes(table, requests, [1, 2, 3, 4]) for requests in (1, 2, 3, 4)],
+                         [32, 32, 32, 16])
+        self.assertEqual([round_nodes(table, requests) for requests in (1, 2, 3, 4)], [32, 32, 32, 16])
+        small = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1",
+                                      "AX_BTREE_NODES_BY_BATCH": "2:16"})
+        self.assertEqual(round_nodes(small, 1, [2, 4]), 32)    # one request: the FC1_TREE_N tree
+        fixed = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1"})
+        self.assertEqual([round_nodes(fixed, requests, [1, 2, 4]) for requests in (1, 2, 3)], [None, None, None])
+
     def test_policy(self):
         from ax_engine_sglang.config import PluginConfig
         from ax_engine_sglang.policy import RoundFeatures, use_btree, use_tree
@@ -278,6 +297,45 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(runner.captured_req_width, 16)
         self.chain._restore_req_width(worker)
         self.assertEqual(runner.captured_req_width, 32)
+        # A table step between two captured sizes: the round takes the node count of the graph it replays.
+        stepped = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1",
+                                        "AX_BTREE_NODES_BY_BATCH": "2:32,4:16"})
+        runner.capture_bs = [1, 2, 4]
+        with patch.object(self.chain, "_CONFIG", stepped):
+            self.assertEqual(self.chain.choose(worker, self.batch(3), draft_features_ready=True), "btree")
+            self.assertEqual((self.chain.current_runtime().tree_nodes, runner.captured_req_width), (16, 16))
+            # The next round starts from the runner's own width (begin_round restores it).
+            worker.block_size = 16
+            self.chain.begin_round(worker)
+            self.assertEqual(runner.captured_req_width, 32)
+            self.assertEqual(self.chain.choose(worker, self.batch(1), draft_features_ready=True), "tree")
+            self.assertEqual((self.chain.current_runtime().tree_nodes, runner.captured_req_width), (32, 32))
+        self.chain._restore_req_width(worker)
+        self.assertEqual(runner.captured_req_width, 32)
+
+    def test_fused_batched_trees_need_the_batch_one_graph(self):
+        from ax_engine_sglang.config import PluginConfig
+        fused = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1"})
+        with patch.object(self.chain, "_CONFIG", fused), patch.object(self.chain, "_MAIN_BS", 4):
+            self.chain._check_single_graph(SimpleNamespace(capture_bs=[1, 2, 4]))
+            with self.assertRaisesRegex(RuntimeError, r"batch size 1 among the decode graph sizes .*\[2, 4\]"):
+                self.chain._check_single_graph(SimpleNamespace(capture_bs=[2, 4]))
+        with patch.object(self.chain, "_CONFIG", fused), patch.object(self.chain, "_MAIN_BS", 1):
+            self.chain._check_single_graph(SimpleNamespace(capture_bs=[2, 4]))    # no batched trees
+
+    def test_choose_without_the_table_leaves_the_node_count_to_the_hooks(self):
+        from ax_engine_sglang.config import PluginConfig
+        config = PluginConfig.from_env({**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1"})
+        runner = SimpleNamespace(captured_req_width=32, capture_bs=[1, 2, 4])
+        worker = SimpleNamespace(target_worker=SimpleNamespace(
+            model_runner=SimpleNamespace(attn_backend=None, decode_cuda_graph_runner=runner)))
+        with patch.object(self.chain, "_CONFIG", config):
+            for requests, kind in ((1, "tree"), (3, "btree")):
+                self.assertEqual(self.chain.choose(worker, self.batch(requests), draft_features_ready=True), kind)
+                self.assertIsNone(self.chain.current_runtime().tree_nodes)
+                self.assertIsNone(getattr(worker, "_ax_live_req_width", None))
+        self.assertEqual(runner.captured_req_width, 32)
+        self.assertEqual(self.chain.current_runtime().stats["btree_nodes"], {32: 1})
 
     def test_capture_kind_per_shape(self):
         from ax_engine_sglang.config import PluginConfig

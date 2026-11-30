@@ -42,6 +42,10 @@ class VerifyStateTests(unittest.TestCase):
         self.modules["ax_fast"].mode = lambda batch: "dedupe"
         self.modules["ax_fast"].plan_lens_cpu = lambda batch, prefix, mode: prefix.detach().cpu()
         self.enterContext(patch.dict(sys.modules, self.modules))
+        # The module reads FC1_* and AX_* switches when it is loaded; a GPU host's shell may carry them.
+        import os
+        self.enterContext(patch.dict(os.environ, {name: value for name, value in os.environ.items()
+                                                  if not name.startswith(("FC1_", "AX_"))}, clear=True))
         spec = importlib.util.spec_from_file_location(
             "fc1_branch64_state_test", PACKAGE / "ax_engine_sglang/fc1_branch64.py")
         self.branch = importlib.util.module_from_spec(spec)

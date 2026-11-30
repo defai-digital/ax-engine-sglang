@@ -34,6 +34,24 @@ def btree_nodes(config: PluginConfig, requests: int) -> int:
     return next(nodes for first, nodes in reversed(config.btree_nodes_table) if first <= requests)
 
 
+def graph_batch(captured, requests: int) -> int:
+    """The batch size of the graph SGLang replays for this many requests: the smallest captured size
+    that holds them. AX_BTREE_NODES_BY_BATCH reads its table at that size, so a step that falls between
+    two captured sizes cannot send a round to a graph captured for another node count."""
+    sizes = [size for size in (captured or ()) if size >= requests]
+    return min(sizes) if sizes else requests
+
+
+def round_nodes(config: PluginConfig, requests: int, captured=None) -> int | None:
+    """Node count the hooks follow in a tree round under AX_BTREE_NODES_BY_BATCH. None without the table:
+    every hook then keeps FC1_TREE_N and the runner's own request width, as before the option existed."""
+    if not config.btree_nodes_table:
+        return None
+    if requests <= 1:    # the one-request tree is built with FC1_TREE_N nodes whatever the graph sizes are
+        return config.tree_nodes
+    return btree_nodes(config, graph_batch(captured, requests))
+
+
 def chain_width(config: PluginConfig, block: int, round_index: int, requests: int = 1) -> int:
     if config.chain_width_table:
         # AX_CHAIN_WIDTH_BY_BATCH: the last entry whose first batch size is not above this round's.

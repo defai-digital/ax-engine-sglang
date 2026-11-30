@@ -452,11 +452,26 @@ def startup_config(environ=None, hooks_available=None):
         if not hooks_available or environ.get("AX_AUTO_DEFAULTS", "1") == "0":
             raise
         tree = PluginConfig.from_env(environ, validate=False).tree_requested
-        if not tree and not parity_requested(environ):
-            raise
         merged = {**env_defaults(environ, tree),
                   **{name: value for name, value in environ.items() if value != ""}}
+        # AX_BTREE, and the lattice it needs, may come from the model- and GPU-derived launch defaults,
+        # which are not known yet. The table was parsed above; it is left out here and
+        # unresolved_table_error() refuses the launch if the resolved settings still do not take it.
+        waiting = bool(merged.get("AX_BTREE_NODES_BY_BATCH")) and not merged.get("AX_BTREE")
+        if not tree and not parity_requested(environ) and not waiting:
+            raise
+        if waiting:
+            del merged["AX_BTREE_NODES_BY_BATCH"]
         return PluginConfig.from_env(merged), True
+
+
+def unresolved_table_error(config: PluginConfig, environ: Mapping[str, str] | None = None) -> str | None:
+    """After the launch defaults are resolved: AX_BTREE_NODES_BY_BATCH set, but no AX_BTREE came with it."""
+    environ = os.environ if environ is None else environ
+    if (environ.get("AX_BTREE_NODES_BY_BATCH") or "").strip() and not config.btree_nodes_table:
+        return ("AX_BTREE_NODES_BY_BATCH needs AX_BTREE and the fused kernels (FC1_FUSED=1, not "
+                "AX_BTREE_NATIVE); the launch defaults did not turn AX_BTREE on for this launch")
+    return None
 
 
 @lru_cache(maxsize=1)
