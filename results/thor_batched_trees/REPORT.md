@@ -389,10 +389,220 @@ The table is static: it is read at launch and does not look at acceptance
 or round time. The code and chat rows at four clients point the other way
 from each other, which a table keyed on batch size alone cannot follow.
 
-Other tables, four slots and other GPU families were not measured, and the
-[teacher-forced check](#teacher-forced-check) was not run with the table,
-so nothing here says how closely the 16-node batched trees follow the
-target.
+The [teacher-forced check](#teacher-forced-check) was repeated for the
+table on Thor-02 at `e5d326f`: 40 prompts per family, 128 tokens, with four
+and with eight clients (15,360 tokens per cell), scored by a plain SGLang
+server under each attention backend. The share of tokens the reference
+ranks more than 0.5 nats below its own choice:
+
+| Outputs | Triton reference | FlashInfer reference |
+|---|---:|---:|
+| Table `2:32,3:16`: 16 nodes per request | 1.20 / 1.04% | 1.31 / 1.22% |
+| Default launch: 32 nodes per request | 1.14 / 1.13% | 1.12 / 1.43% |
+| Stock SGLang DFlash2 chain 8, Triton attention | 1.14 / 1.22% | 1.37 / 1.46% |
+| Plain decoding, Triton attention | 1.24% | 1.37% |
+
+Cells are four clients / eight clients; plain decoding ran with eight
+clients only. The 16-node rounds score inside the range of the default
+launch, the stock chain and plain decoding in all four cells: above the
+default launch at four clients (by 0.06 and 0.19 points) and below it at
+eight. All mismatches, near-ties included, were 2.7–3.4% in every cell,
+and the table launch had 22–25 tokens with a regret over 2 nats against
+28–33 for the default launch and 27–32 for the stock chain. By workload the
+cells hold 5,120 tokens and move more: chat 1.86–2.42% for the table,
+1.89–2.77% for the default launch and 2.01–2.73% for the stock chain.
+
+### 16 nodes at every batch size
+
+`AX_BTREE_NODES_BY_BATCH=2:16` gives every batched round 16 nodes per
+request. One server on each Thor against that host's default servers,
+eight slots, a development build with the 0.6.6 table code; 24 prompts per
+workload at four and eight clients and 8 at two:
+
+| Clients | Host | Code | Math | Chat | The three workloads together |
+|---:|---|---:|---:|---:|---:|
+| 2 | Thor-01 | +7.2% [+3.0, +12.6] | −5.0% [−10.4, +0.3] | −6.3% [−12.6, +0.8] | −2.9% [−7.2, +1.5] |
+| 2 | Thor-02 | +8.6% [+4.2, +13.9] | −1.5% [−6.0, +2.5] | −5.3% [−11.8, +1.9] | −1.1% [−5.3, +3.3] |
+| 4 | Thor-01 | +11.7% [+3.4, +23.2] | +3.4% [−1.3, +8.4] | −4.4% [−7.6, −1.1] | +1.4% [−1.9, +5.2] |
+| 4 | Thor-02 | +12.3% [+3.9, +23.9] | +3.5% [−1.3, +8.5] | −3.9% [−7.1, −0.7] | +1.8% [−1.5, +5.7] |
+| 8 | Thor-01 | +7.7% [+2.9, +13.4] | +3.7% [+0.3, +7.6] | +5.1% [+0.6, +9.8] | +5.3% [+2.6, +8.2] |
+| 8 | Thor-02 | +12.7% [+6.5, +20.2] | +3.7% [+0.3, +7.5] | +5.3% [+0.7, +10.0] | +6.6% [+3.7, +9.8] |
+
+A 16-node round is 6–7% shorter than a 32-node round at two clients
+(116.6 / 116.5 / 113.8 ms against 108.5 / 109.3 / 107.2 ms on Thor-01), 5–10%
+at four and 14–16% at eight, and math and chat need 8–16% more rounds at
+every client count. Only eight clients gain on all three workloads.
+
+The code rows at two and four clients are not a tree-size effect alone.
+The 16-node tree is the best 15 nodes of the 32-node tree
+(`test_the_small_tree_is_the_best_nodes_of_the_large_tree`), so on the same
+text it cannot commit more tokens in a round. At four clients the 16-node
+launch still needed 7.1% fewer rounds on code (339 against 315): 14 of 24
+outputs equal those of the default launch, and the other ten are different
+code that took fewer rounds to write. The intervals on those rows are the
+widest in the table.
+
+### A table that keeps 32 nodes up to four requests
+
+`AX_BTREE_NODES_BY_BATCH=2:32,5:16` changes only rounds of five to eight
+requests. Two servers against two default servers on Thor-02, started in
+turn, eight slots, the same development build:
+
+| Clients | Code | Math | Chat | The three workloads together |
+|---:|---:|---:|---:|---:|
+| 1 | −1.0% [−1.6, −0.4] | −1.0% [−1.5, −0.5] | −1.1% [−1.4, −0.8] | −1.1% [−1.3, −0.8] |
+| 2 | −0.3% [−0.6, −0.0] | −0.4% [−0.6, −0.1] | −0.2% [−0.4, +0.0] | −0.3% [−0.4, −0.1] |
+| 4 | −0.1% [−0.3, +0.0] | +0.2% [−0.0, +0.5] | +0.1% [−0.0, +0.2] | +0.1% [−0.0, +0.2] |
+| 6 | +12.6% [+9.1, +16.5] | +4.1% [−0.4, +8.8] | +2.7% [−0.1, +5.7] | +5.4% [+3.1, +7.8] |
+| 8 | +13.7% [+9.5, +18.2] | +3.8% [+0.5, +7.6] | +6.0% [+1.9, +10.1] | +7.2% [+4.7, +9.9] |
+
+At one, two and four clients the rounds and the outputs are those of the
+default launch (8 of 8, 24 of 24 and 24 of 24 on every workload). At six
+clients a round took 142.2 / 145.4 / 136.3 ms against 159.3 / 167.5 /
+156.7 ms, with −0.9% / +10.7% / +12.4% rounds; at eight 151.5 / 158.1 /
+150.5 ms against 176.9 / 187.6 / 174.2 ms, with +0.3% / +15.5% / +9.5%.
+Outputs equal those of the default launch on 16, 5 and 0 of 24 at six
+clients and 17, 3 and 0 of 24 at eight.
+
+With 72 prompts per workload on Thor-01 (one server each, the build with
+the read below removed): +0.1% [+0.1, +0.2] at two clients, +0.3%
+[+0.3, +0.3] at four, both with 72 of 72 outputs equal on every workload,
+and +8.7% [+6.5, +11.1] at eight (+10.8% / +5.7% / +9.5%).
+
+### A tensor read in every round of the table launches
+
+The 0.6.6 table code read one GPU tensor on the host in every tree round
+(`ax_btree_graph.select_metadata_buffers`), which makes the host wait for
+the GPU work queued so far. It now reads the tensor once per buffer. With
+the read, five table servers measured −1.6% to +0.2% against their default
+servers at one client, on identical rounds; without it two measured +1.2%
+and +1.7% at one client and +0.6% and +1.8% at two. Servers of one launch
+differ by 1.0–1.6% here, so the table is level with the default launch at
+one and two clients; the earlier rows were not re-measured.
+
+### Tree size from measurements (`AX_BTREE_NODES_BY_BATCH=adaptive`)
+
+`main` after 0.6.6 adds a setting that derives the table while the server
+runs. It is experimental and off by default. For each batch-size group (two
+requests, three to four, five to eight) it runs the batched trees at 32
+nodes on the main graph runner or at 16 on a private one (0.39–0.44 GB at
+eight slots), whichever commits more tokens per second:
+
+- The 16-node tree is the best 15 nodes of the 32-node tree, so a 32-node
+  round also gives the tokens a 16-node round would have committed: the
+  accepted path up to its first node outside the best 15. The share kept
+  needs no 16-node round. The sums reach the host through a non-blocking
+  copy: a first version read them on the host in every round, which made
+  the host wait for the GPU, lengthened the 32-node rounds by 3.6–4.2% and
+  made 16 nodes look better than it is.
+- The round time of the other node count comes from probes of four rounds
+  in a row, as a ratio to the current node count's last rounds at the same
+  batch size.
+- The gain of 16 nodes is the share kept divided by the round-time ratio.
+  A group moves to 16 nodes when the gain less two standard errors exceeds
+  1.03, and back when the gain is below 1/1.03.
+
+What a per-round trace of the adaptive servers showed, eight slots, both
+hosts:
+
+| Requests in the round | 32 nodes | 16 nodes | Ratio |
+|---:|---:|---:|---:|
+| 2 | 113.4–115.8 ms | 105.5–107.5 ms | 1.07–1.08 |
+| 4 | 130.8–133.6 ms | 117.3–119.7 ms | 1.11–1.12 |
+| 8 | 168.2–170.0 ms | 140.2–142.7 ms | 1.19–1.20 |
+
+- Rounds at one node count and batch size differ by 0.5–1.0% (standard
+  deviation over the median).
+- The time the host measures for a round is the GPU work of the round
+  before it: the first interval after a change of node count is the other
+  node count's round time, so a round is timed only when the round before
+  it ran the same node count and batch size.
+- In about one round in 200 the host waits for the GPU once more. That
+  interval is about 1.8 round times and the next about 0.2 (303 ms and
+  33 ms where a round takes 167 ms). A filter that drops only the long one
+  or only the short one biases the ratio by several percent, more than the
+  margin. A round time now counts only when it agrees within 10% with the
+  round before it.
+- The share kept was 0.88–0.95 by workload and scatters far more than the
+  round time, so it carries most of the standard error of the gain
+  (0.9–2.4% at the end of a run).
+
+At the end of a run the servers had measured a gain of 16 nodes of
+0.97–0.99 for two requests, 1.02–1.05 for three to four and 1.06–1.09 for
+five to eight.
+
+Mean request time against the two default servers of the same host, 72
+prompts per workload, eight slots, the three workloads together. The two
+default servers differ by +0.1% / −0.1% / −0.3% on Thor-02 and by −0.9% /
+−0.7% / −0.6% on Thor-01 at two, four and eight clients. One figure per
+server; the pooled rows have a 95% interval over prompts.
+
+| Host | Launch | 2 clients | 4 clients | 8 clients |
+|---|---|---:|---:|---:|
+| Thor-02 | table `2:32,5:16`, two servers | +0.1%, +0.3% | +0.5%, +0.6% | +7.3%, +8.3% |
+| Thor-02 | adaptive, three servers before the last changes | −2.2%, −0.1%, +0.4% | +0.8%, +3.4%, +2.5% | +5.4%, +7.2%, +7.1% |
+| Thor-02 | adaptive as merged, two servers | −0.9%, +0.3% | +1.7%, +2.0% | +5.7%, +7.3% |
+| Thor-02 | the five adaptive servers | −0.5% [−0.9, −0.2] | +2.1% [+0.2, +4.1] | +6.5% [+4.7, +8.4] |
+| Thor-01 | table `2:32,5:16`, one server | −0.4% | −0.5% | +7.5% |
+| Thor-01 | adaptive, two servers before the last changes | −1.0%, −2.5% | +1.8%, +1.7% | +6.7%, +6.6% |
+| Thor-01 | adaptive as merged, one server | −1.6% | +1.9% | +6.0% |
+| Thor-01 | the three adaptive servers | −1.7% [−2.4, −1.1] | +1.8% [−0.0, +3.7] | +6.4% [+4.6, +8.2] |
+
+The last changes are how a finished probe and the spread of the share kept
+are counted, and counting tokens in part of a settled group's rounds. They
+came from code review and do not change the rule above.
+
+- All eight servers made the same decisions. The two-request group stayed
+  on 32 nodes (gain 0.97–0.99 at the end of a run), and the other two
+  groups moved to 16 nodes once. In the five servers that wrote a per-round
+  trace, the group of five to eight moved after 86–94 of its rounds and the
+  group of three to four after 228–244 of its rounds.
+- Eight clients: +6.5% and +6.4%, about one point behind the table. The
+  group runs 32 nodes until it has measured both sizes, and four rounds in
+  every 32 to 34 after that.
+- Four clients: +2.1% and +1.8%, where the table keeps 32 nodes. The gain
+  the servers measured for this group after the move was 1.02–1.05.
+- Two clients: −2.5% to +0.4% by server, −0.5% and −1.7% by host. The
+  group keeps 32 nodes, so the setting only measures here, and measuring
+  costs. On prompts whose output equalled the default launch's (168–201 of
+  216) the servers measured −1.8% to +0.4%, on the others −5.4% to +1.1%.
+  Probes ran 16 nodes in 3.5–5.2% of the group's rounds in the second half
+  of a run. Counting the tokens of a round takes 0.4 ms of host time,
+  measured apart from a server. The 32-node rounds of two requests took
+  113.7, 114.2 and 115.8 ms in three servers of one build on Thor-02:
+  servers of one build differ by more than probes and counting cost, and
+  what sets that was not found.
+- Outputs follow the node count of each round, probes included: at two
+  clients 15–48 of 216 outputs differed from the first default server's,
+  at four and eight 150–160 of 216.
+
+Two servers on Thor-01 ran a build that counted tokens in one round of
+eight before a group had settled. Their group of three to four stayed on
+32 nodes (gain 1.05 with a standard error of 1.5%), and they measured
+−0.9% and −0.6% at two clients, +0.7% and +1.1% at four and +6.2% and
++7.1% at eight. The merged code counts every round until a group has
+settled on 32 nodes.
+
+Earlier rules did not decide the same way twice. Of six servers, one never
+moved the group of five to eight (+0.2% at eight clients), two moved it
+after more than 500 of its rounds (+3.1% and +1.5%), and two moved the
+two-request group to 16 nodes (−0.9% and −1.3% at two clients). Those
+rules dropped long round times but kept the short ones that follow them,
+counted each round of a probe as a sample, or switched when the estimate
+crossed the margin. A simulation with the round-time scatter and the rate
+of long rounds measured here gives the present rule no switch in 200 runs
+at a true gain of 0.96 and 0.99, a switch in all 200 at 1.03 and above
+(the median run after 84–465 rounds), and a switch in 12% of runs at 1.016.
+
+A server as merged that saw one and two clients only, against a default
+server started after it on Thor-02 (24 prompts per workload): +0.2%
+[+0.1, +0.2] at one client, with the rounds and outputs of the default
+launch on 24 of 24, and +0.7% [+0.1, +1.6] at two clients with 69 of 72
+outputs equal. Its two-request group stayed on 32 nodes (gain 0.98 after
+17 probes).
+
+A workload that changes while the server runs was not measured (simulation
+only). Four slots and other GPU families were not measured.
 
 ## `main` against the release batched-tree code
 
@@ -452,6 +662,14 @@ defaults.
   identical), and with the radix cache on 48 of 48 checkpoints were served
   at one, two and eight clients (first token equal on 46 of 48, largest
   probability gap 0.20).
+- With `AX_BTREE_NODES_BY_BATCH=adaptive` as merged, eight slots on
+  Thor-01: the mixed and stress check passed (600 requests, 0 errors, 61
+  aborts sent and 60 seen, references identical; the group of five to
+  eight ran 16 nodes after one switch), and with the radix cache on 48 of
+  48 checkpoints were served at one, two and eight clients (first token
+  equal on 47 of 48, largest probability gap 0.31). The node policy's unit
+  tests, with the one that guards against a blocking read of the token
+  sums, passed on the Thor GPU (26 tests).
 
 ## Not made a default on SM110
 

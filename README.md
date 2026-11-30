@@ -109,15 +109,16 @@ than drafting and verification add.
 
 On the dense Qwen tree server every decode round is a tree, a set of
 batched trees or a chain. Fixed rules pick the shape and one launch setting
-picks the tree size. The other rows are optional and off by default.
-Nothing chooses the tree size from runtime measurements: the only measured
-policy covers chain widths.
+picks the tree size. The other rows are optional and off by default. Two
+of them decide from what the server measures: one for the size of batched
+trees and one for chain widths. They cannot run together.
 
 | Decision | Set by | Status |
 |---|---|---|
 | Shape of the round | Fixed rules. One eligible greedy request gets a tree. With `AX_BTREE=K`, a batch of 2 to K greedy requests gets one tree per request in one target pass. Every other batch gets a chain round | launch default; `AX_BTREE` is on by default on SM110 and SM120 |
 | Tree size | `FC1_TREE_N`: 16, 32 or 64 nodes, one value for the whole launch | launch default of 32, the size in the serving tables. 16 and 64 are supported and were measured; 32 stayed the default |
-| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | experimental, off by default, since 0.6.6. Measured on one Jetson Thor only |
+| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | experimental, off by default, since 0.6.6. Measured on Jetson Thor only |
+| Tree size from measurements | `AX_BTREE_NODES_BY_BATCH=adaptive`: each batch-size group (2, 3 to 4, 5 to 8 requests) runs its batched trees at 16 or 32 nodes, whichever commits more tokens per second. A 32-node round also counts what a 16-node tree would have committed, and short probes time the other size. The one-request tree keeps `FC1_TREE_N` | experimental, off by default, on `main` after 0.6.6. Measured on Jetson Thor only, eight slots, two hosts: +6.5% and +6.4% mean request time at eight clients (the table `2:32,5:16`: +7.3% to +8.3%), +2.1% and +1.8% at four, −0.5% and −1.7% at two, where it keeps 32 nodes and pays for measuring |
 | Chain width by batch size | `AX_CHAIN_WIDTH_BY_BATCH`: a static table of `requests:width` entries | experimental, off by default. Measured on RTX PRO 6000 |
 | Chain width from measurements | `AX_POLICY_MODE=adaptive`: chooses each chain round's width from the accepted tokens and round time it measures, per batch-size group. It does not choose the tree size, and it cannot run with GDN replay, which the tree servers on SM100, SM110 and SM120 use by default | experimental, off by default |
 | MTP draft length on Flash Next | SGLang's own `--speculative-adaptive`, which picks the draft length from observed acceptance; the add-on supplies the wider QSA ring that longer drafts need | SGLang feature, measured with the add-on on Jetson Thor |
@@ -598,10 +599,14 @@ ranked more than 0.5 nats lower on 1.01–1.43% of tokens, against
 decoding.
 [Teacher-forced check](results/thor_batched_trees/REPORT.md#teacher-forced-check)
 
-The experimental `AX_BTREE_NODES_BY_BATCH` table has not had that check.
-With it the node count follows the number of requests in a round, so
-greedy outputs also depend on which requests share a round: at four and
-eight clients 17 and 20 of 72 outputs equalled those of the 32-node launch.
+The experimental `AX_BTREE_NODES_BY_BATCH` table had the same check at
+four and eight clients: 1.04–1.31% with 16 nodes per request, against
+1.12–1.43% for the default launch and 1.14–1.46% for the stock chain in
+that run. With the table the node count follows the number of requests in
+a round, so greedy outputs also depend on which requests share a round: at
+four and eight clients 17 and 20 of 72 outputs equalled those of the
+32-node launch.
+[Tree size by batch](results/thor_batched_trees/REPORT.md#tree-size-by-batch-ax_btree_nodes_by_batch-experimental)
 
 ## Repository
 

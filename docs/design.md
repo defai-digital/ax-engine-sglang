@@ -37,9 +37,23 @@ chat), so SM90 and SM100 keep chain rounds for grouped requests.
 These choices are fixed rules and launch settings. The tree size
 (`FC1_TREE_N`: 16, 32 or 64 nodes) is one value per launch.
 `AX_BTREE_NODES_BY_BATCH` and `AX_CHAIN_WIDTH_BY_BATCH` are static tables
-by batch size. Only `AX_POLICY_MODE=adaptive` decides from what the server
-measures, and it covers chain widths, not the tree size. All three are
-experimental and off by default.
+by batch size. Two settings decide from what the server measures:
+`AX_POLICY_MODE=adaptive` for chain widths, and
+`AX_BTREE_NODES_BY_BATCH=adaptive` for 16 or 32 nodes in batched trees. All
+four are experimental and off by default.
+
+The measured tree size rests on one property: the 16-node tree is the best
+15 nodes of the 32-node tree, so a 32-node round also tells how many tokens
+a 16-node round would have committed. The policy compares that share with
+the round-time ratio of the two sizes, which it gets from short probes
+under the same load, per batch-size group. On Jetson Thor it kept two
+requests on 32 nodes and moved the groups of three to four and of five to
+eight requests to 16. At eight clients it was about one point behind the
+best static table measured there (+6.5% against +7.3% to +8.3%), and at
+two clients it cost 0.5–1.7%: the price of probing where the larger tree
+is right. It finds a table at run time and does not beat one that is
+known.
+[Jetson Thor](../results/thor_batched_trees/REPORT.md#tree-size-from-measurements-ax_btree_nodes_by_batchadaptive)
 [How a round is chosen](../README.md#how-a-round-is-chosen)
 
 On an RTX PRO 6000 Workstation Edition with those SM120 defaults, the
