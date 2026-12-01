@@ -140,6 +140,10 @@ def _install_tree():
 
 
 def _install_tree_hooks(config):
+    if config.lattice:
+        from sglang.srt.models import dflash
+        from .tendem import enable_tendem_quantization
+        enable_tendem_quantization(getattr(dflash, "DFlash2DraftModel", None))
     if config.dflash_joint_sampling:
         from . import ax_dflash_sampling
         ax_dflash_sampling.install()
