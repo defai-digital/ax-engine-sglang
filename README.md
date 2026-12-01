@@ -428,7 +428,25 @@ memory; batched trees are +11.2 / +5.7 / −0.9% at two clients and −5.9 /
 
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
-The Tendem cross-engine study uses one Workstation Edition GPU and the same 24 prompts for each server. Across two launches with the BF16 drafter, AX served 47.8 / 122.5 output tok/s at one / four clients and stock vLLM served 46.5 / 106.5. AX led at four clients on both launches. The single-client ranking reversed between launches. With the NVFP4 drafter, AX measured 50.45 / 127.68 across two launches. [Engine results, single-client rates and tuning recipe](results/rtx_pro_6000_tendem/REPORT.md)
+The Tendem study ran on one RTX PRO 6000 Blackwell Workstation Edition with a
+shared NVFP4 target. Each server processed the same 24 prompts with 128 greedy
+output tokens per request. The table pools output throughput across two launches
+per row. BF16 and NVFP4 denote the drafter precision.
+
+| Engine | Drafter | 1 client (tok/s) | 4 clients (tok/s) |
+|---|---|---:|---:|
+| AX Engine | NVFP4 | **50.45** | **127.68** |
+| AX Engine | BF16 | **47.84** | **122.53** |
+| Stock vLLM | BF16 | 46.51 | 106.49 |
+| Stock SGLang | BF16 | 39.90 | 90.27 |
+| Stock TensorRT-LLM | BF16 | 26.20 | 90.86 |
+
+![Tendem DFlash2 output throughput at one and four clients on an RTX PRO 6000. AX Engine leads both pooled measurements, and stock vLLM is the fastest stock engine.](docs/figures/rtx-pro-6000-tendem-throughput.svg)
+
+With the BF16 drafter, AX led vLLM by 2.9% at one client and 15.1% at four
+on pooled throughput. AX won at four clients on both launches. The
+single-client winner changed between launches. The stock engines failed to load
+the published NVFP4 drafter in their unmodified configurations. [Per-launch results, loader compatibility and tuning recipe](results/rtx_pro_6000_tendem/REPORT.md)
 
 #### Qwen3.8-Flash-Next NVFP4
 
