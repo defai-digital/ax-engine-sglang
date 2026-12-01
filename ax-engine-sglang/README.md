@@ -385,7 +385,9 @@ Limits:
 
 ### RTX PRO 6000
 
-**Latest same-pod comparison with stock vLLM.** With the SM120 launch
+The AX tree route loads the AutomatosX Tendem NVFP4 DFlash2 drafter directly on SGLang 0.5.23. It reads the checkpoint's ModelOpt configuration to load packed MLP weights and BF16 attention and selector weights. Pass the checkpoint to `--speculative-draft-model-path`. [Tendem launch and cross-engine measurements](../results/rtx_pro_6000_tendem/REPORT.md)
+
+**Same-pod comparison with stock vLLM on the earlier DFlash2 corpus.** With the SM120 launch
 defaults (GDN replay for the tree server's chain rounds and the three
 verify kernels), the tree server led vLLM DFlash2 on every workload: 436.1 /
 366.6 / 211.5 output tok/s at one client (+48.4 / +30.1 / +23.8%) and

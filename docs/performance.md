@@ -7,7 +7,7 @@
   the indicated draft block size.
 - **SGLang + ax-engine-sglang** enables the AX Engine add-on and uses the
   verifier and width shown for that run.
-- **Stock vLLM** is `0.34.0rc1.dev1105+g2f170a0fe` with no plugins, run on
+- **Stock vLLM** in the earlier comparisons is `0.34.0rc1.dev1105+g2f170a0fe` with no plugins, run on
   the same checkpoint, drafter, prompts and output budget as the table it
   joins. Its DFlash2 lanes use `num_speculative_tokens: 7`, the drafter's
   eight-position block.
@@ -16,8 +16,8 @@ Each row compares output tokens per second within one workload and platform.
 The reports record checkpoint revisions, request limits and kernel settings.
 [Model routes and precision support](README.md#model-routes)
 
-The current NVFP4 comparisons use 128 greedy tokens and report code / math /
-chat separately. For 27B they are the later same-pod reruns with the current
+The per-family NVFP4 comparisons use 128 greedy tokens and report code / math /
+chat separately. The Tendem comparison pools an interleaved stream of all three families. For 27B they are the later same-pod reruns with the current
 launch defaults: Humming on SM90 except a recognized H100, FlashInfer GDN
 prefill and the verify kernels on SM100, and GDN replay for the tree server's
 chain rounds on SM120. The landing [README](../README.md#measured-throughput)
@@ -271,6 +271,12 @@ throughput for that fitted checkpoint was not measured.
 [AX Draft report](../results/ax_draft_b200/REPORT.md)
 
 ## RTX PRO 6000 · Qwen3.8-27B NVFP4
+
+### Tendem DFlash2
+
+The Tendem study compares stock SGLang 0.5.23, vLLM 0.34.0, TensorRT-LLM 1.4.0rc3 and AX with a common NVFP4 target. Each server receives 128-token greedy requests from the same code, math and chat prompt set. Throughput includes prefill and HTTP overhead. With the BF16 drafter, AX and vLLM measured 47.84 vs 46.51 output tok/s at one client and 122.53 vs 106.49 at four, pooled across two launches per engine. The one-client ranking changed on the repeat. With the mixed NVFP4 drafter, AX measured 50.45 and 127.68. [Measurements, compatibility and launch settings](../results/rtx_pro_6000_tendem/REPORT.md)
+
+For an AX tree search, record lattices with `AX_LATTICE_TRACE`, run `benchmarks/sglang/tune_tree_optuna.py` with the deployed reference temperature, then benchmark promising configurations on disjoint prompts. The trace estimates accepted tokens per round. Serving measurements capture the cost of each round and how it changes with concurrency. [Optuna study](../results/rtx_pro_6000_tendem/REPORT.md#optuna-and-validation)
 
 ### Serving retest
 

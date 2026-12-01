@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Tune the shape of the DFlash2 lattice tree offline with Optuna, on `AX_LATTICE_TRACE` recordings.
 
-The tree verifies a fixed number of rows (`FC1_TREE_N`), so its round time does not depend on which
-nodes it picks: at a fixed N, more accepted tokens per round is a proportional speedup. This tool
-searches the plugin's tree-shape settings for the most accepted tokens per round, scoring each trial
+The tree verifies a fixed number of rows (`FC1_TREE_N`). At a fixed size, accepting more tokens
+per round can reduce the number of target passes. This tool searches the plugin's tree-shape
+settings for the most accepted tokens per round, scoring each trial
 with `simulate_lattice_tree.py` (exact for greedy requests at the traced anchors; see its biases):
 
   temperature  AX_TREE_TEMP            lattice rows (and the tail) divided by T before the softmax
@@ -14,9 +14,9 @@ with `simulate_lattice_tree.py` (exact for greedy requests at the traced anchors
 
 Requests are split in two halves by a hash of their id: the study maximises the geometric mean over
 prompt families (from the trace file name, e.g. `c1-code.jsonl` -> code) of the tokens per round on
-the tuning half, relative to the default tree; the summary reports the other half, which the search
-never saw. The first trial is the default shape. A recommended shape still needs a GPU A/B on its
-own prompts (`tree_width_study.py lanes` with the printed environment).
+the tuning half relative to the reference tree. The summary scores the other half. The first trial
+uses the reference shape. Pass --baseline-temperature 1.55 to compare with the AX fast tree launcher.
+Validate the selected shape on the GPU with independent prompts and the printed environment.
 
     python benchmarks/sglang/tune_tree_optuna.py trace-tree16/*.jsonl trace-chain16/*.jsonl \\
         --nodes 16 --trials 120 --out tune16.json
@@ -83,11 +83,10 @@ def policy_name(params, nodes):
 
 
 def environment(params):
-    env = {}
-    if params["temperature"] != 1.0:
-        env["AX_TREE_TEMP"] = f"{params['temperature']:.4g}"
+    # The fast tree launcher supplies its own temperature when the variable is absent.
+    env = {"AX_TREE_TEMP": str(params["temperature"])}
     if params["penalty"]:
-        env["AX_TREE_BRANCH_PENALTY"] = f"{params['penalty']:.4g}"
+        env["AX_TREE_BRANCH_PENALTY"] = str(params["penalty"])
     if not params["tail"]:
         env["AX_TREE_TAIL"] = "0"
     if params["lmax"] != 99:
@@ -119,6 +118,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("trace", nargs="+", type=Path)
     parser.add_argument("--nodes", type=int, default=16, help="tree rows (FC1_TREE_N)")
+    parser.add_argument("--baseline-temperature", type=float, default=1.0,
+                        help="temperature of the reference tree and first trial (AX fast launcher: 1.55)")
     parser.add_argument("--trials", type=int, default=120)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--family", action="append", help="tune on these prompt families only")
@@ -127,6 +128,9 @@ def main(argv=None):
     parser.add_argument("--top", type=int, default=5, help="trials to report on the holdout")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
+    if not 0.5 <= args.baseline_temperature <= 3.0:
+        parser.error("--baseline-temperature must be within the search range [0.5, 3.0]")
+    reference = {**DEFAULT, "temperature": args.baseline_temperature}
     if args.nodes < 2:
         parser.error("--nodes must be at least 2")
     try:
@@ -146,8 +150,8 @@ def main(argv=None):
           f"tuning half {tune}: {sum(by_half[(f, tune)] for f in families)} rounds", flush=True)
 
     started = time.time()
-    baseline = tokens_per_round(rounds, DEFAULT, args.nodes, tune)
-    print(f"default {policy_name(DEFAULT, args.nodes)}: {baseline} ({time.time() - started:.1f} s per trial)",
+    baseline = tokens_per_round(rounds, reference, args.nodes, tune)
+    print(f"default {policy_name(reference, args.nodes)}: {baseline} ({time.time() - started:.1f} s per trial)",
           flush=True)
 
     def objective(trial):
@@ -164,10 +168,10 @@ def main(argv=None):
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=args.seed))
-    study.enqueue_trial(DEFAULT)
+    study.enqueue_trial(reference)
     study.optimize(objective, n_trials=args.trials)
 
-    hold_default = tokens_per_round(rounds, DEFAULT, args.nodes, hold)
+    hold_default = tokens_per_round(rounds, reference, args.nodes, hold)
     seen, report = set(), []
     for trial in sorted(study.trials, key=lambda t: -(t.value or 0)):
         params = {**DEFAULT, **trial.params}
@@ -192,7 +196,7 @@ def main(argv=None):
     if args.out:
         args.out.write_text(json.dumps({
             "traces": [str(p) for p in args.trace], "nodes": args.nodes, "trials": args.trials, "seed": args.seed,
-            "tune_half": tune, "rounds": len(rounds), "skipped": skipped,
+            "reference_params": reference, "tune_half": tune, "rounds": len(rounds), "skipped": skipped,
             "rounds_by_family_half": {f"{f}/{h}": n for (f, h), n in sorted(by_half.items())},
             "default_tune_tokens_per_round": baseline, "default_holdout_tokens_per_round": hold_default,
             "top": report}, indent=2) + "\n")

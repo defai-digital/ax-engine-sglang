@@ -426,6 +426,10 @@ memory; batched trees are +11.2 / +5.7 / −0.9% at two clients and −5.9 /
 
 ### RTX PRO 6000
 
+#### Tendem DFlash2 on Qwen3.8-27B NVFP4
+
+The Tendem cross-engine study uses one Workstation Edition GPU and the same 24 prompts for each server. Across two launches with the BF16 drafter, AX served 47.8 / 122.5 output tok/s at one / four clients and stock vLLM served 46.5 / 106.5. AX led at four clients on both launches. The single-client ranking reversed between launches. With the NVFP4 drafter, AX measured 50.45 / 127.68 across two launches. [Engine results, single-client rates and tuning recipe](results/rtx_pro_6000_tendem/REPORT.md)
+
 #### Qwen3.8-Flash-Next NVFP4
 
 The 128-token retest on one RTX PRO 6000. AX MTP7 led code at both
