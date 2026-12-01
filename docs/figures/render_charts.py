@@ -51,19 +51,19 @@ def tendem_throughput():
     path = OUT / "rtx-pro-6000-tendem-throughput.svg"
     bar_chart(
         path,
-        title="RTX PRO 6000 · Tendem DFlash2",
-        subtitle="Qwen3.8-27B NVFP4 target · 24 prompts · 128 greedy tokens per request · two launches per row",
-        series=[("AX Engine · NVFP4 drafter", AX_DARK), ("AX Engine · BF16 drafter", AX),
-                ("Stock vLLM · BF16", VLLM), ("Stock SGLang · BF16", SGLANG),
-                ("Stock TensorRT-LLM · BF16", EDGE)],
+        title="RTX PRO 6000 · Qwen3.8-27B NVFP4 · Tendem DFlash2",
+        subtitle="128 greedy output tokens per request · 24 prompts · two server launches per route",
+        series=[("Stock SGLang", SGLANG), ("Stock TensorRT-LLM", EDGE), ("Stock vLLM", VLLM),
+                ("AX BF16 drafter", AX), ("AX NVFP4 drafter", AX_DARK)],
         panels=[
-            {"title": "1 concurrent client", "categories": [""],
-             "values": [[50.45], [47.84], [46.51], [39.90], [26.20]]},
-            {"title": "4 concurrent clients", "categories": [""],
-             "values": [[127.68], [122.53], [106.49], [90.27], [90.86]]},
+            {"title": "1 concurrent client", "categories": ["All workloads"],
+             "values": [[39.90], [26.20], [46.51], [47.84], [50.45]]},
+            {"title": "4 concurrent clients", "categories": ["All workloads"],
+             "values": [[90.27], [90.86], [106.49], [122.53], [127.68]]},
         ],
         xlabel="End-to-end output tokens per second · same scale in both panels",
-        fmt=lambda v: f"{v:.2f}", legend_columns=3,
+        note="All stock engines use the BF16 drafter. Each pass interleaves code, math and chat.",
+        fmt=lambda v: f"{v:.2f}", legend_columns=5,
         description="Pooled Tendem DFlash2 throughput for two launches per row. With the BF16 drafter, "
                     "AX leads vLLM at four clients in both launches. The one-client winner changes by launch.",
     )
