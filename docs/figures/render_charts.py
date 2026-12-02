@@ -93,9 +93,52 @@ def thor_tendem_throughput():
     path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
+def tendem_gpu_throughput(filename, gpu, grouped_clients, series, rates):
+    path = OUT / filename
+    bar_chart(
+        path,
+        title=f"{gpu} · Qwen3.8-27B NVFP4 · Tendem DFlash2",
+        subtitle="128 greedy output tokens per request · 24 prompts · two timed passes per client count",
+        series=series,
+        panels=[
+            {"title": "1 concurrent client", "categories": ["All workloads"],
+             "values": [[value] for value in rates[0]]},
+            {"title": f"{grouped_clients} concurrent clients", "categories": ["All workloads"],
+             "values": [[value] for value in rates[1]]},
+        ],
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        note="Precision labels refer to the drafter. Each pass interleaves code, math, and chat.",
+        fmt=lambda value: f"{value:.2f}", legend_columns=len(series) if len(series) <= 5 else 3,
+        description=f"Tendem DFlash2 throughput on one {gpu} at one and {grouped_clients} clients.",
+    )
+    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
+
+
+def tendem_additional_gpus():
+    tendem_gpu_throughput(
+        "b200-tendem-throughput.svg", "B200", 4,
+        [("Stock SGLang", SGLANG), ("Stock TensorRT-LLM", EDGE), ("Stock vLLM", VLLM),
+         ("AX BF16 drafter", AX), ("AX NVFP4 drafter", AX_DARK)],
+        [[403.0, 324.53, 443.1, 605.74, 617.45], [1081.74, 649.66, 1204.44, 1493.64, 1551.86]],
+    )
+    tendem_gpu_throughput(
+        "h200-tendem-throughput.svg", "H200", 4,
+        [("Stock SGLang", SGLANG), ("Stock vLLM", VLLM), ("AX BF16 drafter", AX),
+         ("AX NVFP4 drafter", AX_DARK)],
+        [[282.13, 288.06, 341.55, 349.47], [655.37, 672.14, 797.04, 816.35]],
+    )
+    tendem_gpu_throughput(
+        "rtx-5090-tendem-throughput.svg", "RTX 5090", 2,
+        [("Stock SGLang", SGLANG), ("Stock vLLM", VLLM), ("AX BF16 drafter", AX),
+         ("AX NVFP4 drafter", AX_DARK)],
+        [[183.83, 170.05, 242.95, 246.99], [310.75, 263.48, 352.23, 382.51]],
+    )
+
+
 def main():
     tendem_throughput()
     thor_tendem_throughput()
+    tendem_additional_gpus()
     bar_chart(
         OUT / "b300-flash-next-bf16-throughput.svg",
         title="Two B300 GPUs · Qwen3.8-Flash-Next BF16",

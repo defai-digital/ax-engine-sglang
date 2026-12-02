@@ -228,6 +228,26 @@ corpus, the TensorRT-LLM comparison, and the kernel ablations are in
 
 ### B200
 
+#### Tendem DFlash2 on Qwen3.8-27B NVFP4
+
+One B200 served the same 24 code, math, and chat prompts with a common
+NVFP4 target and 128 greedy output tokens per request. Precision in the table
+refers to the drafter.
+
+![B200 Tendem DFlash2 throughput at one and four clients. The AX Engine bars appear at the bottom.](docs/figures/b200-tendem-throughput.svg)
+
+| Engine | Drafter | 1 client (tok/s) | 4 clients (tok/s) |
+|---|---|---:|---:|
+| Stock SGLang | BF16 | 403.00 | 1081.74 |
+| Stock TensorRT-LLM | BF16 | 324.53 | 649.66 |
+| Stock vLLM | BF16 | 443.10 | 1204.44 |
+| AX Engine | BF16 | 605.74 | 1493.64 |
+| AX Engine | NVFP4 | 617.45 | 1551.86 |
+
+Runs that failed before timing include Stock SGLang (NVFP4), Stock TensorRT-LLM (NVFP4), Stock vLLM (NVFP4).
+
+[Per-pass timings, launch settings and compatibility](results/b200_h200_rtx5090_tendem/REPORT.md#b200-results)
+
 #### Qwen3.8-Flash-Next NVFP4
 
 The 128-token retest on one B200. AX MTP7 led code at both concurrencies.
@@ -348,6 +368,25 @@ cell is not the same kind of average.
 [Report, run lists, and rejected MTP and backend trials](results/b200_nvfp4_high_concurrency/REPORT.md)
 
 ### H200
+
+#### Tendem DFlash2 on Qwen3.8-27B NVFP4
+
+One H200 served the same 24 code, math, and chat prompts with a common
+NVFP4 target and 128 greedy output tokens per request. Precision in the table
+refers to the drafter.
+
+![H200 Tendem DFlash2 throughput at one and four clients. The AX Engine bars appear at the bottom.](docs/figures/h200-tendem-throughput.svg)
+
+| Engine | Drafter | 1 client (tok/s) | 4 clients (tok/s) |
+|---|---|---:|---:|
+| Stock SGLang | BF16 | 282.13 | 655.37 |
+| Stock vLLM | BF16 | 288.06 | 672.14 |
+| AX Engine | BF16 | 341.55 | 797.04 |
+| AX Engine | NVFP4 | 349.47 | 816.35 |
+
+Runs that failed before timing include Stock SGLang (NVFP4), Stock TensorRT-LLM (BF16 and NVFP4), Stock vLLM (NVFP4).
+
+[Per-pass timings, launch settings and compatibility](results/b200_h200_rtx5090_tendem/REPORT.md#h200-results)
 
 #### Qwen3.8-Flash-Next NVFP4
 
@@ -521,6 +560,25 @@ outputs were identical on 24 of 24 prompts, and the server used 0.7 GB more.
 [Earlier cross-engine table with TensorRT-LLM](docs/performance.md#rtx-pro-6000-qwen38-27b-nvfp4)
 
 ### RTX 5090
+
+#### Tendem DFlash2 on Qwen3.8-27B NVFP4
+
+One RTX 5090 served the same 24 code, math, and chat prompts with a common
+NVFP4 target and 128 greedy output tokens per request. Precision in the table
+refers to the drafter.
+
+![RTX 5090 Tendem DFlash2 throughput at one and two clients. The AX Engine bars appear at the bottom.](docs/figures/rtx-5090-tendem-throughput.svg)
+
+| Engine | Drafter | 1 client (tok/s) | 2 clients (tok/s) |
+|---|---|---:|---:|
+| Stock SGLang | BF16 | 183.83 | 310.75 |
+| Stock vLLM | BF16 | 170.05 | 263.48 |
+| AX Engine | BF16 | 242.95 | 352.23 |
+| AX Engine | NVFP4 | 246.99 | 382.51 |
+
+Runs that failed before timing include Stock SGLang (NVFP4), Stock TensorRT-LLM (BF16 and NVFP4), Stock vLLM (NVFP4).
+
+[Per-pass timings, launch settings and compatibility](results/b200_h200_rtx5090_tendem/REPORT.md#rtx-5090-results)
 
 #### Qwen3.8-27B NVFP4
 
