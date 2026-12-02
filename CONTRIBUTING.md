@@ -99,7 +99,7 @@ a fresh virtual environment, build the wheel and run:
 
 ```bash
 python -m build --outdir dist ax-engine-sglang
-GPU=b200 WHEEL="$PWD/dist/ax_engine_sglang-0.7.0-py3-none-any.whl" bash benchmarks/sglang/gpu_wheel_smoke.sh
+GPU=b200 WHEEL="$PWD/dist/ax_engine_sglang-0.7.1-py3-none-any.whl" bash benchmarks/sglang/gpu_wheel_smoke.sh
 ```
 
 Use `GPU=h200` on an H200. The check downloads the pinned Qwen3.8 target and

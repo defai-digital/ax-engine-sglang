@@ -71,8 +71,31 @@ def tendem_throughput():
     path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
+def thor_tendem_throughput():
+    path = OUT / "jetson-thor-tendem-throughput.svg"
+    bar_chart(
+        path,
+        title="Jetson Thor · Qwen3.8-27B NVFP4 · Tendem DFlash2",
+        subtitle="128 greedy output tokens per request · 24 prompts · two timed passes per host and client count",
+        series=[("Stock SGLang", SGLANG), ("Edge-LLM BF16", EDGE), ("Edge-LLM NVFP4", EDGE_DARK),
+                ("Stock vLLM", VLLM), ("AX BF16 drafter", AX), ("AX NVFP4 drafter", AX_DARK)],
+        panels=[
+            {"title": "Thor-01", "categories": ["1 client", "4 clients"],
+             "values": [[38.12, 94.63], [38.36, 111.47], [41.15, 120.84], [36.65, 96.66], [52.06, 140.2], [61.5, 148.3]], "missing": "unmeasured"},
+            {"title": "Thor-02", "categories": ["1 client", "4 clients"],
+             "values": [[38.68, 95.47], [38.25, 112.25], [40.22, 114.56], [36.3, 98.71], [52.45, 139.65], [62.06, 149.43]], "missing": "unmeasured"},
+        ],
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        note="Each pass interleaves code, math, and chat. Precision labels refer to the drafter.",
+        fmt=lambda v: f"{v:.2f}", legend_columns=3,
+        description="Tendem DFlash2 throughputs at one and four concurrent clients on two Jetson Thor hosts.",
+    )
+    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
+
+
 def main():
     tendem_throughput()
+    thor_tendem_throughput()
     bar_chart(
         OUT / "b300-flash-next-bf16-throughput.svg",
         title="Two B300 GPUs · Qwen3.8-Flash-Next BF16",

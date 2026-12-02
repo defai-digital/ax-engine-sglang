@@ -60,12 +60,12 @@ The target model still decides every emitted token.
 
 Use Python 3.11 or 3.12 on Linux with a Hopper, Blackwell, or Jetson GPU
 and a CUDA 13-compatible driver. SGLang 0.5.23 is the reference runtime. Install the
-v0.7.0 wheel in a fresh virtual environment:
+v0.7.1 wheel in a fresh virtual environment:
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.7.0/ax_engine_sglang-0.7.0-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.7.1/ax_engine_sglang-0.7.1-py3-none-any.whl
 ```
 
 From a source checkout, use `python -m pip install ./ax-engine-sglang`.
@@ -561,6 +561,29 @@ was 69 / 68 / 44 ms at one request against 41 / 40 / 31 ms.
 [Earlier 5090 studies](docs/performance.md#geforce-rtx-5090-qwen38-27b-nvfp4)
 
 ### Jetson Thor
+
+#### Tendem DFlash2 on Qwen3.8-27B NVFP4
+
+Each Thor processed the same 24 interleaved code, math, and chat prompts with
+128 greedy output tokens per request. Values are output tok/s over two timed
+passes per client count and host. The target was NVFP4 in every run.
+
+![Tendem DFlash2 throughput at one and four clients on Thor-01 and Thor-02. Stock engines appear above the AX Engine bars.](docs/figures/jetson-thor-tendem-throughput.svg)
+
+| Engine | Drafter | Thor-01 · 1 client | Thor-01 · 4 clients | Thor-02 · 1 client | Thor-02 · 4 clients |
+|---|---|---:|---:|---:|---:|
+| Stock SGLang | BF16 | 38.12 | 94.63 | 38.68 | 95.47 |
+| TensorRT Edge-LLM | BF16 | 38.36 | 111.47 | 38.25 | 112.25 |
+| TensorRT Edge-LLM | NVFP4 | 41.15 | 120.84 | 40.22 | 114.56 |
+| Stock vLLM | BF16 | 36.65 | 96.66 | 36.30 | 98.71 |
+| AX Engine | BF16 | 52.06 | 140.20 | 52.45 | 139.65 |
+| AX Engine | NVFP4 | 61.50 | 148.30 | 62.06 | 149.43 |
+
+With the BF16 drafter, AX led the fastest stock engine on each host by
+35.6–35.7% at one client and 24.4–25.8% at four. With the NVFP4 drafter,
+AX led TensorRT Edge-LLM by 49.5–54.3% at one client and 22.7–30.4% at four.
+
+[Per-host timings, compatibility and launch command](results/jetson_thor_tendem/REPORT.md)
 
 #### Qwen3.8-27B NVFP4
 
