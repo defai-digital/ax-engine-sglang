@@ -15,17 +15,17 @@ SGLang code and validates the expected upstream integration points.
 ## Install and run
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
-fresh virtual environment, install the [v0.7.0 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.7.0/ax_engine_sglang-0.7.0-py3-none-any.whl)
+fresh virtual environment, install the [v0.7.1 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.7.1/ax_engine_sglang-0.7.1-py3-none-any.whl)
 to install the add-on and SGLang 0.5.23.
 
 ```bash
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.7.0/ax_engine_sglang-0.7.0-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.7.1/ax_engine_sglang-0.7.1-py3-none-any.whl
 ```
 
 Use `python -m pip install ./ax-engine-sglang` from a source checkout. Add
 `--no-deps` when you already have the pinned SGLang environment. An earlier
 installed-wheel check on Jetson Thor used the 0.2.1 wheel in
-`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.7.0.
+`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.7.1.
 
 ```bash
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
@@ -39,7 +39,7 @@ startup if AX fails to load. An existing `SGLANG_PLUGINS` allowlist retains
 its entries. To use the upstream launcher directly, set `SGLANG_PLUGINS=ax-engine`.
 On Jetson Thor, the 0.2.1 wheel served a 32-token request with six tree
 rounds and rejected a checkpoint setting mismatch before loading weights.
-That check is a startup record for the installed wheel, not a 0.7.0
+That check is a startup record for the installed wheel, not a 0.7.1
 throughput result.
 [Smoke test and exact launch flags](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/README.md#installed-wheel-smoke-on-jetson-thor-v021)
 

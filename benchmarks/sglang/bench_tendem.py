@@ -8,10 +8,12 @@ import time
 from urllib.request import Request, urlopen
 
 
-def measure(prompts, indices, clients, url, model):
+def measure(prompts, indices, clients, url, model, *, send_seed=True):
     def complete(index):
         payload = dict(model=model, prompt=prompts[index], max_tokens=128, temperature=0,
-                       seed=42, ignore_eos=True, stream=False)
+                       ignore_eos=True, stream=False)
+        if send_seed:
+            payload["seed"] = 42
         request = Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
         start = time.perf_counter()
         with urlopen(request, timeout=360) as response:
@@ -38,6 +40,8 @@ def main():
     parser.add_argument("--url", default="http://127.0.0.1:30517/v1/completions")
     parser.add_argument("--model", default="qwen", help="served model name")
     parser.add_argument("--calibration", action="store_true", help="use four separate prompts per family")
+    parser.add_argument("--omit-request-seed", action="store_true",
+                        help="omit seed for servers that reject it on greedy completions")
     args = parser.parse_args()
     prompts = json.loads((args.receipts / "release-prompts.ids.json").read_bytes())
     families = json.loads((args.receipts / "release-prompts.meta.json").read_bytes())["families"]
@@ -48,10 +52,10 @@ def main():
     indices = [index for trio in zip(*(group[selected] for group in groups)) for index in trio]
     warm = [group[8] for group in groups] + [groups[0][9]]
     for clients in (1, 4):
-        measure(prompts, warm, clients, args.url, args.model)
+        measure(prompts, warm, clients, args.url, args.model, send_seed=not args.omit_request_seed)
     passes = []
     for clients in (1, 4, 4, 1):
-        result = measure(prompts, indices, clients, args.url, args.model)
+        result = measure(prompts, indices, clients, args.url, args.model, send_seed=not args.omit_request_seed)
         passes.append(result)
         args.out.write_text(json.dumps(passes) + "\n")
         print(f"{clients} client(s), {result['tok_s']:.2f} output tok/s", flush=True)

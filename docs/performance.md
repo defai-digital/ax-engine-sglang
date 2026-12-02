@@ -900,6 +900,12 @@ not repeatable between servers on this card, so the 16-node rows are another tre
 
 ## Jetson Thor · Qwen3.8-27B
 
+### Tendem DFlash2
+
+Thor-01 and Thor-02 each ran the same 24 interleaved Tendem prompts at one and four clients, with 128 greedy output tokens and a common Qwen3.8-27B NVFP4 target. The throughput table reports each host separately. AX used 32 nodes for one request and 16 per grouped request, with width-eight replay. [Results, compatibility checks and launch command](../results/jetson_thor_tendem/REPORT.md)
+
+### Per-family baselines
+
 All rows are single-request runs on a Linux arm64 Jetson Thor. SGLang
 0.5.23 used FlashInfer attention, except the NVFP4 tree 32 row (Triton
 attention, the SM110 default since 0.6.5). TensorRT Edge-LLM 0.12.0 served the same
