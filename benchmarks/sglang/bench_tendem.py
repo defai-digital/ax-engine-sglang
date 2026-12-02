@@ -38,6 +38,8 @@ def main():
     parser.add_argument("receipts", type=Path, help="directory containing release-prompts.{ids,meta}.json")
     parser.add_argument("out", type=Path, help="per-pass timings, token counts and output hashes (JSON)")
     parser.add_argument("--url", default="http://127.0.0.1:30517/v1/completions")
+    parser.add_argument("--clients", type=int, choices=(2, 4), default=4,
+                        help="concurrent clients for the grouped passes (default: 4)")
     parser.add_argument("--model", default="qwen", help="served model name")
     parser.add_argument("--calibration", action="store_true", help="use four separate prompts per family")
     parser.add_argument("--omit-request-seed", action="store_true",
@@ -51,10 +53,10 @@ def main():
     selected = slice(16, 20) if args.calibration else slice(0, 8)
     indices = [index for trio in zip(*(group[selected] for group in groups)) for index in trio]
     warm = [group[8] for group in groups] + [groups[0][9]]
-    for clients in (1, 4):
+    for clients in (1, args.clients):
         measure(prompts, warm, clients, args.url, args.model, send_seed=not args.omit_request_seed)
     passes = []
-    for clients in (1, 4, 4, 1):
+    for clients in (1, args.clients, args.clients, 1):
         result = measure(prompts, indices, clients, args.url, args.model, send_seed=not args.omit_request_seed)
         passes.append(result)
         args.out.write_text(json.dumps(passes) + "\n")

@@ -31,6 +31,10 @@ measurements that produced that gate.
 
 ## B200 · Qwen3.8-27B
 
+### Tendem DFlash2
+
+With the BF16 Tendem drafter, AX led the fastest stock engine by 37% at one client and 24% at four clients. [Full results and launch settings](../results/b200_h200_rtx5090_tendem/REPORT.md#b200-results)
+
 ### B200 tree server with replay chain rounds
 
 Since 0.6.3 the tree server takes the SM100 launch defaults of the replay route: GDN prefill in place and
@@ -639,6 +643,8 @@ stress with cancellations completed with 0 errors.
 
 ## GeForce RTX 5090 · Qwen3.8-27B NVFP4
 
+The Tendem comparison used one and two clients on the 32 GB GPU. AX with the NVFP4 drafter reached 246.99 and 382.51 output tok/s. [Full results and launch settings](../results/b200_h200_rtx5090_tendem/REPORT.md#rtx-5090-results)
+
 Stock AR, stock DFlash2 and AX Engine ran on one 32 GB RTX 5090 with
 SGLang 0.5.23 and two GPU request slots. The text workload used the RTX
 PRO 6000 suite's frozen inputs and fixed 128-token greedy outputs. Rates
@@ -786,6 +792,10 @@ chain-round, batched and no-flag servers.
 [SM120 batched trees](../results/sm120_batched_trees/REPORT.md#rtx-5090)
 
 ## H200 · Qwen3.8-27B
+
+### Tendem DFlash2
+
+With the BF16 Tendem drafter, AX led stock vLLM by 19% at one and four clients. TensorRT-LLM failed to start with both Tendem drafters. [Full results and launch settings](../results/b200_h200_rtx5090_tendem/REPORT.md#h200-results)
 
 ### H200 prefill CUDA graphs
 
