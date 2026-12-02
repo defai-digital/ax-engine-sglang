@@ -285,48 +285,127 @@ class StartupTests(unittest.TestCase):
 
     def test_fa3_tree_suffix_descales_follow_node_rows(self):
         plugin, _ = self.load_plugin()
-        backend = SimpleNamespace(fa_impl_ver=3, forward_metadata_spec_decode_expand=SimpleNamespace(
-            cache_seqlens_int32=SimpleNamespace(shape=(128,)),
-        ))
+        backend = SimpleNamespace(fa_impl_ver=3)
+        lengths = SimpleNamespace(shape=(128,))
         layer = SimpleNamespace(tp_k_head_num=4,
                                 k_scale=SimpleNamespace(expand=lambda shape: ("key", shape)),
                                 v_scale=SimpleNamespace(expand=lambda shape: ("value", shape)))
         batch = SimpleNamespace(spec_algorithm=plugin.TreeSpec())
         prefix = {"k_descale": ("key", (4, 4)), "v_descale": ("value", (4, 4))}
         kwargs = prefix.copy()
-        plugin._expand_tree_fa3_descales(backend, layer, batch, kwargs)
+        plugin._expand_tree_fa3_descales(backend, layer, batch, kwargs, lengths)
         self.assertEqual(kwargs, {"k_descale": ("key", (128, 4)), "v_descale": ("value", (128, 4))})
 
         kwargs = prefix.copy()
-        plugin._expand_tree_fa3_descales(backend, layer, SimpleNamespace(spec_algorithm=object()), kwargs)
+        plugin._expand_tree_fa3_descales(backend, layer, SimpleNamespace(spec_algorithm=object()), kwargs, lengths)
         self.assertEqual(kwargs, prefix)
         backend.fa_impl_ver = 4
-        plugin._expand_tree_fa3_descales(backend, layer, batch, kwargs)
+        plugin._expand_tree_fa3_descales(backend, layer, batch, kwargs, lengths)
         self.assertEqual(kwargs, prefix)
         backend.fa_impl_ver = 3
         kwargs = {}
-        plugin._expand_tree_fa3_descales(backend, layer, batch, kwargs)
+        plugin._expand_tree_fa3_descales(backend, layer, batch, kwargs, lengths)
         self.assertEqual(kwargs, {})
 
-    def test_fa3_tree_keeps_the_draft_graph_linear(self):
+    def test_fa3_factory_keeps_the_draft_graph_linear(self):
         plugin, _ = self.load_plugin()
 
-        def native(backend, model_runner, *, version):
-            backend.fa_impl_ver = version
-            backend.topk = 2
+        def native(runner):
+            return SimpleNamespace(fa_impl_ver=runner.version, topk=2)
 
-        init = plugin._keep_fa3_drafter_linear(native)
+        build = plugin._build_tree_fa3_backend(native)
         for version, draft, algorithm, expected in (
             (3, True, plugin.TreeSpec(), 1),
-            (3, False, plugin.TreeSpec(), 2),
+            (3, False, object(), 2),
             (3, True, object(), 2),
             (4, True, plugin.TreeSpec(), 2),
         ):
             with self.subTest(version=version, draft=draft, algorithm=type(algorithm).__name__):
-                backend = SimpleNamespace()
-                runner = SimpleNamespace(is_draft_worker=draft, spec_algorithm=algorithm)
-                init(backend, model_runner=runner, version=version)
-                self.assertEqual(backend.topk, expected)
+                runner = SimpleNamespace(is_draft_worker=draft, spec_algorithm=algorithm, version=version)
+                self.assertEqual(build(runner).topk, expected)
+
+    def test_fa3_factory_binds_eager_width_to_target_instances(self):
+        plugin, _ = self.load_plugin()
+
+        class Backend:
+            fa_impl_ver = 3
+            topk = 2
+            speculative_num_draft_tokens = 32
+
+            def init_forward_metadata(self, batch):
+                if batch.fail:
+                    raise ValueError(self.speculative_num_draft_tokens)
+                return self.speculative_num_draft_tokens
+
+        spec = SimpleNamespace(speculative_attention_mode="prefill")
+        runner = SimpleNamespace(is_draft_worker=False, spec_algorithm=plugin.TreeSpec(),
+                                 prefill_attention_backend_str="fa3", server_args=SimpleNamespace())
+        batch = SimpleNamespace(spec_algorithm=runner.spec_algorithm, fail=False,
+                                forward_mode=SimpleNamespace(is_target_verify=lambda: True),
+                                spec_info=SimpleNamespace(draft_token_num=8))
+        runtime = SimpleNamespace(get_spec=lambda: spec)
+        extend = lambda self: None
+        build = plugin._build_tree_fa3_backend(lambda runner: Backend())
+        with (patch.dict(sys.modules, {"sglang.srt.runtime_context": runtime}),
+              patch.object(plugin, "get_config", return_value=PluginConfig(branch_pilot=True)),
+              patch.object(plugin, "_fa3_tree_extend", return_value=extend),
+              patch.object(plugin, "_install_fa3_warmup") as warmup):
+            backend = build(runner)
+            stock = build(SimpleNamespace(spec_algorithm=object()))
+        warmup.assert_called_once_with()
+        self.assertIs(backend.forward_extend.__func__, extend)
+        self.assertEqual(backend.init_forward_metadata(batch), 8)
+        self.assertEqual(stock.init_forward_metadata(batch), 32)
+        self.assertEqual(backend.speculative_num_draft_tokens, 32)
+        batch.fail = True
+        with self.assertRaisesRegex(ValueError, "^8$"):
+            backend.init_forward_metadata(batch)
+        self.assertEqual(backend.speculative_num_draft_tokens, 32)
+        batch.fail = False
+        batch.forward_mode.is_target_verify = lambda: False
+        self.assertEqual(backend.init_forward_metadata(batch), 32)
+
+    def test_fa3_installer_rebuilds_warmup_and_rolls_back_the_registry(self):
+        plugin, _ = self.load_plugin()
+
+        class BaseRunner:
+            def _dummy_run(self, buffers):
+                mr = self.model_runner
+                capture_forward_mode = SimpleNamespace(is_target_verify=lambda: True)
+                spec_info = SimpleNamespace(custom_mask=None)
+                if spec_info is not None and (
+                    capture_forward_mode.is_target_verify()
+                ):
+                    return spec_info.custom_mask
+
+        def native(runner):
+            return None
+
+        registry = {"fa3": native}
+        runner = BaseRunner()
+        runner.model_runner = SimpleNamespace(
+            is_draft_worker=False, spec_algorithm=plugin.TreeSpec(), prefill_attention_backend_str="fa3")
+        buffers = SimpleNamespace(custom_mask=object())
+        spec = SimpleNamespace(speculative_attention_mode="prefill", speculative_eagle_topk=2)
+        modules = {
+            "sglang.srt.layers.attention.attention_registry": SimpleNamespace(ATTENTION_BACKENDS=registry),
+            "sglang.srt.model_executor.runner.base_runner": SimpleNamespace(BaseRunner=BaseRunner),
+            "sglang.srt.runtime_context": SimpleNamespace(get_spec=lambda: spec),
+            "sglang.srt.layers.attention.flashattention_backend": None,
+        }
+        with patch.dict(sys.modules, modules), self.assertRaisesRegex(RuntimeError, "abort installation"):
+            with installation():
+                plugin._install_tree_fa3()
+                self.assertIsNot(registry["fa3"], native)
+                self.assertIsNone(runner._dummy_run(buffers))
+                plugin._install_fa3_warmup()
+                self.assertIs(runner._dummy_run(buffers), buffers.custom_mask)
+                rebuilt = BaseRunner._dummy_run
+                plugin._install_fa3_warmup()
+                self.assertIs(BaseRunner._dummy_run, rebuilt)
+                raise RuntimeError("abort installation")
+        self.assertIs(registry["fa3"], native)
+        self.assertIsNone(runner._dummy_run(buffers))
 
     def test_tree_initialization_failure_rolls_back_and_can_retry(self):
         os.environ["FC1_TREE64"] = "1"

@@ -15,7 +15,7 @@ from typing import Callable, Mapping
 from . import __version__
 from .compat import TESTED_SGLANG
 from .config import server_args_error, startup_config, unresolved_table_error
-from .defaults import (LaunchConfigError, Plan, _plan_gdn_chain_replay, device_capability, drafter_kind,
+from .defaults import (LaunchConfigError, Plan, _plan_gdn_chain_replay, cuda_device_name, device_capability, drafter_kind,
                        gdn_shape, is_nvfp4, is_qwen4_exp, plan, read_json, route_of)
 from .qualification import lookup, target_key
 
@@ -80,6 +80,7 @@ SERVER_FLAGS = (
     ("--attention-backend", "attention_backend", str, None),
     ("--decode-attention-backend", "decode_attention_backend", str, None),
     ("--prefill-attention-backend", "prefill_attention_backend", str, None),
+    ("--speculative-attention-mode", "speculative_attention_mode", str, "prefill"),
     ("--fp4-gemm-backend", "fp4_gemm_runner_backend", str, None),
     ("--linear-attn-backend", "linear_attn_backend", str, None),
     ("--linear-attn-prefill-backend", "linear_attn_prefill_backend", str, None),
@@ -190,7 +191,8 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
     settings = Plan()
     if hooks and not errors:
         try:
-            settings = plan(args, environ, target, drafter, quant, capability)
+            settings = plan(args, environ, target, drafter, quant, capability,
+                            device_name=cuda_device_name(args) if capability and capability[0] == 9 else None)
         except LaunchConfigError as error:
             errors.append(str(error))
     resolved = {**environ, **{name: value for name, (value, _) in settings.env.items()}}

@@ -106,7 +106,9 @@ The measured H200 runs used Triton for tree verification. The FA3 launch failed 
 
 ### Same-pod validation and four-client tuning
 
-A second H200 used the same SHA-256-verified checkpoints and prompt files, driver 595.112.07, CUDA toolkit 13.2, SGLang 0.5.23, and Humming 0.1.20. The published 0.7.2 wheel reproduced the FA3 warm-up crash. A candidate built from 0.7.2 with the three fixes completed four full timed passes per drafter with the default FA3 backend and FlashInfer autotuning enabled. The Triton runs used `--disable-flashinfer-autotune`, `AX_CHAIN_ATTN=fa3`, four slots, 512-token prefill chunks, and a 16,384-token cache. All measured launches passed the four arithmetic questions at each client count.
+A second H200 used the same SHA-256-verified checkpoints and prompt files, driver 595.112.07, CUDA toolkit 13.2, SGLang 0.5.23, and Humming 0.1.20. The published `ax-engine-sglang` 0.7.2 wheel reproduced the target warm-up crash. With the warm-up fix applied, the next launch failed the FA3 suffix `k_descale` shape check. Fixing the scales exposed the missing mask during draft graph replay. With all three changes, one FA3 server per drafter completed two timed passes at each client count with FlashInfer autotuning enabled.
+
+The target and drafter used FP8 E4M3 and BF16 KV storage, respectively, in every row. The Triton runs used `--disable-flashinfer-autotune`, `AX_CHAIN_ATTN=fa3`, four slots, 512-token prefill chunks, and a 16,384-token cache. All measured launches passed the four arithmetic questions at each client count.
 
 | Tree and chain settings | Drafter | Launches | 1 client | 4 clients |
 |---|---|---:|---:|---:|
@@ -118,9 +120,31 @@ A second H200 used the same SHA-256-verified checkpoints and prompt files, drive
 | Triton trees, 16 nodes per grouped request | NVFP4 | 2 | 350.51 | 873.92 |
 | Triton trees, 16 nodes per grouped request, GDN replay | NVFP4 | 1 | 359.75 | 867.97 |
 
-Output tok/s, pooled by total elapsed time across complete launches. The BF16 drafter went from 809.48 to 860.02 tok/s at four clients (+6.2%). The NVFP4 drafter went from 800.71 to 873.92 tok/s at four clients (+9.1%).
+Output tok/s across the interleaved code, math, and chat prompts, pooled by elapsed time. The BF16 four-client change from 809.48 to 860.02 tok/s (+6.2%) comes from one launch per setting. The NVFP4 runs measured 798.64 and 802.79 tok/s with grouped chains and 879.56 and 868.34 tok/s with 16-node batched trees (+9.1% pooled). The FA3 and Triton rows also differ in autotuning and the draft backend.
 
 For this workload and four slots, set `AX_BTREE=4 AX_BTREE_NODES_BY_BATCH=2:16` and keep `FC1_TREE_N=32`. With the Triton settings above, the target keeps a 32-node tree at one request and verifies a 16-node tree for each request in batches of two through four. In the first NVFP4 batched run, the first 1,000 rounds contained 331 batched trees and zero chain rounds. The 16- and 32-node GPU tests matched the one-request kernels, including convolution, Gated DeltaNet verification and committed state. The single-client comparison varies across launches, and Humming's split-K reduction changes output hashes between passes. [Earlier H200 concurrency sweep](../h200_tree_replay/REPORT.md)
+
+To reproduce the tuned lane, point `TARGET` and `DRAFTER` at the pinned snapshots above and use
+the package and Humming build described in the [Hopper setup](../../ax-engine-sglang/README.md#humming-on-hopper).
+
+```sh
+AX_TREE=1 AX_LATTICE=1 FC1_FUSED=1 FC1_TREE64=1 FC1_BRANCH_PILOT=1 FC1_TREE_N=32 \
+AX_CHAIN_WIDTH=8 AX_CHAIN_GRAPH_WIDTHS=8 AX_CHAIN_DRAFT_WIDTHS=8 AX_SSM_POSITIONS=8 \
+AX_CHAIN_ATTN=fa3 AX_BTREE=4 AX_BTREE_NODES_BY_BATCH=2:16 AX_NVFP4_HUMMING=1 \
+ax-engine-sglang serve "$TARGET" --speculative-algorithm FC1_DFLASH_TREE \
+  --speculative-draft-model-path "$DRAFTER" --speculative-num-draft-tokens 16 \
+  --attention-backend triton --disable-flashinfer-autotune --fp4-gemm-backend marlin \
+  --chunked-prefill-size 512 --context-length 4096 --max-total-tokens 16384 \
+  --max-running-requests 4 --cuda-graph-max-bs-decode 4 --mem-fraction-static 0.85 \
+  --disable-radix-cache --random-seed 42 --served-model-name qwen --host 127.0.0.1 --port 30517
+```
+
+With the server running, set `RECEIPTS` to the directory containing the
+[prompt IDs and family labels](../rtx_pro_6000_tendem/REPORT.md#workload).
+
+```sh
+python benchmarks/sglang/bench_tendem.py "$RECEIPTS" passes.json --clients 4
+```
 
 ## Output repeatability
 

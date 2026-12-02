@@ -58,8 +58,8 @@ Support follows the CUDA compute capability. The measured board is the
 run recorded here. H100 is the same Hopper SM90 target as H200. The
 recorded H200 runs are the package 0.5.1 cross-engine retest (27B BF16,
 FP8, and NVFP4 through Marlin W4A16) and the later NVFP4 rerun, where
-the launcher uses Humming when `humming-kernels` is installed. A
-recognized H100 keeps Marlin. The Jetson row is SM110.
+the launcher uses Humming on H200 when `humming-kernels==0.1.20` is installed.
+Other Hopper boards can opt in explicitly. The Jetson row is SM110.
 
 | Platform | Host | Capability | Measured board | Evidence |
 |---|---|---|---|---|

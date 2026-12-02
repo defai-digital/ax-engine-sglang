@@ -18,7 +18,7 @@ The reports record checkpoint revisions, request limits and kernel settings.
 
 The per-family NVFP4 comparisons use 128 greedy tokens and report code / math /
 chat separately. The Tendem comparison pools an interleaved stream of all three families. For 27B they are the later same-pod reruns with the current
-launch defaults: Humming on SM90 except a recognized H100, FlashInfer GDN
+launch defaults: Humming on H200 with the tested package, FlashInfer GDN
 prefill and the verify kernels on SM100, and GDN replay for the tree server's
 chain rounds on SM120. The landing [README](../README.md#measured-throughput)
 shows those tables. The "Serving retest" subsections below are the earlier
@@ -816,8 +816,8 @@ alternating, then stock vLLM DFlash2 on the same pod. Output tok/s, code / math 
 The tables below ran with eager prefills.
 [H200 prefill-graph report](../results/h200_prefill_graph/REPORT.md)
 
-**2026-11-28 rerun with Humming and one-at-a-time admission** (both launch defaults on SM90 with
-`humming-kernels` installed): tree 32 at eight clients 1,714.0 / 1,720.7 / 1,074.9 (+9.2 / +9.3 / +1.1%
+**2026-11-28 rerun with Humming and one-at-a-time admission** (both launch defaults on H200 with
+`humming-kernels==0.1.20` installed): tree 32 at eight clients 1,714.0 / 1,720.7 / 1,074.9 (+9.2 / +9.3 / +1.1%
 against same-pod vLLM), GDN replay 1,658.4 / 1,687.0 / 1,075.7 (+5.6 / +7.2 / +1.1%); tree 32 at one
 client 587.0 / 483.6 / 294.2 (+20.7 / +12.1 / +4.0%). The README shows this run.
 [H200 Humming report](../results/h200_humming/REPORT.md) ·

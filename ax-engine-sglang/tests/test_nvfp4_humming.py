@@ -3,12 +3,12 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang.ax_nvfp4_humming import COMPUTE_CONFIG, _apply, _process, convert
 from ax_engine_sglang.config import PluginConfig
-from ax_engine_sglang.defaults import LaunchConfigError, plan, resolve
+from ax_engine_sglang.defaults import LaunchConfigError, humming_available, plan, resolve
 from test_defaults import DFLASH2, QWEN38_27B, QWEN38_27B_NVFP4, args
 
 
@@ -148,9 +148,12 @@ class LaunchTests(unittest.TestCase):
         self.assertFalse(PluginConfig.from_env({}).nvfp4_humming)
         self.assertTrue(PluginConfig.from_env({"AX_NVFP4_HUMMING": "1"}).nvfp4_humming)
         self.assertTrue(PluginConfig.from_env({"AX_NVFP4_HUMMING": "1", "AX_GDN_CHAIN_REPLAY": "1"}).nvfp4_humming)
+        with self.assertRaisesRegex(ValueError, "16-bit activations"):
+            PluginConfig.from_env({"AX_NVFP4_HUMMING": "1", "SGLANG_DISABLE_SILU_FP4_QUANT_FUSION": "0"})
 
     def test_the_launch_pins_marlin_on_sm90_nvfp4_only(self):
         environ = {"AX_NVFP4_HUMMING": "1"}
+        moe = {**QWEN38_27B_NVFP4, "text_config": {**QWEN38_27B_NVFP4["text_config"], "num_experts": 8}}
         for route in (args("DFLASH", speculative_num_draft_tokens=8), args()):
             result = plan(route, environ, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0))
             self.assertEqual(result.args["fp4_gemm_runner_backend"], ("marlin", "AX_NVFP4_HUMMING"))
@@ -163,6 +166,7 @@ class LaunchTests(unittest.TestCase):
         cases = (
             (launch, environ, QWEN38_27B_NVFP4, (10, 0), "SM90"),
             (launch, environ, QWEN38_27B, (9, 0), "ModelOpt NVFP4"),
+            (launch, environ, moe, (9, 0), "dense ModelOpt NVFP4"),
             (args("DFLASH", fp4_gemm_runner_backend="flashinfer_cutlass"), environ, QWEN38_27B_NVFP4, (9, 0),
              "Marlin FP4 backend"),
             (launch, {**environ, "AX_QUALITY_PROFILE": "verified"}, QWEN38_27B_NVFP4, (9, 0),
@@ -174,18 +178,32 @@ class LaunchTests(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(LaunchConfigError, message):
                 plan(route, options, target, DFLASH2, capability=capability)
 
-    def test_installed_humming_is_the_sm90_default_for_dense_nvfp4_dflash(self):
+    def test_only_the_tested_humming_package_qualifies_for_automatic_use(self):
+        from importlib.metadata import PackageNotFoundError
+
+        with (patch("importlib.metadata.version", return_value="0.1.20") as version,
+              patch("importlib.util.find_spec", return_value=object()) as spec):
+            self.assertTrue(humming_available())
+            spec.return_value = None
+            self.assertFalse(humming_available())
+            spec.return_value = object()
+            version.return_value = "0.1.21"
+            self.assertFalse(humming_available())
+            version.side_effect = PackageNotFoundError
+            self.assertFalse(humming_available())
+
+    def test_installed_humming_is_the_h200_default_for_dense_nvfp4_dflash(self):
         from unittest.mock import patch
         launch = args("DFLASH", speculative_num_draft_tokens=8)
         with patch("ax_engine_sglang.defaults.humming_available", return_value=True):
             for route in (launch, args()):
-                result = plan(route, {}, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0))
+                result = plan(route, {}, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0), device_name="NVIDIA H200")
                 self.assertEqual(result.env["AX_NVFP4_HUMMING"][0], "1")
                 self.assertEqual(result.env["SGLANG_DISABLE_SILU_FP4_QUANT_FUSION"][0], "1")
                 self.assertEqual(result.args["fp4_gemm_runner_backend"], ("marlin", "AX_NVFP4_HUMMING"))
             with self.assertRaisesRegex(LaunchConfigError, "16-bit activations"):
                 plan(launch, {"SGLANG_DISABLE_SILU_FP4_QUANT_FUSION": "0"}, QWEN38_27B_NVFP4, DFLASH2,
-                     capability=(9, 0))
+                     capability=(9, 0), device_name="NVIDIA H200")
             untouched = (
                 (launch, {"AX_NVFP4_HUMMING": "0"}, QWEN38_27B_NVFP4, (9, 0)),
                 (launch, {"AX_AUTO_DEFAULTS": "0"}, QWEN38_27B_NVFP4, (9, 0)),
@@ -198,12 +216,13 @@ class LaunchTests(unittest.TestCase):
             for route, environ, target, capability in untouched:
                 with self.subTest(environ=environ, capability=capability, route=vars(route)):
                     try:
-                        result = plan(route, environ, target, DFLASH2, capability=capability)
+                        result = plan(route, environ, target, DFLASH2, capability=capability, device_name="NVIDIA H200")
                     except LaunchConfigError:
                         continue
                     self.assertNotIn("AX_NVFP4_HUMMING", result.env)
         with patch("ax_engine_sglang.defaults.humming_available", return_value=False):
-            self.assertNotIn("AX_NVFP4_HUMMING", plan(launch, {}, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0)).env)
+            result = plan(launch, {}, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0), device_name="NVIDIA H200")
+            self.assertNotIn("AX_NVFP4_HUMMING", result.env)
 
     def test_h100_keeps_marlin_by_default_but_allows_explicit_humming(self):
         from unittest.mock import patch
@@ -213,6 +232,9 @@ class LaunchTests(unittest.TestCase):
                         device_name="NVIDIA H100 80GB HBM3")
             self.assertNotIn("AX_NVFP4_HUMMING", h100.env)
             self.assertNotIn("fp4_gemm_runner_backend", h100.args)
+            for name in (None, "NVIDIA GH200", "NVIDIA H20"):
+                result = plan(launch, {}, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0), device_name=name)
+                self.assertNotIn("AX_NVFP4_HUMMING", result.env)
             h200 = plan(launch, {}, QWEN38_27B_NVFP4, DFLASH2, capability=(9, 0),
                         device_name="NVIDIA H200")
             self.assertEqual(h200.env["AX_NVFP4_HUMMING"][0], "1")

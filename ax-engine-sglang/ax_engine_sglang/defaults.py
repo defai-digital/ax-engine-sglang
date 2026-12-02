@@ -17,8 +17,11 @@ from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Callable, Mapping
+
+from .config import SILU_FP4_FUSION_ENV
 
 TREE_ALGORITHM = "FC1_DFLASH_TREE"
 CUTLASS = "flashinfer_cutlass"
@@ -60,7 +63,6 @@ PARITY_TREE_ARGS = {"linear_attn_verify_backend": ("triton", "--linear-attn-veri
 # graphs alone). The radix cache was not checked with partial prefix hits.
 PARITY_DISABLED = ("disable_radix_cache", "disable_flashinfer_autotune")
 QSA_RING = "16"
-SILU_FP4_FUSION_ENV = "SGLANG_DISABLE_SILU_FP4_QUANT_FUSION"
 
 
 class LaunchConfigError(ValueError):
@@ -242,25 +244,27 @@ def _plan_b12x_down128(result: Plan, args, environ: Mapping[str, str], target: M
 
 
 def humming_available() -> bool:
+    import importlib.metadata
     import importlib.util
     try:
-        return importlib.util.find_spec("humming") is not None
+        return (importlib.metadata.version("humming-kernels") == "0.1.20"
+                and importlib.util.find_spec("humming") is not None)
     except (ImportError, ValueError):
         return False
 
 
 def _humming_by_default(args, environ: Mapping[str, str], target: Mapping | None, target_quant: Mapping | None,
                         capability: tuple[int, int] | None, device_name: str | None) -> bool:
-    """Dense 27B NVFP4 DFlash routes on SM90 with humming-kernels installed: the measured launch.
+    """Dense NVFP4 DFlash routes on H200 with the tested humming-kernels build.
 
     On an H200 (five servers each against two of same-pod vLLM 0.34, results/h200_humming)
     Humming with --min-free-slots-delay 1 took the eight-client replay8 lane from -2/-10/-14% to
     +6/+7/+1% (code/math/chat) and tree32 from -3/-10/-14% to +9/+9/+1%; one client moved -2..+4%.
-    An H100 retest was slower end to end, so a recognized H100 keeps Marlin unless Humming is explicit."""
+    Other SM90 boards can opt in explicitly."""
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
     return (environ.get("AX_NVFP4_HUMMING") in (None, "") and environ.get("AX_AUTO_DEFAULTS", "1") != "0"
             and algorithm in ("DFLASH", TREE_ALGORITHM) and capability is not None and capability[0] == 9
-            and (device_name is None or "H100" not in device_name.upper())
+            and re.search(r"\bH200\b", device_name or "", re.IGNORECASE) is not None
             and is_nvfp4(target or {}, target_quant) and not has_nvfp4_moe(target or {}, target_quant)
             and not parity_requested(environ)
             and getattr(args, "fp4_gemm_runner_backend", None) in (None, "auto", "marlin")
@@ -273,13 +277,13 @@ def _plan_nvfp4_humming(result: Plan, args, environ: Mapping[str, str], target: 
     feature = "AX_NVFP4_HUMMING"
     by_default = _humming_by_default(args, environ, target, target_quant, capability, device_name)
     if by_default or environ.get(feature) == "1":
-        if environ.get(SILU_FP4_FUSION_ENV) == "0":
+        if environ.get(SILU_FP4_FUSION_ENV) not in (None, "", "1"):
             raise LaunchConfigError(f"ax-engine-sglang: {feature} requires {SILU_FP4_FUSION_ENV}=1 "
                                     "because Humming consumes 16-bit activations, not prequantized FP4")
         result.default_env(environ, SILU_FP4_FUSION_ENV, "1",
                            f"{feature}: Humming consumes 16-bit activations, not prequantized FP4")
     if by_default:
-        result.default_env(environ, feature, "1", "dense NVFP4 on SM90 with humming-kernels installed: "
+        result.default_env(environ, feature, "1", "dense NVFP4 on H200 with humming-kernels 0.1.20 installed: "
                            "Humming measured faster than SGLang's Marlin W4A16 (AX_NVFP4_HUMMING=0 keeps Marlin)")
         result.args["fp4_gemm_runner_backend"] = ("marlin", feature)
         return
@@ -289,8 +293,8 @@ def _plan_nvfp4_humming(result: Plan, args, environ: Mapping[str, str], target: 
         raise LaunchConfigError(f"ax-engine-sglang: {feature} is not measured with the parity or verified profiles")
     if capability is None or capability[0] != 9:
         raise LaunchConfigError(f"ax-engine-sglang: {feature} requires an SM90 GPU")
-    if not is_nvfp4(target or {}, target_quant):
-        raise LaunchConfigError(f"ax-engine-sglang: {feature} requires a ModelOpt NVFP4 target")
+    if not is_nvfp4(target or {}, target_quant) or has_nvfp4_moe(target or {}, target_quant):
+        raise LaunchConfigError(f"ax-engine-sglang: {feature} requires a dense ModelOpt NVFP4 target")
     if getattr(args, "fp4_gemm_runner_backend", None) not in (None, "auto", "marlin"):
         raise LaunchConfigError(f"ax-engine-sglang: {feature} replaces the Marlin FP4 backend: "
                                 "drop --fp4-gemm-backend or set it to marlin")
@@ -958,6 +962,7 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
         return Plan()
     server_args._ax_defaults_resolved = True   # private marker, like SGLang's own _resolved_overrides
     if (environ.get("AX_AUTO_DEFAULTS", "1") == "0" and environ.get("AX_GDN_CHAIN_REPLAY") != "1"
+            and environ.get("AX_NVFP4_HUMMING") != "1"
             and not verified_requested(environ)):   # plan() refuses verified without the defaults
         return Plan()
     revision = getattr(server_args, "revision", None)

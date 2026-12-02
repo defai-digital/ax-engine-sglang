@@ -289,6 +289,33 @@ class ConfigTests(unittest.TestCase):
         off = PluginConfig.from_env({key: value for key, value in env.items() if key != "AX_BTREE_NODES_BY_BATCH"})
         self.assertRegex(unresolved_table_error(off, env), "needs AX_BTREE")
 
+    def test_mixed_static_widths_require_a_compatible_verify_graph_backend(self):
+        from ax_engine_sglang.config import PluginConfig, server_args_error
+
+        env = {**BTREE_ENV, "FC1_TREE_N": "32", "FC1_FUSED": "1"}
+        mixed = PluginConfig.from_env({**env, "AX_BTREE_NODES_BY_BATCH": "2:16"})
+        uniform = PluginConfig.from_env({**env, "AX_BTREE_NODES_BY_BATCH": "2:32"})
+        adaptive = PluginConfig.from_env({
+            **env, "AX_BTREE_NODES_BY_BATCH": "adaptive",
+            "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8",
+        })
+        for args in (
+            SimpleNamespace(attention_backend="fa3"),
+            SimpleNamespace(attention_backend="triton", decode_attention_backend="fa3",
+                            speculative_attention_mode="decode"),
+        ):
+            self.assertIn("one tree width", server_args_error(mixed, args))
+            self.assertIsNone(server_args_error(uniform, args))
+            self.assertIsNone(server_args_error(adaptive, args))
+        self.assertIsNone(server_args_error(mixed, SimpleNamespace(
+            attention_backend="fa3", prefill_attention_backend="triton")))
+        self.assertIsNone(server_args_error(mixed, SimpleNamespace(
+            attention_backend="fa3", disable_decode_cuda_graph=True)))
+        self.assertIn("FC1_BRANCH_PILOT=1", server_args_error(
+            PluginConfig(tree=True), SimpleNamespace(attention_backend="fa3")))
+        self.assertIsNone(server_args_error(
+            PluginConfig(tree=False), SimpleNamespace(attention_backend="fa3")))
+
     @unittest.skipIf(torch is None, "needs torch")
     def test_the_small_tree_is_the_best_nodes_of_the_large_tree(self):
         # The adaptive node policy counts, in a 32-node round, what the 16-node tree would have committed.

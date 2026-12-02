@@ -79,7 +79,8 @@ on the third server below). First token: p50 / p90 over the cell's requests.
 
 The launcher now sets, when the user has not:
 - `AX_NVFP4_HUMMING=1` and `--fp4-gemm-backend marlin` (the branch Humming replaces) for dense ModelOpt NVFP4
-  DFlash and tree launches on SM90 when `humming-kernels` is importable. `AX_NVFP4_HUMMING=0` keeps Marlin.
+  DFlash and tree launches on H200 when the tested `humming-kernels==0.1.20` is installed.
+  `AX_NVFP4_HUMMING=0` keeps Marlin. Other SM90 GPUs can opt in explicitly.
 - `--min-free-slots-delay 1` for DFlash and tree launches with exactly eight running slots, on every GPU.
 
 Both are skipped with `AX_AUTO_DEFAULTS=0` and with the parity profiles. Install Humming into the SGLang

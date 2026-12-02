@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # See NOTICE for upstream attribution.
 # ax-engine-sglang (`SGLANG_PLUGINS=ax-engine`); adapted from DForkTree v0.1.0 fc1_plugin.py.
-from functools import wraps
+from functools import cache, wraps
+from types import MethodType
 
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 from sglang.srt.speculative.spec_registry import CustomSpecAlgo
-from .config import get_config, server_args_error, startup_config
+from .config import fa3_tree_error, get_config, server_args_error, startup_config
 from .compat import check_sglang, installation, patch_attribute, patch_item, rebuild_function
 from .runtime import current_runtime
 _registered = False
@@ -141,6 +142,12 @@ def _install_tree():
         patch_attribute(__import__('sys').modules[__name__], '_tree_installed', True)
 
 
+def _verify_attention_backend(runner, spec):
+    if spec.speculative_attention_mode == "decode":
+        return runner.decode_attention_backend_str
+    return runner.prefill_attention_backend_str
+
+
 def _supply_tree_warmup_mask(runner, mode, spec_info, custom_mask):
     if (runner.is_draft_worker or not isinstance(runner.spec_algorithm, TreeSpec)
             or not mode.is_target_verify() or spec_info is None or spec_info.custom_mask is not None):
@@ -149,41 +156,88 @@ def _supply_tree_warmup_mask(runner, mode, spec_info, custom_mask):
     from sglang.srt.runtime_context import get_spec
 
     spec = get_spec()
-    backend = (runner.decode_attention_backend_str if spec.speculative_attention_mode == "decode"
-               else runner.prefill_attention_backend_str)
     # SGLang creates maskless linear DFlash metadata for this dummy forward. FA3's
     # tree verifier indexes the mask even in warmup. Reuse the runner's all-true buffer.
-    if backend == "fa3" and (spec.speculative_eagle_topk or 1) > 1:
+    if _verify_attention_backend(runner, spec) == "fa3" and (spec.speculative_eagle_topk or 1) > 1:
         spec_info.custom_mask = custom_mask
 
 
-def _expand_tree_fa3_descales(backend, layer, forward_batch, kwargs):
+def _expand_tree_fa3_descales(backend, layer, forward_batch, kwargs, cache_seqlens):
     if (backend.fa_impl_ver == 3 and isinstance(forward_batch.spec_algorithm, TreeSpec)
             and kwargs.get("k_descale") is not None):
-        # The prefix pass uses one row per request. The suffix pass uses one
-        # row per tree node, with the same per-layer scales.
-        rows = backend.forward_metadata_spec_decode_expand.cache_seqlens_int32.shape[0]
-        shape = (rows, layer.tp_k_head_num)
+        # FA3 accepts strided views and uses the shared KV head count for both
+        # descales. A suffix or sliding-window tree has one row per tree node.
+        shape = (cache_seqlens.shape[0], layer.tp_k_head_num)
         kwargs["k_descale"] = layer.k_scale.expand(shape)
         kwargs["v_descale"] = layer.v_scale.expand(shape)
 
 
-def _keep_fa3_drafter_linear(native):
+def _use_live_fa3_verify_width(native):
     @wraps(native)
-    def init(backend, model_runner, *args, **kwargs):
-        native(backend, model_runner, *args, **kwargs)
-        # Only the target verifies a tree. The draft graph supplies linear
-        # DFlash metadata, even when the server's target uses top-k 2.
-        if (backend.fa_impl_ver == 3 and model_runner.is_draft_worker
-                and isinstance(model_runner.spec_algorithm, TreeSpec)):
+    def init_forward_metadata(backend, forward_batch):
+        captured = backend.speculative_num_draft_tokens
+        if (not isinstance(forward_batch.spec_algorithm, TreeSpec)
+                or not forward_batch.forward_mode.is_target_verify()
+                or forward_batch.spec_info is None
+                or forward_batch.spec_info.draft_token_num == captured):
+            return native(backend, forward_batch)
+        # Eager target verification can fall back to a shorter chain on the
+        # main backend. Keep the graph's configured width for later replay.
+        backend.speculative_num_draft_tokens = forward_batch.spec_info.draft_token_num
+        try:
+            return native(backend, forward_batch)
+        finally:
+            backend.speculative_num_draft_tokens = captured
+    return init_forward_metadata
+
+
+@cache
+def _fa3_tree_extend(backend_type):
+    suffix = "            o_expand, softmax_lse_expand, *rest_expand = flash_attn_with_kvcache(\n"
+    sliding_window = "        cu_seqlens_k = swa_spec_metadata.cu_seqlens_k\n"
+    extend = rebuild_function(backend_type, "forward_extend", [
+        (suffix,
+         "            _ax_expand_tree_fa3_descales(self, layer, forward_batch, kwargs,\n"
+         "                self.forward_metadata_spec_decode_expand.cache_seqlens_int32)\n" + suffix, 1),
+        (sliding_window,
+         sliding_window + "        _ax_expand_tree_fa3_descales(self, layer, forward_batch, kwargs, cache_seqlens)\n",
+         1),
+    ], feature="FA3 tree descales")
+    patch_item(extend.__globals__, "_ax_expand_tree_fa3_descales", _expand_tree_fa3_descales)
+    return extend
+
+
+def _build_tree_fa3_backend(native):
+    @wraps(native)
+    def build(runner):
+        backend = native(runner)
+        if not isinstance(runner.spec_algorithm, TreeSpec) or backend.fa_impl_ver != 3:
+            return backend
+        if runner.is_draft_worker:
+            # The drafter's graph uses linear DFlash metadata.
             backend.topk = 1
-    return init
+        else:
+            from sglang.srt.runtime_context import get_spec
+
+            spec = get_spec()
+            if backend.topk > 1 and _verify_attention_backend(runner, spec) == "fa3":
+                config = get_config()
+                error = fa3_tree_error(config, runner.server_args)
+                if error:
+                    raise ValueError(error)
+                backend.forward_extend = MethodType(_fa3_tree_extend(type(backend)), backend)
+                _install_fa3_warmup()
+            backend.init_forward_metadata = MethodType(
+                _use_live_fa3_verify_width(type(backend).init_forward_metadata), backend)
+        return backend
+    return build
 
 
-def _install_tree_fa3():
-    from sglang.srt.layers.attention.flashattention_backend import FlashAttentionBackend
+def _install_fa3_warmup():
     from sglang.srt.model_executor.runner.base_runner import BaseRunner
 
+    if getattr(BaseRunner._dummy_run, "_ax_fa3_tree", False):
+        return
     dummy_verify = "    if spec_info is not None and (\n"
     warmup = rebuild_function(BaseRunner, "_dummy_run", [(
         dummy_verify,
@@ -191,17 +245,15 @@ def _install_tree_fa3():
         + dummy_verify,
         1,
     )], feature="FA3 tree warmup")
-    suffix = "            o_expand, softmax_lse_expand, *rest_expand = flash_attn_with_kvcache(\n"
-    extend = rebuild_function(FlashAttentionBackend, "forward_extend", [(
-        suffix,
-        "            _ax_expand_tree_fa3_descales(self, layer, forward_batch, kwargs)\n" + suffix,
-        1,
-    )], feature="FA3 tree suffix")
+    warmup._ax_fa3_tree = True
     patch_item(warmup.__globals__, "_ax_supply_tree_warmup_mask", _supply_tree_warmup_mask)
-    patch_item(extend.__globals__, "_ax_expand_tree_fa3_descales", _expand_tree_fa3_descales)
     patch_attribute(BaseRunner, "_dummy_run", warmup)
-    patch_attribute(FlashAttentionBackend, "__init__", _keep_fa3_drafter_linear(FlashAttentionBackend.__init__))
-    patch_attribute(FlashAttentionBackend, "forward_extend", extend)
+
+
+def _install_tree_fa3():
+    from sglang.srt.layers.attention.attention_registry import ATTENTION_BACKENDS
+
+    patch_item(ATTENTION_BACKENDS, "fa3", _build_tree_fa3_backend(ATTENTION_BACKENDS["fa3"]))
 
 
 def _install_tree_hooks(config):

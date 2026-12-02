@@ -7,6 +7,8 @@ import math
 import os
 from typing import Mapping
 
+SILU_FP4_FUSION_ENV = "SGLANG_DISABLE_SILU_FP4_QUANT_FUSION"
+
 
 def btree_nodes_setting(environ: Mapping[str, str]) -> str:
     """AX_BTREE_NODES_BY_BATCH as given. "0" is no table: one tree size (FC1_TREE_N) at every batch size,
@@ -221,6 +223,9 @@ class PluginConfig:
         if validate:
             if env.get("AX_NVFP4_PARITY_ROWS") not in (None, "") and not config.nvfp4_verify_parity:
                 raise ValueError("AX_NVFP4_PARITY_ROWS needs AX_NVFP4_VERIFY_PARITY=1")
+            if config.nvfp4_humming and env.get(SILU_FP4_FUSION_ENV) not in (None, "", "1"):
+                raise ValueError(f"AX_NVFP4_HUMMING requires {SILU_FP4_FUSION_ENV}=1 "
+                                 "because Humming consumes 16-bit activations")
             config.validate()
         return config
 
@@ -451,8 +456,26 @@ def _decode_graph_bounds(server_args):
             getattr(server_args, "cuda_graph_max_bs_decode", None))
 
 
+def fa3_tree_error(config: PluginConfig, server_args) -> str | None:
+    if config.tree and not config.branch_pilot:
+        return "FA3 tree verification needs FC1_BRANCH_PILOT=1; set AX_TREE=0 for chain-only serving"
+    if (_decode_graph_backend(server_args) != "disabled"
+            and any(nodes != config.tree_nodes for _, nodes in config.btree_nodes_table)):
+        return ("FA3 decode graphs use one tree width per backend; use Triton for tree verification "
+                "with AX_BTREE_NODES_BY_BATCH, or use one fixed tree width")
+    return None
+
+
 def server_args_error(config: PluginConfig, server_args) -> str | None:
     """Rules that need SGLang's server arguments (TreeSpec.handle_server_args and the doctor)."""
+    role = ("decode" if getattr(server_args, "speculative_attention_mode", None) == "decode"
+            else "prefill")
+    verify_backend = (getattr(server_args, f"{role}_attention_backend", None)
+                      or getattr(server_args, "attention_backend", None))
+    if verify_backend == "fa3":
+        error = fa3_tree_error(config, server_args)
+        if error:
+            return error
     if config.ssm_positions and config.gdn_recurrent_verify and (getattr(server_args, "pp_size", 1) or 1) != 1:
         # verify() collapses every request's snapshot rows into one; PP stable-row commits index them separately.
         return "AX_SSM_POSITIONS with AX_GDN_RECURRENT_VERIFY requires PP1"

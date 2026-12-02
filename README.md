@@ -138,8 +138,8 @@ SM110, which is Jetson Thor.
 
 Hopper at SM90 covers H100 and H200. Package 0.5.1 ran the 27B tree
 and chain routes on one H200 for BF16, FP8 and NVFP4 (through Marlin
-W4A16). NVFP4 on SM90 now runs on Humming when `humming-kernels` is
-installed, as vLLM does. The NVFP4 verify and GDN recurrent kernels are
+W4A16). The H200 launcher selects Humming for dense NVFP4 speculative
+serving when `humming-kernels==0.1.20` is installed. The NVFP4 verify and GDN recurrent kernels are
 SM12-only and stay off there.
 [H200 retest](#h200) · [Earlier H200 baselines](results/track_a_stage0_h200/REPORT.md)
 
@@ -157,7 +157,7 @@ by compute capability:
 
 | Part | Capability | On other GPUs |
 |---|---|---|
-| Native FP4 GEMMs for NVFP4 checkpoints | SM100, SM110, SM120 | on SM90 the same checkpoint runs with 4-bit weights and 16-bit activations (Marlin, or Humming when installed) |
+| Native FP4 GEMMs for NVFP4 checkpoints | SM100, SM110, SM120 | on SM90 the same checkpoint runs with 4-bit weights and 16-bit activations through Marlin or Humming |
 | NVFP4 verify and GDN recurrent kernels | SM12x | off |
 | Gated-DeltaNet prefill launch defaults (`AX_GDN_PREFILL_*`) | SM100 | off |
 | Gated-DeltaNet verify launch defaults (`AX_GDN_VERIFY_*`) | SM100, and SM110 and SM120 with GDN replay | off |
@@ -214,7 +214,7 @@ Host RAM was not measured.
 Compare numbers inside one study. Cells are code / math / chat output tokens
 per second from SGLang 0.5.23 and 128 greedy output tokens. Flash Next rows
 are the matched serving retest. The 27B rows are the later same-pod reruns
-with the current launch defaults: Humming on SM90 except a recognized H100,
+with the current launch defaults: Humming on H200 with the tested package,
 FlashInfer GDN prefill and the verify kernels on SM100, GDN replay for
 the tree server's chain rounds on SM100 and SM120, and batched trees on
 SM120. Studies with 256, 512, or 1,024
