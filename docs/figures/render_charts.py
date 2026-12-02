@@ -93,12 +93,13 @@ def thor_tendem_throughput():
     path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
-def tendem_gpu_throughput(filename, gpu, grouped_clients, series, rates):
+def tendem_gpu_throughput(filename, gpu, grouped_clients, series, rates, *,
+                          subtitle="128 greedy output tokens per request · 24 prompts · two timed passes per client count"):
     path = OUT / filename
     bar_chart(
         path,
         title=f"{gpu} · Qwen3.8-27B NVFP4 · Tendem DFlash2",
-        subtitle="128 greedy output tokens per request · 24 prompts · two timed passes per client count",
+        subtitle=subtitle,
         series=series,
         panels=[
             {"title": "1 concurrent client", "categories": ["All workloads"],
@@ -126,6 +127,13 @@ def tendem_additional_gpus():
         [("Stock SGLang", SGLANG), ("Stock vLLM", VLLM), ("AX BF16 drafter", AX),
          ("AX NVFP4 drafter", AX_DARK)],
         [[282.13, 288.06, 341.55, 349.47], [655.37, 672.14, 797.04, 816.35]],
+    )
+    tendem_gpu_throughput(
+        "h200-tendem-batched-trees.svg", "H200", 4,
+        [("AX BF16 chains", AX_LIGHT), ("AX NVFP4 chains", AX_MID),
+         ("AX BF16 batched trees", AX), ("AX NVFP4 batched trees", AX_DARK)],
+        [[343.82, 351.00, 339.79, 350.51], [809.48, 800.71, 860.02, 873.92]],
+        subtitle="Same-pod follow-up · 128 greedy output tokens per request · 24 prompts",
     )
     tendem_gpu_throughput(
         "rtx-5090-tendem-throughput.svg", "RTX 5090", 2,

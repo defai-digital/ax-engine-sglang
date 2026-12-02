@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # See NOTICE for upstream attribution.
 # ax-engine-sglang (`SGLANG_PLUGINS=ax-engine`); adapted from DForkTree v0.1.0 fc1_plugin.py.
+from functools import wraps
+
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 from sglang.srt.speculative.spec_registry import CustomSpecAlgo
 from .config import get_config, server_args_error, startup_config
-from .compat import check_sglang, installation, patch_attribute
+from .compat import check_sglang, installation, patch_attribute, patch_item, rebuild_function
 from .runtime import current_runtime
 _registered = False
 _tree_installed = False
@@ -139,6 +141,69 @@ def _install_tree():
         patch_attribute(__import__('sys').modules[__name__], '_tree_installed', True)
 
 
+def _supply_tree_warmup_mask(runner, mode, spec_info, custom_mask):
+    if (runner.is_draft_worker or not isinstance(runner.spec_algorithm, TreeSpec)
+            or not mode.is_target_verify() or spec_info is None or spec_info.custom_mask is not None):
+        return
+
+    from sglang.srt.runtime_context import get_spec
+
+    spec = get_spec()
+    backend = (runner.decode_attention_backend_str if spec.speculative_attention_mode == "decode"
+               else runner.prefill_attention_backend_str)
+    # SGLang creates maskless linear DFlash metadata for this dummy forward. FA3's
+    # tree verifier indexes the mask even in warmup. Reuse the runner's all-true buffer.
+    if backend == "fa3" and (spec.speculative_eagle_topk or 1) > 1:
+        spec_info.custom_mask = custom_mask
+
+
+def _expand_tree_fa3_descales(backend, layer, forward_batch, kwargs):
+    if (backend.fa_impl_ver == 3 and isinstance(forward_batch.spec_algorithm, TreeSpec)
+            and kwargs.get("k_descale") is not None):
+        # The prefix pass uses one row per request. The suffix pass uses one
+        # row per tree node, with the same per-layer scales.
+        rows = backend.forward_metadata_spec_decode_expand.cache_seqlens_int32.shape[0]
+        shape = (rows, layer.tp_k_head_num)
+        kwargs["k_descale"] = layer.k_scale.expand(shape)
+        kwargs["v_descale"] = layer.v_scale.expand(shape)
+
+
+def _keep_fa3_drafter_linear(native):
+    @wraps(native)
+    def init(backend, model_runner, *args, **kwargs):
+        native(backend, model_runner, *args, **kwargs)
+        # Only the target verifies a tree. The draft graph supplies linear
+        # DFlash metadata, even when the server's target uses top-k 2.
+        if (backend.fa_impl_ver == 3 and model_runner.is_draft_worker
+                and isinstance(model_runner.spec_algorithm, TreeSpec)):
+            backend.topk = 1
+    return init
+
+
+def _install_tree_fa3():
+    from sglang.srt.layers.attention.flashattention_backend import FlashAttentionBackend
+    from sglang.srt.model_executor.runner.base_runner import BaseRunner
+
+    dummy_verify = "    if spec_info is not None and (\n"
+    warmup = rebuild_function(BaseRunner, "_dummy_run", [(
+        dummy_verify,
+        "    _ax_supply_tree_warmup_mask(mr, capture_forward_mode, spec_info, buffers.custom_mask)\n"
+        + dummy_verify,
+        1,
+    )], feature="FA3 tree warmup")
+    suffix = "            o_expand, softmax_lse_expand, *rest_expand = flash_attn_with_kvcache(\n"
+    extend = rebuild_function(FlashAttentionBackend, "forward_extend", [(
+        suffix,
+        "            _ax_expand_tree_fa3_descales(self, layer, forward_batch, kwargs)\n" + suffix,
+        1,
+    )], feature="FA3 tree suffix")
+    patch_item(warmup.__globals__, "_ax_supply_tree_warmup_mask", _supply_tree_warmup_mask)
+    patch_item(extend.__globals__, "_ax_expand_tree_fa3_descales", _expand_tree_fa3_descales)
+    patch_attribute(BaseRunner, "_dummy_run", warmup)
+    patch_attribute(FlashAttentionBackend, "__init__", _keep_fa3_drafter_linear(FlashAttentionBackend.__init__))
+    patch_attribute(FlashAttentionBackend, "forward_extend", extend)
+
+
 def _install_tree_hooks(config):
     if config.lattice:
         from sglang.srt.models import dflash
@@ -147,6 +212,8 @@ def _install_tree_hooks(config):
     if config.dflash_joint_sampling:
         from . import ax_dflash_sampling
         ax_dflash_sampling.install()
+    if config.tree:
+        _install_tree_fa3()
     import ax_state_cap   # ax-engine-sglang: AX_SSM_POSITIONS caps the intermediate SSM cache (64 slots)
     ax_state_cap.install()
     import worker_gen   # ax-engine-sglang: the tree worker is built from the installed SGLang

@@ -63,7 +63,7 @@ recognized H100 keeps Marlin. The Jetson row is SM110.
 
 | Platform | Host | Capability | Measured board | Evidence |
 |---|---|---|---|---|
-| NVIDIA Hopper | Linux amd64 | SM90 | H200 | [27B NVFP4 Humming rerun](../results/h200_humming/REPORT.md) · [27B BF16, FP8 and NVFP4 retest](../results/cross_engine_2026-11-25/REPORT.md#h200-qwen38-27b-bf16-fp8-and-nvfp4) · [SGLang 0.5.22 baselines](../results/track_a_stage0_h200/REPORT.md) |
+| NVIDIA Hopper | Linux amd64 | SM90 | H200 | [Tendem FA3 repair and batched trees](../results/b200_h200_rtx5090_tendem/REPORT.md#h200-follow-up) · [27B NVFP4 Humming rerun](../results/h200_humming/REPORT.md) · [27B BF16, FP8 and NVFP4 retest](../results/cross_engine_2026-11-25/REPORT.md#h200-qwen38-27b-bf16-fp8-and-nvfp4) · [SGLang 0.5.22 baselines](../results/track_a_stage0_h200/REPORT.md) |
 | NVIDIA Blackwell | Linux amd64 | SM100 | B200 | [27B and Flash Next serving retest](../results/blackwell_nvfp4_serving_retest/REPORT.md) · [Dense NVFP4 verification](reports/2026-11-18-b200-27b-nvfp4.md) |
 | | | SM120 | RTX PRO 6000 Blackwell Server Edition | [27B NVFP4 serving](reports/2026-11-19-rtx-27b-nvfp4.md) · [Speed sweep and launch commands](../results/rtx_27b_nvfp4_speed/REPORT.md) |
 | | | SM120 | GeForce RTX 5090 | [27B NVFP4 throughput and launch settings](../results/rtx_5090_27b_nvfp4/REPORT.md) |

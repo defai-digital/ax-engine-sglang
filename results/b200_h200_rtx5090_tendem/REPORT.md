@@ -92,6 +92,36 @@ The measured RTX 5090 vLLM launch used a fixed 5.5 GiB KV cache and a 1,024-toke
 
 Both TensorRT-LLM RTX 5090 configurations exhausted GPU memory during model loading. A retry for each drafter with the multimodal encoder disabled, one weight-loading worker, one HTTP frontend, a 1,024-token batch budget and a 0.45 KV free-memory fraction still had only 1.33 GiB free for a 2.37 GiB allocation.
 
+## H200 follow-up
+
+At one and four clients H200 reached 57% and 53% of the B200 AX NVFP4-drafter rate. The BF16-drafter stock baselines also slowed down. H200 reached 70% and 61% of B200 with SGLang and 65% and 56% with vLLM. Across active samples with at least 90% GPU utilization, both GPUs held their reported SM clocks (1,980 MHz on H200 and 1,965 MHz on B200) with no active clock-event flags. These samples give no evidence of clock throttling during those intervals.
+
+H200 has 4.8 TB/s of memory bandwidth and uses 16-bit activations with the packed FP4 weights via Humming or Marlin for these linears. B200 has up to 8 TB/s and runs native FP4 GEMMs. The serving routes also differed. On the NVFP4-drafter runs, the first 1,000 rounds included 359 chain rounds on H200 and 342 batched tree rounds on B200. These measurements show the hardware and serving-policy differences together. [NVIDIA HGX specifications](https://docs.nvidia.com/reference-architectures/hgx-ai-factory-h100-h200-b200/components) · [H200 GEMM profile](../h200_humming/REPORT.md)
+
+The measured H200 runs used Triton for tree verification. The FA3 launch failed in three places.
+
+1. SGLang's dummy DFlash verify input omits the custom mask, which the FA3 tree planner indexes. AX supplies the runner's preallocated warm-up mask. Live requests build their own tree masks.
+2. FA3's FP8 tree suffix pass expects key and value scale rows for every node. SGLang passed one row per request. AX expands the existing layer scales to the suffix batch size.
+3. The FA3 drafter inherited the target's top-k 2 mode. Draft graph replay takes the linear DFlash path and provides no tree mask. AX keeps the FA3 draft backend at top-k 1.
+
+### Same-pod validation and four-client tuning
+
+A second H200 used the same SHA-256-verified checkpoints and prompt files, driver 595.112.07, CUDA toolkit 13.2, SGLang 0.5.23, and Humming 0.1.20. The published 0.7.2 wheel reproduced the FA3 warm-up crash. A candidate built from 0.7.2 with the three fixes completed four full timed passes per drafter with the default FA3 backend and FlashInfer autotuning enabled. The Triton runs used `--disable-flashinfer-autotune`, `AX_CHAIN_ATTN=fa3`, four slots, 512-token prefill chunks, and a 16,384-token cache. All measured launches passed the four arithmetic questions at each client count.
+
+| Tree and chain settings | Drafter | Launches | 1 client | 4 clients |
+|---|---|---:|---:|---:|
+| FA3 trees and grouped chains, repaired | BF16 | 1 | 343.21 | 796.30 |
+| FA3 trees and grouped chains, repaired | NVFP4 | 1 | 349.82 | 811.27 |
+| Triton trees and grouped chains | BF16 | 1 | 343.82 | 809.48 |
+| Triton trees and grouped chains | NVFP4 | 2 | 351.00 | 800.71 |
+| Triton trees, 16 nodes per grouped request | BF16 | 1 | 339.79 | 860.02 |
+| Triton trees, 16 nodes per grouped request | NVFP4 | 2 | 350.51 | 873.92 |
+| Triton trees, 16 nodes per grouped request, GDN replay | NVFP4 | 1 | 359.75 | 867.97 |
+
+Output tok/s, pooled by total elapsed time across complete launches. The BF16 drafter went from 809.48 to 860.02 tok/s at four clients (+6.2%). The NVFP4 drafter went from 800.71 to 873.92 tok/s at four clients (+9.1%).
+
+For this workload and four slots, set `AX_BTREE=4 AX_BTREE_NODES_BY_BATCH=2:16` and keep `FC1_TREE_N=32`. With the Triton settings above, the target keeps a 32-node tree at one request and verifies a 16-node tree for each request in batches of two through four. In the first NVFP4 batched run, the first 1,000 rounds contained 331 batched trees and zero chain rounds. The 16- and 32-node GPU tests matched the one-request kernels, including convolution, Gated DeltaNet verification and committed state. The single-client comparison varies across launches, and Humming's split-K reduction changes output hashes between passes. [Earlier H200 concurrency sweep](../h200_tree_replay/REPORT.md)
+
 ## Output repeatability
 
 Each measured AX launch returned the expected answer on all four arithmetic prompts at each client count.

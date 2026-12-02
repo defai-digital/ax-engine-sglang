@@ -797,6 +797,8 @@ chain-round, batched and no-flag servers.
 
 With the BF16 Tendem drafter, AX led stock vLLM by 19% at one and four clients. TensorRT-LLM failed to start with both Tendem drafters. [Full results and launch settings](../results/b200_h200_rtx5090_tendem/REPORT.md#h200-results)
 
+A follow-up repaired the FA3 tree path and validated both drafters. On the same H200, switching grouped requests from chains to 16-node batched trees with Triton raised four-client throughput by 6.2% with the BF16 drafter and 9.1% with the NVFP4 drafter. [H200 diagnosis, rerun and tuning flags](../results/b200_h200_rtx5090_tendem/REPORT.md#h200-follow-up)
+
 ### H200 prefill CUDA graphs
 
 A later H200 pod reran the NVFP4 (Marlin W4A16) routes with eager and prefill-graph servers

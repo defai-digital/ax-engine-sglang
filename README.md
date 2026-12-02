@@ -388,6 +388,25 @@ Runs that failed before timing include Stock SGLang (NVFP4), Stock TensorRT-LLM 
 
 [Per-pass timings, launch settings and compatibility](results/b200_h200_rtx5090_tendem/REPORT.md#h200-results)
 
+##### Four-client tuning and FA3 repair
+
+On a second H200 with the same workload, AX used 16-node batched trees for
+grouped requests and kept 32 nodes for a single request. Four-client
+throughput rose **6.2% with the BF16 drafter** and **9.1% with the NVFP4
+drafter**. The follow-up build also served both drafters with the repaired
+FA3 path.
+
+![H200 Tendem DFlash2 follow-up at one and four clients. The tuned AX batched-tree bars appear below the grouped-chain bars.](docs/figures/h200-tendem-batched-trees.svg)
+
+| AX verification with Triton | Drafter | 1 client (tok/s) | 4 clients (tok/s) |
+|---|---|---:|---:|
+| Grouped chains | BF16 | 343.82 | 809.48 |
+| Grouped chains | NVFP4 | 351.00 | 800.71 |
+| 16-node batched trees | BF16 | 339.79 | **860.02** |
+| 16-node batched trees | NVFP4 | 350.51 | **873.92** |
+
+[Same-pod timings, FA3 validation and launch settings](results/b200_h200_rtx5090_tendem/REPORT.md#h200-follow-up)
+
 #### Qwen3.8-Flash-Next NVFP4
 
 Only stock vLLM served it on one H200, through its FP4 Marlin fallback
