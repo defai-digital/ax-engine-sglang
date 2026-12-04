@@ -16,7 +16,10 @@ def reference(scores, starts, ends, count):
     matrix = scores.cpu().tolist()
     result = []
     for row, start, end in zip(matrix, starts.cpu().tolist(), ends.cpu().tolist()):
-        indices = sorted(range(end - start), key=lambda i: (-row[start + i], i))[:count]
+        indices = list(range(end - start))
+        if len(indices) > count:
+            ranked = sorted(indices, key=lambda i: (-row[start + i], i))
+            indices = sorted(ranked[:count])
         result.append(indices + [-1] * (count - len(indices)))
     return torch.tensor(result, dtype=torch.int32, device=scores.device).reshape(scores.shape[0], count)
 
@@ -58,19 +61,23 @@ class QsaTopkTests(unittest.TestCase):
         from ax_engine_sglang import ax_qsa
         from ax_engine_sglang.compat import installation
         from ax_engine_sglang.config import get_config
-        from sglang.srt.layers.attention.qsa import kernel, qsa_indexer
+        from sglang.srt.layers.attention.qsa import kernel, metadata, qsa_indexer
         original = qsa_indexer.qsa_fast_topk
+        metadata_original = getattr(metadata, "qsa_fast_topk", None)
         try:
             with self.assertRaisesRegex(RuntimeError, "rollback control"):
                 with installation(), patch.dict(os.environ, {"AX_QSA_STABLE_TOPK": "1"}):
                     get_config.cache_clear()
                     ax_qsa.install()
+                    if metadata_original is original:
+                        self.assertIs(metadata.qsa_fast_topk, stable_topk)
                     self.assertIs(kernel.qsa_fast_topk, stable_topk)
                     self.assertIs(qsa_indexer.qsa_fast_topk, stable_topk)
                     self.assertNotIn("fc1_dflash_worker", sys.modules)
                     raise RuntimeError("rollback control")
             self.assertIs(qsa_indexer.qsa_fast_topk, original)
             self.assertIs(kernel.qsa_fast_topk, original)
+            self.assertIs(getattr(metadata, "qsa_fast_topk", None), metadata_original)
         finally:
             get_config.cache_clear()
 

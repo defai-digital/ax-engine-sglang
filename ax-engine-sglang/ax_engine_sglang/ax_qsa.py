@@ -273,6 +273,9 @@ def install():
     if config.qsa_stable_topk:
         from ax_engine_sglang.qsa_topk import stable_topk
         import sglang.srt.layers.attention.qsa.kernel as kernel
+        # QSAIndexerMetadata.topk_transform holds its own imported callable on Qwen4.
+        if getattr(md, "qsa_fast_topk", None) is kernel.qsa_fast_topk:
+            patch_attribute(md, "qsa_fast_topk", stable_topk)
         patch_attribute(kernel, 'qsa_fast_topk', stable_topk)
         patch_attribute(qi, 'qsa_fast_topk', stable_topk)
         print("ax-engine-sglang: stable QSA Top-K tensor fallback enabled", file=sys.stderr)

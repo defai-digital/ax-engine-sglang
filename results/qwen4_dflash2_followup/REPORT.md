@@ -110,6 +110,30 @@ launch, with a median first difference at token two. This confirms
 that disabling that optimization alone does not resolve the observed
 non-repeatability.
 
+### Deterministic QSA block order
+
+The Qwen4 SGLang image's deterministic QSA test selects the highest-scoring
+blocks, breaking ties by the smaller relative index, then orders the selected
+indices by position. When all blocks fit, this returns every relative index
+in sequence, followed by `-1` padding. AX's opt-in `AX_QSA_STABLE_TOPK=1`
+previously emitted score order. The metadata transform also retained a direct
+import of the original selector. The fallback now follows the upstream
+ordering and also installs on that alias.
+
+The CPU check used the expected-index calculation from
+`test/registered/kernels/ops/attention/qsa/test_qsa_determinism.py` in the
+pinned amd64 image, seed 42, nine ragged rows and 4,096 score columns. Both
+versions used the same tensors in each comparison.
+
+| Selected blocks | Rows with index-order differences before | After |
+|---:|---:|---:|
+| 512 | 7 / 9 | 0 / 9 |
+| 2,048 | 7 / 9 | 0 / 9 |
+
+These results cover the plugin selector on CPU. The two original stock AR
+launches ran without the plugin. CUDA graph replay, served-output parity and throughput
+with the revised opt-in fallback still require a GPU run.
+
 ## DFlash2 admission and prefill graphs
 
 The baseline used one server at a time with eight running slots, a

@@ -743,12 +743,18 @@ and writes its process-group stop command to `retained-server.json`. Each model
 run also saves a copy of the harness source for replay.
 
 `AX_QSA_STABLE_TOPK=1` (runner: `--qsa-stable-topk`) selects a fixed-shape,
-stable tensor-sort fallback for QSA. It supports CUDA graph replay on SM120,
-where the native deterministic FilteredTopK path needs more shared memory than
-the device provides. Equal scores select the smaller relative block index.
+stable tensor-sort fallback for QSA on SM120, where the native deterministic
+FilteredTopK path needs more shared memory than the device provides. A row with at most `topk` valid blocks returns all relative
+indices in logical order, followed by `-1` padding, matching SGLang's short-row
+kernel. If the entire score matrix fits, the fallback skips reading and sorting
+scores. Longer rows select by descending score, prefer smaller relative indices
+at a tied cutoff, and return the selected indices in ascending order as in
+SGLang's deterministic QSA reference.
 `gpu_qsa_topk_check.py` covers ragged rows, ties, replay and hook rollback (it also passes on
 SM110; a served Flash-Next model with this option was not run on Jetson Thor).
-This is an opt-in correctness control; its throughput is not qualified.
+The revised index order matches the Qwen4 image's CPU reference. GPU replay
+and throughput for this revision await qualification.
+[Qwen4 selector checks](../results/qwen4_dflash2_followup/REPORT.md#deterministic-qsa-block-order)
 
 `AX_EAGLE_JOINT_SAMPLING=1` matches AR's FlashInfer top-k/top-p filter during
 target-only EAGLE verification on SGLang 0.5.23. Both filters use the original
