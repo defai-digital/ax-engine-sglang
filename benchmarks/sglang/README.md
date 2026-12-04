@@ -101,6 +101,45 @@ timed replay pass requires at least one optimized round and zero fallbacks
 at the requested live batch size. The results also record smaller batches.
 [RTX PRO 6000 validation and workload settings](../../results/rtx_pro_6000_hotpath_validation/REPORT.md)
 
+## Qwen4 DFlash2 admission and token checks
+
+Use the [Qwen4 launch recipe](../../ax-engine-sglang/README.md#qwen4-35b-a3b-with-dflash2).
+Run one server at a time on the test GPU. Compare SGLang AR to itself at
+concurrency one before comparing speculative runs. Record the launcher
+arguments and the effective target and draft KV dtypes.
+
+```bash
+python benchmarks/sglang/bench_qwen4_dflash2.py prompts.json ar-repeat.json \
+  --tokenizer "$target" --stream-token-ids --max-tokens 16 --seed 42 --concurrency 1 1
+```
+
+The token stream mode works with the Qwen4 SGLang and vLLM builds that
+return `token_ids` from `/v1/completions`. It records the first differing
+generated token for each prompt relative to the first pass at the same
+concurrency. Pass `--reference ar-repeat.json` to compare another lane
+with the same prompts, pass order, output length and request seed. Each
+complete request must return every token ID and a matching usage count.
+
+Use the same target, BF16 KV caches, graph settings and eight slots in
+both DFlash2 lanes. Run one lane with the upstream admission default and
+one with `--min-free-slots-delay 1`. Alternate launch order across repeats
+and use the same prompt file and pass order for both runs.
+
+```bash
+python benchmarks/sglang/bench_qwen4_dflash2.py prompts.json delay-default.json \
+  --stream-token-ids --seed 42 --concurrency 1 8 8 1 8
+# Restart with --min-free-slots-delay 1 before the next run.
+python benchmarks/sglang/bench_qwen4_dflash2.py prompts.json delay-one.json \
+  --stream-token-ids --seed 42 --concurrency 1 8 8 1 8 --reference delay-default.json
+```
+
+Compare output tokens/s, TTFT and TPOT with running requests, queue
+depth, acceptance length and retractions from server logs or metrics.
+The stream measures when token IDs reach the client. TPOT uses the
+interval from the first to last token message divided by the number of
+tokens delivered after the first message. It is missing when all tokens
+arrive in one message. Use the same client mode on both arms.
+
 ## DFlash2 draft vocabulary subset
 
 Use a local Qwen3.8-27B NVFP4 target and DFlash2 drafter with SGLang 0.5.23.

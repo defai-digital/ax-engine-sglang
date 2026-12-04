@@ -1,10 +1,18 @@
 """Benchmark Qwen4 with fixed token IDs on an OpenAI-compatible completions endpoint."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
+from math import ceil
 from pathlib import Path
+import time
+from urllib.request import Request, urlopen
 
 from bench_tendem import measure
+
+PASS_CONCURRENCY = (1, 8, 8, 1, 1, 8)
+MEASURED = range(8, 32)
 
 
 def generate_prompts(model):
@@ -20,6 +28,124 @@ def generate_prompts(model):
             for subject in subjects for task in tasks]
 
 
+def valid_token_ids(ids):
+    return isinstance(ids, list) and all(type(token) is int and token >= 0 for token in ids)
+
+
+def stream_request(url, model, prompt, length, seed):
+    body = dict(model=model, prompt=prompt, max_tokens=length, temperature=0, top_p=1,
+                ignore_eos=True, stream=True, return_token_ids=True, stream_options={"include_usage": True})
+    if seed is not None:
+        body["seed"] = seed
+    request = Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    started = time.perf_counter()
+    output_ids = []
+    ttft = last_token_s = finish = completion_tokens = None
+    first_chunk_tokens = 0
+    done = False
+    with urlopen(request, timeout=360) as response:
+        for line in response:
+            if not line.startswith(b"data:"):
+                continue
+            received = time.perf_counter() - started
+            payload = line[5:].strip()
+            if payload == b"[DONE]":
+                done = True
+                break
+            chunk = json.loads(payload)
+            if not isinstance(chunk, dict):
+                raise ValueError("completion stream event must be an object")
+            if chunk.get("error") or chunk.get("object") == "error":
+                error = chunk.get("error") or chunk.get("message")
+                raise ValueError(f"completion stream returned an error: {error}")
+            usage = chunk.get("usage")
+            if usage is not None:
+                completion_tokens = usage.get("completion_tokens")
+            for choice in chunk.get("choices", ()):
+                if not isinstance(choice, dict) or choice.get("index") != 0 or finish is not None:
+                    raise ValueError("unexpected choice in a single completion stream")
+                prompt_ids = choice.get("prompt_token_ids")
+                if prompt_ids is not None and prompt_ids != prompt:
+                    raise ValueError("server reported different input token IDs")
+                delta = choice.get("token_ids")
+                if delta is not None:
+                    if not valid_token_ids(delta):
+                        raise ValueError("invalid token IDs in the completion stream")
+                    output_ids.extend(delta)
+                if delta:
+                    last_token_s = received
+                    if ttft is None:
+                        ttft = received
+                        first_chunk_tokens = len(delta)
+                finish = choice.get("finish_reason")
+    if not done or finish != "length" or completion_tokens != length or len(output_ids) != length:
+        raise ValueError(f"incomplete token stream: finish={finish!r}, usage={completion_tokens}, "
+                         f"received IDs={len(output_ids)}, expected={length}, done={done}")
+    seconds = time.perf_counter() - started
+    # The first SSE message can contain several tokens, especially with speculative decoding.
+    # Only the tokens delivered in later messages have an observed delivery interval.
+    tpot = (last_token_s - ttft) / (length - first_chunk_tokens) if length > first_chunk_tokens else None
+    return dict(seconds=seconds, tokens=length, output_ids=output_ids, ttft_s=ttft,
+                first_chunk_tokens=first_chunk_tokens, tpot_s=tpot)
+
+
+def stream_pass(prompts, indices, clients, url, model, *, length, seed):
+    def complete(index):
+        try:
+            return dict(index=index, **stream_request(url, model, prompts[index], length, seed))
+        except (OSError, ValueError) as error:
+            raise ValueError(f"prompt {index}: {error}") from error
+
+    with ThreadPoolExecutor(clients) as pool:
+        start = time.perf_counter()
+        rows = list(pool.map(complete, indices))
+        wall = time.perf_counter() - start
+    summary = {}
+    for field in ("ttft_s", "tpot_s"):
+        samples = sorted(row[field] for row in rows if row[field] is not None)
+        summary[field + "_p95"] = samples[ceil(0.95 * len(samples)) - 1] if samples else None
+    return dict(c=clients, wall_s=wall, tok_s=sum(row["tokens"] for row in rows) / wall,
+                requests=rows, **summary)
+
+
+def compare_tokens(reference, candidate):
+    """Report the first unequal generated token for each matched request."""
+    if any(reference[key] != candidate[key] for key in ("c", "prompt_sha256", "max_tokens", "seed")):
+        raise ValueError("reference used different concurrency, prompts, token limit or seed")
+    left, right = reference["requests"], candidate["requests"]
+    if [row["index"] for row in left] != [row["index"] for row in right]:
+        raise ValueError("reference used a different request list")
+    differences = []
+    for expected, actual in zip(left, right):
+        ref_ids, out_ids = expected["output_ids"], actual["output_ids"]
+        if any(not valid_token_ids(ids) or len(ids) != candidate["max_tokens"] for ids in (ref_ids, out_ids)):
+            raise ValueError("cannot compare invalid or incomplete token sequences")
+        for position, (ref_token, out_token) in enumerate(zip(ref_ids, out_ids)):
+            if ref_token != out_token:
+                differences.append(dict(index=actual["index"], output_position=position,
+                                        reference_token_id=ref_token, candidate_token_id=out_token))
+                break
+    return dict(identical=len(right) - len(differences), total=len(right), differences=differences)
+
+
+def load_reference(path, concurrency, prompt_sha, length, seed):
+    reference = json.loads(path.read_text())
+    if not isinstance(reference, list) or len(reference) != len(concurrency):
+        raise ValueError("reference must record the same pass order")
+    keys = ("c", "prompt_sha256", "max_tokens", "seed")
+    for clients, result in zip(concurrency, reference):
+        if not isinstance(result, dict) or tuple(result.get(k) for k in keys) != (clients, prompt_sha, length, seed):
+            raise ValueError("reference must record the same pass order, prompts, length and seed")
+        rows = result.get("requests")
+        if not isinstance(rows, list) or len(rows) != len(MEASURED):
+            raise ValueError("reference is missing measured requests")
+        for index, row in zip(MEASURED, rows):
+            ids = row.get("output_ids") if isinstance(row, dict) else None
+            if not valid_token_ids(ids) or len(ids) != length or row.get("index") != index:
+                raise ValueError(f"reference has invalid token data at prompt {index}")
+    return reference
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prompts", type=Path, help="JSON array of at least 32 token-ID prompts")
@@ -27,17 +153,54 @@ def main():
     parser.add_argument("--url", default="http://127.0.0.1:30000/v1/completions")
     parser.add_argument("--model", default="qwen")
     parser.add_argument("--tokenizer", help="build the prompt file from this checkpoint if it is missing")
+    parser.add_argument("--concurrency", type=int, nargs="+", default=PASS_CONCURRENCY,
+                        help="sequence of timed passes (default: 1 8 8 1 1 8)")
+    parser.add_argument("--stream-token-ids", action="store_true",
+                        help="record generated IDs, first differences, TTFT and TPOT from completion streams")
+    parser.add_argument("--max-tokens", type=int, help="output length in token stream mode (default: 128)")
+    parser.add_argument("--seed", type=int, help="request seed in token stream mode")
+    parser.add_argument("--reference", type=Path, help="prior token stream receipt with a matching pass order")
     args = parser.parse_args()
+    if min(args.concurrency) < 1 or (args.max_tokens is not None and args.max_tokens < 1):
+        parser.error("concurrency and output length must be positive")
+    if not args.stream_token_ids and (args.max_tokens is not None or args.seed is not None or args.reference):
+        parser.error("--max-tokens, --seed and --reference require --stream-token-ids")
+    if any(path and path.resolve() == args.out.resolve() for path in (args.prompts, args.reference)):
+        parser.error("output must differ from the prompt and reference paths")
+    length = args.max_tokens or 128
     if args.tokenizer and not args.prompts.exists():
         args.prompts.write_text(json.dumps(generate_prompts(args.tokenizer)) + "\n")
     prompts = json.loads(args.prompts.read_text())
-    if len(prompts) < 32:
-        parser.error("expected at least 32 prompts (8 warmup and 24 measured)")
+    if not isinstance(prompts, list) or len(prompts) < 32 or any(
+            not prompt or not valid_token_ids(prompt) for prompt in prompts[:32]):
+        parser.error("expected at least 32 nonempty token-ID prompts (8 warmup and 24 measured)")
+    prompt_sha = hashlib.sha256(json.dumps(prompts[:32]).encode()).hexdigest()
+    reference = None
+    if args.reference:
+        try:
+            reference = load_reference(args.reference, args.concurrency, prompt_sha, length, args.seed)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
 
+    if args.stream_token_ids:
+        def run(indices, clients):
+            return stream_pass(prompts, indices, clients, args.url, args.model, length=length, seed=args.seed)
+    else:
+        def run(indices, clients):
+            return measure(prompts, indices, clients, args.url, args.model, send_seed=False)
     passes = []
-    for clients in (1, 8, 8, 1, 1, 8):
-        measure(prompts, range(8), clients, args.url, args.model, send_seed=False)
-        result = measure(prompts, range(8, 32), clients, args.url, args.model, send_seed=False)
+    first_at_concurrency = {}
+    for i, clients in enumerate(args.concurrency):
+        run(range(8), clients)
+        result = run(MEASURED, clients)
+        if args.stream_token_ids:
+            result.update(prompt_sha256=prompt_sha, max_tokens=length, seed=args.seed)
+            if clients in first_at_concurrency:
+                result["repeat"] = compare_tokens(first_at_concurrency[clients], result)
+            else:
+                first_at_concurrency[clients] = result
+            if reference is not None:
+                result["reference"] = compare_tokens(reference[i], result)
         passes.append(result)
         args.out.write_text(json.dumps(passes) + "\n")
         print(f"C{clients}: {result['tok_s']:.2f} output tok/s", flush=True)

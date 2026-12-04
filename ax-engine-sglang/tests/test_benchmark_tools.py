@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / name) for name in ("benchmarks/baselines", "benchmarks/sglang", "ax-engine-sglang")]
 
 from accept_oracle import audit_round, load_rounds, match_responses
+from bench_qwen4_dflash2 import compare_tokens, load_reference, stream_request
 from common import is_diagnostic
 from paired_speed import decode_seconds, group, main as paired_speed, points
 from summarize import main as summarize
@@ -39,6 +40,83 @@ def stream_client(*chunks):
 
     return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
         create=AsyncMock(side_effect=lambda **kwargs: stream()))))
+
+
+class Qwen4StreamTests(unittest.TestCase):
+    @staticmethod
+    def response(*events, done=True):
+        data = b"".join(b"data: " + json.dumps(event).encode() + b"\n\n" for event in events)
+        return io.BytesIO(data + (b"data: [DONE]\n\n" if done else b""))
+
+    def test_uses_token_deltas_and_ignores_late_usage_for_tpot(self):
+        response = self.response(
+            {"choices": [{"index": 0, "prompt_token_ids": [11], "text": "", "token_ids": [7, 8]}]},
+            {"choices": [{"index": 0, "token_ids": [9, 10], "finish_reason": "length"}]},
+            {"choices": [], "usage": {"completion_tokens": 4}},
+        )
+        with patch("bench_qwen4_dflash2.urlopen", return_value=response) as open_url, patch(
+                "bench_qwen4_dflash2.time.perf_counter", side_effect=[10, 12, 14, 25, 26, 27]):
+            row = stream_request("http://server/v1/completions", "qwen", [11], 4, 42)
+        payload = json.loads(open_url.call_args.args[0].data)
+        self.assertEqual(payload["prompt"], [11])
+        self.assertEqual(payload["seed"], 42)
+        self.assertTrue(payload["return_token_ids"])
+        self.assertTrue(payload["stream_options"]["include_usage"])
+        self.assertEqual(row, dict(output_ids=[7, 8, 9, 10], tokens=4, first_chunk_tokens=2,
+                                   seconds=17, ttft_s=2, tpot_s=1))
+
+    def test_single_chunk_does_not_have_tpot(self):
+        response = self.response(
+            {"choices": [{"index": 0, "token_ids": [7], "finish_reason": "length"}]},
+            {"choices": [], "usage": {"completion_tokens": 1}},
+        )
+        with patch("bench_qwen4_dflash2.urlopen", return_value=response):
+            self.assertIsNone(stream_request("http://server", "qwen", [11], 1, None)["tpot_s"])
+
+    def test_rejects_missing_delta_or_done(self):
+        for ids, done in (([], True), ([7], False)):
+            with self.subTest(ids=ids, done=done), patch("bench_qwen4_dflash2.urlopen", return_value=self.response(
+                    {"choices": [{"index": 0, "token_ids": ids, "finish_reason": "length"}]},
+                    {"choices": [], "usage": {"completion_tokens": 1}}, done=done)):
+                with self.assertRaisesRegex(ValueError, "incomplete token stream"):
+                    stream_request("http://server", "qwen", [11], 1, None)
+
+    def test_rejects_a_rewritten_prompt(self):
+        response = self.response({"choices": [{"index": 0, "prompt_token_ids": [12], "token_ids": [7]}]})
+        with patch("bench_qwen4_dflash2.urlopen", return_value=response):
+            with self.assertRaisesRegex(ValueError, "different input token IDs"):
+                stream_request("http://server", "qwen", [11], 1, None)
+
+    def test_rejects_a_choice_without_an_index(self):
+        response = self.response({"choices": [{"token_ids": [7]}]})
+        with patch("bench_qwen4_dflash2.urlopen", return_value=response):
+            with self.assertRaisesRegex(ValueError, "unexpected choice"):
+                stream_request("http://server", "qwen", [11], 1, None)
+
+    def test_compares_first_mismatch_and_requires_matched_prompts(self):
+        shared = dict(c=1, prompt_sha256="same", max_tokens=3, seed=42)
+        expected = dict(**shared, requests=[dict(index=8, output_ids=[1, 2, 3])])
+        actual = dict(**shared, requests=[dict(index=8, output_ids=[1, 4, 5])])
+        self.assertEqual(compare_tokens(expected, actual),
+                         dict(identical=0, total=1, differences=[dict(index=8, output_position=1,
+                              reference_token_id=2, candidate_token_id=4)]))
+        with self.assertRaisesRegex(ValueError, "different concurrency, prompts"):
+            compare_tokens(expected, {**actual, "prompt_sha256": "different"})
+
+    def test_reference_requires_every_request_and_valid_token_ids(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "reference.json"
+            rows = [dict(index=i, output_ids=[i]) for i in range(8, 32)]
+            record = dict(c=8, prompt_sha256="same", max_tokens=1, seed=None, requests=rows)
+            path.write_text(json.dumps([record]))
+            self.assertEqual(load_reference(path, [8], "same", 1, None), [record])
+            rows[0]["output_ids"] = [True]
+            path.write_text(json.dumps([record]))
+            with self.assertRaisesRegex(ValueError, "invalid token data at prompt 8"):
+                load_reference(path, [8], "same", 1, None)
+            path.write_text(json.dumps([{**record, "requests": rows[1:]}]))
+            with self.assertRaisesRegex(ValueError, "missing measured requests"):
+                load_reference(path, [8], "same", 1, None)
 
 
 class StreamingTests(unittest.IsolatedAsyncioTestCase):
