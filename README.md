@@ -540,10 +540,12 @@ block were tested as separate launch options.
 The width-four graph lane led vLLM MTP3 in throughput in both launch
 orders. In the recheck, its C1/C8 rates were 244.9 / 999.5 tok/s versus
 212.5 / 930.6 tok/s for vLLM. Tuned stock SGLang reached 981.5 tok/s at
-C8 using the same DFlash2 settings. The C8 first-token latency ranking
-between AX and vLLM changed between launches.
+C8 with the same DFlash2 settings, with individual passes overlapping
+AX's. The C8 first-token latency ranking between AX and vLLM changed
+between launches.
 Stock SGLang AR repeated all 16 generated token IDs on 3 of 24 prompts at
-C1 with decode graphs and 5 of 24 with both graphs disabled.
+C1 with decode graphs and 5 of 24 with both graphs disabled. Exact-output
+parity remains unverified.
 [Follow-up timings and token checks](results/qwen4_dflash2_followup/REPORT.md)
 
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4

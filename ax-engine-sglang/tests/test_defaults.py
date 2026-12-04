@@ -156,6 +156,8 @@ class TreeDefaultsTests(unittest.TestCase):
         for flags in ({}, {"speculative_num_draft_tokens": 8}, {"speculative_dflash_block_size": 8}):
             result = plan(args("DFLASH", **{**launch, **flags}), {}, QWEN4_35B, DFLASH2, capability=(12, 0))
             self.assertEqual(result.args["min_free_slots_delay"][0], 1)
+        disabled = plan(args("DFLASH", **launch), {"AX_AUTO_DEFAULTS": "0"}, QWEN4_35B, DFLASH2, capability=(12, 0))
+        self.assertNotIn("min_free_slots_delay", disabled.args)
         for checkpoint in (
             {"dflash_config": {"block_size": 8.0}},
             {"dflash_config": None, "block_size": "8"},

@@ -63,7 +63,7 @@ When using SGLang directly without AX, pass
 `--speculative-draft-kv-cache-dtype bf16` explicitly. This route uses the
 native DFlash verifier. [Drafter model card](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)
 
-For the NVFP4 target on one SM120 GPU with eight running slots and width
+For the NVFP4 MoE target on one SM120 GPU with eight running slots and width
 eight, AX admits a prefill as soon as one slot is free. Pass
 `--min-free-slots-delay 2` to restore the measured upstream threshold.
 See the [streaming benchmark](../results/qwen4_dflash2_followup/REPORT.md)

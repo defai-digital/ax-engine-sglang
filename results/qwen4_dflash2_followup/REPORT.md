@@ -64,9 +64,10 @@ disabling the graph-safe constraint let the endpoint start, and
 FlashInfer then raised `operation not supported` during generation.
 A second isolated eager build replaced that call with stable PyTorch
 sorting for the QSA row ranges. It served all requests and matched
-five of 24 complete sequences between passes. This diagnostic change
-restored startup and generation on this path. Exact-output parity
-remains unverified.
+five of 24 complete sequences between passes. This diagnostic patch ran
+only with CUDA graphs disabled and is separate from the released plugin.
+Stock graph capture still fails for this mode on the tested build.
+Exact-output parity remains unverified.
 
 The native `--bf16-gemm-backend torch` control bypassed the automatic
 SM120 BF16 GEMV path. Fourteen prompts still differed within its own
@@ -145,7 +146,8 @@ With CUTLASS, a four-row verification block reached 212.7 / 914.1 tok/s
 with immediate admission and breakable prefill graphs. The DFlash worker
 logged that the checkpoint declared width eight and used the explicit
 width four. The median logged acceptance length fell from 2.67 to 2.36
-as C8 throughput increased. Stock SGLang MTP3 with CUTLASS and breakable
+between the CUTLASS width-eight and width-four lanes as C8 throughput
+increased. Stock SGLang MTP3 with CUTLASS and breakable
 prefill graphs reached 197.3 / 853.0 tok/s. Stock vLLM MTP3 measured
 215.8 / 959.1 tok/s, with C8 p95 TTFT of 62.8 ms and TPOT of 8.39 ms.
 The vLLM build rejects the external DFlash2 checkpoint, so these numbers
@@ -203,7 +205,8 @@ report. Serve only one lane at a time. The prefill graph variant replaces
 `--cuda-graph-backend-prefill breakable --cuda-graph-bs-prefill 32 64 128 256`.
 The admission control uses `--min-free-slots-delay 2`; the explicit
 immediate-admission case uses `--min-free-slots-delay 1`. To reproduce
-the four-row variant, set `--speculative-dflash-block-size 4`.
+the four-row variant, set `--speculative-dflash-block-size 4` and pass
+`--min-free-slots-delay 1` explicitly with the prefill graph settings.
 
 ```bash
 python benchmarks/sglang/bench_qwen4_dflash2.py prompts.json passes.json \
