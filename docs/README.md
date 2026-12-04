@@ -55,19 +55,24 @@ supply the launch settings explicitly. `AX_AUTO_DEFAULTS` fills them on
 0.5.23.
 
 Support follows the CUDA compute capability. The measured board is the
-run recorded here. H100 is the same Hopper SM90 target as H200. The
-recorded H200 runs are the package 0.5.1 cross-engine retest (27B BF16,
+run recorded here. H100 is the same Hopper SM90 target as H200 and takes
+the same launch defaults, except that Humming is a default only on H200.
+The recorded H200 runs are the package 0.5.1 cross-engine retest (27B BF16,
 FP8, and NVFP4 through Marlin W4A16) and the later NVFP4 rerun, where
 the launcher uses Humming on H200 when `humming-kernels==0.1.20` is installed.
-Other Hopper boards can opt in explicitly. The Jetson row is SM110.
+An H100 keeps Marlin unless `AX_NVFP4_HUMMING=1` opts in; no H100 run is
+recorded. B300 is SM103. The launcher reads the major compute capability,
+so a B300 takes the SM100 launch defaults of a B200; its recorded run is
+Flash Next BF16 on two GPUs from package 0.2.0. The Jetson row is SM110.
 
-| Platform | Host | Capability | Measured board | Evidence |
-|---|---|---|---|---|
-| NVIDIA Hopper | Linux amd64 | SM90 | H200 | [Tendem FA3 repair and batched trees](../results/b200_h200_rtx5090_tendem/REPORT.md#h200-follow-up) · [27B NVFP4 Humming rerun](../results/h200_humming/REPORT.md) · [27B BF16, FP8 and NVFP4 retest](../results/cross_engine_2026-11-25/REPORT.md#h200-qwen38-27b-bf16-fp8-and-nvfp4) · [SGLang 0.5.22 baselines](../results/track_a_stage0_h200/REPORT.md) |
-| NVIDIA Blackwell | Linux amd64 | SM100 | B200 | [27B and Flash Next serving retest](../results/blackwell_nvfp4_serving_retest/REPORT.md) · [Dense NVFP4 verification](reports/2026-11-18-b200-27b-nvfp4.md) |
-| | | SM120 | RTX PRO 6000 Blackwell Server Edition | [27B NVFP4 serving](reports/2026-11-19-rtx-27b-nvfp4.md) · [Speed sweep and launch commands](../results/rtx_27b_nvfp4_speed/REPORT.md) |
-| | | SM120 | GeForce RTX 5090 | [27B NVFP4 throughput and launch settings](../results/rtx_5090_27b_nvfp4/REPORT.md) |
-| NVIDIA Jetson | Linux arm64 | SM110 | Jetson Thor | [Container, aarch64 kernel checks and model measurements](reports/2026-11-19-jetson-thor.md) · [Single-host Flash Next](reports/2026-11-21-flash-next-single-thor.md) · [TensorRT Edge-LLM comparison](../results/edgellm_thor/REPORT.md) |
+| Platform | Host | Capability | Supported GPUs | Measured board | Evidence |
+|---|---|---|---|---|---|
+| NVIDIA Hopper | Linux amd64 | SM90 | H100, H200 | H200 | [Tendem FA3 repair and batched trees](../results/b200_h200_rtx5090_tendem/REPORT.md#h200-follow-up) · [27B NVFP4 Humming rerun](../results/h200_humming/REPORT.md) · [27B BF16, FP8 and NVFP4 retest](../results/cross_engine_2026-11-25/REPORT.md#h200-qwen38-27b-bf16-fp8-and-nvfp4) · [SGLang 0.5.22 baselines](../results/track_a_stage0_h200/REPORT.md) |
+| NVIDIA Blackwell | Linux amd64 | SM100 | B200 | B200 | [27B and Flash Next serving retest](../results/blackwell_nvfp4_serving_retest/REPORT.md) · [Dense NVFP4 verification](reports/2026-11-18-b200-27b-nvfp4.md) |
+| | | SM103 | B300 | B300 SXM6 (two GPUs) | [Flash Next BF16 MTP, package 0.2.0](../results/b300-flash-next-bf16/REPORT.md) |
+| | | SM120 | RTX PRO 6000, GeForce RTX 5090 | RTX PRO 6000 Blackwell Server Edition | [27B NVFP4 serving](reports/2026-11-19-rtx-27b-nvfp4.md) · [Speed sweep and launch commands](../results/rtx_27b_nvfp4_speed/REPORT.md) |
+| | | SM120 | | GeForce RTX 5090 | [27B NVFP4 throughput and launch settings](../results/rtx_5090_27b_nvfp4/REPORT.md) |
+| NVIDIA Jetson | Linux arm64 | SM110 | Jetson Thor | Jetson Thor | [Container, aarch64 kernel checks and model measurements](reports/2026-11-19-jetson-thor.md) · [Single-host Flash Next](reports/2026-11-21-flash-next-single-thor.md) · [TensorRT Edge-LLM comparison](../results/edgellm_thor/REPORT.md) |
 
 Each report records its exact model, precision, CUDA stack and workload.
 The Flash Next arm64 reports cover one Thor with the PLE table on NVMe

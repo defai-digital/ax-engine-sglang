@@ -58,8 +58,9 @@ The target model still decides every emitted token.
 
 ## Quick start
 
-Use Python 3.11 or 3.12 on Linux with a Hopper, Blackwell, or Jetson GPU
-and a CUDA 13-compatible driver. SGLang 0.5.23 is the reference runtime. Install the
+Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
+(B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
+13-compatible driver. SGLang 0.5.23 is the reference runtime. Install the
 v0.7.2 wheel in a fresh virtual environment:
 
 ```bash
@@ -137,20 +138,28 @@ uses the same kernels; it is not a second report. On Linux amd64 that is
 NVIDIA Hopper and NVIDIA Blackwell. On Linux arm64 it is NVIDIA Jetson at
 SM110, which is Jetson Thor.
 
-Hopper at SM90 covers H100 and H200. Package 0.5.1 ran the 27B tree
-and chain routes on one H200 for BF16, FP8 and NVFP4 (through Marlin
-W4A16). The H200 launcher selects Humming for dense NVFP4 speculative
-serving when `humming-kernels==0.1.20` is installed. The NVFP4 verify and GDN recurrent kernels are
-SM12-only and stay off there.
-[H200 retest](#h200) · [Earlier H200 baselines](results/track_a_stage0_h200/REPORT.md)
+| Platform | Host | Capability | Supported GPUs | Measured board |
+|---|---|---|---|---|
+| NVIDIA Hopper | Linux amd64 (x86_64) | SM90 | H100, H200 | H200 |
+| NVIDIA Blackwell | Linux amd64 (x86_64) | SM100 | B200 | B200 |
+| | | SM103 | B300 | B300 SXM6, Flash Next BF16 on two GPUs (package 0.2.0) |
+| | | SM120 | RTX PRO 6000, GeForce RTX 5090 | RTX PRO 6000 Blackwell Server Edition, GeForce RTX 5090 |
+| NVIDIA Jetson | Linux arm64 (aarch64) | SM110 | Jetson Thor | Jetson Thor |
 
-| Platform | Host | Capability | Measured board |
-|---|---|---|---|
-| NVIDIA Hopper | Linux amd64 (x86_64) | SM90 | H200 |
-| NVIDIA Blackwell | Linux amd64 (x86_64) | SM100 | B200 |
-| | | SM120 | RTX PRO 6000 Blackwell Server Edition |
-| | | SM120 | GeForce RTX 5090 |
-| NVIDIA Jetson | Linux arm64 (aarch64) | SM110 | Jetson Thor |
+- **H100 and H200 (SM90).** Package 0.5.1 ran the 27B tree and chain
+  routes on one H200 for BF16, FP8 and NVFP4 (through Marlin W4A16). An
+  H100 takes the same SM90 launch defaults. The launcher selects Humming
+  for dense NVFP4 speculative serving only on H200, when
+  `humming-kernels==0.1.20` is installed; an H100 keeps Marlin unless
+  `AX_NVFP4_HUMMING=1` opts in. The NVFP4 verify and GDN recurrent
+  kernels are SM12-only and stay off on Hopper. No H100 run is recorded.
+- **B200 and B300 (SM100 and SM103).** The launcher selects its defaults
+  by the major compute capability, so a B300 takes every SM100 row in the
+  table below, the same launch as a B200. The 27B rows were measured on
+  B200 only. The recorded B300 run is Qwen3.8-Flash-Next BF16 with MTP on
+  two GPUs from package 0.2.0.
+
+[H200 retest](#h200) · [Earlier H200 baselines](results/track_a_stage0_h200/REPORT.md) · [B300 Flash Next BF16](results/b300-flash-next-bf16/REPORT.md)
 
 The package is not limited to Blackwell: BF16, FP8 and NVFP4 checkpoints
 all serve on Hopper. These parts need a Blackwell-class GPU and are selected
@@ -202,8 +211,8 @@ RTX PRO 6000 (96 GB), eager prefill. Prefill CUDA graphs for chunks up to
 - **32 GB cards (RTX 5090).** NVFP4 only. Stock DFlash2 with two slots and
   4,096 KV tokens used 28.8 of 30.7 GB, and eight slots ran out of memory.
   AX GDN replay served eight slots on the same card.
-- **BF16** needs an 80 GB card or larger; it was measured on the 96 GB RTX
-  PRO 6000 and the H200.
+- **BF16** needs an 80 GB card or larger, such as an H100; it was
+  measured on the 96 GB RTX PRO 6000 and the H200.
 - **Jetson Thor** shares memory with the host:
   [Thor settings](ax-engine-sglang/README.md#jetson-thor).
 
