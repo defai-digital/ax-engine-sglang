@@ -299,6 +299,13 @@ class DoctorTests(unittest.TestCase):
 
     CHAIN_ARGV = TREE_ARGV[:-1] + ["8"]
 
+    def test_doctor_passes_explicit_dflash_width_to_tree_validation(self):
+        argv = self.TREE_ARGV[:-2] + ["--speculative-dflash-block-size", "0"]
+        environ = {"FC1_TREE64": "0", "AX_CHAIN_WIDTH_BY_BATCH": "1:8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        report = self.report(argv, environ)
+        self.assertEqual(report["status"], "unsupported", report)
+        self.assertIn("chain width 8 exceeds the draft block 0", report["errors"][0])
+
     def test_doctor_refuses_a_node_table_the_launch_defaults_leave_without_btree(self):
         # One slot: no AX_BTREE default, and the resolution hook refuses the launch.
         table = {"AX_BTREE_NODES_BY_BATCH": "2:32,3:16"}

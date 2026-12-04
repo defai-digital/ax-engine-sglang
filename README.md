@@ -519,6 +519,33 @@ exited during model load with `KeyError: 'qwen4_moe'`.
 [Launch instructions](ax-engine-sglang/README.md#qwen4-35b-a3b-with-dflash2) ·
 [Builds, timed passes, and output checks](results/qwen4_35b_dflash2_rtx_pro_6000/REPORT.md)
 
+The streaming follow-up used the same target and 24 prompts at each
+concurrency. Admitting at one free slot reduced the median C8 p95
+first-token latency from 510.3 to 181.0 ms in the explicit comparison.
+AX now derives that threshold for the measured eight-slot, width-eight
+configuration. Breakable prefill graphs and a shorter verification
+block were tested as separate launch options.
+
+![Qwen4-35B-A3B streaming throughput by serving route and concurrency.](docs/figures/rtx-pro-6000-qwen4-35b-streaming.svg)
+
+| Follow-up route | C1 output tok/s | C8 output tok/s |
+|---|---:|---:|
+| AX DFlash2, upstream admission | 220.7 | 699.3 |
+| AX DFlash2, admit on one free slot | 227.3 | 744.5 |
+| AX DFlash2, immediate admission and prefill graphs | 241.5 | 825.3 |
+| AX DFlash2, same graphs with width four | 242.4 | 1,001.4 |
+| Stock SGLang DFlash2, same graphs with width four | 242.7 | 981.5 |
+| Stock vLLM MTP3 | 215.8 | 959.1 |
+
+The width-four graph lane led vLLM MTP3 in throughput in both launch
+orders. In the recheck, its C1/C8 rates were 244.9 / 999.5 tok/s versus
+212.5 / 930.6 tok/s for vLLM. Tuned stock SGLang reached 981.5 tok/s at
+C8 using the same DFlash2 settings. The C8 first-token latency ranking
+between AX and vLLM changed between launches.
+Stock SGLang AR repeated all 16 generated token IDs on 3 of 24 prompts at
+C1 with decode graphs and 5 of 24 with both graphs disabled.
+[Follow-up timings and token checks](results/qwen4_dflash2_followup/REPORT.md)
+
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
 The Tendem study ran on one RTX PRO 6000 Blackwell Workstation Edition with a

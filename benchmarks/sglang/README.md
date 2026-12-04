@@ -131,14 +131,19 @@ python benchmarks/sglang/bench_qwen4_dflash2.py prompts.json ar-reference.json \
 ```
 
 Pass `--reference ar-reference.json` to a DFlash2 lane to count
-its outputs that differ from AR.
+its outputs that differ from that AR receipt. Check whether the AR
+receipt reproduces across server launches before treating it as an
+exact-output reference. Record the per-request `seconds` alongside
+throughput when a slow final request can dominate pass wall time.
 
 Use the same target, BF16 KV caches, graph settings and eight slots in
-both DFlash2 lanes. Run one lane with the upstream admission default and
-one with `--min-free-slots-delay 1`. Alternate launch order across repeats
-and use the same prompt file and pass order for both runs.
+both DFlash2 lanes. Launch one with the upstream eight-slot threshold,
+`--min-free-slots-delay 2`, and the other with
+`--min-free-slots-delay 1`. Alternate launch order across repeats and use
+the same prompt file and pass order for both runs.
 
 ```bash
+# Launch with --min-free-slots-delay 2 before the first run.
 python benchmarks/sglang/bench_qwen4_dflash2.py prompts.json delay-default.json \
   --stream-token-ids --seed 42 --concurrency 1 8 8 1 8
 # Restart with --min-free-slots-delay 1 before the next run.

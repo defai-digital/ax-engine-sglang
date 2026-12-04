@@ -163,11 +163,36 @@ def qwen4_35b_dflash2_throughput():
     path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
+def qwen4_35b_streaming_throughput():
+    path = OUT / "rtx-pro-6000-qwen4-35b-streaming.svg"
+    bar_chart(
+        path,
+        title="RTX PRO 6000 · Qwen4-35B-A3B NVFP4",
+        subtitle="Streaming completions · 24 prompts · 128 greedy output tokens per request",
+        series=[("AX upstream admission", AX_LIGHT), ("AX immediate admission", AX),
+                ("AX prefill graphs, width 8", AX_MID), ("AX prefill graphs, width 4", AX_DARK),
+                ("Stock SGLang graphs, width 4", SGLANG), ("Stock vLLM MTP3", VLLM)],
+        panels=[
+            {"title": "1 concurrent client", "categories": ["24 prompts"],
+             "values": [[220.7], [227.3], [241.5], [242.4], [242.7], [215.8]]},
+            {"title": "8 concurrent clients", "categories": ["24 prompts"],
+             "values": [[699.3], [744.5], [825.3], [1001.4], [981.5], [959.1]]},
+        ],
+        xlabel="End-to-end output tokens per second · each panel has its own scale",
+        share_scale=False, legend_columns=3,
+        note="The SGLang and AX graph lanes use immediate admission and breakable prefill graphs.",
+        description="Streaming throughput for AX and stock SGLang DFlash2 and stock vLLM MTP3. "
+                    "Both width-four graph lanes lead vLLM at one and eight clients.",
+    )
+    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
+
+
 def main():
     tendem_throughput()
     thor_tendem_throughput()
     tendem_additional_gpus()
     qwen4_35b_dflash2_throughput()
+    qwen4_35b_streaming_throughput()
     bar_chart(
         OUT / "b300-flash-next-bf16-throughput.svg",
         title="Two B300 GPUs · Qwen3.8-Flash-Next BF16",

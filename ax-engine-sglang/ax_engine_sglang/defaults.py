@@ -165,6 +165,28 @@ def drafter_kind(config: Mapping | None) -> str | None:
     return None
 
 
+def dflash_block_size(args, drafter: Mapping | None) -> int | None:
+    """Read the DFlash width before SGLang resolves the launch arguments."""
+    # SGLang checks that the two CLI aliases agree when both are supplied.
+    width = getattr(args, "speculative_num_draft_tokens", None)
+    if width is None:
+        width = getattr(args, "speculative_dflash_block_size", None)
+    explicit = width is not None
+    if not explicit and drafter:
+        try:
+            settings = dict(drafter.get("dflash_config") or {})
+        except (TypeError, ValueError):
+            settings = {}
+        width = settings.get("block_size", drafter.get("block_size"))
+    if width is None:
+        return None
+    try:
+        size = int(width)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return size if explicit or size > 0 else None
+
+
 def has_nvfp4_moe(config: Mapping, quant: Mapping | None) -> bool:
     text = text_config(config)
     experts = text.get("num_experts") or text.get("n_routed_experts") or 0
@@ -708,6 +730,11 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
                                     "FC1_DFLASH_TREE does not support its QSA and hyper-connections")
         if algorithm == "DFLASH" and not parity_requested(environ) and environ.get("AX_GDN_CHAIN_REPLAY") != "1":
             _plan_qwen4_dflash(result, args)
+            # The single-GPU SM120 admission A/B used width eight (results/qwen4_dflash2_followup).
+            if (capability == (12, 0) and has_nvfp4_moe(target, target_quant) and drafter_kind(drafter) == "dflash2"
+                    and all(getattr(args, name, 1) == 1 for name in ("tp_size", "pp_size", "dp_size"))
+                    and dflash_block_size(args, drafter) == 8):
+                _plan_dflash_admission(result, args, environ)
             result.notes.append("Qwen4 DFlash2 uses native verification and requires an SGLang build "
                                 "with Qwen4 DFlash hidden-state capture")
             return result

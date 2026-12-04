@@ -151,6 +151,35 @@ class TreeDefaultsTests(unittest.TestCase):
             self.assertEqual(result.env, {})
         self.assertEqual(plan(args("DFLASH"), {"AX_AUTO_DEFAULTS": "0"}, QWEN4_35B, DFLASH2).args, {})
 
+    def test_qwen4_dflash_admits_each_prefill_for_the_measured_route(self):
+        launch = dict(max_running_requests=8, speculative_num_draft_tokens=None)
+        for flags in ({}, {"speculative_num_draft_tokens": 8}, {"speculative_dflash_block_size": 8}):
+            result = plan(args("DFLASH", **{**launch, **flags}), {}, QWEN4_35B, DFLASH2, capability=(12, 0))
+            self.assertEqual(result.args["min_free_slots_delay"][0], 1)
+        for checkpoint in (
+            {"dflash_config": {"block_size": 8.0}},
+            {"dflash_config": None, "block_size": "8"},
+            {"dflash_config": "invalid", "block_size": 8},
+        ):
+            with self.subTest(checkpoint=checkpoint):
+                result = plan(args("DFLASH", **launch), {}, QWEN4_35B, {**DFLASH2, **checkpoint}, capability=(12, 0))
+                self.assertEqual(result.args["min_free_slots_delay"][0], 1)
+        for override, target, draft, sm in (
+            ({"min_free_slots_delay": 2}, QWEN4_35B, DFLASH2, (12, 0)),
+            ({"max_running_requests": 16}, QWEN4_35B, DFLASH2, (12, 0)),
+            ({"tp_size": 2}, QWEN4_35B, DFLASH2, (12, 0)),
+            ({"dp_size": 2}, QWEN4_35B, DFLASH2, (12, 0)),
+            ({"speculative_dflash_block_size": 4}, QWEN4_35B, DFLASH2, (12, 0)),
+            ({"speculative_num_draft_tokens": 4}, QWEN4_35B, DFLASH2, (12, 0)),
+            ({}, QWEN4_35B, {**DFLASH2, "block_size": 8, "dflash_config": {"block_size": 4}}, (12, 0)),
+            ({}, QWEN4_35B, {**DFLASH2, "dflash_config": {"block_size": "invalid"}}, (12, 0)),
+            ({}, QWEN4_35B, DFLASH2, (12, 1)),
+            ({}, QWEN4_35B, DFLASH, (12, 0)),
+            ({}, {**QWEN4_35B, "quantization_config": {}}, DFLASH2, (12, 0)),
+        ):
+            result = plan(args("DFLASH", **{**launch, **override}), {}, target, draft, capability=sm)
+            self.assertNotIn("min_free_slots_delay", result.args)
+
     def test_qwen4_dflash_preserves_explicit_bf16_and_rejects_fp4_target(self):
         for dtype in ("bf16", "bfloat16"):
             result = plan(args("DFLASH", speculative_draft_kv_cache_dtype=dtype), {}, QWEN4_35B, DFLASH2)
