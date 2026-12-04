@@ -544,8 +544,10 @@ C8 with the same DFlash2 settings, with individual passes overlapping
 AX's. The C8 first-token latency ranking between AX and vLLM changed
 between launches.
 Stock SGLang AR repeated all 16 generated token IDs on 3 of 24 prompts at
-C1 with decode graphs and 5 of 24 with both graphs disabled. Exact-output
-parity remains unverified.
+C1 with decode graphs and 5 of 24 with both graphs disabled. Comparing
+two fresh starts of the same decode-graph configuration, 5 of 24 prompts
+matched in the first paired pass and 8 of 24 in the second. Both passes
+first diverged at token two. Exact-output parity remains unverified.
 [Follow-up timings and token checks](results/qwen4_dflash2_followup/REPORT.md)
 
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4

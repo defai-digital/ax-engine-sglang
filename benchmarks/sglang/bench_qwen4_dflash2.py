@@ -150,21 +150,33 @@ def compare_tokens(reference, candidate):
     return dict(identical=len(right) - len(differences), total=len(right), differences=differences)
 
 
-def load_reference(path, concurrency, prompt_sha, length, seed):
-    reference = json.loads(path.read_text())
+def validate_reference(reference, concurrency, prompt_sha, length, seed):
     if not isinstance(reference, list) or len(reference) != len(concurrency):
-        raise ValueError("reference must record the same pass order")
+        raise ValueError(f"receipt must record the complete pass order {list(concurrency)}")
     keys = ("c", "prompt_sha256", "max_tokens", "seed")
-    for clients, result in zip(concurrency, reference):
-        if not isinstance(result, dict) or tuple(result.get(k) for k in keys) != (clients, prompt_sha, length, seed):
-            raise ValueError("reference must record the same pass order, prompts, length and seed")
+    for number, (clients, result) in enumerate(zip(concurrency, reference), 1):
+        if not isinstance(result, dict):
+            raise ValueError(f"expected a pass object at pass {number}")
+        for key, value in zip(keys, (clients, prompt_sha, length, seed)):
+            if key not in result or type(result[key]) is not type(value) or result[key] != value:
+                raise ValueError(f"missing or mismatched {key} at pass {number}")
+        pass_number = result.get("pass_number", number)
+        if type(pass_number) is not int or pass_number != number:
+            raise ValueError(f"incorrect pass number at pass {number}")
         rows = result.get("requests")
         if not isinstance(rows, list) or len(rows) != len(MEASURED):
-            raise ValueError("reference is missing measured requests")
+            raise ValueError(f"missing measured requests at pass {number}")
         for index, row in zip(MEASURED, rows):
-            ids = row.get("output_ids") if isinstance(row, dict) else None
-            if not valid_token_ids(ids) or len(ids) != length or row.get("index") != index:
-                raise ValueError(f"reference has invalid token data at prompt {index}")
+            if not isinstance(row, dict) or type(row.get("index")) is not int or row["index"] != index:
+                raise ValueError(f"incorrect request index at prompt {index}, pass {number}")
+            ids = row.get("output_ids")
+            if not valid_token_ids(ids) or len(ids) != length:
+                raise ValueError(f"invalid token data at prompt {index}, pass {number}")
+
+
+def load_reference(path, concurrency, prompt_sha, length, seed):
+    reference = json.loads(path.read_text())
+    validate_reference(reference, concurrency, prompt_sha, length, seed)
     return reference
 
 
@@ -217,7 +229,7 @@ def main():
         run(range(8), clients)
         result = run(MEASURED, clients)
         if args.stream_token_ids:
-            result.update(prompt_sha256=prompt_sha, max_tokens=length, seed=args.seed)
+            result.update(pass_number=i + 1, prompt_sha256=prompt_sha, max_tokens=length, seed=args.seed)
             if clients in first_at_concurrency:
                 result["repeat"] = compare_tokens(first_at_concurrency[clients], result)
             else:

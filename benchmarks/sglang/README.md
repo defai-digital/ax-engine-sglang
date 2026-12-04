@@ -136,6 +136,26 @@ receipt reproduces across server launches before treating it as an
 exact-output reference. Record the per-request `seconds` alongside
 throughput when a slow final request can dominate pass wall time.
 
+To compare two saved streaming runs offline, supply the full planned pass order.
+For an AR repeat, restart the same server configuration and record the second
+run as `ar-restart.json` with the same benchmark arguments.
+
+```bash
+python benchmarks/sglang/compare_qwen4_runs.py ar-repeat.json ar-restart.json --concurrency 1 1
+```
+
+Each JSON entry pairs one measured pass across the two files. It reports
+the count of complete token-ID matches and the first differing **generated**
+token for each differing prompt (`output_position` starts at zero).
+Throughput divides all measured output tokens by pass wall time. Mean
+request time averages the 24 client-side durations from dispatch through
+stream completion. Both include prefill and exclude the eight warmups.
+The comparator validates the prompt hash, request indices, seed, token
+limit and planned pass sequence. New receipts also store pass numbers.
+For older receipts, repeated passes at the same concurrency rely on their
+original file order. Check server arguments, build and hardware separately
+when attributing a difference to a configuration change.
+
 Use the same target, BF16 KV caches, graph settings and eight slots in
 both DFlash2 lanes. Launch one with the upstream eight-slot threshold,
 `--min-free-slots-delay 2`, and the other with

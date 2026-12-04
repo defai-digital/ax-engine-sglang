@@ -41,7 +41,17 @@ and the median was token nine among the 19 differing prompts.
 | Default MoE, decode graph, `--bf16-gemm-backend torch` | 10 / 24 | Token 2 |
 
 Comparing the first timed passes across the two default launches yielded
-five complete matches out of 24. Each clone sweep sent eight consecutive
+five complete matches out of 24. Replaying both archived passes with the
+[offline comparator](../../benchmarks/sglang/README.md#qwen4-dflash2-admission-and-token-checks)
+gave the following cross-launch results for `ar_probe.json` and
+`ar_probe_reboot.json` with `--concurrency 1 1`.
+
+| Paired C1 pass | Complete 16-token matches | First differing token (1-based) | First / fresh launch output tok/s | First / fresh launch mean request (ms) |
+|---|---:|---:|---:|---:|
+| 1 | 5 / 24 | 2 | 110.8 / 111.1 | 144 / 144 |
+| 2 | 8 / 24 | 2 | 110.7 / 110.3 | 144 / 145 |
+
+Each clone sweep sent eight consecutive
 requests per prompt. Across the two clone sweeps, inputs 8, 10 and 14
 produced 11, seven and six distinct sequences. The issue persists with
 repeated identical inputs and after switching the MoE backend.

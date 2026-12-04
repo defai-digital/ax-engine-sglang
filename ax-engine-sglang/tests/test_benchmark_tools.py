@@ -5,6 +5,7 @@ import io
 import json
 import subprocess
 from contextlib import redirect_stdout
+from copy import deepcopy
 from pathlib import Path
 import sys
 import tempfile
@@ -17,6 +18,7 @@ sys.path[:0] = [str(ROOT / name) for name in ("benchmarks/baselines", "benchmark
 
 from accept_oracle import audit_round, load_rounds, match_responses
 from bench_qwen4_dflash2 import compare_tokens, load_reference, stream_pass, stream_request, valid_prompt
+from compare_qwen4_runs import compare_runs
 from common import is_diagnostic
 from paired_speed import decode_seconds, group, main as paired_speed, points
 from summarize import main as summarize
@@ -161,6 +163,62 @@ class Qwen4StreamTests(unittest.TestCase):
             path.write_text(json.dumps([{**record, "requests": rows[1:]}]))
             with self.assertRaisesRegex(ValueError, "missing measured requests"):
                 load_reference(path, [8], "same", 1, None)
+
+
+class Qwen4OfflineTests(unittest.TestCase):
+    def setUp(self):
+        rows = [dict(index=i, output_ids=[1, 2], tokens=2, seconds=0.5) for i in range(8, 32)]
+        self.receipt = [dict(c=8, prompt_sha256="a" * 64, max_tokens=2, seed=None,
+                             requests=rows, wall_s=2.0)]
+
+    def test_legacy_receipt_and_numbered_repeats(self):
+        reference = self.receipt + deepcopy(self.receipt)
+        candidate = deepcopy(reference)
+        for number, result in enumerate(candidate, 1):
+            result["pass_number"] = number
+        candidate[1]["requests"][0].update(output_ids=[1, 3], seconds=1.25)
+        candidate[1]["wall_s"] = 4
+        first, second = compare_runs(reference, candidate, [8, 8])["passes"]
+        self.assertEqual(first["tokens"], dict(identical=24, total=24, differences=[]))
+        self.assertEqual(second["tokens"], dict(identical=23, total=24, differences=[
+            dict(index=8, output_position=1, reference_token_id=2, candidate_token_id=3)]))
+        self.assertEqual(second["reference"]["output_tok_s"], 24)
+        self.assertEqual(second["candidate"]["output_tok_s"], 12)
+        self.assertEqual(second["candidate"]["mean_request_s"], (23 * 0.5 + 1.25) / 24)
+
+    def test_rejects_incomplete_or_misaligned_receipts(self):
+        with self.assertRaisesRegex(ValueError, "pass order"):
+            compare_runs(self.receipt, self.receipt, [8, 8])
+        for change in (dict(pass_number=2), dict(c=True), dict(prompt_sha256="b" * 64),
+                       dict(seed=False), dict(max_tokens=2.0)):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "candidate"):
+                compare_runs(self.receipt, [{**self.receipt[0], **change}], [8])
+        candidate = deepcopy(self.receipt)
+        del candidate[0]["seed"]
+        with self.assertRaisesRegex(ValueError, "candidate"):
+            compare_runs(self.receipt, candidate, [8])
+
+    def test_cli_rejects_same_file_through_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "run.json"
+            path.write_text(json.dumps(self.receipt))
+            alias = path.with_name("restart.json")
+            alias.symlink_to(path)
+            result = subprocess.run([sys.executable, str(ROOT / "benchmarks/sglang/compare_qwen4_runs.py"),
+                                     str(path), str(alias), "--concurrency", "8"], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("same file", result.stderr)
+            self.assertEqual(result.stdout, "")
+
+    def test_rejects_corrupt_timings_counts_and_ids_on_either_side(self):
+        for field, value in (("wall_s", float("inf")), ("wall_s", 0), ("seconds", float("nan")),
+                             ("seconds", 3), ("tokens", True), ("index", 9), ("output_ids", [1])):
+            bad = deepcopy(self.receipt)
+            record = bad[0] if field == "wall_s" else bad[0]["requests"][0]
+            record[field] = value
+            for left, right in ((bad, self.receipt), (self.receipt, bad)):
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    compare_runs(left, right, [8])
 
 
 class StreamingTests(unittest.IsolatedAsyncioTestCase):
