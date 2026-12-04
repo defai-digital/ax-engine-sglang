@@ -137,6 +137,25 @@ def is_qwen4_exp(config: Mapping) -> bool:
             or str(text.get("model_type", "")).startswith("qwen4_exp"))
 
 
+def is_qwen4(config: Mapping) -> bool:
+    """Released Qwen4 MoE, whose raw config SGLang maps onto Qwen4-Exp."""
+    return (config.get("model_type") == "qwen4_moe"
+            or text_config(config).get("model_type") == "qwen4_moe_text"
+            or "Qwen4MoeForConditionalGeneration" in (config.get("architectures") or ()))
+
+
+def _plan_qwen4_dflash(result: Plan, args) -> None:
+    draft_kv = getattr(args, "speculative_draft_kv_cache_dtype", None)
+    if draft_kv not in (None, "auto", "bf16", "bfloat16"):
+        raise LaunchConfigError("Qwen4 DFlash2 requires --speculative-draft-kv-cache-dtype bf16")
+    if getattr(args, "kv_cache_dtype", None) == "fp4_e4m3_block16":
+        raise LaunchConfigError("Qwen4 DFlash2 uses BF16 draft KV and cannot use "
+                                "--kv-cache-dtype fp4_e4m3_block16; use auto or bf16")
+    if draft_kv in (None, "auto"):
+        result.args["speculative_draft_kv_cache_dtype"] = (
+            "bf16", "Qwen4 DFlash2 requires BF16 draft KV before SGLang selects the target KV dtype")
+
+
 def drafter_kind(config: Mapping | None) -> str | None:
     names = (config or {}).get("architectures") or ()
     if any(name.startswith("DFlash2") for name in names):
@@ -682,6 +701,16 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
                                 "(AX_AUTO_DEFAULTS=0 skips the qualification check)")
     if environ.get("AX_QUALITY_PROFILE") == "fast":
         result.notes.append("fast profile: this launch makes no exact-output claim")
+    algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
+    if environ.get("AX_AUTO_DEFAULTS", "1") != "0" and is_qwen4(target or {}):
+        if algorithm == TREE_ALGORITHM:
+            raise LaunchConfigError("Qwen4-35B-A3B uses --speculative-algorithm DFLASH; "
+                                    "FC1_DFLASH_TREE does not support its QSA and hyper-connections")
+        if algorithm == "DFLASH" and not parity_requested(environ) and environ.get("AX_GDN_CHAIN_REPLAY") != "1":
+            _plan_qwen4_dflash(result, args)
+            result.notes.append("Qwen4 DFlash2 uses native verification and requires an SGLang build "
+                                "with Qwen4 DFlash hidden-state capture")
+            return result
     if (getattr(args, "speculative_algorithm", None) and getattr(args, "disable_prefill_cuda_graph", False)
             and not parity_requested(environ)):
         # Eager prefills take 2-3x as long and each one stalls the running decode batch: on two B200s
@@ -708,7 +737,6 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
             return result   # the tree server goes on to its own defaults; replay serves its chain rounds
     if environ.get("AX_AUTO_DEFAULTS", "1") == "0":
         return result
-    algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
     if not target and algorithm and algorithm != TREE_ALGORITHM:
         result.notes.append("could not read the target's config.json: the NVFP4 MoE backend and "
                             "AX_QSA_RING defaults were not derived; set them explicitly if needed")
@@ -966,7 +994,9 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
             and not verified_requested(environ)):   # plan() refuses verified without the defaults
         return Plan()
     revision = getattr(server_args, "revision", None)
-    target = load(getattr(server_args, "model_path", None), "config.json", revision)
+    target = getattr(server_args, "_ax_qwen4_dflash_target", None)
+    if target is None:
+        target = load(getattr(server_args, "model_path", None), "config.json", revision)
     quant = load(getattr(server_args, "model_path", None), "hf_quant_config.json", revision)
     drafter = load(getattr(server_args, "speculative_draft_model_path", None), "config.json",
                    getattr(server_args, "speculative_draft_model_revision", None))
@@ -1088,6 +1118,24 @@ def install():
         resolve_attention(server_args, declare=declare_resolution)
         previous(server_args)
 
+    def model_hook(server_args, previous):
+        if ((getattr(server_args, "speculative_algorithm", None) or "").upper() == "DFLASH"
+                and os.environ.get("AX_AUTO_DEFAULTS", "1") != "0"):
+            target = read_json(server_args.model_path, "config.json", getattr(server_args, "revision", None))
+            if is_qwen4(target or {}):
+                try:
+                    from sglang.srt.configs.qwen4_exp import Qwen4MoeConfig  # noqa: F401
+                except ImportError:
+                    raise LaunchConfigError("Qwen4 DFlash2 requires a Qwen4-capable SGLang build; "
+                                            "use the Qwen4 day-0 runtime from the model card") from None
+                result = Plan()
+                _plan_qwen4_dflash(result, server_args)
+                if result.args:
+                    declare_resolution(server_args, SOURCE, **{name: value for name, (value, _) in result.args.items()})
+                server_args._ax_qwen4_dflash_target = target
+        previous(server_args)
+
+    register_resolution_hook("handle_model_specific_adjustments")(model_hook)
     # The attention step comes first in the pipeline and reads only the attention default.
     register_resolution_hook("handle_attention_backend_compatibility")(attention_hook)
     # MoE backends resolve first (pipeline order), the speculative step reads the tree settings.

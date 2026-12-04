@@ -16,7 +16,7 @@ from . import __version__
 from .compat import TESTED_SGLANG
 from .config import server_args_error, startup_config, unresolved_table_error
 from .defaults import (LaunchConfigError, Plan, _plan_gdn_chain_replay, cuda_device_name, device_capability, drafter_kind,
-                       gdn_shape, is_nvfp4, is_qwen4_exp, plan, read_json, route_of)
+                       gdn_shape, is_nvfp4, is_qwen4, is_qwen4_exp, plan, read_json, route_of)
 from .qualification import lookup, target_key
 
 SUPPORTED, EXPERIMENTAL, UNSUPPORTED = "supported", "experimental", "unsupported"
@@ -62,6 +62,9 @@ SERVER_FLAGS = (
     ("--speculative-draft-model-revision", "speculative_draft_model_revision", str, None),
     ("--speculative-num-draft-tokens", "speculative_num_draft_tokens", int, None),
     ("--speculative-dflash-block-size", "speculative_dflash_block_size", int, None),
+    ("--speculative-draft-kv-cache-dtype", "speculative_draft_kv_cache_dtype", str, None),
+    ("--speculative-use-block-verification", "speculative_use_block_verification", None, False),
+    ("--kv-cache-dtype", "kv_cache_dtype", str, None),
     ("--speculative-eagle-topk", "speculative_eagle_topk", int, None),
     ("--speculative-adaptive", "speculative_adaptive", None, False),
     ("--max-running-requests", "max_running_requests", int, None),
@@ -170,6 +173,8 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         errors.append("no target model: pass the model directory or repository of the launch")
     elif target is None:
         warnings.append(f"could not read config.json of {model}")
+    if algorithm == "DFLASH" and is_qwen4(target or {}):
+        warnings.append("Qwen4 DFlash2 needs the Qwen4 day-0 runtime or a later SGLang build with Qwen4 DFlash capture")
     # SGLang 0.5.22 has no resolution hooks: the launcher derives nothing and settings must be explicit.
     hooks = sglang is None or sglang.split("+")[0] != "0.5.22"
     if sglang is None:

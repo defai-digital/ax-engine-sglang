@@ -42,6 +42,27 @@ rounds and rejected a checkpoint setting mismatch before loading weights.
 That check records startup and serving for the 0.2.1 candidate wheel.
 [Smoke test and exact launch flags](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/README.md#installed-wheel-smoke-on-jetson-thor-v021)
 
+## Qwen4-35B-A3B with DFlash2
+
+Use a Qwen4-capable SGLang runtime with DFlash hidden-state capture, such
+as `lmsysorg/sglang:qwen4`. In that environment, install the plugin from
+the checkout with `python -m pip install --no-deps ./ax-engine-sglang`.
+The general-purpose SGLang 0.5.23 dependency pin predates this model.
+
+```bash
+AX_ALLOW_UNTESTED_SGLANG=1 ax-engine-sglang serve RadixArk/Qwen4-35B-A3B-NVFP4 \
+  --trust-remote-code --disable-radix-cache \
+  --speculative-algorithm DFLASH \
+  --speculative-draft-model-path RadixArk/Qwen4-35B-A3B-Dflash2 \
+  --speculative-dflash-block-size 8 --speculative-use-block-verification
+```
+
+AX defaults the draft KV cache to BF16 before SGLang selects the target
+KV format. Keep the target KV cache on `auto` or `bf16` for this pair.
+When using SGLang directly without AX, pass
+`--speculative-draft-kv-cache-dtype bf16` explicitly. This route uses the
+native DFlash verifier. [Drafter model card](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)
+
 ## Experimental AX Draft checkpoint
 
 SGLang 0.5.23 can run a seven-token AX Draft checkpoint with the native

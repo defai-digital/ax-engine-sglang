@@ -26,6 +26,12 @@ FLASH_NEXT = {"architectures": ["Qwen4ExpForConditionalGeneration"],
                               "layer_types": ["linear_attention"] * 36 + ["full_attention"] * 12}}
 DFLASH = {"architectures": ["DFlashDraftModel"], "dflash_config": {"block_size": 16}}
 DFLASH2 = {"architectures": ["DFlash2DraftModel"], "dflash_config": {"block_size": 8}}
+QWEN4_35B = {"architectures": ["Qwen4MoeForConditionalGeneration"], "model_type": "qwen4_moe",
+             "text_config": {"model_type": "qwen4_moe_text", "num_experts": 256,
+                             "linear_num_value_heads": 32, "linear_key_head_dim": 128,
+                             "linear_value_head_dim": 128,
+                             "layer_types": ["linear_attention"] * 30 + ["full_attention"] * 10},
+             "quantization_config": {"quant_method": "modelopt", "quant_algo": "MIXED_PRECISION"}}
 
 
 def args(algorithm="FC1_DFLASH_TREE", **values):
@@ -135,6 +141,26 @@ class TreeDefaultsTests(unittest.TestCase):
     def test_tree_refuses_qwen4_exp(self):
         with self.assertRaisesRegex(LaunchConfigError, "does not support Qwen4-Exp"):
             plan(args(), {}, FLASH_NEXT, DFLASH2)
+
+    def test_qwen4_dflash_defaults_draft_kv_without_legacy_tuning(self):
+        for capability in ((10, 0), (12, 0)):
+            result = plan(args("DFLASH", max_running_requests=8, chunked_prefill_size=4096), {},
+                          QWEN4_35B, DFLASH2, capability=capability)
+            self.assertEqual({name: value for name, (value, _) in result.args.items()},
+                             {"speculative_draft_kv_cache_dtype": "bf16"})
+            self.assertEqual(result.env, {})
+        self.assertEqual(plan(args("DFLASH"), {"AX_AUTO_DEFAULTS": "0"}, QWEN4_35B, DFLASH2).args, {})
+
+    def test_qwen4_dflash_preserves_explicit_bf16_and_rejects_fp4_target(self):
+        for dtype in ("bf16", "bfloat16"):
+            result = plan(args("DFLASH", speculative_draft_kv_cache_dtype=dtype), {}, QWEN4_35B, DFLASH2)
+            self.assertEqual(result.args, {})
+        with self.assertRaisesRegex(LaunchConfigError, "--speculative-draft-kv-cache-dtype bf16"):
+            plan(args("DFLASH", speculative_draft_kv_cache_dtype="fp8_e4m3"), {}, QWEN4_35B, DFLASH2)
+        with self.assertRaisesRegex(LaunchConfigError, "--kv-cache-dtype fp4_e4m3_block16"):
+            plan(args("DFLASH", kv_cache_dtype="fp4_e4m3_block16"), {}, QWEN4_35B, DFLASH2)
+        with self.assertRaisesRegex(LaunchConfigError, "uses --speculative-algorithm DFLASH"):
+            plan(args(), {}, QWEN4_35B, DFLASH2)
 
     def test_unreadable_target_needs_an_explicit_gdn_shape(self):
         with self.assertRaisesRegex(LaunchConfigError, "set AX_GDN_LAYERS and AX_GDN_HEADS"):

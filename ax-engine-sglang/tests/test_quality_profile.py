@@ -227,21 +227,26 @@ class VerifiedProfileTests(unittest.TestCase):
         events, hooks = [], {}
         fake = {name: ModuleType(name) for name in (
             "sglang", "sglang.srt", "sglang.srt.arg_groups", "sglang.srt.arg_groups.overrides",
-            "sglang.srt.arg_groups.resolution_hooks")}
+            "sglang.srt.arg_groups.resolution_hooks", "sglang.srt.configs", "sglang.srt.configs.qwen4_exp")}
+        fake["sglang.srt.configs.qwen4_exp"].Qwen4MoeConfig = object
         fake["sglang.srt.arg_groups.overrides"].declare_resolution = (
             lambda server_args, source, **fields: events.append(("declare", fields)))
         fake["sglang.srt.arg_groups.resolution_hooks"].register_resolution_hook = (
             lambda name: lambda hook: hooks.setdefault(name, hook))
-        configs = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2}
+        configs = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2,
+                   ("qwen4", "config.json"): {"model_type": "qwen4_moe"}}
         launch = args(model_path="target", speculative_draft_model_path="draft")
         with patch.dict(sys.modules, fake), patch.dict("os.environ", {}, clear=True), \
                 patch.object(defaults, "read_json", side_effect=lambda p, f, r=None: configs.get((p, f))), \
                 patch.object(defaults, "device_capability", return_value=(11, 0)):
             self.assertTrue(defaults.install())
             self.assertEqual(set(hooks), {"handle_attention_backend_compatibility", "handle_moe_kernel_config",
-                                          "handle_speculative_decoding"})
+                                          "handle_speculative_decoding", "handle_model_specific_adjustments"})
             hooks["handle_attention_backend_compatibility"](launch, lambda server_args: events.append("built-in"))
-        self.assertEqual(events, [("declare", {"attention_backend": "triton"}), "built-in"])
+            hooks["handle_model_specific_adjustments"](args("DFLASH", model_path="qwen4"),
+                                                        lambda server_args: events.append("model built-in"))
+        self.assertEqual(events, [("declare", {"attention_backend": "triton"}), "built-in",
+                                  ("declare", {"speculative_draft_kv_cache_dtype": "bf16"}), "model built-in"])
 
     def test_the_resolver_does_not_skip_a_verified_launch(self):
         from ax_engine_sglang.defaults import resolve
@@ -568,7 +573,7 @@ class DoctorTests(unittest.TestCase):
         for name in ("defaults.py", "config.py"):
             source = (Path(__file__).resolve().parents[1] / "ax_engine_sglang" / name).read_text()
             read |= set(re.findall(r'getattr\((?:args|server_args), "([a-z_0-9]+)"', source))
-        read -= {"_ax_defaults_resolved", "_ax_attention_choice"}
+        read -= {"_ax_defaults_resolved", "_ax_attention_choice", "_ax_qwen4_dflash_target"}
         self.assertEqual(read - {field for _, field, _, _ in doctor.SERVER_FLAGS}, set())
 
     def test_replay_rules_see_the_parallelism_flags(self):

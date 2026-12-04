@@ -143,10 +143,31 @@ def tendem_additional_gpus():
     )
 
 
+def qwen4_35b_dflash2_throughput():
+    path = OUT / "rtx-pro-6000-qwen4-35b-throughput.svg"
+    bar_chart(
+        path,
+        title="RTX PRO 6000 · Qwen4-35B-A3B NVFP4",
+        subtitle="24 short prompts · 128 greedy output tokens · median of three timed passes",
+        series=[("AX DFlash2", AX), ("Stock SGLang DFlash2", SGLANG), ("Stock SGLang AR", SGLANG_LIGHT),
+                ("Stock vLLM AR", VLLM_LIGHT), ("Stock vLLM MTP3", VLLM)],
+        panels=[
+            {"title": "1 concurrent client", "categories": ["24 prompts"],
+             "values": [[227.2], [229.4], [158.5], [146.9], [216.8]]},
+            {"title": "8 concurrent clients", "categories": ["24 prompts"],
+             "values": [[673.6], [698.0], [839.5], [759.9], [916.8]]},
+        ],
+        xlabel="End-to-end output tokens per second · each panel has its own scale",
+        share_scale=False, legend_columns=3,
+    )
+    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
+
+
 def main():
     tendem_throughput()
     thor_tendem_throughput()
     tendem_additional_gpus()
+    qwen4_35b_dflash2_throughput()
     bar_chart(
         OUT / "b300-flash-next-bf16-throughput.svg",
         title="Two B300 GPUs · Qwen3.8-Flash-Next BF16",

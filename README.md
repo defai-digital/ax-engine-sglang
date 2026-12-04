@@ -102,6 +102,7 @@ SGLang supports them. The add-on adds these routes.
 |---|---|---|
 | Qwen3.5-9B | BF16 | DFlash v1 tree on an eligible request |
 | Qwen3.8-27B dense | BF16 and NVFP4 | DFlash2 tree for one eligible request, and chain verification when requests are grouped. Accepted-prefix GDN replay is an experimental chain option; on SM100, SM110 and SM120 the tree server's chain rounds use it by default. `AX_BTREE` gives each request in a batch of 2–8 its own tree in one target pass; it is on by default on SM110 and SM120 |
+| Qwen4-35B-A3B | NVFP4 | Native DFlash2 with the RadixArk BF16 drafter and an eight-token verification block. AX selects BF16 draft KV before SGLang resolves the target KV format. [Launch instructions](ax-engine-sglang/README.md#qwen4-35b-a3b-with-dflash2) |
 | Qwen3.8-Flash-Next (Qwen4-Exp) | BF16 and NVFP4 | SGLang MTP plus a QSA pending-ring fix. This target does not expose the auxiliary states DFlash2 reads, so the tree is unavailable. BF16 needs two GPUs |
 
 A route is faster when the tokens accepted per target pass save more time
@@ -483,6 +484,31 @@ memory; batched trees are +11.2 / +5.7 / −0.9% at two clients and −5.9 /
 [H200 tree sweep](results/h200_tree_sweep/REPORT.md)
 
 ### RTX PRO 6000
+
+#### Qwen4-35B-A3B NVFP4 with DFlash2
+
+One RTX PRO 6000 Blackwell Server Edition served 24 shared prompts with
+128 greedy output tokens per request. Values are median end-to-end
+output tokens per second across three warmed passes per concurrency.
+Both SGLang DFlash2 rows use the RadixArk drafter, BF16 KV, and width eight.
+
+![Qwen4-35B-A3B NVFP4 throughput at one and eight concurrent clients on one RTX PRO 6000.](docs/figures/rtx-pro-6000-qwen4-35b-throughput.svg)
+
+| Runtime and route | 1 client (tok/s) | 8 clients (tok/s) |
+|---|---:|---:|
+| AX Engine DFlash2 | 227.2 | 673.6 |
+| Stock SGLang DFlash2 | 229.4 | 698.0 |
+| Stock SGLang AR | 158.5 | 839.5 |
+| Stock vLLM AR | 146.9 | 759.9 |
+| Stock vLLM MTP3 | 216.8 | 916.8 |
+| Stock vLLM with the RadixArk DFlash2 draft | Rejected at startup | Rejected at startup |
+| Stock TensorRT-LLM 1.4.0rc5 | Model load failed | Model load failed |
+
+Stock SGLang DFlash2 led at one client and stock vLLM MTP3 led at eight.
+The vLLM Qwen4 build rejected the external DFlash2 draft. TensorRT-LLM
+exited during model load with `KeyError: 'qwen4_moe'`.
+[Launch instructions](ax-engine-sglang/README.md#qwen4-35b-a3b-with-dflash2) ·
+[Builds, timed passes, and output checks](results/qwen4_35b_dflash2_rtx_pro_6000/REPORT.md)
 
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
