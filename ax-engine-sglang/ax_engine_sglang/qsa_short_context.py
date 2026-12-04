@@ -1,0 +1,66 @@
+"""Skip Qwen4 QSA index scoring when every possible block fits native Top-K.
+
+See results/qwen4_short_context/REPORT.md for the cd1dc284 native index oracle.
+"""
+
+from ax_engine_sglang.compat import patch_attribute
+
+
+def install(indexer_module):
+    import torch
+    from sglang.srt.model_executor.forward_context import get_req_to_token_pool
+    from sglang.srt.runtime_context import get_disagg, get_memory, get_parallel
+
+    native = indexer_module.QSAIndexer.forward_cuda
+
+    def forward_cuda(self, hidden_states, positions, forward_batch, indexer_metadata,
+                     cp_global_rope_positions=None):
+        parallel = get_parallel()
+        # The physical table includes draft lookahead and allocation padding. A
+        # per-batch length guard would leave missing index keys as requests grow.
+        if (self.block_topk != 512 or self.compress_ratio != 4
+                or parallel.tp_size != 1 or parallel.dp_size != 1 or parallel.pp_size != 1
+                or not get_memory().disable_radix_cache
+                or get_disagg().disaggregation_mode != "null" or cp_global_rope_positions is not None
+                or indexer_module.is_batch_invariant_mode_enabled()
+                or torch.version.hip is not None
+                or torch.cuda.get_device_capability(hidden_states.device) != (12, 0)
+                or not 0 < getattr(get_req_to_token_pool(), "row_width", 0) <= self.token_topk):
+            return native(self, hidden_states, positions, forward_batch, indexer_metadata,
+                          cp_global_rope_positions)
+
+        metadata = indexer_metadata
+        mode = forward_batch.forward_mode
+        paged = mode.is_decode() or mode.is_target_verify() or mode.is_draft_extend_v2()
+        rows = metadata.get_token_to_batch_idx()
+        row_count = rows.numel()
+        if min(hidden_states.shape[0], positions.shape[-1]) < row_count:
+            raise ValueError("QSA input is shorter than the request mapping")
+        if paged:
+            _, _, counts, _ = metadata.get_decode_mqa_inputs(self.layer_id)
+            query_positions = metadata.decode_logical_positions
+            if query_positions is None:
+                query_positions = metadata.get_seqlens_expanded() - 1
+            lengths = metadata.get_seqlens_int32()
+        else:
+            query_positions = getattr(forward_batch, "positions", None)
+            if query_positions is None:
+                query_positions = positions[0] if positions.ndim == 2 else positions
+            query_positions = query_positions.flatten()
+            lengths = metadata.get_seqlens_int32().index_select(0, rows.long())
+        if query_positions.numel() < row_count:
+            raise ValueError("QSA logical positions are shorter than the request mapping")
+        query_positions = query_positions[:row_count]
+        if not paged:
+            counts = torch.minimum(query_positions.to(torch.int32) + 1, lengths) // self.compress_ratio
+
+        # SGLang fast_topk.cuh emits ascending relative IDs for length <= 512.
+        ids = torch.arange(self.block_topk, dtype=torch.int32, device=counts.device)
+        blocks = torch.where(ids < counts[:, None], ids, -1)
+        if paged and metadata.defer_block_expansion:
+            return blocks
+        return indexer_module.expand_qsa_block_indices(
+            blocks, query_positions, lengths,
+            compress_ratio=self.compress_ratio, token_topk=self.token_topk)
+
+    patch_attribute(indexer_module.QSAIndexer, "forward_cuda", forward_cuda)

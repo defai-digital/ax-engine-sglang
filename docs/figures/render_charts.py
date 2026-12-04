@@ -187,12 +187,36 @@ def qwen4_35b_streaming_throughput():
     path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
+def qwen4_short_context():
+    path = OUT / "rtx-pro-6000-qwen4-short-context.svg"
+    bar_chart(
+        path,
+        title="RTX PRO 6000 · Qwen4-35B-A3B NVFP4",
+        subtitle="1,792-token context limit · 24 prompts · 128 greedy output tokens per request",
+        series=[('Stock SGLang DFlash2', SGLANG),
+                ('AX DFlash2, short QSA', AX),
+                ('Stock vLLM MTP3', VLLM)],
+        panels=[
+            {"title": "1 client", "categories": ["First launch", "Restart"],
+             "values": [[230.5, 222.4], [238.2, 227.9], [214.8, 214.8]]},
+            {"title": "8 clients", "categories": ["First launch", "Restart"],
+             "values": [[873.1, 905.9], [911.3, 954.1], [931.5, 920.1]]},
+        ],
+        xlabel="End-to-end output tokens per second",
+        share_scale=False, legend_columns=2,
+        note="Two fresh launches per route. Each bar is the median of two C1 or three C8 passes.",
+        description="Short-context DFlash2 and vLLM MTP3 throughput by launch and concurrency.",
+    )
+    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
+
+
 def main():
     tendem_throughput()
     thor_tendem_throughput()
     tendem_additional_gpus()
     qwen4_35b_dflash2_throughput()
     qwen4_35b_streaming_throughput()
+    qwen4_short_context()
     bar_chart(
         OUT / "b300-flash-next-bf16-throughput.svg",
         title="Two B300 GPUs · Qwen3.8-Flash-Next BF16",

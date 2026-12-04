@@ -63,6 +63,15 @@ When using SGLang directly without AX, pass
 `--speculative-draft-kv-cache-dtype bf16` explicitly. This route uses the
 native DFlash verifier. [Drafter model card](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)
 
+`AX_QSA_SHORT_CONTEXT=1` enables a shorter QSA indexing path on one SM120
+GPU with the radix cache disabled. It applies when the entire physical
+request table fits 2,048 tokens, including SGLang's speculative lookahead
+and padding. The measured `--context-length 1792` produced a 1,863-slot
+table. Larger tables use native scoring from the first token so growing
+requests retain their index keys. The stable-selector and QSA ring
+diagnostic options take precedence. See the settings, throughput and
+same-forward index checks in the [short-context report](../results/qwen4_short_context/REPORT.md).
+
 For the NVFP4 MoE target on one SM120 GPU with eight running slots and width
 eight, AX admits a prefill as soon as one slot is free. Pass
 `--min-free-slots-delay 2` to restore the measured upstream threshold.
@@ -752,8 +761,13 @@ at a tied cutoff, and return the selected indices in ascending order as in
 SGLang's deterministic QSA reference.
 `gpu_qsa_topk_check.py` covers ragged rows, ties, replay and hook rollback (it also passes on
 SM110; a served Flash-Next model with this option was not run on Jetson Thor).
-The revised index order matches the Qwen4 image's CPU reference. GPU replay
-and throughput for this revision await qualification.
+On an RTX PRO 6000, the revised selector passed all three CUDA checks,
+including graph replay with changed score and row-bound tensors. With full
+decode graphs, `--enable-deterministic-inference` and this selector, Qwen4 AR
+reproduced all 16 output tokens for 24/24 prompts within each of two fresh
+launches and across both pairs of serial passes. Stock default AR reproduced
+6/24 within its launch on the same pod.
+[Run configuration and token comparisons](../results/qwen4_short_context/REPORT.md)
 [Qwen4 selector checks](../results/qwen4_dflash2_followup/REPORT.md#deterministic-qsa-block-order)
 
 `AX_EAGLE_JOINT_SAMPLING=1` matches AR's FlashInfer top-k/top-p filter during

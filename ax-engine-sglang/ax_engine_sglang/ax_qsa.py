@@ -258,7 +258,8 @@ def _check_groups(indexer, metadata):
 def install():
     config = get_config()
     ring = config.qsa_ring
-    if ring <= 0 and os.environ.get("AX_QSA_CHECK") != "1" and not config.qsa_stable_topk:
+    checking = os.environ.get("AX_QSA_CHECK") == "1"
+    if ring <= 0 and not (checking or config.qsa_stable_topk or config.qsa_short_context):
         return
     try:
         import sglang.srt.mem_cache.qsa_kv_pool as pool_mod
@@ -270,6 +271,11 @@ def install():
         return   # an SGLang without QSA: nothing to widen
     if getattr(pool_mod, "_ax_qsa_ring", None):
         return
+    if config.qsa_short_context and not (checking or config.qsa_stable_topk):
+        from ax_engine_sglang import qsa_short_context
+        qsa_short_context.install(qi)
+        print("ax-engine-sglang: short-context QSA enabled for eligible SM120 request tables",
+              file=sys.stderr)
     if config.qsa_stable_topk:
         from ax_engine_sglang.qsa_topk import stable_topk
         import sglang.srt.layers.attention.qsa.kernel as kernel
@@ -279,7 +285,7 @@ def install():
         patch_attribute(kernel, 'qsa_fast_topk', stable_topk)
         patch_attribute(qi, 'qsa_fast_topk', stable_topk)
         print("ax-engine-sglang: stable QSA Top-K tensor fallback enabled", file=sys.stderr)
-    if os.environ.get("AX_QSA_CHECK") == "1":
+    if checking:
         update = qi.QSAIndexer.update_key_state_and_compress
 
         def update_checked(self, token_k, logical_positions, rope_positions, metadata,

@@ -552,6 +552,31 @@ chose IDs 1206 or 1919 at that position. Six fresh one-token prefills after
 the same prefix all chose 95222. Exact-output parity remains unverified.
 [Follow-up timings and token checks](results/qwen4_dflash2_followup/REPORT.md)
 
+##### Qwen4 with a bounded request table
+
+On a fresh RTX PRO 6000, `AX_QSA_SHORT_CONTEXT=1` skipped index scoring
+when all possible QSA blocks fit the selection budget. The table gives
+median end-to-end output tok/s over two C1 and three C8 passes per launch.
+Both SGLang routes used width four, identical graph settings and a
+1,792-token context cap. Stock and AX ran in both launch orders.
+
+![Qwen4 throughput at one and eight clients for each fresh launch.](docs/figures/rtx-pro-6000-qwen4-short-context.svg)
+
+| Runtime | C1, first / restart (tok/s) | C8, first / restart (tok/s) |
+|---|---:|---:|
+| Stock SGLang DFlash2 | 230.5 / 222.4 | 873.1 / 905.9 |
+| AX DFlash2, short QSA | 238.2 / 227.9 | 911.3 / 954.1 |
+| Stock vLLM MTP3 | 214.8 / 214.8 | 931.5 / 920.1 |
+| Stock TensorRT-LLM 1.4.0rc5 | Model load failed | Model load failed |
+
+AX led matched stock SGLang in both orders. At eight clients its median
+was 4.4% higher in the first pair and 5.3% higher in the second. The C8
+leader between AX and vLLM changed across launches.
+A separate deterministic AR profile reproduced all 16 tokens on 24/24
+prompts within each launch and across two fresh launches. Width-four DFlash2 with
+that selector repeated 7/24 within one launch.
+[Per-pass timings, GPU index checks and token comparisons](results/qwen4_short_context/REPORT.md)
+
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
 The Tendem study ran on one RTX PRO 6000 Blackwell Workstation Edition with a

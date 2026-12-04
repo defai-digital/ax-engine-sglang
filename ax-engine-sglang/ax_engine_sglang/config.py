@@ -51,6 +51,7 @@ class PluginConfig:
     ssm_conv_share: float = 0.05
     qsa_ring: int = 0
     qsa_stable_topk: bool = False
+    qsa_short_context: bool = False
     eagle_joint_sampling: bool = False
     dflash_joint_sampling: bool = False
     allow_untested_sglang: bool = False
@@ -192,6 +193,7 @@ class PluginConfig:
             ssm_positions=integer("AX_SSM_POSITIONS", 0), ssm_conv_share=share,
             qsa_ring=integer("AX_QSA_RING", 0),
             qsa_stable_topk=flag("AX_QSA_STABLE_TOPK"),
+            qsa_short_context=flag("AX_QSA_SHORT_CONTEXT"),
             eagle_joint_sampling=flag("AX_EAGLE_JOINT_SAMPLING"),
             dflash_joint_sampling=flag("AX_DFLASH_JOINT_SAMPLING"),
             allow_untested_sglang=flag("AX_ALLOW_UNTESTED_SGLANG"),
