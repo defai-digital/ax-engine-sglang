@@ -178,6 +178,38 @@ interval from the first to last token message divided by the number of
 tokens delivered after the first message. It is missing when all tokens
 arrive in one message. Use the same client mode on both arms.
 
+### Replay the shared prefix at the first divergent token
+
+Start stock SGLang AR with radix caching disabled. Use the frozen token-ID
+prompt file from the streaming benchmark. This diagnostic sends native
+`/generate` requests serially at temperature zero, seed 42, with EOS ignored
+and four candidate log probabilities per output token.
+
+```bash
+python benchmarks/sglang/qwen4_prefix_probe.py collect prompts.json ar-prefix.json \
+  --url http://127.0.0.1:30000 --indices 8 10 14
+python benchmarks/sglang/qwen4_prefix_probe.py summarize ar-prefix.json
+```
+
+For each prompt, the collector makes six 16-token requests, finds the first
+position where the emitted IDs differ, and appends the shared generated prefix
+to the original input IDs. Six fresh requests predict one token at that
+position. If all sequences match, it replays the first generated ID to probe
+the second token. A difference at token one compares two initial predictions.
+The collector checks the finish reason, input/output token counts and zero
+cached tokens on every request.
+
+The summary uses one-based generated token positions. `compared_token` is
+the position actually replayed. `first_divergent_token` describes the
+16-token trials and is null when all six match. A shorter archived prefix
+can place the comparison earlier. New receipts contain both arms' input IDs.
+Older receipts identify the base prompt by index. Each arm reports the emitted
+ID counts, the range of top-two logprob gaps in nats and the number of tied
+top scores. For each ID emitted by either arm, `candidate_scores` counts
+how often it appeared in the top four and gives its observed gap from the
+top score. An ID absent from every returned list has a null gap. These
+observations apply to requests made with logprobs enabled.
+
 ## DFlash2 draft vocabulary subset
 
 Use a local Qwen3.8-27B NVFP4 target and DFlash2 drafter with SGLang 0.5.23.

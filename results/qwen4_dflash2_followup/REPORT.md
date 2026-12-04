@@ -66,6 +66,31 @@ the same decode position, one run picked ID 1206 and another ID 1919,
 with positive top-two margins of 0.125 and 0.5. The variation reaches
 the ranked model scores and can appear even during fresh prefill.
 
+Reanalysis of the four archived native probe files covers three selected prompts
+per launch and six trials per arm (144 requests). In nine of 12 prompt/launch
+pairs the saved replay prefix ended immediately before the first divergence;
+in three it ended earlier. The table compares the next token at the **recorded**
+prefix. All three CUTLASS pairs had the same one-token generated prefix
+`[271]` within their respective base prompt. The four server logs recorded
+zero cached tokens on every logged prefill batch.
+
+| Stock AR with CUTLASS, prompt index | First divergence within 16-token trials | Position replayed | Decode next ID (count) | Fresh prefill next ID (count) |
+|---:|---:|---:|---|---|
+| 8 | 8 | 2 | 464 (6) | 71093 (6) |
+| 10 | 2 | 2 | 1206 (5), 1919 (1) | 95222 (6) |
+| 14 | 9 | 2 | 2 (6) | 95222 (6) |
+
+At prompt 10, five decode trials ranked 1206 above 95222 by 0.5 nats.
+The sixth ranked 1919 first and omitted 95222 from the returned top four.
+All six fresh prefills ranked 95222 above 1206 by 0.25 nats. The two observed
+rankings reverse the same pair of candidates even with strictly positive
+margins. At prompts 8 and 14 both arms were internally repeatable at position
+two and selected different IDs across arms. These comparisons vary the
+generation path and requested output length together. The six longer requests
+preceded the six one-token requests in this CUTLASS launch. Kernel attribution
+and output accuracy remain unresolved.
+[Collection and offline analysis](../../benchmarks/sglang/README.md#replay-the-shared-prefix-at-the-first-divergent-token)
+
 Stock `--enable-deterministic-inference` failed during decode graph
 capture. The QSA deterministic path asked FlashInfer for graph-safe
 top-k 512. FlashInfer rejected the available backends for that call on

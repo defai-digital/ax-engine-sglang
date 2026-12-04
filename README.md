@@ -547,7 +547,9 @@ Stock SGLang AR repeated all 16 generated token IDs on 3 of 24 prompts at
 C1 with decode graphs and 5 of 24 with both graphs disabled. Comparing
 two fresh starts of the same decode-graph configuration, 5 of 24 prompts
 matched in the first paired pass and 8 of 24 in the second. Both passes
-first diverged at token two. Exact-output parity remains unverified.
+first diverged at token two. On CUTLASS prompt 10, six incremental decodes
+chose IDs 1206 or 1919 at that position. Six fresh one-token prefills after
+the same prefix all chose 95222. Exact-output parity remains unverified.
 [Follow-up timings and token checks](results/qwen4_dflash2_followup/REPORT.md)
 
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
