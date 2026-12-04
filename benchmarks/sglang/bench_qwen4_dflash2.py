@@ -32,6 +32,13 @@ def valid_token_ids(ids):
     return isinstance(ids, list) and all(type(token) is int and token >= 0 for token in ids)
 
 
+def valid_prompt(prompt, *, token_ids):
+    """A nonempty token-ID list; without token_ids, a nonempty text prompt is also accepted."""
+    if not prompt:
+        return False
+    return valid_token_ids(prompt) or (not token_ids and isinstance(prompt, str))
+
+
 def stream_request(url, model, prompt, length, seed):
     body = dict(model=model, prompt=prompt, max_tokens=length, temperature=0, top_p=1,
                 ignore_eos=True, stream=True, return_token_ids=True, stream_options={"include_usage": True})
@@ -60,14 +67,28 @@ def stream_request(url, model, prompt, length, seed):
                 raise ValueError(f"completion stream returned an error: {error}")
             usage = chunk.get("usage")
             if usage is not None:
+                if not isinstance(usage, dict):
+                    raise ValueError("completion stream usage must be an object")
                 completion_tokens = usage.get("completion_tokens")
-            for choice in chunk.get("choices", ()):
-                if not isinstance(choice, dict) or choice.get("index") != 0 or finish is not None:
+            choices = chunk.get("choices", [])
+            if not isinstance(choices, list):
+                raise ValueError("completion stream choices must be a list")
+            for choice in choices:
+                if not isinstance(choice, dict) or choice.get("index") != 0:
                     raise ValueError("unexpected choice in a single completion stream")
+                delta = choice.get("token_ids")
+                if finish is not None:
+                    # Some servers send a trailing choice after the finish; only new tokens or a
+                    # different finish reason make the stream inconsistent.
+                    if delta or choice.get("finish_reason") not in (None, finish):
+                        raise ValueError(f"tokens or a new finish reason after finish={finish!r}")
+                    continue
+                if "token_ids" not in choice and choice.get("text"):
+                    raise ValueError("server returned text without token_ids; "
+                                     "it does not support return_token_ids")
                 prompt_ids = choice.get("prompt_token_ids")
                 if prompt_ids is not None and prompt_ids != prompt:
                     raise ValueError("server reported different input token IDs")
-                delta = choice.get("token_ids")
                 if delta is not None:
                     if not valid_token_ids(delta):
                         raise ValueError("invalid token IDs in the completion stream")
@@ -93,8 +114,9 @@ def stream_pass(prompts, indices, clients, url, model, *, length, seed):
     def complete(index):
         try:
             return dict(index=index, **stream_request(url, model, prompts[index], length, seed))
-        except (OSError, ValueError) as error:
-            raise ValueError(f"prompt {index}: {error}") from error
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            # A malformed chunk can surface as KeyError, TypeError or AttributeError; name its type.
+            raise ValueError(f"prompt {index}: {type(error).__name__}: {error}") from error
 
     with ThreadPoolExecutor(clients) as pool:
         start = time.perf_counter()
@@ -148,7 +170,7 @@ def load_reference(path, concurrency, prompt_sha, length, seed):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("prompts", type=Path, help="JSON array of at least 32 token-ID prompts")
+    parser.add_argument("prompts", type=Path, help="JSON array of at least 32 prompts: token-ID lists, or text without --stream-token-ids")
     parser.add_argument("out", type=Path)
     parser.add_argument("--url", default="http://127.0.0.1:30000/v1/completions")
     parser.add_argument("--model", default="qwen")
@@ -172,8 +194,9 @@ def main():
         args.prompts.write_text(json.dumps(generate_prompts(args.tokenizer)) + "\n")
     prompts = json.loads(args.prompts.read_text())
     if not isinstance(prompts, list) or len(prompts) < 32 or any(
-            not prompt or not valid_token_ids(prompt) for prompt in prompts[:32]):
-        parser.error("expected at least 32 nonempty token-ID prompts (8 warmup and 24 measured)")
+            not valid_prompt(prompt, token_ids=args.stream_token_ids) for prompt in prompts[:32]):
+        kind = "token-ID" if args.stream_token_ids else "text or token-ID"
+        parser.error(f"expected at least 32 nonempty {kind} prompts (8 warmup and 24 measured)")
     prompt_sha = hashlib.sha256(json.dumps(prompts[:32]).encode()).hexdigest()
     reference = None
     if args.reference:

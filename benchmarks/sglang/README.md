@@ -114,11 +114,24 @@ python benchmarks/sglang/bench_qwen4_dflash2.py prompts.json ar-repeat.json \
 ```
 
 The token stream mode works with the Qwen4 SGLang and vLLM builds that
-return `token_ids` from `/v1/completions`. It records the first differing
-generated token for each prompt relative to the first pass at the same
-concurrency. Pass `--reference ar-repeat.json` to compare another lane
-with the same prompts, pass order, output length and request seed. Each
-complete request must return every token ID and a matching usage count.
+return `token_ids` from `/v1/completions`; a server that ignores
+`return_token_ids` fails with a message that says so. It records the first
+differing generated token for each prompt relative to the first pass at the
+same concurrency. Each complete request must return every token ID and a
+matching usage count.
+
+`ar-repeat.json` above is only the AR self-check. `--reference` needs a
+receipt with the same prompts, pass order, output length and request seed,
+so record the AR reference with the settings of the lanes it will be
+compared with:
+
+```bash
+python benchmarks/sglang/bench_qwen4_dflash2.py prompts.json ar-reference.json \
+  --stream-token-ids --seed 42 --concurrency 1 8 8 1 8
+```
+
+Pass `--reference ar-reference.json` to a DFlash2 lane to count
+its outputs that differ from AR.
 
 Use the same target, BF16 KV caches, graph settings and eight slots in
 both DFlash2 lanes. Run one lane with the upstream admission default and

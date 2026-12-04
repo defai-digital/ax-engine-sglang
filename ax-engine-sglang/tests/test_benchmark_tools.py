@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / name) for name in ("benchmarks/baselines", "benchmarks/sglang", "ax-engine-sglang")]
 
 from accept_oracle import audit_round, load_rounds, match_responses
-from bench_qwen4_dflash2 import compare_tokens, load_reference, stream_request
+from bench_qwen4_dflash2 import compare_tokens, load_reference, stream_pass, stream_request, valid_prompt
 from common import is_diagnostic
 from paired_speed import decode_seconds, group, main as paired_speed, points
 from summarize import main as summarize
@@ -92,6 +92,50 @@ class Qwen4StreamTests(unittest.TestCase):
         with patch("bench_qwen4_dflash2.urlopen", return_value=response):
             with self.assertRaisesRegex(ValueError, "unexpected choice"):
                 stream_request("http://server", "qwen", [11], 1, None)
+
+    def test_accepts_an_empty_trailing_choice_after_the_finish(self):
+        for trailing in ({"index": 0, "text": "", "token_ids": []}, {"index": 0, "finish_reason": "length"}):
+            with self.subTest(trailing=trailing), patch("bench_qwen4_dflash2.urlopen", return_value=self.response(
+                    {"choices": [{"index": 0, "token_ids": [7], "finish_reason": "length"}]},
+                    {"choices": [trailing]},
+                    {"choices": [], "usage": {"completion_tokens": 1}})):
+                self.assertEqual(stream_request("http://server", "qwen", [11], 1, None)["output_ids"], [7])
+
+    def test_rejects_tokens_or_a_new_finish_after_the_finish(self):
+        for trailing in ({"index": 0, "token_ids": [8]}, {"index": 0, "finish_reason": "stop"}):
+            with self.subTest(trailing=trailing), patch("bench_qwen4_dflash2.urlopen", return_value=self.response(
+                    {"choices": [{"index": 0, "token_ids": [7], "finish_reason": "length"}]},
+                    {"choices": [trailing]})):
+                with self.assertRaisesRegex(ValueError, "after finish='length'"):
+                    stream_request("http://server", "qwen", [11], 1, None)
+
+    def test_names_a_server_without_token_ids(self):
+        response = self.response({"choices": [{"index": 0, "text": "hello", "finish_reason": "length"}]},
+                                 {"choices": [], "usage": {"completion_tokens": 1}})
+        with patch("bench_qwen4_dflash2.urlopen", return_value=response):
+            with self.assertRaisesRegex(ValueError, "does not support return_token_ids"):
+                stream_request("http://server", "qwen", [11], 1, None)
+
+    def test_rejects_malformed_usage_and_choices(self):
+        for event, message in (({"usage": 3}, "usage must be an object"),
+                               ({"choices": {"index": 0}}, "choices must be a list")):
+            with self.subTest(event=event), patch("bench_qwen4_dflash2.urlopen",
+                                                  return_value=self.response(event)):
+                with self.assertRaisesRegex(ValueError, message):
+                    stream_request("http://server", "qwen", [11], 1, None)
+
+    def test_pass_errors_name_the_prompt_and_error_type(self):
+        with patch("bench_qwen4_dflash2.stream_request", side_effect=KeyError("index")):
+            with self.assertRaisesRegex(ValueError, r"prompt 0: KeyError: 'index'"):
+                stream_pass([[11]], [0], 1, "http://server", "qwen", length=1, seed=None)
+
+    def test_text_prompts_are_accepted_only_without_token_streams(self):
+        self.assertTrue(valid_prompt("hello", token_ids=False))
+        self.assertFalse(valid_prompt("hello", token_ids=True))
+        self.assertTrue(valid_prompt([1, 2], token_ids=True))
+        for prompt in ("", [], [-1], [True], None):
+            with self.subTest(prompt=prompt):
+                self.assertFalse(valid_prompt(prompt, token_ids=False))
 
     def test_compares_first_mismatch_and_requires_matched_prompts(self):
         shared = dict(c=1, prompt_sha256="same", max_tokens=3, seed=42)
