@@ -7,16 +7,16 @@ hosts with NVIDIA GPUs. Install the `ax-engine-sglang` Python package and run
 
 ## Installation and release status
 
-AX Engine for SGLang 0.8.0 supports Python 3.11 and 3.12 and pins SGLang
+AX Engine for SGLang 0.8.1 supports Python 3.11 and 3.12 and pins SGLang
 0.5.23. For a fresh install from wheels, use glibc 2.34 or later and a CUDA
 13-compatible NVIDIA driver. [SGLang 0.5.23 wheel files](https://pypi.org/project/sglang/0.5.23/#files)
 
 | Environment | Install command |
 |---|---|
-| Fresh virtual environment | `python -m pip install ./ax_engine_sglang-0.8.0-py3-none-any.whl` after downloading the [release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.0/ax_engine_sglang-0.8.0-py3-none-any.whl) |
+| Fresh virtual environment | `python -m pip install ./ax_engine_sglang-0.8.1-py3-none-any.whl` after downloading the [release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.1/ax_engine_sglang-0.8.1-py3-none-any.whl) |
 | Fresh virtual environment, from the repository root | `python -m pip install ./ax-engine-sglang` |
 | Existing SGLang 0.5.23 stack, including the pinned container | `python -m pip install --no-deps ./ax-engine-sglang` |
-| Existing SGLang 0.5.23 stack with the 0.8.0 wheel | `python -m pip install --no-deps ./ax_engine_sglang-0.8.0-py3-none-any.whl` |
+| Existing SGLang 0.5.23 stack with the 0.8.1 wheel | `python -m pip install --no-deps ./ax_engine_sglang-0.8.1-py3-none-any.whl` |
 
 Run `ax-engine-sglang --version` to verify the install. `serve` forwards
 SGLang server flags, enables AX and reports a startup error if AX fails to load.
@@ -71,7 +71,7 @@ Flash Next BF16 on two GPUs from package 0.2.0. The Jetson row is SM110.
 | NVIDIA Blackwell | Linux amd64 | SM100 | B200 | B200 | [27B and Flash Next serving retest](../results/blackwell_nvfp4_serving_retest/REPORT.md) · [Dense NVFP4 verification](reports/2026-11-18-b200-27b-nvfp4.md) |
 | | | SM103 | B300 | B300 SXM6 (two GPUs) | [Flash Next BF16 MTP, package 0.2.0](../results/b300-flash-next-bf16/REPORT.md) |
 | | | SM120 | RTX PRO 6000, GeForce RTX 5090 | RTX PRO 6000 Blackwell Server Edition | [27B NVFP4 serving](reports/2026-11-19-rtx-27b-nvfp4.md) · [Speed sweep and launch commands](../results/rtx_27b_nvfp4_speed/REPORT.md) |
-| | | SM120 | | GeForce RTX 5090 | [27B NVFP4 throughput and launch settings](../results/rtx_5090_27b_nvfp4/REPORT.md) |
+| | | SM120 | | GeForce RTX 5090 | [Qwen4-35B prefill retest](performance.md#geforce-rtx-5090--qwen4-35b-a3b-nvfp4) · [27B NVFP4 throughput and launch settings](../results/rtx_5090_27b_nvfp4/REPORT.md) |
 | NVIDIA Jetson | Linux arm64 | SM110 | Jetson Thor | Jetson Thor | [Container, aarch64 kernel checks and model measurements](reports/2026-11-19-jetson-thor.md) · [Single-host Flash Next](reports/2026-11-21-flash-next-single-thor.md) · [TensorRT Edge-LLM comparison](../results/edgellm_thor/REPORT.md) |
 
 Each report records its exact model, precision, CUDA stack and workload.
@@ -132,7 +132,7 @@ at 1,024 tokens, so the profile refuses it.
 
 ### Installed-wheel smoke on Jetson Thor (v0.2.1)
 
-The current release is 0.8.0. The check below used the 0.2.1 candidate
+The current release is 0.8.1. The check below used the 0.2.1 candidate
 wheel. It is the recorded proof that an installed wheel, with no source
 checkout on the import path, can serve the dense 27B tree inside the pinned
 container.

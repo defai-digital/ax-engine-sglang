@@ -61,12 +61,12 @@ The target model still decides every emitted token.
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
 13-compatible driver. SGLang 0.5.23 is the reference runtime. Install the
-v0.8.0 wheel in a fresh virtual environment:
+v0.8.1 wheel in a fresh virtual environment:
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.0/ax_engine_sglang-0.8.0-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.1/ax_engine_sglang-0.8.1-py3-none-any.whl
 ```
 
 From a source checkout, use `python -m pip install ./ax-engine-sglang`.
@@ -696,6 +696,30 @@ Both DFlash2 routes reproduced the complete 128-token output on 0/24 prompts
 in repeated passes at each concurrency. TensorRT-LLM stopped during model loading with `KeyError: 'qwen4_moe'`.
 [Pass timings, first-token latency, token comparisons and reproduction](results/qwen4_rtx_5090/REPORT.md) ·
 [Follow-up on prefill and first-token latency](results/qwen4_rtx_5090_prefill/REPORT.md)
+
+##### AX 0.8.1 prefill retest
+
+With `AX_QSA_SHORT_CONTEXT=1`, AX 0.8.1 constructs the Qwen4 prefill
+indices in one GPU kernel for up to 256 query rows per forward. Larger
+batches use the previous expansion. This comparison used the final
+0.8.1 code in the 0.8.0 wheel and an earlier 0.8.0 restart on the same
+32 GB card, with four request slots. Each cell summarizes two passes
+from one launch per version. TTFT is client time to first token.
+
+| Inputs (tokens) | Clients | 0.8.0 output tok/s | 0.8.1 output tok/s | 0.8.0 p95 TTFT (ms) | 0.8.1 p95 TTFT (ms) |
+|---|---:|---:|---:|---:|---:|
+| 19–21 | 1 | 251.5 | 264.1 | 48.0 | 42.9 |
+| 19–21 | 2 | 428.1 | 428.9 | 77.3 | 67.9 |
+| 19–21 | 4 | 680.0 | 702.9 | 82.1 | 72.3 |
+| 256–1,536 | 4 | 214.6 | 218.8 | 223.1 | 200.3 |
+
+![RTX 5090 output throughput and p95 time to first token for AX 0.8.0 and the 0.8.1 prefill implementation.](docs/figures/rtx-5090-qwen4-prefill-retest.svg)
+
+Short prompts generated 128 tokens and longer prompts generated 16.
+At four clients, short-prompt throughput rose 3.4% and p95 TTFT fell
+from 82.1 to 72.3 ms. Across versions, 0/144 short completions matched
+all token IDs. Launch-to-launch variation limits the speed comparison.
+[Workload, pass order and index validation](results/qwen4_rtx_5090_prefill/REPORT.md#final-dispatch-retest)
 
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 

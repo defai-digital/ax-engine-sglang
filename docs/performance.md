@@ -641,6 +641,34 @@ clients and the worse one below; a node count per batch size is not implemented.
 stress with cancellations completed with 0 errors.
 [SM120 batched trees](../results/sm120_batched_trees/REPORT.md)
 
+## GeForce RTX 5090 · Qwen4-35B-A3B NVFP4
+
+The AX 0.8.1 prefill retest used DFlash2 at width four, BF16 target and
+draft KV, PLE embeddings in host memory, and a 1,792-token context limit.
+Both versions used SGLang `cd1dc284` and the opt-in short-context path.
+The 0.8.1 column measures the final source modules loaded in the 0.8.0
+wheel. One worker per version served 24 measured requests per pass after
+eight warmups. Throughput is the median of two pass rates. Each latency
+cell is the median of those passes’ p95 times to first token.
+
+| Inputs (tokens) | Clients | 0.8.0 output tok/s | 0.8.1 output tok/s | 0.8.0 p95 TTFT (ms) | 0.8.1 p95 TTFT (ms) |
+|---|---:|---:|---:|---:|---:|
+| 19–21 | 1 | 251.5 | 264.1 | 48.0 | 42.9 |
+| 19–21 | 2 | 428.1 | 428.9 | 77.3 | 67.9 |
+| 19–21 | 4 | 680.0 | 702.9 | 82.1 | 72.3 |
+| 256–1,536 | 4 | 214.6 | 218.8 | 223.1 | 200.3 |
+
+![RTX 5090 output throughput and p95 time to first token for AX 0.8.0 and the 0.8.1 prefill implementation.](figures/rtx-5090-qwen4-prefill-retest.svg)
+
+Short prompts generated 128 tokens. Longer prompts repeated input IDs to
+256, 512, 1,024 or 1,536 tokens and generated 16 tokens. Compare versions
+within a row. The final candidate ran once, and the reference came from
+the earlier restart. Across versions, 0/144 short streams and 35/48 longer
+streams matched every generated ID. The separate CUDA index comparison
+matched the upstream expansion under graph replay.
+[Full prefill retest](../results/qwen4_rtx_5090_prefill/REPORT.md) ·
+[Four-runtime comparison with AX 0.8.0](../results/qwen4_rtx_5090/REPORT.md)
+
 ## GeForce RTX 5090 · Qwen3.8-27B NVFP4
 
 The Tendem comparison used one and two clients on the 32 GB GPU. AX with the NVFP4 drafter reached 246.99 and 382.51 output tok/s. [Full results and launch settings](../results/b200_h200_rtx5090_tendem/REPORT.md#rtx-5090-results)

@@ -233,6 +233,28 @@ def qwen4_rtx_5090():
     path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
+def qwen4_rtx_5090_prefill():
+    path = OUT / "rtx-5090-qwen4-prefill-retest.svg"
+    categories = ["Short · 1 client", "Short · 2 clients", "Short · 4 clients", "Longer · 4 clients"]
+    bar_chart(
+        path,
+        title="RTX 5090 · Qwen4-35B-A3B NVFP4 prefill retest",
+        subtitle="Four request slots · 24 measured requests per pass · two passes per workload",
+        series=[("AX 0.8.0", AX_LIGHT), ("AX 0.8.1 implementation", AX_DARK)],
+        panels=[
+            {"title": "Output throughput (tok/s) · higher is better", "categories": categories,
+             "values": [[251.5, 428.1, 680.0, 214.6], [264.1, 428.9, 702.9, 218.8]]},
+            {"title": "p95 time to first token (ms) · lower is better", "categories": categories,
+             "values": [[48.0, 77.3, 82.1, 223.1], [42.9, 67.9, 72.3, 200.3]]},
+        ],
+        xlabel="", share_scale=False, legend_columns=2,
+        note="Short inputs generated 128 tokens and longer inputs generated 16. One launch per version.",
+        description="Paired workload results on one 32 GB RTX 5090. At four clients on short prompts, "
+                    "throughput rose from 680.0 to 702.9 tok/s and p95 TTFT fell from 82.1 to 72.3 ms.",
+    )
+    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
+
+
 def main():
     tendem_throughput()
     thor_tendem_throughput()
@@ -241,6 +263,7 @@ def main():
     qwen4_35b_streaming_throughput()
     qwen4_short_context()
     qwen4_rtx_5090()
+    qwen4_rtx_5090_prefill()
     bar_chart(
         OUT / "b300-flash-next-bf16-throughput.svg",
         title="Two B300 GPUs · Qwen3.8-Flash-Next BF16",
