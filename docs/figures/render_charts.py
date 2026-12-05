@@ -2,14 +2,15 @@
 
     python docs/figures/render_charts.py          # needs matplotlib
 
-Numbers are copied from the README tables (and the reports they link); a chart and its table must
-change together. Each engine has a light color, a standard color, and a dark color:
+Numbers come from the README tables and linked reports. Update the matching figure and table
+together. In cross-engine charts, list the stock series before the AX series. Each engine has
+a light color, a standard color, and a dark color:
 stock SGLang is orange, TensorRT is grey, vLLM is blue, and AX Engine is green.
 The standard green matches the README banner.
 """
 from pathlib import Path
 
-from chart_style import bar_chart, percent
+from chart_style import AXIS, BACKGROUND, GRID, INK, MUTED, WIDTH, bar_chart, percent, plt, save_chart
 
 OUT = Path(__file__).resolve().parent
 
@@ -67,8 +68,6 @@ def tendem_throughput():
         description="Pooled Tendem DFlash2 throughput for two launches per row. With the BF16 drafter, "
                     "AX leads vLLM at four clients in both launches. The one-client winner changes by launch.",
     )
-    # Matplotlib adds trailing spaces to SVG path lines.
-    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
 def thor_tendem_throughput():
@@ -90,7 +89,6 @@ def thor_tendem_throughput():
         fmt=lambda v: f"{v:.2f}", legend_columns=3,
         description="Tendem DFlash2 throughputs at one and four concurrent clients on two Jetson Thor hosts.",
     )
-    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
 def tendem_gpu_throughput(filename, gpu, grouped_clients, series, rates, *,
@@ -112,7 +110,6 @@ def tendem_gpu_throughput(filename, gpu, grouped_clients, series, rates, *,
         fmt=lambda value: f"{value:.2f}", legend_columns=len(series) if len(series) <= 5 else 3,
         description=f"Tendem DFlash2 throughput on one {gpu} at one and {grouped_clients} clients.",
     )
-    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
 def tendem_additional_gpus():
@@ -149,18 +146,18 @@ def qwen4_35b_dflash2_throughput():
         path,
         title="RTX PRO 6000 · Qwen4-35B-A3B NVFP4",
         subtitle="24 short prompts · 128 greedy output tokens · median of three timed passes",
-        series=[("AX DFlash2", AX), ("Stock SGLang DFlash2", SGLANG), ("Stock SGLang AR", SGLANG_LIGHT),
-                ("Stock vLLM AR", VLLM_LIGHT), ("Stock vLLM MTP3", VLLM)],
+        series=[("Stock SGLang DFlash2", SGLANG), ("Stock SGLang AR", SGLANG_LIGHT),
+                ("Stock vLLM AR", VLLM_LIGHT), ("Stock vLLM MTP3", VLLM), ("AX DFlash2", AX)],
         panels=[
             {"title": "1 concurrent client", "categories": ["24 prompts"],
-             "values": [[227.2], [229.4], [158.5], [146.9], [216.8]]},
+             "values": [[229.4], [158.5], [146.9], [216.8], [227.2]]},
             {"title": "8 concurrent clients", "categories": ["24 prompts"],
-             "values": [[673.6], [698.0], [839.5], [759.9], [916.8]]},
+             "values": [[698.0], [839.5], [759.9], [916.8], [673.6]]},
         ],
-        xlabel="End-to-end output tokens per second · each panel has its own scale",
-        share_scale=False, legend_columns=3,
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        legend_columns=3,
+        note="Stock vLLM rejected the external DFlash2 draft. TensorRT-LLM 1.4.0rc5 failed to load the target.",
     )
-    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
 def qwen4_35b_streaming_throughput():
@@ -169,22 +166,21 @@ def qwen4_35b_streaming_throughput():
         path,
         title="RTX PRO 6000 · Qwen4-35B-A3B NVFP4",
         subtitle="Streaming completions · 24 prompts · 128 greedy output tokens per request",
-        series=[("AX upstream admission", AX_LIGHT), ("AX immediate admission", AX),
-                ("AX prefill graphs, width 8", AX_MID), ("AX prefill graphs, width 4", AX_DARK),
-                ("Stock SGLang graphs, width 4", SGLANG), ("Stock vLLM MTP3", VLLM)],
+        series=[("Stock SGLang graphs, width 4", SGLANG), ("Stock vLLM MTP3", VLLM),
+                ("AX upstream admission", AX_LIGHT), ("AX immediate admission", AX),
+                ("AX prefill graphs, width 8", AX_MID), ("AX prefill graphs, width 4", AX_DARK)],
         panels=[
             {"title": "1 concurrent client", "categories": ["24 prompts"],
-             "values": [[220.7], [227.3], [241.5], [242.4], [242.7], [215.8]]},
+             "values": [[242.7], [215.8], [220.7], [227.3], [241.5], [242.4]]},
             {"title": "8 concurrent clients", "categories": ["24 prompts"],
-             "values": [[699.3], [744.5], [825.3], [1001.4], [981.5], [959.1]]},
+             "values": [[981.5], [959.1], [699.3], [744.5], [825.3], [1001.4]]},
         ],
-        xlabel="End-to-end output tokens per second · each panel has its own scale",
-        share_scale=False, legend_columns=3,
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        legend_columns=3,
         note="The SGLang and AX graph lanes use immediate admission and breakable prefill graphs.",
         description="Streaming throughput for AX and stock SGLang DFlash2 and stock vLLM MTP3. "
                     "Both width-four graph lanes lead vLLM at one and eight clients.",
     )
-    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
 def qwen4_short_context():
@@ -193,21 +189,18 @@ def qwen4_short_context():
         path,
         title="RTX PRO 6000 · Qwen4-35B-A3B NVFP4",
         subtitle="1,792-token context limit · 24 prompts · 128 greedy output tokens per request",
-        series=[('Stock SGLang DFlash2', SGLANG),
-                ('AX DFlash2, short QSA', AX),
-                ('Stock vLLM MTP3', VLLM)],
+        series=[("Stock SGLang DFlash2", SGLANG), ("Stock vLLM MTP3", VLLM), ("AX DFlash2, short QSA", AX)],
         panels=[
             {"title": "1 client", "categories": ["First launch", "Restart"],
-             "values": [[230.5, 222.4], [238.2, 227.9], [214.8, 214.8]]},
+             "values": [[230.5, 222.4], [214.8, 214.8], [238.2, 227.9]]},
             {"title": "8 clients", "categories": ["First launch", "Restart"],
-             "values": [[873.1, 905.9], [911.3, 954.1], [931.5, 920.1]]},
+             "values": [[873.1, 905.9], [931.5, 920.1], [911.3, 954.1]]},
         ],
         xlabel="End-to-end output tokens per second",
-        share_scale=False, legend_columns=2,
+        legend_columns=3,
         note="TensorRT-LLM 1.4.0rc5 failed during model loading (qwen4_moe). Throughput was unavailable.",
         description="Median output tokens per second across two C1 or three C8 passes per launch. TensorRT-LLM failed before serving.",
     )
-    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
 def qwen4_rtx_5090():
@@ -216,21 +209,20 @@ def qwen4_rtx_5090():
         path,
         title="RTX 5090 · Qwen4-35B-A3B NVFP4",
         subtitle="Four request slots · 24 prompts · 128 greedy output tokens per request",
-        series=[("Stock SGLang DFlash2", SGLANG), ("AX DFlash2, short QSA", AX), ("Stock vLLM MTP3", VLLM)],
+        series=[("Stock SGLang DFlash2", SGLANG), ("Stock vLLM MTP3", VLLM), ("AX DFlash2, short QSA", AX)],
         panels=[
             {"title": "1 client", "categories": ["First launch", "Restart"],
-             "values": [[250.9, 240.0], [250.5, 237.2], [234.6, 236.6]]},
+             "values": [[250.9, 240.0], [234.6, 236.6], [250.5, 237.2]]},
             {"title": "2 clients", "categories": ["First launch", "Restart"],
-             "values": [[424.6, 389.3], [423.0, 414.9], [376.4, 384.3]]},
+             "values": [[424.6, 389.3], [376.4, 384.3], [423.0, 414.9]]},
             {"title": "4 clients", "categories": ["First launch", "Restart"],
-             "values": [[662.0, 634.2], [676.7, 661.5], [595.0, 604.7]]},
+             "values": [[662.0, 634.2], [595.0, 604.7], [676.7, 661.5]]},
         ],
         xlabel="End-to-end output tokens per second",
-        legend_columns=2,
+        legend_columns=3,
         note="TensorRT-LLM 1.4.0rc5 failed during model loading (qwen4_moe).",
         description="Median of two passes per concurrency per launch on one 32 GB GeForce RTX 5090.",
     )
-    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
 def qwen4_rtx_5090_prefill():
@@ -252,24 +244,24 @@ def qwen4_rtx_5090_prefill():
         description="Paired workload results on one 32 GB RTX 5090. At four clients on short prompts, "
                     "throughput rose from 680.0 to 702.9 tok/s and p95 TTFT fell from 82.1 to 72.3 ms.",
     )
-    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
 def qwen4_cross_engine():
     path = OUT / "qwen4-nvfp4-cross-engine.svg"
     sglang = ("Stock SGLang DFlash2", SGLANG)
     vllm = ("Stock vLLM MTP3", VLLM)
-    ax = ("ax-engine-sglang", AX)
+    ax_defaults = ("ax-engine-sglang defaults", AX)
+    ax_tuned = ("ax-engine-sglang (earlier tuned)", AX_DARK)
     launches = ["RTX 5090 · C4\nFirst launch", "RTX 5090 · C4\nRestart",
                 "RTX PRO 6000 · C8\nFirst launch", "RTX PRO 6000 · C8\nRestart"]
     bar_chart(
         path, title="Qwen4-35B-A3B NVFP4 · Serving throughput",
         subtitle="24 short prompts per pass · 128 output tokens per request · 4 clients on RTX 5090 and 8 on RTX PRO 6000",
-        series=[sglang, vllm, ax], legend_columns=3,
+        series=[sglang, vllm, ax_defaults, ax_tuned], legend_columns=4,
         panels=[
-            {"title": "Stock SGLang and AX defaults", "series": [sglang, ax], "categories": launches,
+            {"title": "Stock SGLang and AX defaults", "series": [sglang, ax_defaults], "categories": launches,
              "values": [[633.4, 671.1, 906.5, 892.3], [678.3, 655.4, 936.0, 834.4]]},
-            {"title": "Stock vLLM and earlier tuned AX", "series": [vllm, ax], "categories": launches,
+            {"title": "Stock vLLM and earlier tuned AX", "series": [vllm, ax_tuned], "categories": launches,
              "values": [[595.0, 604.7, 959.1, 930.6], [676.7, 661.5, 1001.4, 999.5]]},
         ],
         xlabel="End-to-end output tokens per second",
@@ -277,7 +269,54 @@ def qwen4_cross_engine():
         description="AX defaults led stock SGLang on the first launch and trailed after restart on each GPU. "
                     "Earlier tuned AX configurations led vLLM MTP3 in both launches on each GPU.",
     )
-    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
+
+
+def qwen4_sm120_defaults():
+    path = OUT / "sm120-qwen4-dflash2-defaults.svg"
+    title = "Qwen4-35B-A3B NVFP4 · DFlash2 on two SM120 GPUs"
+    subtitle = "24 short prompts per pass · 128 output tokens per request · two fresh server launches"
+    series = [("Stock SGLang DFlash2", SGLANG, "o"), ("AX defaults", AX, "s"),
+              ("AX + short-context QSA", AX_DARK, "^")]
+    # First launch and restart, by client count, from the matched SM120 launch-default report.
+    panels = [
+        ("RTX 5090 · four slots", [1, 2, 4], [
+            [(253.5, 260.0), (425.6, 423.3), (633.4, 671.1)],
+            [(257.2, 253.8), (431.7, 427.2), (678.3, 655.4)],
+            [(268.8, 240.2), (437.6, 388.9), (716.4, 634.4)],
+        ]),
+        ("RTX PRO 6000 · eight slots", [1, 2, 4, 8], [
+            [(211.3, 232.2), (386.0, 344.2), (594.4, 585.0), (906.5, 892.3)],
+            [(216.4, 233.7), (375.4, 382.0), (621.8, 543.7), (936.0, 834.4)],
+            [(224.0, 230.5), (373.3, 379.1), (523.8, 554.6), (936.8, 847.3)],
+        ]),
+    ]
+    client_ticks = sorted({n for _, clients, _ in panels for n in clients})
+    fig, axes = plt.subplots(1, 2, sharex=True, sharey=True, figsize=(WIDTH, 4.35), facecolor=BACKGROUND)
+    fig.subplots_adjust(left=0.09, right=0.97, top=0.68, bottom=0.19, wspace=0.17)
+    fig.text(0.035, 0.91, title, fontsize=15, fontweight="bold", color=INK)
+    fig.text(0.035, 0.85, subtitle, fontsize=9.5, color=MUTED)
+    for axis, (panel_title, clients, rates) in zip(axes, panels):
+        axis.set_facecolor(BACKGROUND)
+        axis.set_title(panel_title, loc="left", fontsize=10.5, fontweight="bold", color=INK, pad=8)
+        axis.set(xticks=client_ticks, xlabel="Concurrent clients", ylim=(0, 1000))
+        axis.grid(axis="y", color=GRID, linewidth=0.8)
+        axis.tick_params(length=0, labelsize=8.5)
+        for side in ("top", "right"):
+            axis.spines[side].set_visible(False)
+        axis.spines["left"].set_color(AXIS)
+        axis.spines["bottom"].set_color(AXIS)
+        for offset, (label, color, marker), pairs in zip((-0.12, 0, 0.12), series, rates):
+            means = [(first + restart) / 2 for first, restart in pairs]
+            spread = [abs(first - restart) / 2 for first, restart in pairs]
+            axis.errorbar([n + offset for n in clients], means, yerr=spread, label=label, color=color,
+                          marker=marker, markersize=4.5, linewidth=1.4, capsize=3)
+    axes[0].set_ylabel("End-to-end output tokens per second", fontsize=9)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.027, 0.82), ncols=3,
+               frameon=False, labelcolor=INK, fontsize=9)
+    note = "Markers show the mean and are offset horizontally for legibility. Whiskers span the two observed rates."
+    fig.text(0.035, 0.05, note, fontsize=8.5, color=MUTED)
+    save_chart(fig, path, title, note)
 
 
 def main():
@@ -290,6 +329,7 @@ def main():
     qwen4_rtx_5090()
     qwen4_rtx_5090_prefill()
     qwen4_cross_engine()
+    qwen4_sm120_defaults()
     bar_chart(
         OUT / "b300-flash-next-bf16-throughput.svg",
         title="Two B300 GPUs · Qwen3.8-Flash-Next BF16",
@@ -416,7 +456,7 @@ def main():
              "values": split("2,564.3 / 2,168.9 / 1,357.6", "2,080.3 / 2,190.7 / 1,449.6",
                              "3,295.9 / 3,494.4 / 2,088.3", "3,087.0 / 3,434.8 / 2,128.8")}),
         ],
-        xlabel="End-to-end output tokens per second · labels: change against stock vLLM",
+        xlabel="Output tokens per second · labels: change against stock vLLM · each panel has its own scale",
         headroom=0.34,
         note="AX lanes: SM100 launch defaults. The same vLLM build ran 9-27% faster on an earlier B200 pod. "
              "First sweep of every server dropped.",
@@ -439,8 +479,8 @@ def main():
         series=[("Stock vLLM DFlash2", VLLM), ("AX GDN replay, previous defaults", AX),
                 ("AX GDN replay, new defaults", AX_DARK)],
         panels=[{**panel, "suffix": against(panel["values"], ref=0)} for panel in gdn_graph],
-        xlabel="End-to-end output tokens per second · labels: change against stock vLLM",
-        headroom=0.34,
+        xlabel="Output tokens per second · labels: change against stock vLLM · each panel has its own scale",
+        legend_columns=3, headroom=0.34,
         note="New defaults: FlashInfer prefill between graph segments + one-store verify conv "
              "(AX_GDN_VERIFY_CONV). First sweep of every server dropped (both engines).",
         share_scale=False,
@@ -461,7 +501,7 @@ def main():
              "values": split("870.4 / 851.6 / 833.6", "1,438.4 / 1,172.9 / 903.2", "1,503.0 / 1,206.6 / 790.1",
                              "1,599.5 / 1,428.3 / 949.6")},
         ],
-        xlabel="End-to-end output tokens per second",
+        xlabel="End-to-end output tokens per second · each panel has its own scale",
         note="A separate warmed AR check reached 953.0 tok/s on chat at 8 clients.",
         share_scale=False,
         description="End-to-end throughput at one and eight concurrent clients by workload and serving route.",
@@ -507,7 +547,8 @@ def main():
              "values": split("614.7 / 717.4 / 594.2", "720.7 / 947.0 / 684.5", "745.1 / 976.8 / 715.4",
                              "1,126.9 / 978.8 / 607.5")},
         ],
-        xlabel="End-to-end output tokens per second", note="All routes used pinned-host FP8 PLE.",
+        xlabel="End-to-end output tokens per second · each panel has its own scale",
+        note="All routes used pinned-host FP8 PLE.",
         share_scale=False,
         description="End-to-end throughput at one and eight concurrent clients by workload and serving route.",
     )
@@ -545,7 +586,8 @@ def main():
     )
 
     retest = {"subtitle": "128 greedy output tokens per request · two passes per route",
-              "xlabel": "End-to-end output tokens per second", "share_scale": False}
+              "xlabel": "End-to-end output tokens per second · each panel has its own scale",
+              "share_scale": False}
     bar_chart(
         OUT / "rtx-pro-6000-27b-bf16-retest.svg",
         title="RTX PRO 6000 · Qwen3.8-27B BF16",
@@ -590,6 +632,7 @@ def main():
                  "missing": "not run"},
                 {"title": "NVFP4", "categories": WORKLOADS, "values": split(*nvfp4[1][1:])}],
         xlabel="End-to-end output tokens per second",
+        legend_columns=3,
         description="End-to-end output token throughput with eight concurrent clients.",
     )
 
@@ -674,7 +717,8 @@ def main():
                 {"title": "C8 · 40 requests", "categories": ["All workloads"],
                  "values": [[388.29], [489.86], [484.78]],
                  "suffix": [[None], [None], ["tree 32 / chain 8"]]}],
-        xlabel="End-to-end output tokens per second", share_scale=False, fmt=lambda v: f"{v:,.2f}",
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        fmt=lambda v: f"{v:,.2f}", headroom=0.66,
         description="At concurrency one, AR 54.41, stock DFlash2 124.50 and AX Engine 156.87 output tokens/s. "
                     "At concurrency eight, 388.29, 489.86 and 484.78.",
     )
@@ -688,7 +732,7 @@ def main():
         panels=[{"title": "C1", "categories": ["Output"], "values": [[235.1], [235.3], [244.1]]},
                 {"title": "C2", "categories": ["Output"], "values": [[336.6], [395.1], [407.7]]},
                 {"title": "C4", "categories": ["Output"], "values": [[536.8], [678.8], [689.0]]}],
-        xlabel="Output tokens per second", legend_columns=2, share_scale=False,
+        xlabel="Output tokens per second · same scale across panels", legend_columns=2,
         description="Batched trees gain 17% at two requests and 26% at four over chain rounds; the tree temperature "
                     "adds about 3%.",
     )
@@ -706,7 +750,8 @@ def main():
              "values": split("414.1 / 421.5 / 399.3", "679.0 / 582.6 / 455.4", "594.2 / 572.4 / 405.5",
                              "728.0 / 542.7 / 356.5")},
         ],
-        xlabel="End-to-end output tokens per second", note="All routes used pinned-host FP8 PLE.",
+        xlabel="End-to-end output tokens per second · each panel has its own scale",
+        note="All routes used pinned-host FP8 PLE.",
         share_scale=False,
         description="End-to-end throughput at one and eight concurrent clients by workload and serving route.",
     )
@@ -721,7 +766,8 @@ def main():
                 {"title": "C2 · 40 requests", "categories": ["All workloads"],
                  "values": [[101.77], [182.38], [181.36]],
                  "suffix": [[None], [None], ["tree 32 / chain 8"]]}],
-        xlabel="End-to-end output tokens per second", share_scale=False, fmt=lambda v: f"{v:,.2f}",
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        fmt=lambda v: f"{v:,.2f}", headroom=0.66,
         description="Concurrency 1: stock AR 57.64, stock DFlash2 125.01, AX Engine 135.18. Concurrency 2: 101.77, "
                     "182.38 and 181.36 output tokens per second.",
     )
@@ -736,7 +782,7 @@ def main():
                  "values": [[187.6], [220.4], [237.8], [220.2]]},
                 {"title": "C2", "categories": ["Output"],
                  "values": [[338.5], [307.7], [310.6], [370.6]]}],
-        xlabel="Output tokens per second", legend_columns=2, share_scale=False,
+        xlabel="Output tokens per second · same scale in both panels", legend_columns=2,
         description="At one request the 32-node tree leads; at two requests batched trees lead by 9.5% over GDN "
                     "replay and 20.4% over chain rounds.",
     )
@@ -750,7 +796,7 @@ def main():
                 {"title": "C2 · 2 slots", "categories": ["Output"], "values": [[178.67], [181.19]]},
                 {"title": "C8 · 8 slots", "categories": ["Output"], "values": [[None], [389.63]],
                  "missing": "stock launch exceeded GPU memory"}],
-        xlabel="Output tokens per second", share_scale=False, fmt=lambda v: f"{v:,.2f}", legend_columns=2,
+        xlabel="Output tokens per second · same scale across panels", fmt=lambda v: f"{v:,.2f}", legend_columns=2,
         description="Concurrency 1, stock 123.21 and replay 124.39. Concurrency 2, stock 178.67 and replay 181.19. "
                     "Concurrency 8, replay 389.63. The stock launch exceeded GPU memory.",
     )
@@ -829,7 +875,7 @@ def main():
                              "313.5 / 313.6 / 161.8")}),
         ],
         xlabel="End-to-end output tokens per second · labels: change against stock vLLM · each panel has its own scale",
-        share_scale=False, headroom=0.62,
+        share_scale=False, headroom=1.0,
         note="Batched trees: replay chain rounds and one 32-node tree per request for two to eight grouped requests "
              "(the 0.6.4 defaults, FlashInfer attention).",
         description="On one Jetson Thor the AX tree server with batched trees leads stock vLLM DFlash2 and stock "
@@ -845,8 +891,8 @@ def main():
                 {"title": "64 rows", "categories": ["Reduction"], "values": [[4.49], [5.88]]},
                 {"title": "96 rows", "categories": ["Reduction"], "values": [[0.62], [1.70]]},
                 {"title": "128 rows", "categories": ["Reduction"], "values": [[0.84], [1.07]]}],
-        share_scale=False,
-        xlabel="Projection time reduction (%)", fmt=lambda v: f"{v:.2f}%", legend_columns=2, tick_suffix="%",
+        xlabel="Projection time reduction (%) · same scale across panels",
+        fmt=lambda v: f"{v:.2f}%", legend_columns=2, tick_suffix="%",
         description="Bit-exact projection times on synthetic CUDA inputs at 48, 64, 96 and 128 rows, relative to "
                     "default cuBLAS.",
     )
@@ -861,6 +907,7 @@ def main():
                 {"title": "B200", "categories": ["C1", "C8"],
                  "values": [[-1.07, -0.34], [-2.47, -1.47]]}],
         xlabel="Change in output tokens per second vs. the full draft head (%)", fmt=percent, legend_columns=2, tick_suffix="%",
+        left_headroom=0.33,
         note="Thor-01 full-first gains came from a slow first server. B200 lanes are untimed; servers varied by up to 2.6%.",
         description="Throughput change from the draft vocabulary subset on Thor-01 and B200 in both launch orders.",
     )
@@ -877,7 +924,7 @@ def main():
         series=[(name, color) for name, color, *_ in single],
         panels=[{"title": "1 concurrent request", "categories": WORKLOADS, "values": split(*[r[2] for r in single])},
                 {"title": "4 concurrent requests", "categories": WORKLOADS, "values": split(*[r[3] for r in single])}],
-        xlabel="End-to-end output tokens per second", legend_columns=2, share_scale=False,
+        xlabel="End-to-end output tokens per second · same scale in both panels", legend_columns=2,
         description="Stock MTP on SGLang, vLLM and TensorRT Edge-LLM, and adaptive MTP with the add-ons.",
     )
 
@@ -922,6 +969,7 @@ def main():
         ],
         xlabel="Change in output tokens per second vs. the full draft head (%)",
         fmt=percent, legend_columns=2, tick_suffix="%",
+        left_headroom=0.33,
         description="Throughput change from the draft vocabulary subset on Thor-01, RTX PRO 6000 and B200 in both "
                     "launch orders, plus the fixed-group B200 retest.",
     )

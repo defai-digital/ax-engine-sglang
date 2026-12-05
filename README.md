@@ -524,11 +524,11 @@ Both SGLang DFlash2 rows use the RadixArk drafter, BF16 KV, and width eight.
 
 | Runtime and route | 1 client (tok/s) | 8 clients (tok/s) |
 |---|---:|---:|
-| AX Engine DFlash2 | 227.2 | 673.6 |
 | Stock SGLang DFlash2 | 229.4 | 698.0 |
 | Stock SGLang AR | 158.5 | 839.5 |
 | Stock vLLM AR | 146.9 | 759.9 |
 | Stock vLLM MTP3 | 216.8 | 916.8 |
+| AX Engine DFlash2 | 227.2 | 673.6 |
 | Stock vLLM with the RadixArk DFlash2 draft | Rejected at startup | Rejected at startup |
 | Stock TensorRT-LLM 1.4.0rc5 | Model load failed | Model load failed |
 
@@ -549,12 +549,12 @@ block were tested as separate launch options.
 
 | Follow-up route | C1 output tok/s | C8 output tok/s |
 |---|---:|---:|
+| Stock SGLang DFlash2, immediate admission and prefill graphs, width four | 242.7 | 981.5 |
+| Stock vLLM MTP3 | 215.8 | 959.1 |
 | AX DFlash2, upstream admission | 220.7 | 699.3 |
 | AX DFlash2, admit on one free slot | 227.3 | 744.5 |
 | AX DFlash2, immediate admission and prefill graphs | 241.5 | 825.3 |
 | AX DFlash2, same graphs with width four | 242.4 | 1,001.4 |
-| Stock SGLang DFlash2, same graphs with width four | 242.7 | 981.5 |
-| Stock vLLM MTP3 | 215.8 | 959.1 |
 
 The width-four graph lane led vLLM MTP3 in throughput in both launch
 orders. In the recheck, its C1/C8 rates were 244.9 / 999.5 tok/s versus
@@ -584,8 +584,8 @@ Both SGLang routes used width four, identical graph settings and a
 | Runtime | Startup on RTX PRO 6000 | 1 client, first / restart (tok/s) | 8 clients, first / restart (tok/s) |
 |---|---|---:|---:|
 | Stock SGLang DFlash2 | Served | 230.5 / 222.4 | 873.1 / 905.9 |
-| AX DFlash2, short QSA | Served | 238.2 / 227.9 | 911.3 / 954.1 |
 | Stock vLLM MTP3 | Served | 214.8 / 214.8 | 931.5 / 920.1 |
+| AX DFlash2, short QSA | Served | 238.2 / 227.9 | 911.3 / 954.1 |
 | Stock TensorRT-LLM 1.4.0rc5 | Model load failed with `KeyError: 'qwen4_moe'` | — | — |
 
 AX led matched stock SGLang in both orders. At eight clients its median
@@ -707,7 +707,7 @@ Each cell shows two fresh-server passes in launch order. Stock and AX used the s
 | RTX PRO 6000 | 4 | 594.4 / 585.0 | 621.8 / 543.7 | 523.8 / 554.6 |
 | RTX PRO 6000 | 8 | 906.5 / 892.3 | 936.0 / 834.4 | 936.8 / 847.3 |
 
-![Qwen4 DFlash2 output throughput by concurrency on the RTX 5090 and RTX PRO 6000, including the range across two restarts.](docs/figures/sm120-qwen4-dflash2-defaults.svg)
+![Qwen4 DFlash2 throughput on the RTX 5090 and RTX PRO 6000. Markers show mean throughput and whiskers span the first launch and restart.](docs/figures/sm120-qwen4-dflash2-defaults.svg)
 
 At four clients, enabling short QSA put AX 13.1% above stock and 5.5% below stock in the two 5090 passes. On the PRO 6000 it trailed stock by 11.9% and 5.2% at four clients. At eight clients its lead of 3.3% in the first PRO pass became a 5.0% deficit after restart. Two launches leave the sign of several comparisons unresolved. [Per-pass latency, configuration and output comparisons](results/sm120_qwen4_launch_defaults/REPORT.md)
 
@@ -723,8 +723,8 @@ four, with PLE embeddings in host memory. vLLM used native MTP3.
 | Engine | 1 client (tok/s) | 2 clients (tok/s) | 4 clients (tok/s) |
 |---|---:|---:|---:|
 | Stock SGLang DFlash2 | 250.9 / 240.0 | 424.6 / 389.3 | 662.0 / 634.2 |
-| AX 0.8.0 DFlash2, short QSA | 250.5 / 237.2 | 423.0 / 414.9 | 676.7 / 661.5 |
 | Stock vLLM MTP3 | 234.6 / 236.6 | 376.4 / 384.3 | 595.0 / 604.7 |
+| AX 0.8.0 DFlash2, short QSA | 250.5 / 237.2 | 423.0 / 414.9 | 676.7 / 661.5 |
 | Stock TensorRT-LLM 1.4.0rc5, model load failed | — | — | — |
 
 At four clients, AX delivered 2.2% and 4.3% higher median throughput than

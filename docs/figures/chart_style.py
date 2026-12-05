@@ -7,6 +7,8 @@ Text stays text in the SVG (DejaVu Sans), and the output is deterministic.
 import math
 import os
 import re
+from html import escape
+from pathlib import Path
 
 import matplotlib
 
@@ -43,13 +45,14 @@ def percent(value, digits=2):
 
 
 def bar_chart(path, *, title, subtitle, series, panels, xlabel, note=None, description=None,
-              fmt=number, share_scale=True, xmax=None, legend_columns=4, tick_suffix="", headroom=0.16):
+              fmt=number, share_scale=True, xmax=None, legend_columns=4, tick_suffix="",
+              headroom=0.16, left_headroom=0.12):
     """series: [(label, color)]; panels: [{"title", "categories", "values": [[per series]], "suffix"}].
 
     values[s][c] is the value of series s in category c, or None when the route did not run.
     A panel may select its own ordered subset of the legend's series, with values in that order.
     "missing" gives the text shown for a None bar, "suffix" an optional text appended to each label
-    (same shape as values). headroom: room past the longest bar, as a fraction of the axis span.
+    (same shape as values). Headroom is padding past the extreme bars as a fraction of the axis span.
     """
     n_series = max(len(p.get("series", series)) for p in panels)
     n_cat = max(len(p["categories"]) for p in panels)
@@ -91,7 +94,7 @@ def bar_chart(path, *, title, subtitle, series, panels, xlabel, note=None, descr
         p_lo = lo if share_scale else min(0.0, min(pv))
         p_hi = hi if share_scale else max(pv)
         p_span = (p_hi - p_lo) or 1.0
-        ax.set_xlim(p_lo - (0.12 * p_span if p_lo < 0 else 0), p_hi + headroom * p_span)
+        ax.set_xlim(p_lo - (left_headroom * p_span if p_lo < 0 else 0), p_hi + headroom * p_span)
         ax.set_ylim(plot_h, 0)
         cats = p["categories"]
         panel_series = p.get("series", series)
@@ -130,13 +133,28 @@ def bar_chart(path, *, title, subtitle, series, panels, xlabel, note=None, descr
     fig.text(0.5, (bottom - 0.5) / height, xlabel, fontsize=9, color=MUTED, ha="center")
     if note:
         fig.text(0.35 / WIDTH, 0.12 / height, note, fontsize=8.5, color=MUTED)
-    fig.savefig(path, facecolor=BACKGROUND, metadata={"Title": title, "Description": description or subtitle,
+    save_chart(fig, path, title, description or subtitle)
+
+
+def save_chart(fig, path, title, description):
+    fig.savefig(path, facecolor=BACKGROUND, metadata={"Title": title, "Description": description,
                                                        "Date": None, "Creator": None})
     preview = os.environ.get("CHART_PREVIEW")
     if preview:
         fig.savefig(os.path.join(preview, os.path.basename(str(path)).replace(".svg", ".png")), dpi=90,
                     facecolor=BACKGROUND)
     plt.close(fig)
-    svg = open(path).read()   # browsers without DejaVu Sans fall back to a sans-serif face, not a serif one
-    open(path, "w").write(re.sub(r"font-family: 'DejaVu Sans'", "font-family: 'DejaVu Sans', 'Helvetica Neue', "
-                                 "Helvetica, Arial, sans-serif", svg))
+    path = Path(path)
+    svg = path.read_text(encoding="utf-8")
+    svg = re.sub(
+        r"<svg\b[^>]*>",
+        lambda match: match[0][:-1] + ' role="img" aria-labelledby="chart-title" aria-describedby="chart-desc">\n'
+        + f' <title id="chart-title">{escape(title)}</title>\n'
+        + f' <desc id="chart-desc">{escape(description)}</desc>',
+        svg,
+        count=1,
+    )
+    # Preserve a sans-serif fallback when the viewer has no DejaVu Sans installation.
+    svg = svg.replace("font-family: 'DejaVu Sans'",
+                      "font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif")
+    path.write_text("\n".join(line.rstrip() for line in svg.splitlines()) + "\n", encoding="utf-8")

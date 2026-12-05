@@ -14,6 +14,9 @@
 
 Each row compares output tokens per second within one workload and platform.
 The reports record checkpoint revisions, request limits and kernel settings.
+Compare bar lengths across panels that share a scale. In panels with separate
+scales, use the printed values. Startup failures and missing runs have no
+measured rate. The tables and linked reports give the underlying values.
 [Model routes and precision support](README.md#model-routes)
 
 The per-family NVFP4 comparisons use 128 greedy tokens and report code / math /
@@ -697,7 +700,7 @@ Each cell shows two fresh-server passes in launch order. Stock and AX used the s
 | RTX PRO 6000 | 4 | 594.4 / 585.0 | 621.8 / 543.7 | 523.8 / 554.6 |
 | RTX PRO 6000 | 8 | 906.5 / 892.3 | 936.0 / 834.4 | 936.8 / 847.3 |
 
-![Qwen4 DFlash2 output throughput by concurrency on the RTX 5090 and RTX PRO 6000, including the range across two restarts.](figures/sm120-qwen4-dflash2-defaults.svg)
+![Qwen4 DFlash2 throughput on the RTX 5090 and RTX PRO 6000. Markers show mean throughput and whiskers span the first launch and restart.](figures/sm120-qwen4-dflash2-defaults.svg)
 
 At four clients, enabling short QSA put AX 13.1% above stock and 5.5% below stock in the two 5090 passes. On the PRO 6000 it trailed stock by 11.9% and 5.2% at four clients. At eight clients its lead of 3.3% in the first PRO pass became a 5.0% deficit after restart. Two launches leave the sign of several comparisons unresolved. [Per-pass latency, configuration and output comparisons](../results/sm120_qwen4_launch_defaults/REPORT.md)
 
