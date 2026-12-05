@@ -673,6 +673,29 @@ outputs were identical on 24 of 24 prompts, and the server used 0.7 GB more.
 
 ### RTX 5090
 
+#### Qwen4-35B-A3B NVFP4 with four request slots
+
+One 32 GB RTX 5090 served 24 fixed prompts with 128 generated tokens each.
+Cells give the median end-to-end output tokens/s for the first launch and
+restart. Both SGLang routes used the same external DFlash2 draft at width
+four, with PLE embeddings in host memory. vLLM used native MTP3.
+
+![RTX 5090 Qwen4 throughput at one, two and four concurrent clients across two launches.](docs/figures/rtx-5090-qwen4-35b-throughput.svg)
+
+| Engine | 1 client (tok/s) | 2 clients (tok/s) | 4 clients (tok/s) |
+|---|---:|---:|---:|
+| Stock SGLang DFlash2 | 250.9 / 240.0 | 424.6 / 389.3 | 662.0 / 634.2 |
+| AX 0.8.0 DFlash2, short QSA | 250.5 / 237.2 | 423.0 / 414.9 | 676.7 / 661.5 |
+| Stock vLLM MTP3 | 234.6 / 236.6 | 376.4 / 384.3 | 595.0 / 604.7 |
+| Stock TensorRT-LLM 1.4.0rc5, model load failed | — | — | — |
+
+At four clients, AX delivered 2.2% and 4.3% higher median throughput than
+stock SGLang across the two launches. Its p95 time to first token was also
+higher (102.8 / 106.8 ms vs 85.4 / 90.3 ms, median of the two pass p95s).
+Both DFlash2 routes reproduced the complete 128-token output on 0/24 prompts
+in repeated passes at each concurrency. TensorRT-LLM stopped during model loading with `KeyError: 'qwen4_moe'`.
+[Pass timings, first-token latency, token comparisons and reproduction](results/qwen4_rtx_5090/REPORT.md)
+
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
 One RTX 5090 served the same 24 code, math, and chat prompts with a common

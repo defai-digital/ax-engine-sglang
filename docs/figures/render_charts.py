@@ -210,6 +210,29 @@ def qwen4_short_context():
     path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
+def qwen4_rtx_5090():
+    path = OUT / "rtx-5090-qwen4-35b-throughput.svg"
+    bar_chart(
+        path,
+        title="RTX 5090 · Qwen4-35B-A3B NVFP4",
+        subtitle="Four request slots · 24 prompts · 128 greedy output tokens per request",
+        series=[("Stock SGLang DFlash2", SGLANG), ("AX DFlash2, short QSA", AX), ("Stock vLLM MTP3", VLLM)],
+        panels=[
+            {"title": "1 client", "categories": ["First launch", "Restart"],
+             "values": [[250.9, 240.0], [250.5, 237.2], [234.6, 236.6]]},
+            {"title": "2 clients", "categories": ["First launch", "Restart"],
+             "values": [[424.6, 389.3], [423.0, 414.9], [376.4, 384.3]]},
+            {"title": "4 clients", "categories": ["First launch", "Restart"],
+             "values": [[662.0, 634.2], [676.7, 661.5], [595.0, 604.7]]},
+        ],
+        xlabel="End-to-end output tokens per second",
+        legend_columns=2,
+        note="TensorRT-LLM 1.4.0rc5 failed during model loading (qwen4_moe).",
+        description="Median of two passes per concurrency per launch on one 32 GB GeForce RTX 5090.",
+    )
+    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
+
+
 def main():
     tendem_throughput()
     thor_tendem_throughput()
@@ -217,6 +240,7 @@ def main():
     qwen4_35b_dflash2_throughput()
     qwen4_35b_streaming_throughput()
     qwen4_short_context()
+    qwen4_rtx_5090()
     bar_chart(
         OUT / "b300-flash-next-bf16-throughput.svg",
         title="Two B300 GPUs · Qwen3.8-Flash-Next BF16",
