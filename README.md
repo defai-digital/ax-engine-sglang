@@ -660,6 +660,10 @@ two shortlisted settings passed both independent-workload pairs, so the
 launch defaults were unchanged. [Pilot table and chart](results/qwen4_rtx5090_optuna/REPORT.md) ·
 [Six-launch restart calibration](results/qwen4_rtx5090_restart_variation/REPORT.md)
 
+The follow-up found no persistent throughput gain from extra warmup and no
+useful speed difference between BF16 head BLAS preferences.
+[Warm-state and verify measurements](results/qwen4_rtx5090_warm_state/REPORT.md)
+
 [Retest setup, timings and output checks](results/qwen4_rtx5090_launch_safeguards/REPORT.md) ·
 [Offline Optuna tuning pilot](docs/qwen4_optuna.md) ·
 [Earlier SM120 defaults study](results/sm120_qwen4_launch_defaults/REPORT.md) ·

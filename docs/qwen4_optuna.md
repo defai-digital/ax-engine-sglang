@@ -93,6 +93,10 @@ It reports each launch and pair, plus the observed ranges. Those ranges
 are not confidence intervals or an upper bound on future variation.
 [RTX 5090 calibration follow-up](../results/qwen4_rtx5090_restart_variation/REPORT.md)
 
+The [active/idle control](../results/qwen4_rtx5090_warm_state/REPORT.md)
+separates ordinary pass warmup from additional serving work at unchanged
+settings. It is a diagnostic, not an Optuna candidate or tuning result.
+
 The output includes the Optuna SQLite study, a readiness and measurement
 receipt per server, observed prefill graph/eager counts (including warmup),
 raw token streams, and a `summary.json` with screen

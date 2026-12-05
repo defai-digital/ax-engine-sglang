@@ -105,3 +105,7 @@ Before tuning more serving flags, counterbalance reference-first and
 candidate-first launch order, add a matched warm-start control, and collect
 longer passes. For kernel work, profile the actual Qwen4 verify shapes
 rather than carrying over row counts from a different model.
+
+The [warm-state and verify-shape follow-up](../qwen4_rtx5090_warm_state/REPORT.md)
+tests active versus idle conditioning on unchanged settings and lists the
+observed CUDA launch signatures.
