@@ -90,6 +90,12 @@ def nvidia_smi(*args):
                                    text=True, timeout=10).strip()
 
 
+def profile_matches_gpu(profile, name):
+    if profile == "rtx5090":
+        return "RTX 5090" in name
+    return profile == "rtx-pro-6000" and "RTX PRO 6000" in name and "Blackwell" in name
+
+
 def gpu_info(index, profile):
     fields = "uuid,name,driver_version,memory.total,power.limit"
     rows = list(csv.reader(io.StringIO(nvidia_smi(f"--id={index}", f"--query-gpu={fields}")),
@@ -97,8 +103,7 @@ def gpu_info(index, profile):
     if len(rows) != 1 or len(rows[0]) != 5 or not rows[0][0].startswith("GPU-"):
         raise ValueError("expected one GPU selected by --gpu-index")
     uuid, name, driver, memory, power_limit = rows[0]
-    correct = "RTX 5090" in name if profile == "rtx5090" else "RTX PRO 6000" in name and "Blackwell" in name
-    if not correct:
+    if not profile_matches_gpu(profile, name):
         raise ValueError(f"{profile} is not the selected GPU ({name})")
     return dict(uuid=uuid, name=name, driver=driver, memory_mib=int(memory), power_limit_w=power_limit)
 

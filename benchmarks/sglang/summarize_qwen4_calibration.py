@@ -8,8 +8,8 @@ from pathlib import Path
 from statistics import median
 
 from bench_qwen4_dflash2 import compare_tokens
-from tune_qwen4_optuna import BASELINE, PROFILES, by_clients, compare_pair, load_prompts, prefill_replays
-from tune_qwen4_optuna import prompt_hash, quality_checked
+from tune_qwen4_optuna import BASELINE, PROFILES, SEED, TrialError, by_clients, compare_pair, load_prompts
+from tune_qwen4_optuna import prefill_replays, profile_matches_gpu, prompt_hash, quality_checked, resolve_server
 
 ROLES = ("reference", "candidate")
 
@@ -52,6 +52,10 @@ def summarize(paths):
             raise ValueError(f"{path}: calibration provenance differs")
         if not manifest["arguments"].get("calibrate") or source["worktree_dirty"]:
             raise ValueError(f"{path}: expected a clean-revision A/A calibration")
+        if source["sampling_seed"] != SEED:
+            raise ValueError(f"{path}: manifest sampling seed differs from the benchmark seed")
+        if not profile_matches_gpu(profile, source["gpu"]["name"]):
+            raise ValueError(f"{path}: GPU name does not match benchmark profile")
         expected = [1, primary, primary, 1]
         inputs = load_prompts(path / "screen-prompts.json", context)
         sha = prompt_hash(inputs)
@@ -64,12 +68,13 @@ def summarize(paths):
             if launch["concurrency"] != expected or launch["argv"][-1] != "ax-defaults":
                 raise ValueError(f"{lane}: unexpected workload order or serving route")
             resolved = read(lane / "resolved.json")
-            if (
-                resolved["speculative_dflash_block_size"] != BASELINE.width
-                or resolved["disable_radix_cache"] is not True
-                or launch["environment"]["AX_QSA_SHORT_CONTEXT"] != "0"
-            ):
-                raise ValueError(f"{lane}: expected native-QSA width-four defaults without radix cache")
+            env = launch["environment"]
+            if env["AX_QSA_SHORT_CONTEXT"] != "0" or env["QWEN4_BENCH_PROFILE"] != profile:
+                raise ValueError(f"{lane}: expected native QSA and the manifest's benchmark profile")
+            try:
+                resolve_server(resolved, BASELINE, primary, context, Path(env["TARGET"]), Path(env["DRAFT"]))
+            except TrialError as error:
+                raise ValueError(f"{lane}: {error}") from error
             if settings is None:
                 settings = resolved
             elif settings != resolved:
