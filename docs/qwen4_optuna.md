@@ -80,6 +80,18 @@ output directory per run, including retries after an interrupted study.
 To estimate reference variation, run `--calibrate` with `--prompts` set to the
 workload of interest and a new output directory. It measures two fresh
 `ax-defaults` servers and produces `calibration.json` without ranking anything.
+Repeat on the same idle GPU, runtime, and prompts, then summarize the raw
+receipts in chronological pair order.
+
+```bash
+python benchmarks/sglang/summarize_qwen4_calibration.py \
+  results/qwen4-aa-pair-01 results/qwen4-aa-pair-02 results/qwen4-aa-pair-03
+```
+
+The summary checks for changed provenance, prompts and resolved settings.
+It reports each launch and pair, plus the observed ranges. Those ranges
+are not confidence intervals or an upper bound on future variation.
+[RTX 5090 calibration follow-up](../results/qwen4_rtx5090_restart_variation/REPORT.md)
 
 The output includes the Optuna SQLite study, a readiness and measurement
 receipt per server, observed prefill graph/eager counts (including warmup),

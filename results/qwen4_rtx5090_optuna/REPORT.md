@@ -67,6 +67,8 @@ The 9.7% C4 change with identical settings is comparable in size to the
 largest positive holdout difference. It is an observed example of drift,
 not an estimate of its upper bound. The next tuning round should establish
 reference variation across more fresh launches before expanding the grid.
+The [six-launch follow-up](../qwen4_rtx5090_restart_variation/REPORT.md)
+repeated this comparison without changing any default.
 
 ## Setup
 
