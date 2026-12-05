@@ -234,19 +234,25 @@ class VerifiedProfileTests(unittest.TestCase):
         fake["sglang.srt.arg_groups.resolution_hooks"].register_resolution_hook = (
             lambda name: lambda hook: hooks.setdefault(name, hook))
         configs = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2,
-                   ("qwen4", "config.json"): {"model_type": "qwen4_moe"}}
+                   ("qwen4", "config.json"): {"model_type": "qwen4_moe", "num_experts": 256,
+                                              "quantization_config": {"quant_method": "modelopt", "quant_algo": "NVFP4"}}}
         launch = args(model_path="target", speculative_draft_model_path="draft")
         with patch.dict(sys.modules, fake), patch.dict("os.environ", {}, clear=True), \
                 patch.object(defaults, "read_json", side_effect=lambda p, f, r=None: configs.get((p, f))), \
                 patch.object(defaults, "device_capability", return_value=(11, 0)):
             self.assertTrue(defaults.install())
             self.assertEqual(set(hooks), {"handle_attention_backend_compatibility", "handle_moe_kernel_config",
-                                          "handle_speculative_decoding", "handle_model_specific_adjustments"})
+                                          "handle_speculative_decoding", "handle_cuda_graph_config"})
             hooks["handle_attention_backend_compatibility"](launch, lambda server_args: events.append("built-in"))
-            hooks["handle_model_specific_adjustments"](args("DFLASH", model_path="qwen4"),
-                                                        lambda server_args: events.append("model built-in"))
+            qwen = args("DFLASH", model_path="qwen4", speculative_draft_model_path="draft",
+                        max_running_requests=4, speculative_num_draft_tokens=None)
+            with patch.object(defaults, "device_capability", return_value=RTX):
+                hooks["handle_cuda_graph_config"](qwen, lambda _: events.append("graph built-in"))
         self.assertEqual(events, [("declare", {"attention_backend": "triton"}), "built-in",
-                                  ("declare", {"speculative_draft_kv_cache_dtype": "bf16"}), "model built-in"])
+                                  ("declare", {"speculative_draft_kv_cache_dtype": "bf16",
+                                               "speculative_dflash_block_size": 4,
+                                               "cuda_graph_backend_prefill": "breakable",
+                                               "cuda_graph_bs_prefill": [32, 64, 128, 256]}), "graph built-in"])
 
     def test_the_resolver_does_not_skip_a_verified_launch(self):
         from ax_engine_sglang.defaults import resolve

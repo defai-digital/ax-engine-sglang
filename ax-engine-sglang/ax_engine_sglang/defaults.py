@@ -185,14 +185,18 @@ def _plan_qwen4_width(result: Plan, args, target: Mapping | None, target_quant: 
         4, "Qwen4 DFlash2 on SM120: width four measured 242.4 / 1,001.4 output tok/s at one and eight "
            "clients against 241.5 / 825.3 at width eight "
            "(--speculative-dflash-block-size 8 keeps the drafter width)")
-    if not getattr(args, "disable_prefill_cuda_graph", False):
-        if (getattr(args, "cuda_graph_backend_prefill", None) is None
-                and getattr(args, "cuda_graph_bs_prefill", None) is None):
-            result.args["cuda_graph_backend_prefill"] = (
-                "breakable", "Qwen4 DFlash2 on SM120: prefill captured in breakable graphs, as measured "
-                             "with width four")
-            result.args["cuda_graph_bs_prefill"] = (
-                [32, 64, 128, 256], "Qwen4 DFlash2 on SM120: the measured prefill graph buckets")
+    graph = getattr(args, "cuda_graph_config", None)
+    explicit_prefill = graph.get("prefill") if isinstance(graph, Mapping) else graph
+    if (not explicit_prefill and not getattr(args, "disable_cuda_graph", False)
+            and not getattr(args, "disable_prefill_cuda_graph", False)
+            and all(getattr(args, field, None) is None for field in
+                    ("cuda_graph_backend_prefill", "cuda_graph_bs_prefill", "cuda_graph_max_bs_prefill",
+                     "cuda_graph_max_seq_len_prefill", "cuda_graph_prefill_max_context"))):
+        result.args["cuda_graph_backend_prefill"] = (
+            "breakable", "Qwen4 DFlash2 on SM120: prefill captured in breakable graphs, as measured "
+                         "with width four")
+        result.args["cuda_graph_bs_prefill"] = (
+            [32, 64, 128, 256], "Qwen4 DFlash2 on SM120: the measured prefill graph buckets")
     return 4
 
 
@@ -1202,7 +1206,7 @@ def install():
         resolve_attention(server_args, declare=declare_resolution)
         previous(server_args)
 
-    def model_hook(server_args, previous):
+    def graph_hook(server_args, previous):
         if ((getattr(server_args, "speculative_algorithm", None) or "").upper() == "DFLASH"
                 and os.environ.get("AX_AUTO_DEFAULTS", "1") != "0"):
             target = read_json(server_args.model_path, "config.json", getattr(server_args, "revision", None))
@@ -1212,14 +1216,19 @@ def install():
                 except ImportError:
                     raise LaunchConfigError("Qwen4 DFlash2 requires a Qwen4-capable SGLang build; "
                                             "use the Qwen4 day-0 runtime from the model card") from None
-                result = Plan()
-                _plan_qwen4_dflash(result, server_args)
-                if result.args:
-                    declare_resolution(server_args, SOURCE, **{name: value for name, (value, _) in result.args.items()})
                 server_args._ax_qwen4_dflash_target = target
+                if not parity_requested(os.environ) and os.environ.get("AX_GDN_CHAIN_REPLAY") != "1":
+                    # The measured buckets must reach SGLang before it folds the graph flags into
+                    # cuda_graph_config. The native Qwen4 plan sets no MoE or tree environment.
+                    resolve(server_args, load=read_json, declare=declare_resolution)
+                else:
+                    result = Plan()
+                    _plan_qwen4_dflash(result, server_args)
+                    if result.args:
+                        declare_resolution(server_args, SOURCE, **{k: v for k, (v, _) in result.args.items()})
         previous(server_args)
 
-    register_resolution_hook("handle_model_specific_adjustments")(model_hook)
+    register_resolution_hook("handle_cuda_graph_config")(graph_hook)
     # The attention step comes first in the pipeline and reads only the attention default.
     register_resolution_hook("handle_attention_backend_compatibility")(attention_hook)
     # MoE backends resolve first (pipeline order), the speculative step reads the tree settings.

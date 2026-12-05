@@ -205,13 +205,18 @@ class TreeDefaultsTests(unittest.TestCase):
                 result = plan(args("DFLASH", **{**launch, **override}), {}, QWEN4_35B, DFLASH2,
                               capability=(12, 0))
                 self.assertNotIn("speculative_dflash_block_size", result.args)
-        for override in ({"cuda_graph_backend_prefill": "full"}, {"cuda_graph_bs_prefill": [64]}):
+        for override in ({"disable_cuda_graph": True}, {"cuda_graph_backend_prefill": "full"},
+                         {"cuda_graph_bs_prefill": [64]}, {"cuda_graph_max_bs_prefill": 64},
+                         {"cuda_graph_config": {"prefill": {"backend": "disabled"}}}):
             with self.subTest(override=override):   # the graph pair applies together or not at all
                 result = plan(args("DFLASH", **{**launch, **override}), {}, QWEN4_35B, DFLASH2,
                               capability=(12, 0))
                 self.assertEqual(result.args["speculative_dflash_block_size"][0], 4)
-                self.assertNotIn("cuda_graph_bs_prefill" if "cuda_graph_bs_prefill" in override
-                                 else "cuda_graph_backend_prefill", result.args)
+                self.assertNotIn("cuda_graph_backend_prefill", result.args)
+                self.assertNotIn("cuda_graph_bs_prefill", result.args)
+        decode_only = plan(args("DFLASH", **launch, cuda_graph_config={"decode": {"backend": "disabled"}}), {},
+                           QWEN4_35B, DFLASH2, capability=(12, 0))
+        self.assertEqual(decode_only.args["cuda_graph_bs_prefill"][0], [32, 64, 128, 256])
         for sm in ((12, 1), (10, 0), (9, 0), None):
             with self.subTest(sm=sm):
                 result = plan(args("DFLASH", **launch), {}, QWEN4_35B, DFLASH2, capability=sm)
