@@ -1,11 +1,25 @@
 #!/usr/bin/env bash
-# Run one Qwen4 RTX 5090 server, or its streaming client, in the chosen engine environment.
+# Run Qwen4 with the RTX 5090 defaults, or the eight-slot RTX PRO 6000 SGLang benchmark profile.
 set -euo pipefail
 
 route=${1:-}
 port=${PORT:-31857}
 python=${PYTHON:-python}
 host=127.0.0.1
+case "${QWEN4_BENCH_PROFILE:-rtx5090}" in
+  rtx5090)
+    slots=4
+    capacity=(--context-length 1792 --mem-fraction-static 0.94 --max-total-tokens 8192)
+    ;;
+  rtx-pro-6000)
+    slots=8
+    capacity=(--context-length 2048 --mem-fraction-static 0.75 --enable-metrics)
+    case "$route" in
+      vllm|vllm-dflash|trt) echo "This profile covers SGLang launches" >&2; exit 2 ;;
+    esac
+    ;;
+  *) echo "Unknown QWEN4_BENCH_PROFILE" >&2; exit 2 ;;
+esac
 case "$route" in
   bench|bench-restart)
     if [[ $# != 3 || -e "$3" ]]; then
@@ -16,34 +30,47 @@ case "$route" in
     if [[ "$route" == bench-restart ]]; then
       clients=(4 2 1 1 2 4)
     fi
+    if [[ "$slots" == 8 ]]; then
+      clients=(1 2 4 8 8 4 2 1)
+      if [[ "$route" == bench-restart ]]; then clients=(8 4 2 1 1 2 4 8); fi
+    fi
     exec "$python" "$(dirname "$0")/bench_qwen4_dflash2.py" "$2" "$3" \
       --url "http://$host:$port/v1/completions" --model "${SERVED_MODEL:-qwen}" \
       --stream-token-ids --seed 42 --max-tokens 128 --concurrency "${clients[@]}"
     ;;
-  stock|ax|vllm|vllm-dflash|trt) ;;
-  *) echo "Usage: $0 {stock|ax|vllm|vllm-dflash|trt|bench|bench-restart}" >&2; exit 2 ;;
+  stock|stock-matched|ar|ax|ax-defaults|vllm|vllm-dflash|trt) ;;
+  *) echo "Usage: $0 {stock|stock-matched|ar|ax|ax-defaults|vllm|vllm-dflash|trt|bench|bench-restart}" >&2; exit 2 ;;
 esac
 
 : "${TARGET:?Set TARGET to the NVFP4 target checkpoint}"
 case "$route" in
-  stock|ax)
-    : "${DRAFT:?Set DRAFT to the RadixArk DFlash2 checkpoint}"
+  stock|stock-matched|ar|ax|ax-defaults)
     flags=(
       --host "$host" --port "$port" --served-model-name qwen --trust-remote-code
-      --tp-size 1 --context-length 1792 --max-running-requests 4
-      --mem-fraction-static 0.94 --max-total-tokens 8192 --disable-radix-cache
+      --tp-size 1 --max-running-requests "$slots" "${capacity[@]}" --disable-radix-cache
       --disable-flashinfer-autotune --skip-server-warmup --random-seed 42 --kv-cache-dtype bf16
-      --cuda-graph-max-bs-decode 4 --cuda-graph-backend-prefill breakable
-      --cuda-graph-bs-prefill 32 64 128 256 --min-free-slots-delay 1
-      --speculative-algorithm DFLASH --speculative-draft-model-path "$DRAFT"
-      --speculative-dflash-block-size 4 --speculative-use-block-verification
+      --cuda-graph-max-bs-decode "$slots"
     )
-    if [[ "$route" == stock ]]; then
+    if [[ "$route" != ax-defaults ]]; then
+      flags+=(--cuda-graph-backend-prefill breakable --cuda-graph-bs-prefill 32 64 128 256)
+    fi
+    if [[ "$route" == ar ]]; then
+      export SGLANG_PLUGINS=benchmark-no-plugins
+      exec "$python" -m sglang.launch_server --model-path "$TARGET" "${flags[@]}"
+    fi
+    : "${DRAFT:?Set DRAFT to the RadixArk DFlash2 checkpoint}"
+    flags+=(--speculative-algorithm DFLASH --speculative-draft-model-path "$DRAFT"
+            --speculative-use-block-verification)
+    if [[ "$route" != ax-defaults ]]; then
+      flags+=(--speculative-dflash-block-size 4)
+      if [[ "$route" != stock-matched || "$slots" == 8 ]]; then flags+=(--min-free-slots-delay 1); fi
+    fi
+    if [[ "$route" == stock || "$route" == stock-matched ]]; then
       export SGLANG_PLUGINS=benchmark-no-plugins
       exec "$python" -m sglang.launch_server --model-path "$TARGET" "${flags[@]}" \
         --speculative-draft-kv-cache-dtype bf16
     fi
-    export SGLANG_PLUGINS=ax-engine AX_ALLOW_UNTESTED_SGLANG=1 AX_QSA_SHORT_CONTEXT=1
+    export SGLANG_PLUGINS=ax-engine AX_ALLOW_UNTESTED_SGLANG=1 AX_QSA_SHORT_CONTEXT="${AX_QSA_SHORT_CONTEXT:-1}"
     exec "$python" -m ax_engine_sglang.cli serve "$TARGET" "${flags[@]}"
     ;;
   vllm|vllm-dflash)
