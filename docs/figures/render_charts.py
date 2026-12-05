@@ -255,6 +255,32 @@ def qwen4_rtx_5090_prefill():
     path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 
 
+def qwen4_cross_engine():
+    path = OUT / "qwen4-nvfp4-cross-engine.svg"
+    gpus = ["RTX 5090 · C4", "RTX PRO 6000 · C8"]
+    panels = []
+    for title, stock, ax in [
+        ("AX defaults vs. stock SGLang DFlash2",
+         [(633.4, 671.1), (906.5, 892.3)], [(678.3, 655.4), (936.0, 834.4)]),
+        ("Earlier tuned AX vs. stock vLLM MTP3",
+         [(595.0, 604.7), (959.1, 930.6)], [(676.7, 661.5), (1001.4, 999.5)]),
+    ]:
+        changes = [[100 * (ax_rate[launch] / stock_rate[launch] - 1)
+                    for ax_rate, stock_rate in zip(ax, stock)] for launch in (0, 1)]
+        panels.append({"title": title, "categories": gpus, "values": changes})
+    bar_chart(
+        path, title="Qwen4-35B-A3B NVFP4 · AX throughput relative to stock",
+        subtitle="24 short prompts per pass · 128 output tokens per request · C4 and C8 denote concurrent clients",
+        series=[("First launch", AX), ("Restart", AX_DARK)], panels=panels,
+        xlabel="Change in end-to-end output tokens per second (%)",
+        note="TensorRT-LLM 1.4.0rc5 failed to load the target on both GPUs.",
+        fmt=lambda v: percent(v, 1), tick_suffix="%", legend_columns=2,
+        description="AX defaults led stock SGLang on the first launch and trailed after restart on each GPU. "
+                    "Earlier tuned AX configurations led vLLM MTP3 in both launches on each GPU.",
+    )
+    path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
+
+
 def main():
     tendem_throughput()
     thor_tendem_throughput()
@@ -264,6 +290,7 @@ def main():
     qwen4_short_context()
     qwen4_rtx_5090()
     qwen4_rtx_5090_prefill()
+    qwen4_cross_engine()
     bar_chart(
         OUT / "b300-flash-next-bf16-throughput.svg",
         title="Two B300 GPUs · Qwen3.8-Flash-Next BF16",

@@ -236,6 +236,25 @@ model (Flash Next before 27B). BF16 and FP8 results, the earlier matched
 corpus, the TensorRT-LLM comparison, and the kernel ablations are in
 [Serving performance](docs/performance.md).
 
+### Qwen4-35B-A3B NVFP4 across engines
+
+With four concurrent clients on the RTX 5090 and eight on the RTX PRO 6000,
+AX DFlash2 led matched stock SGLang on the first launch of each GPU. Stock
+SGLang led after both restarts. Earlier AX configurations outperformed stock
+vLLM MTP3 in both launches on each GPU. Each cell shows AX's change in
+end-to-end output tok/s relative to the named stock engine, first launch / restart.
+
+| AX configuration and stock baseline | RTX 5090 · 4 clients | RTX PRO 6000 · 8 clients |
+|---|---:|---:|
+| AX defaults (`20e8c60`) vs. stock SGLang DFlash2 | +7.1% / −2.3% | +3.3% / −6.5% |
+| Earlier tuned AX DFlash2 vs. stock vLLM MTP3 | +13.7% / +9.4% | +4.4% / +7.4% |
+| TensorRT-LLM 1.4.0rc5 | Model load failed | Model load failed |
+
+![AX throughput relative to stock on each GPU. The SGLang comparison changes sign after restart. The earlier vLLM comparison stays positive.](docs/figures/qwen4-nvfp4-cross-engine.svg)
+
+Each pass used 24 short prompts and generated 128 tokens per request. Exact greedy
+output parity remains unverified. [Throughput by launch, runtime revisions and compatibility results](docs/performance.md#qwen4-35b-a3b-nvfp4-across-engines)
+
 ### B200
 
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4

@@ -647,6 +647,40 @@ directly measured the table against fixed 32 nodes. At four clients, mean code r
 stress with cancellations completed with 0 errors.
 [SM120 batched trees](../results/sm120_batched_trees/REPORT.md)
 
+## Qwen4-35B-A3B NVFP4 across engines
+
+Each throughput cell lists the first launch and the restart in that order.
+AX change is `100 × (AX tok/s ÷ stock tok/s − 1)`, calculated separately
+for each launch. Each timed pass served 24 short prompts with 128 greedy
+output tokens per request. Throughput includes prefill and HTTP streaming.
+
+| GPU | Clients | Stock route | AX DFlash2 configuration | Stock output tok/s | AX output tok/s | AX change |
+|---|---:|---|---|---:|---:|---:|
+| RTX 5090 | 4 | SGLang DFlash2 | `20e8c60` defaults | 633.4 / 671.1 | 678.3 / 655.4 | +7.1% / −2.3% |
+| RTX PRO 6000 | 8 | SGLang DFlash2 | `20e8c60` defaults | 906.5 / 892.3 | 936.0 / 834.4 | +3.3% / −6.5% |
+| RTX 5090 | 4 | vLLM MTP3 | 0.8.0, width 4, short QSA enabled | 595.0 / 604.7 | 676.7 / 661.5 | +13.7% / +9.4% |
+| RTX PRO 6000 | 8 | vLLM MTP3 | Marlin, width 4, immediate admission, breakable prefill | 959.1 / 930.6 | 1,001.4 / 999.5 | +4.4% / +7.4% |
+
+![Change in AX output tok/s across two server launches for each stock engine and GPU.](figures/qwen4-nvfp4-cross-engine.svg)
+
+**Stock SGLang.** Both engines used SGLang `cd1dc284`, the same NVFP4 target,
+RadixArk DFlash2 drafter, width four, BF16 KV cache, admission settings and
+prefill graph buckets on each GPU. AX used its defaults with short QSA off.
+Restarting reversed the throughput ranking on both GPUs at the client counts
+shown. Even stock autoregressive decoding reproduced zero complete 128-token
+streams across restarts in the measured concurrency sweep (0/72 on the 5090,
+0/96 on the PRO 6000). [Matched runs, latency and greedy output checks](../results/sm120_qwen4_launch_defaults/REPORT.md)
+
+**Stock vLLM.** The earlier comparisons used Qwen4 build `f247de72` with
+native MTP3. That build rejected the external DFlash2 draft. Each 5090 value
+is the median of two passes per launch. On the PRO 6000, the follow-up
+reversed engine order for the recheck. Both studies measured different AX
+configurations from the defaults in the SGLang rows. [RTX 5090 passes](../results/qwen4_rtx_5090/REPORT.md#measurements) · [RTX PRO 6000 width-four recheck](../results/qwen4_dflash2_followup/REPORT.md#width-four-with-marlin)
+
+**Stock TensorRT-LLM.** Version 1.4.0rc5 failed to load the target on both GPUs
+with `KeyError: 'qwen4_moe'`. Neither endpoint served a timed request, so a
+throughput difference is unavailable. [RTX 5090 load result](../results/qwen4_rtx_5090/REPORT.md#memory-and-model-loading) · [RTX PRO 6000 load result](../results/qwen4_35b_dflash2_rtx_pro_6000/REPORT.md)
+
 ## GeForce RTX 5090 · Qwen4-35B-A3B NVFP4
 
 ### Qwen4 DFlash2 launch defaults on two SM120 GPUs
