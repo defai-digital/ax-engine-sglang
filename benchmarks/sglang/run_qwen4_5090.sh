@@ -38,20 +38,30 @@ case "$route" in
       --url "http://$host:$port/v1/completions" --model "${SERVED_MODEL:-qwen}" \
       --stream-token-ids --seed 42 --max-tokens 128 --concurrency "${clients[@]}"
     ;;
-  stock|stock-matched|ar|ax|ax-defaults|vllm|vllm-dflash|trt) ;;
-  *) echo "Usage: $0 {stock|stock-matched|ar|ax|ax-defaults|vllm|vllm-dflash|trt|bench|bench-restart}" >&2; exit 2 ;;
+  stock|stock-matched|ar|ax|ax-defaults|ax-tune|vllm|vllm-dflash|trt) ;;
+  *) echo "Usage: $0 {stock|stock-matched|ar|ax|ax-defaults|ax-tune|vllm|vllm-dflash|trt|bench|bench-restart}" >&2; exit 2 ;;
 esac
 
 : "${TARGET:?Set TARGET to the NVFP4 target checkpoint}"
 case "$route" in
-  stock|stock-matched|ar|ax|ax-defaults)
+  stock|stock-matched|ar|ax|ax-defaults|ax-tune)
     flags=(
       --host "$host" --port "$port" --served-model-name qwen --trust-remote-code
       --tp-size 1 --max-running-requests "$slots" "${capacity[@]}" --disable-radix-cache
       --disable-flashinfer-autotune --skip-server-warmup --random-seed 42 --kv-cache-dtype bf16
       --cuda-graph-max-bs-decode "$slots"
     )
-    if [[ "$route" != ax-defaults ]]; then
+    if [[ "$route" == ax-tune ]]; then
+      case "${QWEN4_TUNE_WIDTH:-}" in
+        4|8) flags+=(--speculative-dflash-block-size "$QWEN4_TUNE_WIDTH") ;;
+        *) echo "QWEN4_TUNE_WIDTH must be 4 or 8" >&2; exit 2 ;;
+      esac
+      case "${QWEN4_TUNE_PREFILL:-}" in
+        small) flags+=(--cuda-graph-bs-prefill 32 64 128) ;;
+        bounded) flags+=(--cuda-graph-bs-prefill 32 64 128 256) ;;
+        *) echo "QWEN4_TUNE_PREFILL must be small or bounded" >&2; exit 2 ;;
+      esac
+    elif [[ "$route" != ax-defaults ]]; then
       flags+=(--cuda-graph-backend-prefill breakable --cuda-graph-bs-prefill 32 64 128 256)
     fi
     if [[ "$route" == ar ]]; then
@@ -61,7 +71,7 @@ case "$route" in
     : "${DRAFT:?Set DRAFT to the RadixArk DFlash2 checkpoint}"
     flags+=(--speculative-algorithm DFLASH --speculative-draft-model-path "$DRAFT"
             --speculative-use-block-verification)
-    if [[ "$route" != ax-defaults ]]; then
+    if [[ "$route" != ax-defaults && "$route" != ax-tune ]]; then
       flags+=(--speculative-dflash-block-size 4)
       if [[ "$route" != stock-matched || "$slots" == 8 ]]; then flags+=(--min-free-slots-delay 1); fi
     fi

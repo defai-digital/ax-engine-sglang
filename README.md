@@ -656,6 +656,7 @@ gain and did not verify exact greedy output parity. vLLM and TensorRT-LLM
 were not rerun.
 
 [Retest setup, timings and output checks](results/qwen4_rtx5090_launch_safeguards/REPORT.md) ·
+[Offline Optuna tuning pilot](docs/qwen4_optuna.md) ·
 [Earlier SM120 defaults study](results/sm120_qwen4_launch_defaults/REPORT.md) ·
 [Earlier vLLM and TensorRT-LLM comparison](results/qwen4_rtx_5090/REPORT.md) ·
 [AX 0.8.1 short-QSA prefill retest](docs/performance.md#ax-081-prefill-retest)
