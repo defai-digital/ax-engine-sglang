@@ -15,17 +15,17 @@ SGLang code and validates the expected upstream integration points.
 ## Install and run
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
-fresh virtual environment, install the [v0.7.2 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.7.2/ax_engine_sglang-0.7.2-py3-none-any.whl)
+fresh virtual environment, install the [v0.8.0 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.0/ax_engine_sglang-0.8.0-py3-none-any.whl)
 to install the add-on and SGLang 0.5.23.
 
 ```bash
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.7.2/ax_engine_sglang-0.7.2-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.0/ax_engine_sglang-0.8.0-py3-none-any.whl
 ```
 
 Use `python -m pip install ./ax-engine-sglang` from a source checkout. Add
 `--no-deps` when you already have the pinned SGLang environment. An earlier
 installed-wheel check on Jetson Thor used the 0.2.1 wheel in
-`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.7.2.
+`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.8.0.
 
 ```bash
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \

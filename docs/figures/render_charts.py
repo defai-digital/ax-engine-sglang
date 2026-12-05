@@ -204,8 +204,8 @@ def qwen4_short_context():
         ],
         xlabel="End-to-end output tokens per second",
         share_scale=False, legend_columns=2,
-        note="Two fresh launches per route. Each bar is the median of two C1 or three C8 passes.",
-        description="Short-context DFlash2 and vLLM MTP3 throughput by launch and concurrency.",
+        note="TensorRT-LLM 1.4.0rc5 failed during model loading (qwen4_moe). Throughput was unavailable.",
+        description="Median output tokens per second across two C1 or three C8 passes per launch. TensorRT-LLM failed before serving.",
     )
     path.write_text("\n".join(line.rstrip() for line in path.read_text().splitlines()) + "\n")
 

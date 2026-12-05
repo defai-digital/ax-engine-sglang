@@ -61,12 +61,12 @@ The target model still decides every emitted token.
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
 13-compatible driver. SGLang 0.5.23 is the reference runtime. Install the
-v0.7.2 wheel in a fresh virtual environment:
+v0.8.0 wheel in a fresh virtual environment:
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.7.2/ax_engine_sglang-0.7.2-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.0/ax_engine_sglang-0.8.0-py3-none-any.whl
 ```
 
 From a source checkout, use `python -m pip install ./ax-engine-sglang`.
@@ -556,18 +556,18 @@ the same prefix all chose 95222. Exact-output parity remains unverified.
 
 On a fresh RTX PRO 6000, `AX_QSA_SHORT_CONTEXT=1` skipped index scoring
 when all possible QSA blocks fit the selection budget. The table gives
-median end-to-end output tok/s over two C1 and three C8 passes per launch.
+median end-to-end output tok/s over two single-client and three eight-client passes per launch.
 Both SGLang routes used width four, identical graph settings and a
 1,792-token context cap. Stock and AX ran in both launch orders.
 
-![Qwen4 throughput at one and eight clients for each fresh launch.](docs/figures/rtx-pro-6000-qwen4-short-context.svg)
+![Qwen4 throughput at one and eight clients across two launches. TensorRT-LLM failed during model loading.](docs/figures/rtx-pro-6000-qwen4-short-context.svg)
 
-| Runtime | C1, first / restart (tok/s) | C8, first / restart (tok/s) |
-|---|---:|---:|
-| Stock SGLang DFlash2 | 230.5 / 222.4 | 873.1 / 905.9 |
-| AX DFlash2, short QSA | 238.2 / 227.9 | 911.3 / 954.1 |
-| Stock vLLM MTP3 | 214.8 / 214.8 | 931.5 / 920.1 |
-| Stock TensorRT-LLM 1.4.0rc5 | Model load failed | Model load failed |
+| Runtime | Startup on RTX PRO 6000 | 1 client, first / restart (tok/s) | 8 clients, first / restart (tok/s) |
+|---|---|---:|---:|
+| Stock SGLang DFlash2 | Served | 230.5 / 222.4 | 873.1 / 905.9 |
+| AX DFlash2, short QSA | Served | 238.2 / 227.9 | 911.3 / 954.1 |
+| Stock vLLM MTP3 | Served | 214.8 / 214.8 | 931.5 / 920.1 |
+| Stock TensorRT-LLM 1.4.0rc5 | Model load failed with `KeyError: 'qwen4_moe'` | — | — |
 
 AX led matched stock SGLang in both orders. At eight clients its median
 was 4.4% higher in the first pair and 5.3% higher in the second. The C8

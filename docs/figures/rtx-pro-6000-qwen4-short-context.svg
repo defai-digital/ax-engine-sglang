@@ -8,7 +8,7 @@
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
     <dc:title>RTX PRO 6000 · Qwen4-35B-A3B NVFP4</dc:title>
-    <dc:description>Short-context DFlash2 and vLLM MTP3 throughput by launch and concurrency.</dc:description>
+    <dc:description>Median output tokens per second across two C1 or three C8 passes per launch. TensorRT-LLM failed before serving.</dc:description>
     <dc:format>image/svg+xml</dc:format>
    </cc:Work>
   </rdf:RDF>
@@ -400,7 +400,7 @@ z
    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: middle; fill: #485971" x="378" y="277.92" transform="rotate(-0 378 277.92)">End-to-end output tokens per second</text>
   </g>
   <g id="text_37">
-   <text style="font-size: 8.5px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #485971" x="25.2" y="305.28" transform="rotate(-0 25.2 305.28)">Two fresh launches per route. Each bar is the median of two C1 or three C8 passes.</text>
+   <text style="font-size: 8.5px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #485971" x="25.2" y="305.28" transform="rotate(-0 25.2 305.28)">TensorRT-LLM 1.4.0rc5 failed during model loading (qwen4_moe). Throughput was unavailable.</text>
   </g>
  </g>
  <defs>
