@@ -73,6 +73,8 @@ SERVER_FLAGS = (
     ("--cuda-graph-max-bs-decode", "cuda_graph_max_bs_decode", int, None),
     ("--cuda-graph-bs-decode", "cuda_graph_bs_decode", [int], None),     # a list: one or more sizes
     ("--cuda-graph-backend-decode", "cuda_graph_backend_decode", _cuda_graph_backend, None),
+    ("--cuda-graph-backend-prefill", "cuda_graph_backend_prefill", _cuda_graph_backend, None),
+    ("--cuda-graph-bs-prefill", "cuda_graph_bs_prefill", [int], None),   # a list: one or more sizes
     ("--cuda-graph-config", "cuda_graph_config", _cuda_graph_config, None),
     ("--disable-cuda-graph", "disable_cuda_graph", None, False),
     ("--disable-decode-cuda-graph", "disable_decode_cuda_graph", None, False),

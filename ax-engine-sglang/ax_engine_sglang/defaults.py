@@ -156,6 +156,46 @@ def _plan_qwen4_dflash(result: Plan, args) -> None:
             "bf16", "Qwen4 DFlash2 requires BF16 draft KV before SGLang selects the target KV dtype")
 
 
+def _plan_qwen4_width(result: Plan, args, target: Mapping | None, target_quant: Mapping | None,
+                      drafter: Mapping | None, capability: tuple[int, int] | None) -> int | None:
+    """Width-four DFlash2 verification and breakable prefill graphs for Qwen4 on one SM120 GPU.
+
+    On an RTX PRO 6000 (NVFP4 MoE target, DFlash2 drafter, eight slots, Marlin, immediate admission and
+    breakable prefill graphs) width four served 242.4 / 1,001.4 output tok/s at one and eight clients
+    against 241.5 / 825.3 at the drafter's width eight (recheck 244.9 / 999.5; stock vLLM MTP3
+    212.5-215.8 / 930.6-959.1): the median acceptance length fell from 2.67 to 2.36 while the halved
+    verify block made each round cheaper. The RTX 5090 launch (four slots) passes the same width and
+    prefill graphs by hand (results/qwen4_dflash2_followup, results/qwen4_rtx_5090_prefill,
+    benchmarks/sglang/run_qwen4_5090.sh).
+
+    Explicit width flags win, and a drafter whose config declares another block size keeps it. Returns
+    the verification width the launch resolves to when it is one of the measured ones (4 or 8), else
+    None; the admission default of _plan_dflash_admission applies to the measured widths only."""
+    if (capability != (12, 0) or not has_nvfp4_moe(target or {}, target_quant)
+            or drafter_kind(drafter) != "dflash2"
+            or any(getattr(args, name, 1) != 1 for name in ("tp_size", "pp_size", "dp_size"))):
+        return None
+    width = dflash_block_size(args, drafter)
+    if (getattr(args, "speculative_num_draft_tokens", None) is not None
+            or getattr(args, "speculative_dflash_block_size", None) is not None):
+        return width if width in (4, 8) else None
+    if width != 8 or getattr(args, "max_running_requests", None) not in (4, 8):
+        return None
+    result.args["speculative_dflash_block_size"] = (
+        4, "Qwen4 DFlash2 on SM120: width four measured 242.4 / 1,001.4 output tok/s at one and eight "
+           "clients against 241.5 / 825.3 at width eight "
+           "(--speculative-dflash-block-size 8 keeps the drafter width)")
+    if not getattr(args, "disable_prefill_cuda_graph", False):
+        if (getattr(args, "cuda_graph_backend_prefill", None) is None
+                and getattr(args, "cuda_graph_bs_prefill", None) is None):
+            result.args["cuda_graph_backend_prefill"] = (
+                "breakable", "Qwen4 DFlash2 on SM120: prefill captured in breakable graphs, as measured "
+                             "with width four")
+            result.args["cuda_graph_bs_prefill"] = (
+                [32, 64, 128, 256], "Qwen4 DFlash2 on SM120: the measured prefill graph buckets")
+    return 4
+
+
 def drafter_kind(config: Mapping | None) -> str | None:
     names = (config or {}).get("architectures") or ()
     if any(name.startswith("DFlash2") for name in names):
@@ -524,6 +564,8 @@ def _plan_btree(result: Plan, args, environ: Mapping[str, str], capability: tupl
 
 # Nodes per request of the batched trees by request count on the Jetson Thor tree server (_plan_btree_nodes).
 BTREE_NODES_SM110 = "2:32,5:16"
+# The same table on the SM120 tree server: the 16-node tree pays off one step earlier (_plan_btree_nodes).
+BTREE_NODES_SM120 = "2:32,4:16"
 
 
 def _resolved(environ: Mapping[str, str], result: Plan, name: str, default: str = "") -> str:
@@ -532,10 +574,11 @@ def _resolved(environ: Mapping[str, str], result: Plan, name: str, default: str 
     return result.env.get(name, (default,))[0] if value in (None, "") else value
 
 
-def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str]) -> None:
-    """16-node batched trees from five requests on the Jetson Thor tree server (Qwen3.8-27B NVFP4, DFlash2,
-    32-node trees, Triton attention, replay chain rounds; `plan()` calls this only where it takes
-    TREE_ATTENTION_SM110).
+def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str], table: str = BTREE_NODES_SM110,
+                      first: int = 5) -> None:
+    """16-node batched trees from `first` requests on the SM110 or SM120 tree server (Qwen3.8-27B NVFP4,
+    DFlash2, 32-node trees, replay chain rounds; `plan()` calls this with BTREE_NODES_SM110 where it
+    takes TREE_ATTENTION_SM110 and with BTREE_NODES_SM120 on the SM120 replay launch).
 
     A 16-node round is shorter and commits fewer tokens. The round-time ratio of 32 to 16 nodes grows with
     the batch (1.07-1.08 at two requests, 1.11-1.12 at four, 1.19-1.20 at eight) and passes the share of
@@ -555,27 +598,40 @@ def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str]) -> None:
     same rounds and outputs at one, two and four (-0.3% to +0.7%, inside the 1.6% between servers of one
     launch); six slots: +5.3% at six clients (results/thor_batched_trees).
 
-    Measured with eight and six slots. AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes at every batch size.
+    On an RTX PRO 6000 (SM120, eight slots, the replay launch of _plan_btree) a 16-node batched launch
+    against the 32-node one, mean request time over chain rounds (code / math / chat): +37.1 / +16.4 /
+    +9.8% against +19.8 / +14.9 / +3.2% at four clients and +9.0 / +4.3 / +0.3% against +3.4 / +4.8 /
+    -0.9% at eight, while at two clients 32 nodes led (+28.0 / +19.3 / +13.0% against +25.2 / +8.6 /
+    +7.8%), so the table switches at four (results/sm120_batched_trees). The RTX 5090 measured 32 over
+    16 nodes at two requests and 32-node batched trees against chain rounds at four; its four-client
+    16-node cell follows the RTX PRO 6000 measurement. Up to three requests the rounds are the 32-node
+    launch's; from four the greedy outputs differ from it, as on SM110.
+
+    Measured with eight and six slots (SM110) and eight slots (SM120).
+    AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes at every batch size.
 
     The table is read at the batch size of the decode graph a round replays. SGLang captures every size up
-    to eight unless the launch lists its own (`--cuda-graph-bs-decode`); a list without size 4 would run
-    four requests on a larger graph and so on 16 nodes, which was not measured, and keeps 32 nodes. So
-    does a launch whose largest decode graph is below five (`--cuda-graph-max-bs-decode`)."""
+    to eight unless the launch lists its own (`--cuda-graph-bs-decode`); a list without size `first - 1`
+    would run that batch on a larger graph and so on 16 nodes, which was not measured, and keeps 32 nodes.
+    So does a launch whose largest decode graph is below `first` (`--cuda-graph-max-bs-decode`)."""
     batch = _resolved(environ, result, "AX_BTREE").strip()
     sizes, largest = getattr(args, "cuda_graph_bs_decode", None), getattr(args, "cuda_graph_max_bs_decode", None)
     try:
-        padded = ((sizes is not None and 4 not in {int(size) for size in sizes})
-                  or (largest is not None and int(largest) < 5))
+        padded = ((sizes is not None and (first - 1) not in {int(size) for size in sizes})
+                  or (largest is not None and int(largest) < first))
     except (TypeError, ValueError):
         padded = True
-    if (not batch.isdecimal() or int(batch) < 5 or (getattr(args, "max_running_requests", None) or 1) < 5
+    nodes = _resolved(environ, result, "FC1_TREE_N", "32").strip().lstrip("0") or "0"
+    if (not batch.isdecimal() or int(batch) < first or nodes != "32"
+            or (getattr(args, "max_running_requests", None) or 1) < first
             or padded or _resolved(environ, result, "FC1_FUSED", "1") != "1"
             or environ.get("AX_BTREE_NATIVE") == "1"):   # the table needs the fused batched trees
         return
-    result.default_env(environ, "AX_BTREE_NODES_BY_BATCH", BTREE_NODES_SM110,
-                       "Qwen3.8-27B NVFP4 tree server on SM110: batches of five or more requests take 16-node "
-                       "trees, measured faster at eight clients (greedy outputs differ from five requests; "
-                       "AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes)")
+    label = "SM120" if table == BTREE_NODES_SM120 else "SM110"
+    result.default_env(environ, "AX_BTREE_NODES_BY_BATCH", table,
+                       f"Qwen3.8-27B NVFP4 tree server on {label}: batches of {first} or more requests take "
+                       "16-node trees, measured faster at the larger client counts (greedy outputs differ "
+                       f"from {first} requests; AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes)")
 
 
 ATTENTION_FLAGS = ("attention_backend", "decode_attention_backend", "prefill_attention_backend")
@@ -730,10 +786,8 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
                                     "FC1_DFLASH_TREE does not support its QSA and hyper-connections")
         if algorithm == "DFLASH" and not parity_requested(environ) and environ.get("AX_GDN_CHAIN_REPLAY") != "1":
             _plan_qwen4_dflash(result, args)
-            # The single-GPU SM120 admission A/B used width eight (results/qwen4_dflash2_followup).
-            if (capability == (12, 0) and has_nvfp4_moe(target, target_quant) and drafter_kind(drafter) == "dflash2"
-                    and all(getattr(args, name, 1) == 1 for name in ("tp_size", "pp_size", "dp_size"))
-                    and dflash_block_size(args, drafter) == 8):
+            # The single-GPU SM120 admission A/B used the measured widths (results/qwen4_dflash2_followup).
+            if _plan_qwen4_width(result, args, target, target_quant, drafter, capability) in (4, 8):
                 _plan_dflash_admission(result, args, environ)
             result.notes.append("Qwen4 DFlash2 uses native verification and requires an SGLang build "
                                 "with Qwen4 DFlash hidden-state capture")
@@ -936,6 +990,9 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
         result.default_env(environ, "AX_TREE_TEMP", LATTICE_TREE_TEMP,
                            "measured lattice tree shape (+3-4% accepted length at one request)")
     _plan_btree(result, args, environ, capability, replay and lattice == "1" and not parity)
+    if (capability is not None and capability[0] == 12 and replay and lattice == "1" and not parity
+            and route_of(algorithm, environ) == "tree"):
+        _plan_btree_nodes(result, args, environ, BTREE_NODES_SM120, 4)
     attention = tree_attention_sm110(args, environ, target, target_quant, drafter, capability)
     if attention and tree_rounds_as_measured(args, environ, result):
         result.args["attention_backend"] = attention

@@ -637,7 +637,12 @@ The default launch served 397.6 / 332.5 / 191.5 tok/s at one client, 589.4 / 531
 900.6 / 841.8 / 458.7 at four and 1,311.0 / 1,335.6 / 713.4 at eight. One-client outputs equalled the
 chain-round server's on 24/24 prompts, and peak memory rose from 31,953 to 32,701 MiB. With state
 snapshots the batched launch used 42,455 MiB. 16-node trees were the better batch tree from four
-clients and the worse one below; a node count per batch size is not implemented. A 2,000-request
+clients and the worse one below, so the SM120 tree server with replay chain rounds now defaults to
+`AX_BTREE_NODES_BY_BATCH=2:32,4:16` on launches with 32-node trees and four or more slots: batches of
+two and three keep 32-node trees, batches of four or more take 16-node trees, and greedy outputs from
+four requests differ from the fixed 32-node launch's (`AX_BTREE_NODES_BY_BATCH=0` keeps 32 nodes
+everywhere). The four-client 16-node gain is the RTX PRO 6000 measurement; the RTX 5090, which
+measured 32 over 16 nodes at two requests, follows it at four. A 2,000-request
 stress with cancellations completed with 0 errors.
 [SM120 batched trees](../results/sm120_batched_trees/REPORT.md)
 

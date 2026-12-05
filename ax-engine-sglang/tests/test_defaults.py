@@ -153,7 +153,8 @@ class TreeDefaultsTests(unittest.TestCase):
 
     def test_qwen4_dflash_admits_each_prefill_for_the_measured_route(self):
         launch = dict(max_running_requests=8, speculative_num_draft_tokens=None)
-        for flags in ({}, {"speculative_num_draft_tokens": 8}, {"speculative_dflash_block_size": 8}):
+        for flags in ({}, {"speculative_num_draft_tokens": 8}, {"speculative_dflash_block_size": 8},
+                      {"speculative_dflash_block_size": 4}, {"speculative_num_draft_tokens": 4}):
             result = plan(args("DFLASH", **{**launch, **flags}), {}, QWEN4_35B, DFLASH2, capability=(12, 0))
             self.assertEqual(result.args["min_free_slots_delay"][0], 1)
         disabled = plan(args("DFLASH", **launch), {"AX_AUTO_DEFAULTS": "0"}, QWEN4_35B, DFLASH2, capability=(12, 0))
@@ -171,8 +172,7 @@ class TreeDefaultsTests(unittest.TestCase):
             ({"max_running_requests": 16}, QWEN4_35B, DFLASH2, (12, 0)),
             ({"tp_size": 2}, QWEN4_35B, DFLASH2, (12, 0)),
             ({"dp_size": 2}, QWEN4_35B, DFLASH2, (12, 0)),
-            ({"speculative_dflash_block_size": 4}, QWEN4_35B, DFLASH2, (12, 0)),
-            ({"speculative_num_draft_tokens": 4}, QWEN4_35B, DFLASH2, (12, 0)),
+            ({"speculative_dflash_block_size": 6}, QWEN4_35B, DFLASH2, (12, 0)),
             ({}, QWEN4_35B, {**DFLASH2, "block_size": 8, "dflash_config": {"block_size": 4}}, (12, 0)),
             ({}, QWEN4_35B, {**DFLASH2, "dflash_config": {"block_size": "invalid"}}, (12, 0)),
             ({}, QWEN4_35B, DFLASH2, (12, 1)),
@@ -181,6 +181,45 @@ class TreeDefaultsTests(unittest.TestCase):
         ):
             result = plan(args("DFLASH", **{**launch, **override}), {}, target, draft, capability=sm)
             self.assertNotIn("min_free_slots_delay", result.args)
+
+    def test_qwen4_dflash_sm120_defaults_the_measured_width_and_prefill_graphs(self):
+        launch = dict(max_running_requests=8, speculative_num_draft_tokens=None)
+        result = plan(args("DFLASH", **launch), {}, QWEN4_35B, DFLASH2, capability=(12, 0))
+        self.assertEqual(result.args["speculative_dflash_block_size"][0], 4)
+        self.assertIn("--speculative-dflash-block-size 8", result.args["speculative_dflash_block_size"][1])
+        self.assertEqual(result.args["cuda_graph_backend_prefill"][0], "breakable")
+        self.assertEqual(result.args["cuda_graph_bs_prefill"][0], [32, 64, 128, 256])
+        self.assertEqual(result.args["min_free_slots_delay"][0], 1)
+        four_slots = plan(args("DFLASH", **{**launch, "max_running_requests": 4}), {},
+                          QWEN4_35B, DFLASH2, capability=(12, 0))
+        self.assertEqual(four_slots.args["speculative_dflash_block_size"][0], 4)   # the 5090 launch shape
+        self.assertNotIn("min_free_slots_delay", four_slots.args)   # the admission A/B ran at eight slots
+        eager = plan(args("DFLASH", **launch, disable_prefill_cuda_graph=True), {},
+                     QWEN4_35B, DFLASH2, capability=(12, 0))
+        self.assertEqual(eager.args["speculative_dflash_block_size"][0], 4)
+        self.assertNotIn("cuda_graph_backend_prefill", eager.args)   # the explicit eager prefill is kept
+        for override in ({"speculative_dflash_block_size": 8}, {"speculative_num_draft_tokens": 8},
+                         {"speculative_dflash_block_size": 4}, {"max_running_requests": 16},
+                         {"max_running_requests": None}, {"tp_size": 2}):
+            with self.subTest(override=override):
+                result = plan(args("DFLASH", **{**launch, **override}), {}, QWEN4_35B, DFLASH2,
+                              capability=(12, 0))
+                self.assertNotIn("speculative_dflash_block_size", result.args)
+        for override in ({"cuda_graph_backend_prefill": "full"}, {"cuda_graph_bs_prefill": [64]}):
+            with self.subTest(override=override):   # the graph pair applies together or not at all
+                result = plan(args("DFLASH", **{**launch, **override}), {}, QWEN4_35B, DFLASH2,
+                              capability=(12, 0))
+                self.assertEqual(result.args["speculative_dflash_block_size"][0], 4)
+                self.assertNotIn("cuda_graph_bs_prefill" if "cuda_graph_bs_prefill" in override
+                                 else "cuda_graph_backend_prefill", result.args)
+        for sm in ((12, 1), (10, 0), (9, 0), None):
+            with self.subTest(sm=sm):
+                result = plan(args("DFLASH", **launch), {}, QWEN4_35B, DFLASH2, capability=sm)
+                self.assertNotIn("speculative_dflash_block_size", result.args)
+                self.assertNotIn("cuda_graph_backend_prefill", result.args)
+        by_hand = plan(args("DFLASH", **launch), {"AX_AUTO_DEFAULTS": "0"}, QWEN4_35B, DFLASH2,
+                       capability=(12, 0))
+        self.assertEqual(by_hand.args, {})
 
     def test_qwen4_dflash_preserves_explicit_bf16_and_rejects_fp4_target(self):
         for dtype in ("bf16", "bfloat16"):
@@ -686,7 +725,6 @@ class StockRouteDefaultsTests(unittest.TestCase):
         # Only where the plan takes Triton attention: the launch the table was measured on.
         for options, environ, target, drafter, capability in (
                 (launch, tree_env, QWEN38_27B, DFLASH2, (11, 0)),                         # BF16
-                (launch, tree_env, QWEN38_27B_NVFP4, DFLASH2, (12, 0)),
                 (launch, tree_env, QWEN38_27B_NVFP4, DFLASH2, (10, 0)),
                 (launch, tree_env, QWEN38_27B_NVFP4, DFLASH2, None),
                 ({**launch, "attention_backend": "flashinfer"}, tree_env, QWEN38_27B_NVFP4, DFLASH2, (11, 0)),
@@ -703,6 +741,64 @@ class StockRouteDefaultsTests(unittest.TestCase):
             with self.subTest(options=options, environ=environ, capability=capability):
                 keep = dict(attention_backend=None, fp4_gemm_runner_backend="auto", linear_attn_verify_backend=None)
                 result = plan(args(**{**keep, **options}), dict(environ), target, drafter, capability=capability)
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
+
+    def test_sm120_tree_server_defaults_to_16_nodes_from_four_requests(self):
+        # RTX PRO 6000 / RTX 5090, the replay launch of _plan_btree, with batched trees from four requests.
+        from ax_engine_sglang.config import PluginConfig
+        from ax_engine_sglang.policy import round_nodes
+        tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        launch = dict(max_running_requests=8, disable_radix_cache=True)
+        for slots in (4, 5, 8, 16):
+            with self.subTest(slots=slots):
+                result = plan(args(**{**launch, "max_running_requests": slots}), dict(tree_env),
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0))
+                self.assertEqual(result.env["AX_BTREE_NODES_BY_BATCH"][0], "2:32,4:16")
+                self.assertIn("SM120", result.env["AX_BTREE_NODES_BY_BATCH"][1])
+                self.assertIn("AX_BTREE_NODES_BY_BATCH=0", result.env["AX_BTREE_NODES_BY_BATCH"][1])
+                config = PluginConfig.from_env({**tree_env, "AX_TREE": "1", **env_of(result)})
+                self.assertEqual(config.btree_nodes_table, ((2, 32), (4, 16)))
+                self.assertEqual([round_nodes(config, requests) for requests in (1, 2, 3, 4, config.btree)],
+                                 [32, 32, 32, 16, 16])
+        for slots in (None, 1, 2, 3):          # no batch of four: nothing for the table to change
+            with self.subTest(slots=slots):
+                result = plan(args(**{**launch, "max_running_requests": slots}), dict(tree_env),
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0))
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
+        for value in ("0", "2:32,5:16", "adaptive"):               # set by the user either way
+            with self.subTest(value=value):
+                result = plan(args(**launch), {**tree_env, "AX_BTREE_NODES_BY_BATCH": value},
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0))
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
+        # The table is read at the size of the graph a round replays: a decode graph list without size 3
+        # would give three requests 16 nodes.
+        for sizes, expected in ((None, True), ([1, 2, 3, 4, 8], True), ([1, 2, 4, 8], False),
+                                ([1, 2, 8], False), (["1", "x"], False)):
+            with self.subTest(sizes=sizes):
+                result = plan(args(**{**launch, "cuda_graph_bs_decode": sizes}), dict(tree_env),
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0))
+                self.assertEqual("AX_BTREE_NODES_BY_BATCH" in result.env, expected)
+        for largest, expected in ((None, True), (8, True), (4, True), (3, False), (1, False)):
+            with self.subTest(largest=largest):       # no decode graph for a batch of four
+                result = plan(args(**{**launch, "cuda_graph_max_bs_decode": largest}), dict(tree_env),
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0))
+                self.assertEqual("AX_BTREE_NODES_BY_BATCH" in result.env, expected)
+        for environ, expected in (({**tree_env, "AX_BTREE": "8"}, True), ({**tree_env, "AX_BTREE": "4"}, True),
+                                  ({**tree_env, "AX_BTREE": "3"}, False),     # the user's smaller batch
+                                  ({**tree_env, "AX_BTREE": "0"}, False),
+                                  ({**tree_env, "AX_BTREE": "8", "AX_BTREE_NATIVE": "1"}, False),
+                                  ({**tree_env, "AX_BTREE": "8", "FC1_FUSED": "0"}, False),
+                                  ({**tree_env, "FC1_TREE_N": "16"}, False),  # the table's large tree is 32
+                                  ({**tree_env, "AX_GDN_CHAIN_REPLAY": "0"}, False),
+                                  ({**tree_env, "AX_TREE": "0"}, False),
+                                  ({**tree_env, "AX_NVFP4_VERIFY_PARITY": "1"}, False),
+                                  ({**tree_env, "AX_AUTO_DEFAULTS": "0"}, False)):
+            with self.subTest(environ=environ):
+                result = plan(args(**launch), dict(environ), QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0))
+                self.assertEqual("AX_BTREE_NODES_BY_BATCH" in result.env, expected)
+        for capability in ((10, 0), (9, 0), None):                # the SM120 table stays on SM120
+            with self.subTest(capability=capability):
+                result = plan(args(**launch), dict(tree_env), QWEN38_27B_NVFP4, DFLASH2, capability=capability)
                 self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
 
     def test_sm100_tree_server_chain_rounds_default_to_replay(self):
