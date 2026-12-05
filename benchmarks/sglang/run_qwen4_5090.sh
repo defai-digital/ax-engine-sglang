@@ -70,7 +70,7 @@ case "$route" in
       exec "$python" -m sglang.launch_server --model-path "$TARGET" "${flags[@]}" \
         --speculative-draft-kv-cache-dtype bf16
     fi
-    export SGLANG_PLUGINS=ax-engine AX_ALLOW_UNTESTED_SGLANG=1 AX_QSA_SHORT_CONTEXT="${AX_QSA_SHORT_CONTEXT:-1}"
+    export SGLANG_PLUGINS=ax-engine AX_ALLOW_UNTESTED_SGLANG=1 AX_QSA_SHORT_CONTEXT="${AX_QSA_SHORT_CONTEXT:-0}"
     exec "$python" -m ax_engine_sglang.cli serve "$TARGET" "${flags[@]}"
     ;;
   vllm|vllm-dflash)

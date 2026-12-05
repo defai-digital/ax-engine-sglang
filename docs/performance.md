@@ -684,13 +684,99 @@ configurations from the defaults in the SGLang rows. [RTX 5090 passes](../result
 with `KeyError: 'qwen4_moe'`. Neither endpoint served a timed request, so a
 throughput difference is unavailable. [RTX 5090 load result](../results/qwen4_rtx_5090/REPORT.md#memory-and-model-loading) · [RTX PRO 6000 load result](../results/qwen4_35b_dflash2_rtx_pro_6000/REPORT.md)
 
+### RTX PRO 6000 · Qwen4-35B-A3B NVFP4
+
+#### Initial width-eight baseline with eager prefill
+
+One RTX PRO 6000 Blackwell Server Edition served 24 shared prompts with
+128 greedy output tokens per request. Values are median end-to-end
+output tokens per second across three warmed passes per concurrency.
+Both SGLang DFlash2 rows use the RadixArk drafter, BF16 KV, and width eight.
+
+![Qwen4-35B-A3B NVFP4 throughput at one and eight concurrent clients on one RTX PRO 6000.](figures/rtx-pro-6000-qwen4-35b-throughput.svg)
+
+| Runtime and route | 1 client (tok/s) | 8 clients (tok/s) |
+|---|---:|---:|
+| Stock SGLang DFlash2 | 229.4 | 698.0 |
+| Stock SGLang AR | 158.5 | 839.5 |
+| Stock vLLM AR | 146.9 | 759.9 |
+| Stock vLLM MTP3 | 216.8 | 916.8 |
+| AX Engine DFlash2 | 227.2 | 673.6 |
+| Stock vLLM with the RadixArk DFlash2 draft | Rejected at startup | Rejected at startup |
+| Stock TensorRT-LLM 1.4.0rc5 | Model load failed | Model load failed |
+
+Stock SGLang DFlash2 led at one client and stock vLLM MTP3 led at eight.
+The vLLM Qwen4 build rejected the external DFlash2 draft. TensorRT-LLM
+exited during model load with `KeyError: 'qwen4_moe'`.
+[Launch instructions](../ax-engine-sglang/README.md#qwen4-35b-a3b-with-dflash2) ·
+[Builds, timed passes, and output checks](../results/qwen4_35b_dflash2_rtx_pro_6000/REPORT.md)
+
+#### Width-four streaming follow-up
+
+The streaming follow-up used the same target and 24 prompts at each
+concurrency. Admitting at one free slot reduced the median C8 p95
+first-token latency from 510.3 to 181.0 ms in the explicit comparison.
+AX derives that threshold for the measured eight-slot launches at widths four and eight. Breakable prefill graphs and a shorter verification
+block were tested as separate launch options.
+
+![Qwen4-35B-A3B streaming throughput by serving route and concurrency.](figures/rtx-pro-6000-qwen4-35b-streaming.svg)
+
+| Follow-up route | C1 output tok/s | C8 output tok/s |
+|---|---:|---:|
+| Stock SGLang DFlash2, immediate admission and prefill graphs, width four | 242.7 | 981.5 |
+| Stock vLLM MTP3 | 215.8 | 959.1 |
+| AX DFlash2, upstream admission | 220.7 | 699.3 |
+| AX DFlash2, admit on one free slot | 227.3 | 744.5 |
+| AX DFlash2, immediate admission and prefill graphs | 241.5 | 825.3 |
+| AX DFlash2, same graphs with width four | 242.4 | 1,001.4 |
+
+The width-four graph lane led vLLM MTP3 in throughput in both launch
+orders. In the recheck, its C1/C8 rates were 244.9 / 999.5 tok/s versus
+212.5 / 930.6 tok/s for vLLM. Tuned stock SGLang reached 981.5 tok/s at
+C8 with the same DFlash2 settings. Its observed 965.8–1,008.0 tok/s range
+overlapped AX's 980.2–1,022.3 tok/s in the first comparison. The C8 first-token latency ranking between AX and vLLM changed
+between launches.
+Stock SGLang AR repeated all 16 generated token IDs on 3 of 24 prompts at
+C1 with decode graphs and 5 of 24 with both graphs disabled. Comparing
+two fresh starts of the same decode-graph configuration, 5 of 24 prompts
+matched in the first paired pass and 8 of 24 in the second. Both passes
+first diverged at token two. On CUTLASS prompt 10, six incremental decodes
+chose IDs 1206 or 1919 at that position. Six fresh one-token prefills after
+the same prefix all chose 95222. Exact-output parity remains unverified.
+[Follow-up timings and token checks](../results/qwen4_dflash2_followup/REPORT.md)
+
+#### Short QSA at a 1,792-token context cap
+
+On a fresh RTX PRO 6000, `AX_QSA_SHORT_CONTEXT=1` skipped index scoring
+when all possible QSA blocks fit the selection budget. The table gives
+median end-to-end output tok/s over two single-client and three eight-client passes per launch.
+Both SGLang routes used width four, identical graph settings and a
+1,792-token context cap. Stock and AX ran in both launch orders.
+
+![Qwen4 throughput at one and eight clients across two launches. TensorRT-LLM failed during model loading.](figures/rtx-pro-6000-qwen4-short-context.svg)
+
+| Runtime | Startup on RTX PRO 6000 | 1 client, first / restart (tok/s) | 8 clients, first / restart (tok/s) |
+|---|---|---:|---:|
+| Stock SGLang DFlash2 | Served | 230.5 / 222.4 | 873.1 / 905.9 |
+| Stock vLLM MTP3 | Served | 214.8 / 214.8 | 931.5 / 920.1 |
+| AX DFlash2, short QSA | Served | 238.2 / 227.9 | 911.3 / 954.1 |
+| Stock TensorRT-LLM 1.4.0rc5 | Model load failed with `KeyError: 'qwen4_moe'` | — | — |
+
+AX led matched stock SGLang in both launches at this shorter context cap. At eight clients its median
+was 4.4% higher in the first pair and 5.3% higher in the second. The C8
+leader between AX and vLLM changed across launches.
+A separate deterministic AR profile reproduced all 16 tokens on 24/24
+prompts within each launch and across two fresh launches. Width-four DFlash2 with
+that selector repeated 7/24 within one launch.
+[Per-pass timings, GPU index checks and token comparisons](../results/qwen4_short_context/REPORT.md)
+
 ## GeForce RTX 5090 · Qwen4-35B-A3B NVFP4
 
 ### Qwen4 DFlash2 launch defaults on two SM120 GPUs
 
 Each cell shows two fresh-server passes in launch order. Stock and AX used the same target, external draft, width four, BF16 KV and four prefill graph buckets. AX defaults leave the short-context QSA optimization off. Each pass measured 24 short prompts with 128 output tokens each. The RTX 5090 used four server slots and the RTX PRO 6000 used eight.
 
-| GPU | Clients | Stock DFlash2 (tok/s) | AX defaults (tok/s) | AX + short QSA (tok/s) |
+| GPU | Clients | Stock DFlash2 (tok/s) | AX defaults (tok/s) | AX with short QSA requested (tok/s) |
 |---|---:|---:|---:|---:|
 | RTX 5090 | 1 | 253.5 / 260.0 | 257.2 / 253.8 | 268.8 / 240.2 |
 | RTX 5090 | 2 | 425.6 / 423.3 | 431.7 / 427.2 | 437.6 / 388.9 |
@@ -702,7 +788,11 @@ Each cell shows two fresh-server passes in launch order. Stock and AX used the s
 
 ![Qwen4 DFlash2 throughput on the RTX 5090 and RTX PRO 6000. Markers show mean throughput and whiskers span the first launch and restart.](figures/sm120-qwen4-dflash2-defaults.svg)
 
-At four clients, enabling short QSA put AX 13.1% above stock and 5.5% below stock in the two 5090 passes. On the PRO 6000 it trailed stock by 11.9% and 5.2% at four clients. At eight clients its lead of 3.3% in the first PRO pass became a 5.0% deficit after restart. Two launches leave the sign of several comparisons unresolved. [Per-pass latency, configuration and output comparisons](../results/sm120_qwen4_launch_defaults/REPORT.md)
+At four clients on the 5090, the short-QSA path put AX 13.1% above stock on
+the first launch and 5.5% below on restart. The PRO 6000's 2,048-token
+context plus speculative lookahead and padding exceeded the shortcut's
+physical table limit. Both AX rows on that GPU used native QSA. Their
+differences reflect variation between launches. [Per-pass latency, configuration and output comparisons](../results/sm120_qwen4_launch_defaults/REPORT.md)
 
 ### AX 0.8.1 prefill retest
 

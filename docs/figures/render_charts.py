@@ -145,7 +145,7 @@ def qwen4_35b_dflash2_throughput():
     bar_chart(
         path,
         title="RTX PRO 6000 · Qwen4-35B-A3B NVFP4",
-        subtitle="24 short prompts · 128 greedy output tokens · median of three timed passes",
+        subtitle="Initial width-eight DFlash2 baseline · eager prefill · 24 prompts · 128 output tokens · median of three passes",
         series=[("Stock SGLang DFlash2", SGLANG), ("Stock SGLang AR", SGLANG_LIGHT),
                 ("Stock vLLM AR", VLLM_LIGHT), ("Stock vLLM MTP3", VLLM), ("AX DFlash2", AX)],
         panels=[
@@ -165,7 +165,7 @@ def qwen4_35b_streaming_throughput():
     bar_chart(
         path,
         title="RTX PRO 6000 · Qwen4-35B-A3B NVFP4",
-        subtitle="Streaming completions · 24 prompts · 128 greedy output tokens per request",
+        subtitle="Width and prefill streaming follow-up · 24 prompts · 128 output tokens per request",
         series=[("Stock SGLang graphs, width 4", SGLANG), ("Stock vLLM MTP3", VLLM),
                 ("AX upstream admission", AX_LIGHT), ("AX immediate admission", AX),
                 ("AX prefill graphs, width 8", AX_MID), ("AX prefill graphs, width 4", AX_DARK)],
@@ -276,7 +276,7 @@ def qwen4_sm120_defaults():
     title = "Qwen4-35B-A3B NVFP4 · DFlash2 on two SM120 GPUs"
     subtitle = "24 short prompts per pass · 128 output tokens per request · two fresh server launches"
     series = [("Stock SGLang DFlash2", SGLANG, "o"), ("AX defaults", AX, "s"),
-              ("AX + short-context QSA", AX_DARK, "^")]
+              ("AX short QSA requested", AX_DARK, "^")]
     # First launch and restart, by client count, from the matched SM120 launch-default report.
     panels = [
         ("RTX 5090 · four slots", [1, 2, 4], [
@@ -292,7 +292,7 @@ def qwen4_sm120_defaults():
     ]
     client_ticks = sorted({n for _, clients, _ in panels for n in clients})
     fig, axes = plt.subplots(1, 2, sharex=True, sharey=True, figsize=(WIDTH, 4.35), facecolor=BACKGROUND)
-    fig.subplots_adjust(left=0.09, right=0.97, top=0.68, bottom=0.19, wspace=0.17)
+    fig.subplots_adjust(left=0.09, right=0.97, top=0.68, bottom=0.22, wspace=0.17)
     fig.text(0.035, 0.91, title, fontsize=15, fontweight="bold", color=INK)
     fig.text(0.035, 0.85, subtitle, fontsize=9.5, color=MUTED)
     for axis, (panel_title, clients, rates) in zip(axes, panels):
@@ -314,8 +314,9 @@ def qwen4_sm120_defaults():
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.027, 0.82), ncols=3,
                frameon=False, labelcolor=INK, fontsize=9)
-    note = "Markers show the mean and are offset horizontally for legibility. Whiskers span the two observed rates."
-    fig.text(0.035, 0.05, note, fontsize=8.5, color=MUTED)
+    note = ("Markers show the mean and whiskers span the two observed rates. Markers are offset horizontally.\n"
+            "The PRO 6000 profile used native QSA even when the shortcut was requested.")
+    fig.text(0.035, 0.043, note, fontsize=8.5, color=MUTED, va="bottom")
     save_chart(fig, path, title, note)
 
 

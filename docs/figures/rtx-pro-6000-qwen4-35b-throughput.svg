@@ -3,14 +3,14 @@
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
 <svg xmlns:xlink="http://www.w3.org/1999/xlink" width="756pt" height="285.84pt" viewBox="0 0 756 285.84" xmlns="http://www.w3.org/2000/svg" version="1.1" role="img" aria-labelledby="chart-title" aria-describedby="chart-desc">
  <title id="chart-title">RTX PRO 6000 · Qwen4-35B-A3B NVFP4</title>
- <desc id="chart-desc">24 short prompts · 128 greedy output tokens · median of three timed passes</desc>
+ <desc id="chart-desc">Initial width-eight DFlash2 baseline · eager prefill · 24 prompts · 128 output tokens · median of three passes</desc>
  <title>RTX PRO 6000 · Qwen4-35B-A3B NVFP4</title>
  <metadata>
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
     <dc:title>RTX PRO 6000 · Qwen4-35B-A3B NVFP4</dc:title>
-    <dc:description>24 short prompts · 128 greedy output tokens · median of three timed passes</dc:description>
+    <dc:description>Initial width-eight DFlash2 baseline · eager prefill · 24 prompts · 128 output tokens · median of three passes</dc:description>
     <dc:format>image/svg+xml</dc:format>
    </cc:Work>
   </rdf:RDF>
@@ -369,7 +369,7 @@ z
    <text style="font-weight: 700; font-size: 15px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="25.2" y="27.36" transform="rotate(-0 25.2 27.36)">RTX PRO 6000 · Qwen4-35B-A3B NVFP4</text>
   </g>
   <g id="text_28">
-   <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #485971" x="25.2" y="46.8" transform="rotate(-0 25.2 46.8)">24 short prompts · 128 greedy output tokens · median of three timed passes</text>
+   <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #485971" x="25.2" y="46.8" transform="rotate(-0 25.2 46.8)">Initial width-eight DFlash2 baseline · eager prefill · 24 prompts · 128 output tokens · median of three passes</text>
   </g>
   <g id="text_29">
    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="46.8" y="73.618242" transform="rotate(-0 46.8 73.618242)">Stock SGLang DFlash2</text>

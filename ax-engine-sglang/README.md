@@ -68,7 +68,9 @@ GPU with the radix cache disabled. It applies when the entire physical
 request table fits 2,048 tokens, including SGLang's speculative lookahead
 and padding. The measured `--context-length 1792` produced a 1,863-slot
 table. Larger tables use native scoring from the first token so growing
-requests retain their index keys. The stable-selector and QSA ring
+requests retain their index keys. The first forward logs whether the
+shortcut engaged or stayed native (a `--context-length 2048` launch exceeds
+the budget once lookahead and padding are included). The stable-selector and QSA ring
 diagnostic options take precedence. See the settings, throughput and
 same-forward index checks in the [short-context report](../results/qwen4_short_context/REPORT.md).
 On bounded SM120 prefill the shortcut emits expanded token indices in one
@@ -81,14 +83,16 @@ free. Pass `--min-free-slots-delay 2` to restore the measured upstream
 threshold. See the [streaming benchmark](../results/qwen4_dflash2_followup/REPORT.md)
 for timings and the prefill graph settings.
 
-On the same GPU with four or eight running slots and no explicit width, AX
-launches the measured short-prompt configuration itself:
-`--speculative-dflash-block-size 4 --cuda-graph-backend-prefill breakable
---cuda-graph-bs-prefill 32 64 128 256` (242.4 / 1,001.4 output tok/s at one
-and eight clients against 241.5 / 825.3 at the drafter's width eight).
-Explicit width or prefill-graph flags win; `--speculative-dflash-block-size 8`
-restores the drafter width. The benchmark measures throughput and latency
-with exact output parity unverified.
+On one SM120 GPU with four or eight running slots, AX defaults an
+eight-position DFlash2 drafter to `--speculative-dflash-block-size 4` when
+no width is given. AX caps automatically selected prefill buckets at
+`32 64 128 256` independently of the width or slot count. The larger
+automatic buckets exhausted memory during capture on the RTX 5090.
+Explicit prefill settings win, and SGLang decides whether prefill graphs
+are supported for the launch. The measured width-four configuration
+served 242.4 / 1,001.4 output tok/s at one and eight clients against
+241.5 / 825.3 at width eight, both with breakable prefill. Exact output
+parity remains unverified.
 
 ## Experimental AX Draft checkpoint
 
@@ -303,7 +307,7 @@ and supply the settings in the table below explicitly.
 | Qwen4-Exp target with any speculative algorithm | `AX_QSA_RING=16` | the stock 4-slot ring is wrong for verify windows that cross a group and refuses windows above 4 |
 | Dense NVFP4 target on SM12x | `--fp4-gemm-backend flashinfer_cutedsl` | only when left at `auto`, and not with `AX_NVFP4_VERIFY_PARITY=1` or `AX_QUALITY_PROFILE=verified` (they keep CUTLASS). SGLang 0.5.23 `auto` picks CUTLASS; on the RTX PRO 6000 cute-dsl ran the 27B MLP GEMMs 23-37% faster at 8-64 rows (no gain at 128) and the served routes 6-19% faster at one client with identical greedy outputs. On the RTX 5090 (two slots, 32 GB) the tree ran 4-5% faster at one request and 8-10% at two, stock DFlash2 9-14% faster, with identical one-request outputs ([report](../results/rtx_pro_6000_fp4_backend/REPORT.md)). cute-dsl compiles a kernel the first time it meets a shape: warm the server up |
 | `DFLASH` or `FC1_DFLASH_TREE` with `--max-running-requests 8` | `--min-free-slots-delay 1` | SGLang 0.5.23 holds each new DFlash prefill until two of eight slots are free, so eight clients ran as seven and the first-token p90 reached 0.19-0.27 s. Admitting one at a time cut it to 0.10-0.12 s on H200, B200 and RTX PRO 6000 and, with Humming, put H200 ahead of vLLM at eight clients ([report](../results/h200_humming/REPORT.md)). Parity profiles keep the upstream threshold. For released Qwen4, this default applies only to NVFP4 MoE with native DFlash2 width four or eight on one SM120 GPU ([Qwen4 report](../results/qwen4_dflash2_followup/REPORT.md)). |
-| Qwen4-35B-A3B NVFP4 MoE target with a DFlash2 drafter, `DFLASH` on one SM120 GPU with four or eight slots | `--speculative-dflash-block-size 4 --cuda-graph-backend-prefill breakable --cuda-graph-bs-prefill 32 64 128 256` | only when no width flag is given (an explicit `--speculative-dflash-block-size` or `--speculative-num-draft-tokens` wins, and a drafter config that declares another block size keeps it), the prefill-graph pair only when neither graph flag is given and prefill graphs are not disabled; TP, PP and DP stay at 1 and the parity profiles keep their own settings. Width four halves the verify block: the median acceptance length fell from 2.67 to 2.36 while each round grew cheaper, serving 242.4 / 1,001.4 output tok/s at one and eight clients against 241.5 / 825.3 at width eight (recheck 244.9 / 999.5; stock vLLM MTP3 212.5-215.8 / 930.6-959.1) on an RTX PRO 6000 with Marlin, immediate admission and the same graphs; the RTX 5090 launch passes the same width and graphs by hand ([Qwen4 report](../results/qwen4_dflash2_followup/REPORT.md), [5090 report](../results/qwen4_rtx_5090_prefill/REPORT.md)). Exact output parity is unverified on this route |
+| Qwen4-35B-A3B NVFP4 MoE target with a DFlash2 drafter, `DFLASH` on one SM120 GPU | `--speculative-dflash-block-size 4` and bounded prefill buckets `32 64 128 256` | Width four applies with four or eight slots when the drafter declares width eight and the user gives no width flag. The bucket bound applies independently when no prefill settings are given; SGLang still selects the supported backend. TP, PP and DP must be 1. Parity profiles keep their own settings ([width-four follow-up](../results/qwen4_dflash2_followup/REPORT.md), [RTX 5090 capture limit](../results/sm120_qwen4_launch_defaults/REPORT.md)) |
 | Gated-DeltaNet target, `DFLASH` or `FC1_DFLASH_TREE`, on SM100 with CUDA 13+ | `--linear-attn-prefill-backend flashinfer` | only with prefill chunks of 1-8,192 tokens and no `--linear-attn-backend`, deterministic inference, dynamic chunking or parity profile. SGLang picks FlashInfer prefill on SM100 only for a bf16 state; with the fp32 state the B200 ran the Triton chunk kernels. FlashInfer raised replay 8 at eight clients 9-11% and the tree at one client 2-10% on a B200; verify stays on Triton. The RTX PRO 6000 (SM120) showed no gain and keeps Triton ([report](../results/b200_gdn_prefill/REPORT.md)) |
 | Gated-DeltaNet target (128-dimension heads), `DFLASH` or `FC1_DFLASH_TREE`, on SM100 | `AX_GDN_VERIFY_TILES=1`, and `AX_GDN_VERIFY_VIEWS=1` for `DFLASH` and for a tree server with replay chain rounds | not under the parity profiles; `0` turns either off. The tiles launch SGLang's fp32 ReplaySSM ring verify on a 16-wide value tile and the window-saving verify conv on 64 channels; the views feed target verify from the projection's own strided views instead of a per-layer copy (fp32-state GDN ReplaySSM fold only). On a B200 they took 27B NVFP4 replay 8 from −5.5 / −6.7 / −7.2% to +2.6 / −3.6 / +2.0% against same-pod vLLM at eight clients. The views and the conv tile leave outputs bitwise unchanged; the ring tile sums in another order and changed 5 of 24 one-client greedy outputs ([report](../results/b200_gdn_verify/REPORT.md)) |
 | Gated-DeltaNet target (128-dimension heads), `DFLASH` or `FC1_DFLASH_TREE` with replay chain rounds, on SM100 | `AX_GDN_VERIFY_CONV=1` | not under the parity profiles; `0` turns it off. SGLang's chain verify conv saves the K − 1 window columns after every draft token, 24 stores for the 10 columns of the deduplicated window view, after a tile that rebuilds the conv state. The plugin's kernel reads the state and each input once and stores each column once: 5.0 µs per launch against 9.4 µs at eight requests on a B200, outputs, states and windows bitwise equal. Only for launches of four requests or more (at one client SGLang's kernel served 0.5% faster); tree verify, decode and dense windows keep SGLang's kernel. Six servers each way lowered the eight-client mean request time 1.0 / 0.1 / 2.7% ([report](../results/b200_gdn_prefill_break/REPORT.md)). On the tree server's replay chain rounds the views and this conv together took requests from −2.1 / −1.0 / −4.3% to +2.3 / +2.7 / −0.3% against replay 8 at two clients and from −3.2 / −4.1 / −4.5% to −0.2 / −2.0 / −2.9% at eight ([report](../results/b200_tree_replay/REPORT.md)) |

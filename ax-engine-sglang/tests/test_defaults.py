@@ -146,8 +146,10 @@ class TreeDefaultsTests(unittest.TestCase):
         for capability in ((10, 0), (12, 0)):
             result = plan(args("DFLASH", max_running_requests=8, chunked_prefill_size=4096), {},
                           QWEN4_35B, DFLASH2, capability=capability)
-            self.assertEqual({name: value for name, (value, _) in result.args.items()},
-                             {"speculative_draft_kv_cache_dtype": "bf16"})
+            expected = {"speculative_draft_kv_cache_dtype": "bf16"}
+            if capability == (12, 0):   # the bucket bound applies even to an unmeasured explicit width
+                expected.update(cuda_graph_bs_prefill=[32, 64, 128, 256])
+            self.assertEqual({name: value for name, (value, _) in result.args.items()}, expected)
             self.assertEqual(result.env, {})
         self.assertEqual(plan(args("DFLASH"), {"AX_AUTO_DEFAULTS": "0"}, QWEN4_35B, DFLASH2).args, {})
 
@@ -187,7 +189,7 @@ class TreeDefaultsTests(unittest.TestCase):
         result = plan(args("DFLASH", **launch), {}, QWEN4_35B, DFLASH2, capability=(12, 0))
         self.assertEqual(result.args["speculative_dflash_block_size"][0], 4)
         self.assertIn("--speculative-dflash-block-size 8", result.args["speculative_dflash_block_size"][1])
-        self.assertEqual(result.args["cuda_graph_backend_prefill"][0], "breakable")
+        self.assertNotIn("cuda_graph_backend_prefill", result.args)
         self.assertEqual(result.args["cuda_graph_bs_prefill"][0], [32, 64, 128, 256])
         self.assertEqual(result.args["min_free_slots_delay"][0], 1)
         four_slots = plan(args("DFLASH", **{**launch, "max_running_requests": 4}), {},
@@ -207,14 +209,19 @@ class TreeDefaultsTests(unittest.TestCase):
                 self.assertNotIn("speculative_dflash_block_size", result.args)
         for override in ({"disable_cuda_graph": True}, {"cuda_graph_backend_prefill": "full"},
                          {"cuda_graph_bs_prefill": [64]}, {"cuda_graph_max_bs_prefill": 64},
-                         {"cuda_graph_config": {"prefill": {"backend": "disabled"}}}):
-            with self.subTest(override=override):   # the graph pair applies together or not at all
+                         {"cuda_graph_config": {"prefill": {"backend": "disabled"}}},
+                         {"cuda_graph_config": '{"prefill":{"bs":[64]}}'}):
+            with self.subTest(override=override):
                 result = plan(args("DFLASH", **{**launch, **override}), {}, QWEN4_35B, DFLASH2,
                               capability=(12, 0))
                 self.assertEqual(result.args["speculative_dflash_block_size"][0], 4)
                 self.assertNotIn("cuda_graph_backend_prefill", result.args)
                 self.assertNotIn("cuda_graph_bs_prefill", result.args)
         decode_only = plan(args("DFLASH", **launch, cuda_graph_config={"decode": {"backend": "disabled"}}), {},
+                           QWEN4_35B, DFLASH2, capability=(12, 0))
+        self.assertEqual(decode_only.args["cuda_graph_bs_prefill"][0], [32, 64, 128, 256])
+        record = SimpleNamespace(to_dict=lambda: {"decode": {"bs": [1, 2, 3, 4]}, "prefill": {}})
+        decode_only = plan(args("DFLASH", **launch, cuda_graph_config=record), {},
                            QWEN4_35B, DFLASH2, capability=(12, 0))
         self.assertEqual(decode_only.args["cuda_graph_bs_prefill"][0], [32, 64, 128, 256])
         for sm in ((12, 1), (10, 0), (9, 0), None):
@@ -225,6 +232,23 @@ class TreeDefaultsTests(unittest.TestCase):
         by_hand = plan(args("DFLASH", **launch), {"AX_AUTO_DEFAULTS": "0"}, QWEN4_35B, DFLASH2,
                        capability=(12, 0))
         self.assertEqual(by_hand.args, {})
+
+    def test_qwen4_dflash_prefill_buckets_survive_an_explicit_width(self):
+        # The bucket bound guards the 32 GB 5090 against the 4,096-token capture OOM; it is not
+        # tied to the width-four default (round-two QA: an explicit width used to drop it).
+        launch = dict(max_running_requests=8, speculative_num_draft_tokens=None)
+        for override in ({"speculative_dflash_block_size": 8}, {"speculative_num_draft_tokens": 4},
+                         {"max_running_requests": 16}, {"max_running_requests": None},
+                         {"speculative_dflash_block_size": 8, "disaggregation_mode": "decode"}):
+            with self.subTest(override=override):
+                result = plan(args("DFLASH", **{**launch, **override}), {}, QWEN4_35B, DFLASH2,
+                              capability=(12, 0))
+                self.assertNotIn("speculative_dflash_block_size", result.args)
+                self.assertNotIn("cuda_graph_backend_prefill", result.args)
+                self.assertEqual(result.args["cuda_graph_bs_prefill"][0], [32, 64, 128, 256])
+        explicit = plan(args("DFLASH", **launch, speculative_dflash_block_size=8,
+                             cuda_graph_bs_prefill=[64]), {}, QWEN4_35B, DFLASH2, capability=(12, 0))
+        self.assertNotIn("cuda_graph_bs_prefill", explicit.args)   # the user's own buckets win
 
     def test_qwen4_dflash_preserves_explicit_bf16_and_rejects_fp4_target(self):
         for dtype in ("bf16", "bfloat16"):
@@ -800,6 +824,26 @@ class StockRouteDefaultsTests(unittest.TestCase):
                                   ({**tree_env, "AX_AUTO_DEFAULTS": "0"}, False)):
             with self.subTest(environ=environ):
                 result = plan(args(**launch), dict(environ), QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0))
+                self.assertEqual("AX_BTREE_NODES_BY_BATCH" in result.env, expected)
+        for config, expected in (({"decode": {"bs": [1, 2, 3, 4, 8]}}, True),
+                                 ({"decode": {"bs": [1, 2, 4, 8]}}, False),
+                                 ({"decode": {"max_bs": 4}}, True),
+                                 ({"decode": {"max_bs": 3}}, False),
+                                 ({"prefill": {"bs": [1, 2]}}, True)):
+            with self.subTest(config=config):   # the structured spelling guards like the flat flags
+                result = plan(args(**{**launch, "cuda_graph_config": config}), dict(tree_env),
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0))
+                self.assertEqual("AX_BTREE_NODES_BY_BATCH" in result.env, expected)
+        for settings, expected in (
+            ({"cuda_graph_bs_decode": [1, 2, 3, 4, 8],
+              "cuda_graph_config": '{"decode":{"bs":[1,2,8]}}'}, False),
+            ({"cuda_graph_config": SimpleNamespace(decode=SimpleNamespace(bs=[1, 2, 8], max_bs=8))}, False),
+            ({"cuda_graph_config": {"decode": {"bs": [1, 2, 3, 4], "max_bs": 3}}}, True),
+            ({"cuda_graph_config": {"decode": {"bs": [1, 2, 3], "max_bs": 8}}}, False),
+        ):
+            with self.subTest(settings=settings):
+                result = plan(args(**{**launch, **settings}), dict(tree_env),
+                              QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0))
                 self.assertEqual("AX_BTREE_NODES_BY_BATCH" in result.env, expected)
         for capability in ((10, 0), (9, 0), None):                # the SM120 table stays on SM120
             with self.subTest(capability=capability):

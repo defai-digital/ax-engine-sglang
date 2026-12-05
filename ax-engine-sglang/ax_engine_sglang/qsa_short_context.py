@@ -7,27 +7,47 @@ from ax_engine_sglang.compat import patch_attribute
 
 
 def install(indexer_module):
+    import sys
     import torch
     from sglang.srt.model_executor.forward_context import get_req_to_token_pool
     from sglang.srt.runtime_context import get_disagg, get_memory, get_parallel
 
     native = indexer_module.QSAIndexer.forward_cuda
+    announced = {"active": False, "native": False}
+
+    def announce_native(reason):
+        if not announced["native"]:
+            announced["native"] = True
+            print(f"ax-engine-sglang: short-context QSA stays on the native path: {reason}",
+                  file=sys.stderr, flush=True)
 
     def forward_cuda(self, hidden_states, positions, forward_batch, indexer_metadata,
                      cp_global_rope_positions=None):
         parallel = get_parallel()
         # The physical table includes draft lookahead and allocation padding. A
         # per-batch length guard would leave missing index keys as requests grow.
-        if (self.block_topk != 512 or self.compress_ratio != 4
-                or parallel.tp_size != 1 or parallel.dp_size != 1 or parallel.pp_size != 1
-                or not get_memory().disable_radix_cache
-                or get_disagg().disaggregation_mode != "null" or cp_global_rope_positions is not None
-                or indexer_module.is_batch_invariant_mode_enabled()
-                or torch.version.hip is not None
-                or torch.cuda.get_device_capability(hidden_states.device) != (12, 0)
-                or not 0 < getattr(get_req_to_token_pool(), "row_width", 0) <= self.token_topk):
+        unsupported = (self.block_topk != 512 or self.compress_ratio != 4
+                       or parallel.tp_size != 1 or parallel.dp_size != 1 or parallel.pp_size != 1
+                       or not get_memory().disable_radix_cache
+                       or get_disagg().disaggregation_mode != "null" or cp_global_rope_positions is not None
+                       or indexer_module.is_batch_invariant_mode_enabled()
+                       or torch.version.hip is not None
+                       or torch.cuda.get_device_capability(hidden_states.device) != (12, 0))
+        if unsupported:
+            announce_native("forward does not meet the shortcut's runtime requirements")
             return native(self, hidden_states, positions, forward_batch, indexer_metadata,
                           cp_global_rope_positions)
+        row_width = getattr(get_req_to_token_pool(), "row_width", 0)
+        if not 0 < row_width <= self.token_topk:
+            if not announced["native"]:
+                announce_native(f"physical request table row_width={row_width}, token_topk={self.token_topk} "
+                                "(requires 0 < row_width <= token_topk)")
+            return native(self, hidden_states, positions, forward_batch, indexer_metadata,
+                          cp_global_rope_positions)
+        if not announced["active"]:
+            announced["active"] = True
+            print(f"ax-engine-sglang: short-context QSA active (row_width={row_width} <= "
+                  f"token_topk={self.token_topk})", file=sys.stderr, flush=True)
 
         metadata = indexer_metadata
         mode = forward_batch.forward_mode

@@ -21,7 +21,7 @@ import re
 import sys
 from typing import Callable, Mapping
 
-from .config import SILU_FP4_FUSION_ENV
+from .config import SILU_FP4_FUSION_ENV, _decode_graph_bounds
 
 TREE_ALGORITHM = "FC1_DFLASH_TREE"
 CUTLASS = "flashinfer_cutlass"
@@ -158,7 +158,7 @@ def _plan_qwen4_dflash(result: Plan, args) -> None:
 
 def _plan_qwen4_width(result: Plan, args, target: Mapping | None, target_quant: Mapping | None,
                       drafter: Mapping | None, capability: tuple[int, int] | None) -> int | None:
-    """Width-four DFlash2 verification and breakable prefill graphs for Qwen4 on one SM120 GPU.
+    """Width-four DFlash2 verification and bounded prefill buckets for Qwen4 on one SM120 GPU.
 
     On an RTX PRO 6000 (NVFP4 MoE target, DFlash2 drafter, eight slots, Marlin, immediate admission and
     breakable prefill graphs) width four served 242.4 / 1,001.4 output tok/s at one and eight clients
@@ -168,36 +168,49 @@ def _plan_qwen4_width(result: Plan, args, target: Mapping | None, target_quant: 
     prefill graphs by hand (results/qwen4_dflash2_followup, results/qwen4_rtx_5090_prefill,
     benchmarks/sglang/run_qwen4_5090.sh).
 
-    Explicit width flags win, and a drafter whose config declares another block size keeps it. Returns
-    the verification width the launch resolves to when it is one of the measured ones (4 or 8), else
-    None; the admission default of _plan_dflash_admission applies to the measured widths only."""
+    Explicit width flags win, and a drafter whose config declares another block size keeps it.
+    Returns four when selected here, an explicit width of four or eight, or None. The result gates
+    the measured admission default.
+
+    The bounded prefill buckets are a stability fix, not a width-four tuning knob: every launch that
+    reaches the width check gets them unless its prefill graphs are explicitly configured, including
+    an explicit --speculative-dflash-block-size 8 and slot counts outside the measured four and eight.
+    The automatic 4-to-4,096-token capture exhausted the 32 GB RTX 5090 (results/sm120_qwen4_launch_defaults)."""
     if (capability != (12, 0) or not has_nvfp4_moe(target or {}, target_quant)
             or drafter_kind(drafter) != "dflash2"
             or any(getattr(args, name, 1) != 1 for name in ("tp_size", "pp_size", "dp_size"))):
         return None
     width = dflash_block_size(args, drafter)
-    if (getattr(args, "speculative_num_draft_tokens", None) is not None
-            or getattr(args, "speculative_dflash_block_size", None) is not None):
-        return width if width in (4, 8) else None
-    if width != 8 or getattr(args, "max_running_requests", None) not in (4, 8):
-        return None
-    result.args["speculative_dflash_block_size"] = (
-        4, "Qwen4 DFlash2 on SM120: width four measured 242.4 / 1,001.4 output tok/s at one and eight "
-           "clients against 241.5 / 825.3 at width eight "
-           "(--speculative-dflash-block-size 8 keeps the drafter width)")
+    resolved = width if width in (4, 8) else None
+    if (getattr(args, "speculative_num_draft_tokens", None) is None
+            and getattr(args, "speculative_dflash_block_size", None) is None):
+        if width == 8 and getattr(args, "max_running_requests", None) in (4, 8):
+            result.args["speculative_dflash_block_size"] = (
+                4, "Qwen4 DFlash2 on SM120: width four measured 242.4 / 1,001.4 output tok/s at one and eight "
+                   "clients against 241.5 / 825.3 at width eight "
+                   "(--speculative-dflash-block-size 8 keeps the drafter width)")
+            resolved = 4
+        else:
+            resolved = None
     graph = getattr(args, "cuda_graph_config", None)
+    if isinstance(graph, str):
+        try:
+            graph = json.loads(graph)
+        except ValueError:
+            pass  # SGLang validates an invalid config.
+    if hasattr(graph, "to_dict"):
+        graph = graph.to_dict()
     explicit_prefill = graph.get("prefill") if isinstance(graph, Mapping) else graph
     if (not explicit_prefill and not getattr(args, "disable_cuda_graph", False)
             and not getattr(args, "disable_prefill_cuda_graph", False)
             and all(getattr(args, field, None) is None for field in
                     ("cuda_graph_backend_prefill", "cuda_graph_bs_prefill", "cuda_graph_max_bs_prefill",
                      "cuda_graph_max_seq_len_prefill", "cuda_graph_prefill_max_context"))):
-        result.args["cuda_graph_backend_prefill"] = (
-            "breakable", "Qwen4 DFlash2 on SM120: prefill captured in breakable graphs, as measured "
-                         "with width four")
+        # SGLang defaults to breakable on CUDA. Setting its backend explicitly would lock
+        # it before SGLang checks disaggregation roles and feature compatibility.
         result.args["cuda_graph_bs_prefill"] = (
             [32, 64, 128, 256], "Qwen4 DFlash2 on SM120: the measured prefill graph buckets")
-    return 4
+    return resolved
 
 
 def drafter_kind(config: Mapping | None) -> str | None:
@@ -619,10 +632,14 @@ def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str], table: str
     would run that batch on a larger graph and so on 16 nodes, which was not measured, and keeps 32 nodes.
     So does a launch whose largest decode graph is below `first` (`--cuda-graph-max-bs-decode`)."""
     batch = _resolved(environ, result, "AX_BTREE").strip()
-    sizes, largest = getattr(args, "cuda_graph_bs_decode", None), getattr(args, "cuda_graph_max_bs_decode", None)
+    sizes, largest = _decode_graph_bounds(args)
     try:
-        padded = ((sizes is not None and (first - 1) not in {int(size) for size in sizes})
-                  or (largest is not None and int(largest) < first))
+        if sizes is not None:
+            captured = {int(size) for size in sizes}
+            # SGLang derives the maximum from the explicit list, overriding max_bs.
+            padded = (first - 1) not in captured or max(captured, default=0) < first
+        else:
+            padded = largest is not None and int(largest) < first
     except (TypeError, ValueError):
         padded = True
     nodes = _resolved(environ, result, "FC1_TREE_N", "32").strip().lstrip("0") or "0"
@@ -795,6 +812,8 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
                 _plan_dflash_admission(result, args, environ)
             result.notes.append("Qwen4 DFlash2 uses native verification and requires an SGLang build "
                                 "with Qwen4 DFlash hidden-state capture")
+            # The early return leaves the MoE backend to the Qwen4 build's own resolution (its auto
+            # works on SM120); the CUTLASS override below serves the 27B NVFP4 launches.
             return result
     if (getattr(args, "speculative_algorithm", None) and getattr(args, "disable_prefill_cuda_graph", False)
             and not parity_requested(environ)):
@@ -1076,10 +1095,10 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
     environ = os.environ if environ is None else environ
     if getattr(server_args, "_ax_defaults_resolved", False):
         return Plan()
-    server_args._ax_defaults_resolved = True   # private marker, like SGLang's own _resolved_overrides
     if (environ.get("AX_AUTO_DEFAULTS", "1") == "0" and environ.get("AX_GDN_CHAIN_REPLAY") != "1"
             and environ.get("AX_NVFP4_HUMMING") != "1"
             and not verified_requested(environ)):   # plan() refuses verified without the defaults
+        server_args._ax_defaults_resolved = True   # private marker, like SGLang's own _resolved_overrides
         return Plan()
     revision = getattr(server_args, "revision", None)
     target = getattr(server_args, "_ax_qwen4_dflash_target", None)
@@ -1116,6 +1135,9 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
     if (result.env or result.args or result.notes or algorithm_uses_plugin(server_args)
             or environ.get("AX_QUALITY_PROFILE")):
         print(describe(result, environ), file=sys.stderr, flush=True)
+    # Set the marker only after a successful plan: a caller that catches an error and reuses the
+    # record must still see the defaults planned (and the error raised) at the next hook.
+    server_args._ax_defaults_resolved = True
     return result
 
 
@@ -1152,6 +1174,34 @@ def resolve_attention(server_args, *, environ=None, load: Callable | None = None
         declare(server_args, SOURCE, attention_backend=choice[0])
     server_args._ax_attention_choice = choice
     return choice
+
+
+def _verify_qwen4_prefill(server_args) -> None:
+    """Check once that the buckets graph_hook declared survived SGLang's graph-config fold.
+
+    0db4f6a printed the intended buckets while SGLang captured the old 4-to-4,096 set; only a
+    hand-read of the capture log caught it. Best effort at the first late hook: a config shape this
+    reader does not know is skipped, a real mismatch is a loud stderr warning, never a launch error."""
+    expected = getattr(server_args, "_ax_qwen4_prefill_check", None)
+    if expected is None:
+        return
+    server_args._ax_qwen4_prefill_check = None
+    try:
+        from sglang.srt.arg_groups.overrides import resolving_view
+        config = resolving_view(server_args).cuda_graph_config
+        prefill = config.get("prefill") if isinstance(config, Mapping) else getattr(config, "prefill", None)
+        if prefill is None:
+            return
+        backend = prefill.get("backend") if isinstance(prefill, Mapping) else getattr(prefill, "backend", None)
+        if backend == "disabled":
+            return
+        sizes = prefill.get("bs") if isinstance(prefill, Mapping) else getattr(prefill, "bs", None)
+        if sizes is None or sorted(sizes) != sorted(expected):
+            print(f"ax-engine-sglang: WARNING: Qwen4 prefill graph buckets resolved to {sizes}, "
+                  f"not the declared {list(expected)}; check the capture log before trusting the launch "
+                  "defaults", file=sys.stderr, flush=True)
+    except Exception:   # noqa: BLE001  (a verification probe must never break the launch)
+        return
 
 
 def algorithm_uses_plugin(server_args) -> bool:
@@ -1194,6 +1244,7 @@ def install():
 
     def hook(server_args, previous):
         resolve(server_args, declare=declare, on_env_change=get_config.cache_clear)
+        _verify_qwen4_prefill(server_args)
         # The plugin may have loaded with a provisional configuration (config.startup_config);
         # read the resolved environment from here on, even when resolution wrote nothing.
         get_config.cache_clear()
@@ -1220,7 +1271,11 @@ def install():
                 if not parity_requested(os.environ) and os.environ.get("AX_GDN_CHAIN_REPLAY") != "1":
                     # The measured buckets must reach SGLang before it folds the graph flags into
                     # cuda_graph_config. The native Qwen4 plan sets no MoE or tree environment.
-                    resolve(server_args, load=read_json, declare=declare_resolution)
+                    planned = resolve(server_args, load=read_json, declare=declare_resolution,
+                                      on_env_change=get_config.cache_clear)
+                    buckets = planned.args.get("cuda_graph_bs_prefill")
+                    if buckets is not None:
+                        server_args._ax_qwen4_prefill_check = tuple(buckets[0])
                 else:
                     result = Plan()
                     _plan_qwen4_dflash(result, server_args)

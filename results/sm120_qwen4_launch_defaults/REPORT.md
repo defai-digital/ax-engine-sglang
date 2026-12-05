@@ -18,7 +18,9 @@ short, greedy completions with single-GPU tensor parallelism and BF16
 target and draft KV. The stock DFlash2 control has AX plugins disabled and
 explicitly matches the AX width, prefill buckets and admission setting.
 The AX default-only run leaves the short-context switch unset. The AX
-short-context run sets `AX_QSA_SHORT_CONTEXT=1`.
+opt-in run sets `AX_QSA_SHORT_CONTEXT=1`. The 5090 profile fits the
+physical request table guard. The PRO 6000's 2,048-token cap plus draft
+lookahead and allocation padding exceeds it, so that opt-in run uses native QSA.
 
 Each fresh server receives the same frozen input IDs through the loopback
 streaming completions endpoint. At each concurrency, the client sends
@@ -41,40 +43,53 @@ greedy reference and uses the same bounded prefill graph buckets.
 |---|---:|---|---:|---:|---:|
 | RTX 5090 | 1 | Stock DFlash2 | 253.5 / 260.0 | 49.9 / 46.6 | 504.9 / 492.3 |
 | RTX 5090 | 1 | AX defaults | 257.2 / 253.8 | 46.8 / 61.2 | 497.5 / 504.3 |
-| RTX 5090 | 1 | AX + short QSA | 268.8 / 240.2 | 40.1 / 65.8 | 476.1 / 532.7 |
+| RTX 5090 | 1 | AX short QSA requested | 268.8 / 240.2 | 40.1 / 65.8 | 476.1 / 532.7 |
 | RTX 5090 | 1 | Stock AR | 185.3 / 184.7 | 42.1 / 43.2 | 690.7 / 692.8 |
 | RTX 5090 | 2 | Stock DFlash2 | 425.6 / 423.3 | 73.5 / 84.8 | 595.2 / 594.8 |
 | RTX 5090 | 2 | AX defaults | 431.7 / 427.2 | 55.1 / 80.4 | 589.7 / 583.8 |
-| RTX 5090 | 2 | AX + short QSA | 437.6 / 388.9 | 61.3 / 83.9 | 570.0 / 642.4 |
+| RTX 5090 | 2 | AX short QSA requested | 437.6 / 388.9 | 61.3 / 83.9 | 570.0 / 642.4 |
 | RTX 5090 | 2 | Stock AR | 313.2 / 311.4 | 78.9 / 79.8 | 817.3 / 822.0 |
 | RTX 5090 | 4 | Stock DFlash2 | 633.4 / 671.1 | 79.7 / 89.4 | 767.6 / 743.5 |
 | RTX 5090 | 4 | AX defaults | 678.3 / 655.4 | 86.7 / 85.1 | 740.1 / 759.6 |
-| RTX 5090 | 4 | AX + short QSA | 716.4 / 634.4 | 66.8 / 92.3 | 693.3 / 771.5 |
+| RTX 5090 | 4 | AX short QSA requested | 716.4 / 634.4 | 66.8 / 92.3 | 693.3 / 771.5 |
 | RTX 5090 | 4 | Stock AR | 583.6 / 582.9 | 78.1 / 83.0 | 877.1 / 878.1 |
 | RTX PRO 6000 | 1 | Stock DFlash2 | 211.3 / 232.2 | 63.2 / 47.9 | 605.6 / 551.2 |
 | RTX PRO 6000 | 1 | AX defaults | 216.4 / 233.7 | 60.9 / 46.5 | 591.4 / 547.6 |
-| RTX PRO 6000 | 1 | AX + short QSA | 224.0 / 230.5 | 61.0 / 46.2 | 571.2 / 555.2 |
+| RTX PRO 6000 | 1 | AX short QSA requested | 224.0 / 230.5 | 61.0 / 46.2 | 571.2 / 555.2 |
 | RTX PRO 6000 | 1 | Stock AR | 162.7 / 164.6 | 58.2 / 63.1 | 786.4 / 777.5 |
 | RTX PRO 6000 | 2 | Stock DFlash2 | 386.0 / 344.2 | 75.5 / 105.4 | 649.8 / 727.0 |
 | RTX PRO 6000 | 2 | AX defaults | 375.4 / 382.0 | 101.2 / 85.7 | 673.8 / 665.4 |
-| RTX PRO 6000 | 2 | AX + short QSA | 373.3 / 379.1 | 75.0 / 94.5 | 666.7 / 663.9 |
+| RTX PRO 6000 | 2 | AX short QSA requested | 373.3 / 379.1 | 75.0 / 94.5 | 666.7 / 663.9 |
 | RTX PRO 6000 | 2 | Stock AR | 278.4 / 276.2 | 76.5 / 79.2 | 919.4 / 926.5 |
 | RTX PRO 6000 | 4 | Stock DFlash2 | 594.4 / 585.0 | 81.5 / 92.1 | 819.2 / 848.4 |
 | RTX PRO 6000 | 4 | AX defaults | 621.8 / 543.7 | 86.8 / 121.9 | 790.2 / 909.8 |
-| RTX PRO 6000 | 4 | AX + short QSA | 523.8 / 554.6 | 135.1 / 114.4 | 949.1 / 898.8 |
+| RTX PRO 6000 | 4 | AX short QSA requested | 523.8 / 554.6 | 135.1 / 114.4 | 949.1 / 898.8 |
 | RTX PRO 6000 | 4 | Stock AR | 524.2 / 513.8 | 78.3 / 83.0 | 976.4 / 996.0 |
 | RTX PRO 6000 | 8 | Stock DFlash2 | 906.5 / 892.3 | 98.5 / 95.8 | 1,066.7 / 1,089.5 |
 | RTX PRO 6000 | 8 | AX defaults | 936.0 / 834.4 | 112.8 / 124.5 | 1,065.1 / 1,188.5 |
-| RTX PRO 6000 | 8 | AX + short QSA | 936.8 / 847.3 | 114.5 / 159.9 | 1,058.8 / 1,152.5 |
+| RTX PRO 6000 | 8 | AX short QSA requested | 936.8 / 847.3 | 114.5 / 159.9 | 1,058.8 / 1,152.5 |
 | RTX PRO 6000 | 8 | Stock AR | 870.8 / 864.7 | 90.0 / 85.5 | 1,174.4 / 1,182.7 |
 
 At C4 the 5090's AX defaults moved from 7.1% above stock to 2.3% below it
 after restart. Its C2 rates were 1.4% and 0.9% above stock. On the PRO 6000,
-the AX default C4 comparison was +4.6% and −7.1%. The optional short-QSA
-path was slower than stock at PRO C4 in both runs. It also had longer p95
-TTFT on that cell (135.1 / 114.4 ms against 81.5 / 92.1 ms). A two-launch
+the AX default C4 comparison was +4.6% and −7.1%. The PRO C4 run that
+requested short QSA used native scoring and had longer p95 TTFT than
+stock (135.1 / 114.4 ms against 81.5 / 92.1 ms). A two-launch
 sample gives limited evidence about the size of a typical difference.
 The different GPUs also used different slot and KV budgets.
+
+Correction (second QA round, 2026-12-05): on the PRO 6000 the short-QSA
+path never engaged. Its guard requires the physical request table to fit
+`token_topk` (2,048), and this profile's `--context-length 2048` plus draft
+lookahead and allocation padding exceeds that, so every forward took the
+native path (`ax_engine_sglang/qsa_short_context.py`; the earlier PRO wins
+used a 1,792-token cap). The PRO "AX short QSA requested" rows are therefore an A/A
+comparison of the AX defaults, and the C4 throughput and TTFT differences
+above measure launch noise, not the short-QSA path. The 5090's 1,792-token
+context stayed inside the guard, so its short-QSA rows did exercise the
+path; its two launches disagree on the sign of the effect. The launcher now
+defaults `AX_QSA_SHORT_CONTEXT` to 0 and the path logs its first
+forward-level verdict.
 
 ## Greedy output comparison
 
@@ -88,11 +103,11 @@ AR launch at the same concurrency. Temperature was zero in all cases.
 | RTX 5090 | Stock AR | 0/72 | — |
 | RTX 5090 | Stock DFlash2 | 0/72 | 0/144 |
 | RTX 5090 | AX defaults | 0/72 | 0/144 |
-| RTX 5090 | AX + short QSA | 0/72 | 0/144 |
+| RTX 5090 | AX short QSA requested | 0/72 | 0/144 |
 | RTX PRO 6000 | Stock AR | 0/96 | — |
 | RTX PRO 6000 | Stock DFlash2 | 0/96 | 0/192 |
 | RTX PRO 6000 | AX defaults | 0/96 | 2/192 |
-| RTX PRO 6000 | AX + short QSA | 0/96 | 0/192 |
+| RTX PRO 6000 | AX short QSA requested | 0/96 | 0/192 |
 
 The fixed token count equalizes output length. Different token sequences can
 still change the number of draft tokens accepted per round. Exact greedy
@@ -123,7 +138,7 @@ automatic variants use breakable prefill on this SGLang build.
 
 ## Width and bucket comparisons
 
-All rows below enable the AX short-context path. The capped 0.8.1 run on the
+All rows below request the AX short-context path. The PRO 6000 profile falls back to native QSA. The capped 0.8.1 run on the
 5090 retains width eight and explicitly sets the same four graph buckets as
 the corrected launch. The automatic 0.8.1 run on the PRO 6000 retains the
 original, larger set of buckets. The intermediate commit selected width four

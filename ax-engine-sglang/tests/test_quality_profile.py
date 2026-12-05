@@ -251,8 +251,59 @@ class VerifiedProfileTests(unittest.TestCase):
         self.assertEqual(events, [("declare", {"attention_backend": "triton"}), "built-in",
                                   ("declare", {"speculative_draft_kv_cache_dtype": "bf16",
                                                "speculative_dflash_block_size": 4,
-                                               "cuda_graph_backend_prefill": "breakable",
                                                "cuda_graph_bs_prefill": [32, 64, 128, 256]}), "graph built-in"])
+        self.assertEqual(qwen._ax_qwen4_prefill_check, (32, 64, 128, 256))   # verified at the late hook
+
+    def test_qwen4_prefill_declaration_is_verified_against_the_built_graph(self):
+        import sys
+        from types import ModuleType
+        from ax_engine_sglang import defaults
+
+        fake = {name: ModuleType(name) for name in ("sglang", "sglang.srt", "sglang.srt.arg_groups",
+                                                    "sglang.srt.arg_groups.overrides")}
+        built = {"prefill": {"bs": [4, 4096]}, "decode": {}}
+        fake["sglang.srt.arg_groups.overrides"].resolving_view = (
+            lambda server_args: SimpleNamespace(cuda_graph_config=built))
+        launch = SimpleNamespace(_ax_qwen4_prefill_check=[32, 64, 128, 256])
+        with patch.dict(sys.modules, fake), contextlib.redirect_stderr(io.StringIO()) as log:
+            defaults._verify_qwen4_prefill(launch)
+        self.assertIn("WARNING", log.getvalue())   # the 0db4f6a silent-fold failure class
+        self.assertIn("[4, 4096]", log.getvalue())
+        self.assertIsNone(launch._ax_qwen4_prefill_check)   # the probe runs once
+        for phase, warns in (({"bs": [256, 32, 64, 128]}, False),
+                             ({"backend": "breakable", "bs": None}, True),
+                             ({"backend": "disabled", "bs": None}, False)):
+            with self.subTest(phase=phase):
+                built["prefill"] = phase
+                launch._ax_qwen4_prefill_check = (32, 64, 128, 256)
+                with patch.dict(sys.modules, fake), contextlib.redirect_stderr(io.StringIO()) as log:
+                    defaults._verify_qwen4_prefill(launch)
+                self.assertEqual("WARNING" in log.getvalue(), warns)
+        launch._ax_qwen4_prefill_check = [32, 64, 128, 256]   # an unreadable record never breaks the launch
+        with patch.dict(sys.modules, {"sglang.srt.arg_groups.overrides": None}), \
+                contextlib.redirect_stderr(io.StringIO()):
+            defaults._verify_qwen4_prefill(launch)
+        self.assertIsNone(launch._ax_qwen4_prefill_check)
+
+    def test_a_failed_resolution_can_be_retried_on_the_same_record(self):
+        from ax_engine_sglang import defaults
+
+        launch, calls = args(), []
+
+        def flaky(*positional, **keywords):
+            calls.append(1)
+            if len(calls) == 1:
+                raise LaunchConfigError("boom")
+            return defaults.Plan()
+
+        with patch.object(defaults, "plan", side_effect=flaky), \
+                patch.object(defaults, "describe", return_value=""):
+            with self.assertRaisesRegex(LaunchConfigError, "boom"):
+                defaults.resolve(launch, environ={}, load=lambda *a: None, capability=RTX)
+            self.assertFalse(getattr(launch, "_ax_defaults_resolved", False))
+            defaults.resolve(launch, environ={}, load=lambda *a: None, capability=RTX)
+            self.assertTrue(launch._ax_defaults_resolved)
+        self.assertEqual(len(calls), 2)
 
     def test_the_resolver_does_not_skip_a_verified_launch(self):
         from ax_engine_sglang.defaults import resolve
@@ -586,7 +637,8 @@ class DoctorTests(unittest.TestCase):
         for name in ("defaults.py", "config.py"):
             source = (Path(__file__).resolve().parents[1] / "ax_engine_sglang" / name).read_text()
             read |= set(re.findall(r'getattr\((?:args|server_args), "([a-z_0-9]+)"', source))
-        read -= {"_ax_defaults_resolved", "_ax_attention_choice", "_ax_qwen4_dflash_target"}
+        read -= {"_ax_defaults_resolved", "_ax_attention_choice", "_ax_qwen4_dflash_target",
+                 "_ax_qwen4_prefill_check"}
         self.assertEqual(read - {field for _, field, _, _ in doctor.SERVER_FLAGS}, set())
 
     def test_replay_rules_see_the_parallelism_flags(self):

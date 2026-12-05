@@ -22,13 +22,14 @@ class ShortContextTests(unittest.TestCase):
             forward_cuda = Mock(return_value="native")
 
         self.pool = SimpleNamespace(row_width=2048)
+        self.get_pool = Mock(return_value=self.pool)
         self.native = Indexer.forward_cuda
         self.indexer = Indexer()
         self.expand = Mock(side_effect=lambda blocks, *args, **kw: blocks)
         module = SimpleNamespace(QSAIndexer=Indexer, is_batch_invariant_mode_enabled=lambda: False,
                                  expand_qsa_block_indices=self.expand)
         with patch.dict(sys.modules, {
-            "sglang.srt.model_executor.forward_context": SimpleNamespace(get_req_to_token_pool=lambda: self.pool),
+            "sglang.srt.model_executor.forward_context": SimpleNamespace(get_req_to_token_pool=self.get_pool),
             "sglang.srt.runtime_context": SimpleNamespace(
                 get_disagg=lambda: SimpleNamespace(disaggregation_mode="null"),
                 get_parallel=lambda: SimpleNamespace(tp_size=1, dp_size=1, pp_size=1),
@@ -74,6 +75,13 @@ class ShortContextTests(unittest.TestCase):
         self.native.assert_called_once()
         del self.pool.row_width
         self.assertEqual(self.indexer.forward_cuda(hidden, positions, batch, metadata), "native")
+
+    def test_unsupported_forward_returns_native_without_reading_request_pool(self):
+        self.get_pool.side_effect = AssertionError("no forward context")
+        self.indexer.block_topk = 16
+        self.assertEqual(self.indexer.forward_cuda(None, None, None, None), "native")
+        self.get_pool.assert_not_called()
+        self.native.assert_called_once()
 
     def test_prefill_dispatch_respects_padded_row_count(self):
         fused = Mock(return_value="fused")
