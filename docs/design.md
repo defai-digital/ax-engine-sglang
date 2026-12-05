@@ -18,7 +18,8 @@ between candidates, which AX uses to decide which branches fit the node budget.
 Each candidate attends to the committed prefix and its own branch history.
 Only the accepted path advances the request's cache and recurrent state.
 
-When multiple requests are active, AX verifies a linear chain per request.
+For grouped batches outside the batched-tree conditions, AX verifies a
+linear chain per request.
 Batching already lets one target pass serve several requests, and a chain
 avoids spending verification rows on extra branches for each request. On
 SM100, SM110 and SM120 the tree server's chain rounds use accepted-prefix
@@ -26,23 +27,22 @@ GDN replay by default, so the pool keeps no per-position state snapshots.
 Tree rounds are unchanged. On SM90 the chain keeps the snapshots unless
 `AX_GDN_CHAIN_REPLAY=1` is set.
 
-On SM110 and SM120 a batch of two to eight greedy requests gets one tree
-per request instead, all verified in one target pass (`AX_BTREE`). It is
-the default there because it measured faster than chain rounds on those
+Eligible tree launches with GDN replay on SM110 and SM120 enable
+`AX_BTREE` by default. A qualifying batch of two to the configured limit
+(at most eight by default) gets one tree per request, verified in one
+target pass. This configuration measured faster than chain rounds on those
 GPUs. On H200 and B200 batched trees were slower at eight clients (−5.9 /
 −8.5 / −14.9% and −6.9 / −8.1 / −18.1% mean request time on code / math /
 chat), so SM90 and SM100 keep chain rounds for grouped requests.
 [H200](../results/h200_tree_replay/REPORT.md) · [B200](../results/b200_tree_replay/REPORT.md)
 
-These choices are fixed rules and launch settings. The tree size
-(`FC1_TREE_N`: 16, 32 or 64 nodes) is one value per launch.
-`AX_BTREE_NODES_BY_BATCH` and `AX_CHAIN_WIDTH_BY_BATCH` are static tables
-by batch size. Two settings decide from what the server measures:
-`AX_POLICY_MODE=adaptive` for chain widths, and
-`AX_BTREE_NODES_BY_BATCH=adaptive` for 16 or 32 nodes in batched trees. All
-four are experimental and off by default, with one exception: on Jetson
-Thor the Qwen3.8-27B NVFP4 tree server with five or more slots starts with
-the table `2:32,5:16`, the best one measured there.
+Fixed rules select a verification shape from the batch and launch
+settings. `FC1_TREE_N` sets the fixed tree size. Static tables can switch
+batched tree size or chain width by batch size. Eligible Qwen3.8-27B NVFP4
+launches use `2:32,5:16` on SM110 or `2:32,4:16` on SM120 by default.
+The adaptive policies are opt-in. `AX_POLICY_MODE=adaptive` measures
+chain widths and `AX_BTREE_NODES_BY_BATCH=adaptive` measures batched tree
+sizes. [Launch defaults and eligibility](../ax-engine-sglang/README.md#launch-defaults)
 
 The measured tree size rests on one property: the 16-node tree is the best
 15 nodes of the 32-node tree, so a 32-node round also tells how many tokens
