@@ -225,6 +225,16 @@ class Bench:
         self.url = f"http://127.0.0.1:{args.port}"
         self.common = None
 
+    def launch_options(self, cfg, lane):
+        return ("ax-defaults" if cfg == BASELINE else "ax-tune"), {}
+
+    def private_server_env(self):
+        """Server-only variables excluded from the stored launch receipt."""
+        return {}
+
+    def verify_resolved(self, resolved):
+        pass
+
     def run(self, cfg, lane, prompts, concurrency):
         args = self.args
         require_idle(self.gpu["uuid"], args.max_idle_mib)
@@ -237,13 +247,16 @@ class Bench:
                         PYTHON=sys.executable, QWEN4_BENCH_PROFILE=args.profile,
                         QWEN4_TUNE_WIDTH=str(cfg.width), QWEN4_TUNE_PREFILL=cfg.prefill,
                         CUDA_VISIBLE_DEVICES=self.gpu["uuid"], AX_QSA_SHORT_CONTEXT="0")
+        route, overrides = self.launch_options(cfg, lane)
+        selected.update(overrides)
         env.update(selected, PYTHONUNBUFFERED="1", NO_PROXY="127.0.0.1,localhost",
                    no_proxy="127.0.0.1,localhost")
-        cmd = ["bash", str(HERE / "run_qwen4_5090.sh"), "ax-defaults" if cfg == BASELINE else "ax-tune"]
+        cmd = ["bash", str(HERE / "run_qwen4_5090.sh"), route]
         print(f"Launching {lane.parent.name}/{lane.name} ({cfg.name})", flush=True)
         write_json(lane / "launch.json", dict(argv=cmd, environment=selected, concurrency=concurrency))
         with (lane / "server.log").open("w") as log:
-            proc = subprocess.Popen(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            proc = subprocess.Popen(cmd, env={**env, **self.private_server_env()}, stdout=log,
+                                    stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 started = time.monotonic()
                 while time.monotonic() - started < args.startup_timeout:
@@ -265,6 +278,7 @@ class Bench:
                     raise TrialError("could not read resolved configuration") from error
                 resolved = resolve_server(info, cfg, self.slots, self.context, args.target, args.draft)
                 write_json(lane / "resolved.json", resolved)
+                self.verify_resolved(resolved)
                 validate_capture(lane / "server.log", cfg)
                 common = {k: resolved[k] for k in COMMON_FIELDS}
                 if self.common is None:

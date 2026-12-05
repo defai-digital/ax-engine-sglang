@@ -262,6 +262,27 @@ def qwen4_rtx_5090_optuna():
     )
 
 
+def qwen4_rtx_5090_moe_backend():
+    categories = ["1 client", "4 clients"]
+    bar_chart(
+        OUT / "rtx-5090-qwen4-moe-backend.svg",
+        title="RTX 5090 · Qwen4-35B-A3B NVFP4 MoE backends",
+        subtitle="DFlash2 width 4 · four slots · 24 prompts per pass · 128 output tokens per request",
+        series=[("AX default (AUTO)", AX_LIGHT), ("AX with FlashInfer CUTLASS", AX)],
+        panels=[
+            {"title": "Pair 1 · AUTO launched first", "categories": categories,
+             "values": [[272.5, 652.6], [262.4, 663.1]]},
+            {"title": "Pair 2 · CUTLASS launched first", "categories": categories,
+             "values": [[274.7, 707.0], [255.3, 634.8]]},
+        ],
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        legend_columns=2,
+        note="Each bar is the median of two passes on a fresh server. Both routes use ax-engine-sglang.",
+        description="RTX 5090 throughput at one and four clients. FlashInfer CUTLASS is slower at one client in both "
+                    "pairs, and its small four-client lead in the first pair reverses in the second.",
+    )
+
+
 def qwen4_rtx_5090_prefill():
     path = OUT / "rtx-5090-qwen4-prefill-retest.svg"
     categories = ["Short · 1 client", "Short · 2 clients", "Short · 4 clients", "Longer · 4 clients"]
@@ -367,6 +388,7 @@ def main():
     qwen4_rtx_5090()
     qwen4_rtx_5090_launch_safeguards()
     qwen4_rtx_5090_optuna()
+    qwen4_rtx_5090_moe_backend()
     qwen4_rtx_5090_prefill()
     qwen4_cross_engine()
     qwen4_sm120_defaults()

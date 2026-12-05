@@ -803,6 +803,14 @@ were not rerun.
 [Offline Optuna tuning guide](qwen4_optuna.md) ·
 [RTX 5090 Optuna pilot results](../results/qwen4_rtx5090_optuna/REPORT.md)
 
+### Qwen4 MoE backend on the RTX 5090
+
+Both routes used AX with the same NVFP4 target, DFlash2 drafter and
+width-four verification. CUTLASS was 3.7% and 7.1% slower than AUTO
+at one client, and the four-client ranking reversed across the two launch
+orders. This result does not justify changing the default runner.
+[Backend table, chart and protocol](../results/qwen4_rtx5090_moe/REPORT.md)
+
 ### Qwen4 DFlash2 launch defaults on two SM120 GPUs
 
 This earlier comparison used AX `20e8c60`. Each cell shows two fresh-server passes in launch order. Stock and AX used the same target, external draft, width four, BF16 KV and four prefill graph buckets. AX defaults leave the short-context QSA optimization off. Each pass measured 24 short prompts with 128 output tokens each. The RTX 5090 used four server slots and the RTX PRO 6000 used eight.

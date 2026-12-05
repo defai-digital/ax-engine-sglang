@@ -664,6 +664,10 @@ The follow-up found no persistent throughput gain from extra warmup and no
 useful speed difference between BF16 head BLAS preferences.
 [Warm-state and verify measurements](results/qwen4_rtx5090_warm_state/REPORT.md)
 
+In the same-weight MoE backend follow-up, FlashInfer CUTLASS went from
++1.6% to −10.2% at four clients across two launch orders. AX kept AUTO
+as the default. [MoE backend table and chart](results/qwen4_rtx5090_moe/REPORT.md#serving-results)
+
 [Retest setup, timings and output checks](results/qwen4_rtx5090_launch_safeguards/REPORT.md) ·
 [Offline Optuna tuning pilot](docs/qwen4_optuna.md) ·
 [Earlier SM120 defaults study](results/sm120_qwen4_launch_defaults/REPORT.md) ·

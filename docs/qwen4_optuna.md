@@ -96,6 +96,9 @@ are not confidence intervals or an upper bound on future variation.
 The [active/idle control](../results/qwen4_rtx5090_warm_state/REPORT.md)
 separates ordinary pass warmup from additional serving work at unchanged
 settings. It is a diagnostic, not an Optuna candidate or tuning result.
+The [MoE backend follow-up](../results/qwen4_rtx5090_moe/REPORT.md)
+compares one backend flag using the same harness. Native expert recordings
+and Nsight captures run separately from the serving comparison.
 
 The output includes the Optuna SQLite study, a readiness and measurement
 receipt per server, observed prefill graph/eager counts (including warmup),

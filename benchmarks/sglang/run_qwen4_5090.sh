@@ -38,13 +38,13 @@ case "$route" in
       --url "http://$host:$port/v1/completions" --model "${SERVED_MODEL:-qwen}" \
       --stream-token-ids --seed 42 --max-tokens 128 --concurrency "${clients[@]}"
     ;;
-  stock|stock-matched|ar|ax|ax-defaults|ax-tune|vllm|vllm-dflash|trt) ;;
-  *) echo "Usage: $0 {stock|stock-matched|ar|ax|ax-defaults|ax-tune|vllm|vllm-dflash|trt|bench|bench-restart}" >&2; exit 2 ;;
+  stock|stock-matched|ar|ax|ax-defaults|ax-tune|ax-moe|vllm|vllm-dflash|trt) ;;
+  *) echo "Usage: $0 {stock|stock-matched|ar|ax|ax-defaults|ax-tune|ax-moe|vllm|vllm-dflash|trt|bench|bench-restart}" >&2; exit 2 ;;
 esac
 
 : "${TARGET:?Set TARGET to the NVFP4 target checkpoint}"
 case "$route" in
-  stock|stock-matched|ar|ax|ax-defaults|ax-tune)
+  stock|stock-matched|ar|ax|ax-defaults|ax-tune|ax-moe)
     flags=(
       --host "$host" --port "$port" --served-model-name qwen --trust-remote-code
       --tp-size 1 --max-running-requests "$slots" "${capacity[@]}" --disable-radix-cache
@@ -61,6 +61,17 @@ case "$route" in
         bounded) flags+=(--cuda-graph-bs-prefill 32 64 128 256) ;;
         *) echo "QWEN4_TUNE_PREFILL must be small or bounded" >&2; exit 2 ;;
       esac
+    elif [[ "$route" == ax-moe ]]; then
+      case "${QWEN4_MOE_BACKEND:-auto}" in
+        auto) ;;
+        flashinfer_cutlass) flags+=(--moe-runner-backend flashinfer_cutlass) ;;
+        *) echo "QWEN4_MOE_BACKEND must be auto or flashinfer_cutlass" >&2; exit 2 ;;
+      esac
+      if [[ -n "${QWEN4_MOE_RECORD_DIR:-}" ]]; then
+        : "${QWEN4_MOE_ADMIN_KEY:?MoE recording requires a local admin key}"
+        export SGLANG_EXPERT_DISTRIBUTION_RECORDER_DIR="$QWEN4_MOE_RECORD_DIR"
+        flags+=(--expert-distribution-recorder-mode per_token --admin-api-key "$QWEN4_MOE_ADMIN_KEY")
+      fi
     elif [[ "$route" != ax-defaults ]]; then
       flags+=(--cuda-graph-backend-prefill breakable --cuda-graph-bs-prefill 32 64 128 256)
     fi
@@ -71,7 +82,7 @@ case "$route" in
     : "${DRAFT:?Set DRAFT to the RadixArk DFlash2 checkpoint}"
     flags+=(--speculative-algorithm DFLASH --speculative-draft-model-path "$DRAFT"
             --speculative-use-block-verification)
-    if [[ "$route" != ax-defaults && "$route" != ax-tune ]]; then
+    if [[ "$route" != ax-defaults && "$route" != ax-tune && "$route" != ax-moe ]]; then
       flags+=(--speculative-dflash-block-size 4)
       if [[ "$route" != stock-matched || "$slots" == 8 ]]; then flags+=(--min-free-slots-delay 1); fi
     fi
