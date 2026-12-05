@@ -250,7 +250,7 @@ end-to-end output tok/s relative to the named stock engine, first launch / resta
 | Earlier tuned AX DFlash2 vs. stock vLLM MTP3 | +13.7% / +9.4% | +4.4% / +7.4% |
 | TensorRT-LLM 1.4.0rc5 | Model load failed | Model load failed |
 
-![AX throughput relative to stock on each GPU. The SGLang comparison changes sign after restart. The earlier vLLM comparison stays positive.](docs/figures/qwen4-nvfp4-cross-engine.svg)
+![Output tokens per second by GPU and launch, with the stock baseline first and ax-engine-sglang last in each pair. Stock SGLang leads after restart on both GPUs.](docs/figures/qwen4-nvfp4-cross-engine.svg)
 
 Each pass used 24 short prompts and generated 128 tokens per request. Exact greedy
 output parity remains unverified. [Throughput by launch, runtime revisions and compatibility results](docs/performance.md#qwen4-35b-a3b-nvfp4-across-engines)

@@ -46,15 +46,16 @@ def bar_chart(path, *, title, subtitle, series, panels, xlabel, note=None, descr
               fmt=number, share_scale=True, xmax=None, legend_columns=4, tick_suffix="", headroom=0.16):
     """series: [(label, color)]; panels: [{"title", "categories", "values": [[per series]], "suffix"}].
 
-    values[s][c] is the value of series s in category c, or None when the route did not run;
+    values[s][c] is the value of series s in category c, or None when the route did not run.
+    A panel may select its own ordered subset of the legend's series, with values in that order.
     "missing" gives the text shown for a None bar, "suffix" an optional text appended to each label
     (same shape as values). headroom: room past the longest bar, as a fraction of the axis span.
     """
-    n_series = len(series)
+    n_series = max(len(p.get("series", series)) for p in panels)
     n_cat = max(len(p["categories"]) for p in panels)
     group = n_series * BAR + GAP
     plot_h = n_cat * group
-    legend_rows = math.ceil(n_series / legend_columns)
+    legend_rows = math.ceil(len(series) / legend_columns)
     top = 0.95 + 0.26 * legend_rows + 0.35          # title, subtitle, legend, panel titles
     bottom = 0.72 + (0.28 if note else 0)
     height = top + plot_h + bottom
@@ -93,10 +94,12 @@ def bar_chart(path, *, title, subtitle, series, panels, xlabel, note=None, descr
         ax.set_xlim(p_lo - (0.12 * p_span if p_lo < 0 else 0), p_hi + headroom * p_span)
         ax.set_ylim(plot_h, 0)
         cats = p["categories"]
+        panel_series = p.get("series", series)
+        group_padding = (group - len(panel_series) * BAR) / 2
         for c, cat in enumerate(cats):
-            for s, (label, color) in enumerate(series):
+            for s, (label, color) in enumerate(panel_series):
                 v = p["values"][s][c]
-                y = c * group + GAP / 2 + s * BAR + BAR / 2
+                y = c * group + group_padding + s * BAR + BAR / 2
                 if v is None:
                     text = p.get("missing")
                     if text:

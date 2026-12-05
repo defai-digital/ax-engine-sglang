@@ -661,7 +661,7 @@ output tokens per request. Throughput includes prefill and HTTP streaming.
 | RTX 5090 | 4 | vLLM MTP3 | 0.8.0, width 4, short QSA enabled | 595.0 / 604.7 | 676.7 / 661.5 | +13.7% / +9.4% |
 | RTX PRO 6000 | 8 | vLLM MTP3 | Marlin, width 4, immediate admission, breakable prefill | 959.1 / 930.6 | 1,001.4 / 999.5 | +4.4% / +7.4% |
 
-![Change in AX output tok/s across two server launches for each stock engine and GPU.](figures/qwen4-nvfp4-cross-engine.svg)
+![End-to-end output tok/s at first launch and restart. Each pair shows the stock engine followed by ax-engine-sglang on the same GPU.](figures/qwen4-nvfp4-cross-engine.svg)
 
 **Stock SGLang.** Both engines used SGLang `cd1dc284`, the same NVFP4 target,
 RadixArk DFlash2 drafter, width four, BF16 KV cache, admission settings and
