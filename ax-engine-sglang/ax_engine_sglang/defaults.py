@@ -22,6 +22,7 @@ import sys
 from typing import Callable, Mapping
 
 from .config import SILU_FP4_FUSION_ENV, _decode_graph_bounds
+from .tendem import PAIRING_REASON, PAIRING_SCHEMA, pairing_block_size, pairing_notes
 
 TREE_ALGORITHM = "FC1_DFLASH_TREE"
 CUTLASS = "flashinfer_cutlass"
@@ -786,8 +787,11 @@ def _plan_gdn_prefill_sm100(result: Plan, args, environ: Mapping[str, str], targ
 
 def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapping | None,
          target_quant: Mapping | None = None, capability: tuple[int, int] | None = None,
-         device_name: str | None = None) -> Plan:
-    """Decide defaults for one launch. `args` is the raw (unresolved) ServerArgs."""
+         device_name: str | None = None, pairing: Mapping | None = None) -> Plan:
+    """Decide defaults for one launch. `args` is the raw (unresolved) ServerArgs.
+
+    `pairing` is the drafter's optional tendem.json record: it supplies the trained draft block
+    when no flag names one, and advises on the measured target and runtime requirements."""
     result = Plan()
     verified = verified_requested(environ)
     if verified and environ.get("AX_GDN_CHAIN_REPLAY") == "1":
@@ -801,6 +805,15 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     if environ.get("AX_QUALITY_PROFILE") == "fast":
         result.notes.append("fast profile: this launch makes no exact-output claim")
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
+    if pairing is not None and (not isinstance(pairing, Mapping) or pairing.get("schema") != PAIRING_SCHEMA):
+        schema = pairing.get("schema") if isinstance(pairing, Mapping) else type(pairing).__name__
+        result.notes.append(f"ignoring the drafter's tendem.json: unknown schema "
+                            f"{schema!r} (expected {PAIRING_SCHEMA})")
+        pairing = None
+    pairing_block = None
+    if pairing is not None and algorithm:
+        result.notes.extend(pairing_notes(pairing, getattr(args, "model_path", None),
+                                          getattr(args, "revision", None)))
     if environ.get("AX_AUTO_DEFAULTS", "1") != "0" and is_qwen4(target or {}):
         if algorithm == TREE_ALGORITHM:
             raise LaunchConfigError("Qwen4-35B-A3B uses --speculative-algorithm DFLASH; "
@@ -829,6 +842,25 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
         _plan_dflash_admission(result, args, environ)
         _plan_gdn_flashinfer_prefill(result, args, environ, target, capability)
         _plan_gdn_prefill_sm100(result, args, environ, target, capability)
+        block = pairing_block_size(pairing)
+        if (block is not None and algorithm in (TREE_ALGORITHM, "DFLASH") and not verified
+                and not parity_requested(environ) and dflash_block_size(args, None) is None):
+            result.args["speculative_num_draft_tokens"] = (
+                block, PAIRING_REASON + " (an explicit draft-tokens flag wins)")
+            pairing_block = block
+            # Every later step (replay eligibility, the tree block and FC1_DRAFT_BLOCK, the SM110
+            # attention choice) sees the record's block exactly as if the flag had been given.
+            args = copy.copy(args)
+            args.speculative_num_draft_tokens = block
+            drafter_block = ((drafter or {}).get("dflash_config") or {}).get("block_size")
+            try:
+                differs = drafter_block is not None and int(drafter_block) != block
+            except (TypeError, ValueError):
+                differs = False
+            if differs:
+                result.notes.append(f"the drafter config lists block_size {drafter_block}; drafting {block} "
+                                    "tokens per round from the pairing record "
+                                    "(FC1_DRAFT_BLOCK follows the record on the tree route)")
     replay = environ.get("AX_GDN_CHAIN_REPLAY") == "1"
     if environ.get("AX_AUTO_DEFAULTS", "1") != "0":
         replay = _plan_tree_replay(result, args, environ, target, drafter, capability) or replay
@@ -962,8 +994,8 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
             "set AX_GDN_LAYERS and AX_GDN_HEADS (e.g. 48 / 48 for Qwen3.8-27B, 24 / 32 for Qwen3.5-9B)")
 
     kind = drafter_kind(drafter)
-    block = getattr(args, "speculative_num_draft_tokens", None)
-    block_reason = "--speculative-num-draft-tokens"
+    block = dflash_block_size(args, None)   # either width flag, or the pairing record via the copy above
+    block_reason = PAIRING_REASON if pairing_block is not None else "--speculative-num-draft-tokens"
     if block is None and drafter:
         block = ((drafter.get("dflash_config") or {}).get("block_size"))
         block_reason = "drafter dflash_config.block_size"
@@ -1107,6 +1139,8 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
     quant = load(getattr(server_args, "model_path", None), "hf_quant_config.json", revision)
     drafter = load(getattr(server_args, "speculative_draft_model_path", None), "config.json",
                    getattr(server_args, "speculative_draft_model_revision", None))
+    pairing = load(getattr(server_args, "speculative_draft_model_path", None), "tendem.json",
+                   getattr(server_args, "speculative_draft_model_revision", None))
     early = getattr(server_args, "_ax_attention_choice", False)   # False: resolve_attention() did not run
     launched = server_args
     if early and getattr(server_args, "attention_backend", None) == early[0]:
@@ -1117,7 +1151,7 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
         launched.attention_backend = None
     result = plan(launched, environ, target, drafter, quant,
                   device_capability(server_args) if capability is None else capability,
-                  cuda_device_name(server_args) if device_name is None else device_name)
+                  cuda_device_name(server_args) if device_name is None else device_name, pairing=pairing)
     if early is not False:
         # SGLang's attention step has run with the early decision; a config file read differently now
         # (a hub error on one of the two reads) must not move the backend after it.
@@ -1165,7 +1199,10 @@ def resolve_attention(server_args, *, environ=None, load: Callable | None = None
         quant = load(getattr(server_args, "model_path", None), "hf_quant_config.json", revision)
         drafter = load(getattr(server_args, "speculative_draft_model_path", None), "config.json",
                        getattr(server_args, "speculative_draft_model_revision", None))
-        choice = plan(server_args, environ, target, drafter, quant, capability).args.get("attention_backend")
+        pairing = load(getattr(server_args, "speculative_draft_model_path", None), "tendem.json",
+                       getattr(server_args, "speculative_draft_model_revision", None))
+        choice = plan(server_args, environ, target, drafter, quant, capability,
+                      pairing=pairing).args.get("attention_backend")
     except Exception:   # noqa: BLE001  (resolve() reads and plans again and raises its error at its own step)
         choice = None
     if choice != TREE_ATTENTION_SM110:

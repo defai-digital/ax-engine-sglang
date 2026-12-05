@@ -15,6 +15,7 @@ from typing import Callable, Mapping
 from . import __version__
 from .compat import TESTED_SGLANG
 from .config import server_args_error, startup_config, unresolved_table_error
+from .tendem import PAIRING_SCHEMA
 from .defaults import (LaunchConfigError, Plan, _plan_gdn_chain_replay, cuda_device_name, device_capability,
                        dflash_block_size, drafter_kind, gdn_shape, is_nvfp4, is_qwen4, is_qwen4_exp, plan, read_json,
                        route_of)
@@ -173,6 +174,7 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
     target = load(model, "config.json", options.revision)
     quant = load(model, "hf_quant_config.json", options.revision)
     drafter = load(options.speculative_draft_model_path, "config.json", options.speculative_draft_model_revision)
+    pairing = load(options.speculative_draft_model_path, "tendem.json", options.speculative_draft_model_revision)
     algorithm = (options.speculative_algorithm or "").upper()
     errors, warnings = [], []
 
@@ -204,7 +206,8 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
     if hooks and not errors:
         try:
             settings = plan(args, environ, target, drafter, quant, capability,
-                            device_name=cuda_device_name(args) if capability and capability[0] == 9 else None)
+                            device_name=cuda_device_name(args) if capability and capability[0] == 9 else None,
+                            pairing=pairing)
         except LaunchConfigError as error:
             errors.append(str(error))
     resolved = {**environ, **{name: value for name, (value, _) in settings.env.items()}}
@@ -228,7 +231,10 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
 
     replay = {"requested": environ.get("AX_GDN_CHAIN_REPLAY") == "1", "eligible": True, "reason": None}
     try:
-        _plan_gdn_chain_replay(Plan(), args, environ, target, drafter, capability)
+        # The probe sees the planned declarations (e.g. a pairing record's block) but not the
+        # tree-validation fallback above, so it matches the launch the server would resolve.
+        planned_args = SimpleNamespace(**{**vars(args), **{name: value for name, (value, _) in settings.args.items()}})
+        _plan_gdn_chain_replay(Plan(), planned_args, environ, target, drafter, capability)
     except LaunchConfigError as error:
         replay.update(eligible=False, reason=str(error))
 
@@ -269,7 +275,9 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
             "gdn_shape": list(gdn_shape(target or {}) or ()) or None,
             "nvfp4": is_nvfp4(target or {}, quant), "qwen4_exp": is_qwen4_exp(target or {}),
         },
-        "drafter": {"path": options.speculative_draft_model_path, "kind": drafter_kind(drafter)},
+        "drafter": {"path": options.speculative_draft_model_path, "kind": drafter_kind(drafter),
+                    "pairing": pairing.get("schema") if isinstance(pairing, dict)
+                    and pairing.get("schema") == PAIRING_SCHEMA else None},
         "route": route,
         "quality": {
             "profile": environ.get("AX_QUALITY_PROFILE") or None,

@@ -1,8 +1,52 @@
 """Load the published Tendem mixed BF16/NVFP4 DFlash2 drafter on the AX tree route."""
 from functools import wraps
 import logging
+from typing import Mapping
 
 from .compat import patch_attribute
+
+PAIRING_SCHEMA = "tendem-pairing-v1"
+PAIRING_REASON = "the drafter's tendem.json pairing record"
+
+
+def pairing_block_size(record) -> int | None:
+    """The draft block the drafter was trained and measured with, from its pairing record."""
+    if not isinstance(record, Mapping):
+        return None
+    try:
+        value = (record.get("serve") or {})["speculative_num_draft_tokens"]
+        if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+            return None
+        block = int(value)
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        return None
+    return block if block > 0 else None
+
+
+def pairing_notes(record, model_path=None, revision=None) -> list[str]:
+    """Advisories of a pairing record: an unmeasured target and the runtime requirements.
+
+    A mismatch is a note, not an error: the drafter may serve another pack, it was not measured
+    with it. The revision is compared only when the target is the repository the record names;
+    a local directory carries no revision."""
+    if not isinstance(record, Mapping):
+        return []
+    notes = []
+    target = record.get("target")
+    target = target if isinstance(target, Mapping) else {}
+    repo, pinned = target.get("repo"), target.get("revision")
+    if repo and model_path and model_path != repo:
+        notes.append(f"{PAIRING_REASON} was measured with target {repo}, not {model_path}")
+    elif repo and pinned and model_path == repo:
+        if revision and revision != pinned:
+            notes.append(f"{PAIRING_REASON} pins target revision {pinned}, the launch names {revision}")
+        elif not revision:
+            notes.append(f"{PAIRING_REASON} measured target revision {pinned}; "
+                         "the launch names no revision (not checked)")
+    requires = record.get("requires")
+    for entry in requires if isinstance(requires, (list, tuple)) else ():
+        notes.append(f"pairing record requirement: {entry}")
+    return notes
 
 
 def enable_tendem_quantization(draft_class):

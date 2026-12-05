@@ -299,7 +299,7 @@ and supply the settings in the table below explicitly.
 | Applies to | Default | Derived from |
 |---|---|---|
 | `FC1_DFLASH_TREE` | `AX_GDN_LAYERS`, `AX_GDN_HEADS` | the target's `layer_types` and `linear_num_value_heads` (48 / 48 for Qwen3.8-27B, 24 / 32 for Qwen3.5-9B) |
-| `FC1_DFLASH_TREE` | `FC1_DRAFT_BLOCK` | `--speculative-num-draft-tokens`, else the drafter's `dflash_config.block_size` |
+| `FC1_DFLASH_TREE` | `FC1_DRAFT_BLOCK` | `--speculative-num-draft-tokens` (or its `--speculative-dflash-block-size` alias), else the drafter's `tendem.json` pairing record, else `dflash_config.block_size` |
 | `FC1_DFLASH_TREE` | `AX_LATTICE=1` | a DFlash2 drafter; a DFlash (v1) drafter needs `FC1_NGRAM_PATH` (checked at launch) |
 | `FC1_DFLASH_TREE` | `FC1_TREE64=1 FC1_BRANCH_PILOT=1 FC1_OURS=1 FC1_FUSED=1 FC1_COMPILE_BUILD=1 AX_FAST=1 FC1_TREE_N=32` | the measured tree configuration |
 | `FC1_DFLASH_TREE` with `AX_LATTICE=1`, not `AX_TREE=0` | `AX_TREE_TEMP=1.55` | the measured lattice tree shape: +3.9% (RTX PRO 6000) and +3.0% (RTX 5090) at one request for tree 16, +2.7% for tree 32 on the RTX 5090. It shapes which nodes are verified, not their number, so a round costs the same; not set under `AX_NVFP4_VERIFY_PARITY=1` or `AX_QUALITY_PROFILE=verified` |
@@ -321,7 +321,7 @@ and supply the settings in the table below explicitly.
 | The SM120 tree server with replay chain rounds and batched trees (the rows above), 32-node trees, with `--max-running-requests` and `AX_BTREE` of 4 or more | `AX_BTREE_NODES_BY_BATCH=2:32,4:16` | the same guards as the row above, one step earlier: a decode graph list without size 3, or `--cuda-graph-max-bs-decode` below 4, keeps 32 nodes, as do `FC1_TREE_N` other than 32, `AX_BTREE_NATIVE` and the parity profiles; `AX_BTREE_NODES_BY_BATCH=0` keeps 32 nodes at every batch size. Batches of two and three keep 32-node trees and batches of four or more take 16-node trees, read at the replayed graph's batch size. On an RTX PRO 6000 (eight slots) the 16-node batched launch against the 32-node one, mean request time over chain rounds (code / math / chat): +37.1 / +16.4 / +9.8% against +19.8 / +14.9 / +3.2% at four clients and +9.0 / +4.3 / +0.3% against +3.4 / +4.8 / −0.9% at eight, while 32 nodes led at two clients, so the table switches at four. The [RTX 5090 four-slot retest](../results/sm120_qwen4_launch_defaults/REPORT.md#qwen38-27b-batched-trees-on-the-rtx-5090) directly compared the table with fixed 32 nodes. At C4, mean request time fell by 3.6% / 5.4% on code, 0.1% / 2.6% on math and 2.7% / 2.6% on chat across two launches. Up to three requests the rounds and greedy outputs are the 32-node launch's; from four the outputs differ from it, as on Thor ([report](../results/sm120_batched_trees/REPORT.md)) |
 | NVFP4 MoE target on SM110 (Jetson Thor) / SM120 | `--moe-runner-backend flashinfer_cutlass`, and `--speculative-moe-runner-backend` with speculative decoding | only when left at `auto`: SGLang 0.5.23 picks TRT-LLM (SM100 only) |
 
-The tree is refused on Qwen4-Exp targets. If the target's or drafter's `config.json` cannot be read (offline, a wrong revision), a tree launch stops instead of guessing: set `AX_GDN_LAYERS` and `AX_GDN_HEADS`, or `AX_LATTICE` (`1` for DFlash2, `0` for DFlash v1), explicitly. It also stops when neither `--speculative-num-draft-tokens`, the drafter config nor `FC1_DRAFT_BLOCK` gives the draft block length. The published DFlash2 drafters list `block_size` 8; the measured lanes draft 16 tokens per round, so keep `--speculative-num-draft-tokens 16` (the launcher prints a note about the difference). For a stock speculative route (MTP) with an unreadable target config, the launcher notes that the NVFP4 MoE backend and `AX_QSA_RING` defaults were not derived. A speculative launch that passes `--disable-prefill-cuda-graph` outside the parity path (`AX_NVFP4_VERIFY_PARITY`, `AX_QUALITY_PROFILE=verified`) gets a note: eager prefills stall the decode batch. On two B200s they cost Flash Next 26-45% of the four-client throughput, and on an RTX PRO 6000 they cost the 27B stock, tree and replay routes 7-16% at one client and 16-34% at eight ([B200](../results/b200x2_flash_next_prefill_graph/REPORT.md), [RTX PRO 6000](../results/rtx_pro_6000_prefill_graph/REPORT.md)).
+The tree is refused on Qwen4-Exp targets. If the target's or drafter's `config.json` cannot be read (offline, a wrong revision), a tree launch stops instead of guessing: set `AX_GDN_LAYERS` and `AX_GDN_HEADS`, or `AX_LATTICE` (`1` for DFlash2, `0` for DFlash v1), explicitly. It also stops when neither `--speculative-num-draft-tokens` (or its alias), the drafter's `tendem.json` pairing record, the drafter config nor `FC1_DRAFT_BLOCK` gives the draft block length. The published DFlash2 drafters list `block_size` 8; the measured lanes draft 16 tokens per round, so keep `--speculative-num-draft-tokens 16` or rely on the pairing record (the launcher prints a note about the difference). For a stock speculative route (MTP) with an unreadable target config, the launcher notes that the NVFP4 MoE backend and `AX_QSA_RING` defaults were not derived. A speculative launch that passes `--disable-prefill-cuda-graph` outside the parity path (`AX_NVFP4_VERIFY_PARITY`, `AX_QUALITY_PROFILE=verified`) gets a note: eager prefills stall the decode batch. On two B200s they cost Flash Next 26-45% of the four-client throughput, and on an RTX PRO 6000 they cost the 27B stock, tree and replay routes 7-16% at one client and 16-34% at eight ([B200](../results/b200x2_flash_next_prefill_graph/REPORT.md), [RTX PRO 6000](../results/rtx_pro_6000_prefill_graph/REPORT.md)).
 
 | Variable | Meaning |
 |---|---|
@@ -457,6 +457,19 @@ Limits:
 ### RTX PRO 6000
 
 The AX tree route loads the AutomatosX Tendem NVFP4 DFlash2 drafter directly on SGLang 0.5.23. It reads the checkpoint's ModelOpt configuration to load packed MLP weights and BF16 attention and selector weights. Pass the checkpoint to `--speculative-draft-model-path`. [Tendem launch and cross-engine measurements](../results/rtx_pro_6000_tendem/REPORT.md)
+
+A drafter repository may carry an optional `tendem.json` pairing record (schema
+`tendem-pairing-v1`). When the launch names no draft-tokens flag, the record's
+`serve.speculative_num_draft_tokens` becomes the draft block (and `FC1_DRAFT_BLOCK`) ahead of
+`dflash_config.block_size`, so a Tendem drafter trained on 16-token blocks launches correctly from
+its name alone; an explicit flag still wins, and a contradicting `FC1_DRAFT_BLOCK` is refused. The
+record's block reaches every derived default (replay eligibility, the tree block, the SM110
+attention choice) exactly as if the flag had been given. An unreadable or missing record falls back
+silently to `dflash_config.block_size` (a hub error and an absent file look the same). The
+launcher notes a target that differs from the record's `target.repo`/`target.revision` (a mismatch
+is advisory, not an error) and prints every `requires` entry. A record with an unknown schema is
+ignored with a note; without a record nothing changes. The parity and verified lanes keep their
+measured block, and `AX_AUTO_DEFAULTS=0` ignores the record. `doctor` reports the record under `drafter.pairing`.
 
 **Same-pod comparison with stock vLLM on the earlier DFlash2 corpus.** With the SM120 launch
 defaults (GDN replay for the tree server's chain rounds and the three

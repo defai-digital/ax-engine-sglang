@@ -361,7 +361,8 @@ class DoctorTests(unittest.TestCase):
         environ = {"FC1_TREE64": "0", "AX_CHAIN_WIDTH_BY_BATCH": "1:8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
         report = self.report(argv, environ)
         self.assertEqual(report["status"], "unsupported", report)
-        self.assertIn("chain width 8 exceeds the draft block 0", report["errors"][0])
+        # The alias feeds the tree block derivation too: block 0 is refused by the env validation.
+        self.assertIn("FC1_DRAFT_BLOCK must be at least 2", report["errors"][0])
 
     def test_doctor_refuses_a_node_table_the_launch_defaults_leave_without_btree(self):
         # One slot: no AX_BTREE default, and the resolution hook refuses the launch.
