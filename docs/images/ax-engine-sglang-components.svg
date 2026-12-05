@@ -1,148 +1,72 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 1248" width="960" height="1248" role="img">
-  <title>What AX Engine adds to SGLang</title>
-  <desc>Callers use SGLang's HTTP API through an OpenAI-compatible client or SGLang's own client. This edition does not ship a client SDK. SGLang keeps the HTTP server, scheduler, CUDA execution, and stock AR, MTP, and DFlash. AX Engine adds the verify shape: a DFlash tree for one eligible greedy request, a chain when requests are grouped, and a wider QSA ring so Flash Next MTP can check a longer draft.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 737" width="960" height="737" role="img" aria-labelledby="title desc">
+  <title id="title">AX Engine for SGLang components and workflow</title>
+  <desc id="desc">Clients call SGLang&#x27;s HTTP API. SGLang runs scheduling, model loading, execution, and streaming. The AX plugin applies launch defaults and optional route-specific extensions inside SGLang. The dense Qwen tree server picks a tree, batched trees, or chains from the actual batch. Qwen4 35B uses native DFlash2. Flash Next uses SGLang MTP with AX&#x27;s QSA ring fix. In a speculative round the drafter proposes, the target verifies, and SGLang commits and streams output.</desc>
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M 0 1.4 L 8.2 5 L 0 8.6 Z" fill="#8aa0b8"/>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1 L9 5 L1 9 Z" fill="#70869c"/>
     </marker>
+    <style>
+      text { font-family: Helvetica, Arial, sans-serif; }
+      .heading { fill: #142033; font-size: 28px; font-weight: 700; }
+      .subhead { fill: #142033; font-size: 20px; font-weight: 700; }
+      .body { fill: #3d4c5c; font-size: 17px; }
+      .section { fill: #1b3a4b; font-size: 15px; font-weight: 700; letter-spacing: 1.3px; }
+      .edge { fill: none; stroke: #70869c; stroke-width: 2; }
+    </style>
   </defs>
-  <rect width="960" height="1248" fill="#ffffff"/>
+  <rect width="960" height="737" rx="16" fill="#f5f8fc"/>
+  <text class="heading" x="40" y="49">AX Engine for SGLang components and workflow</text>
 
-  <text x="32" y="42" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="26" font-weight="700">AX Engine for SGLang</text>
-  <text x="32" y="68" fill="#5c6b7a" font-family="Helvetica, Arial, sans-serif" font-size="15">What the add-on changes, and one verification step</text>
+  <text class="section" x="40" y="87">COMPONENTS AT LAUNCH</text>
+  <rect x="40" y="101" width="422" height="118" rx="10" fill="#f8f4ef" stroke="#e4d5c4"/>
+  <text class="subhead" x="57" y="129">SGLang server</text>
+  <text class="body" x="57" y="155">HTTP API, scheduler and KV cache.</text>
+  <text class="body" x="57" y="177">Loads models, runs CUDA and streams output.</text>
+  <rect x="498" y="101" width="422" height="118" rx="10" fill="#e8f6ee" stroke="#b7e0c8"/>
+  <text class="subhead" x="515" y="129">AX Engine add-on</text>
+  <text class="body" x="515" y="155">The launcher loads AX into SGLang.</text>
+  <text class="body" x="515" y="177">Launch hooks apply model and GPU defaults.</text>
+  <path class="edge" d="M497 160 H469" marker-end="url(#arrow)"/>
+  <path class="edge" d="M251 219 V248 H480 V270" marker-end="url(#arrow)"/>
+  <rect x="40" y="276" width="880" height="220" rx="14" fill="#e8f6ee" stroke="#b7e0c8"/>
+  <text class="section" x="62" y="306">MODEL ROUTES</text>
+  <rect x="58" y="322" width="268" height="141" rx="10" fill="#ffffff" stroke="#c5d4e4"/>
+  <text class="subhead" x="75" y="350">Dense Qwen tree server</text>
+  <text class="body" x="75" y="376">Tree for eligible single</text>
+  <text class="body" x="75" y="398">requests. Batched trees</text>
+  <text class="body" x="75" y="420">when eligible; chains otherwise.</text>
+  <rect x="346" y="322" width="268" height="141" rx="10" fill="#ffffff" stroke="#c5d4e4"/>
+  <text class="subhead" x="363" y="350">Qwen4-35B-A3B</text>
+  <text class="body" x="363" y="376">Native DFlash2 verifier.</text>
+  <text class="body" x="363" y="398">AX sets compatible KV and</text>
+  <text class="body" x="363" y="420">prefill defaults.</text>
+  <rect x="634" y="322" width="268" height="141" rx="10" fill="#ffffff" stroke="#c5d4e4"/>
+  <text class="subhead" x="651" y="350">Qwen3.8-Flash-Next</text>
+  <text class="body" x="651" y="376">SGLang MTP with the</text>
+  <text class="body" x="651" y="398">AX QSA pending-ring fix.</text>
+  <text class="body" x="62" y="486">Stock AR, MTP and DFlash remain available where SGLang supports them.</text>
 
-  <text x="32" y="108" fill="#1b3a4b" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" letter-spacing="1.4">COMPONENTS</text>
-
-  <rect x="32" y="122" width="896" height="72" rx="12" fill="#f8f4ef" stroke="#e4d5c4"/>
-  <text x="48" y="150" fill="#6b4f3a" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700">Callers</text>
-  <text x="48" y="174" fill="#5e5146" font-family="Helvetica, Arial, sans-serif" font-size="14">OpenAI-compatible clients, or SGLang's own client. No AX client SDK.</text>
-
-  <line x1="480" y1="194" x2="480" y2="222" stroke="#8aa0b8" stroke-width="1.5" marker-end="url(#arrow)"/>
-
-  <rect x="32" y="230" width="896" height="248" rx="14" fill="#f4f7fb" stroke="#d3deea"/>
-  <text x="48" y="258" fill="#1b3a4b" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700">SGLANG</text>
-  <text x="128" y="258" fill="#5c6b7a" font-family="Helvetica, Arial, sans-serif" font-size="13">Unchanged. The add-on does not replace the server.</text>
-
-  <rect x="48" y="276" width="276" height="180" rx="10" fill="#ffffff" stroke="#d5deea"/>
-  <text x="64" y="304" fill="#5c6b7a" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.1">SERVER</text>
-  <text x="64" y="332" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700">HTTP and scheduler</text>
-  <text x="64" y="360" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">Admits requests, builds the</text>
-  <text x="64" y="380" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">batch, and owns the KV cache.</text>
-  <text x="64" y="408" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">Streams the accepted tokens.</text>
-
-  <rect x="342" y="276" width="276" height="180" rx="10" fill="#ffffff" stroke="#d5deea"/>
-  <text x="358" y="304" fill="#5c6b7a" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.1">CUDA</text>
-  <text x="358" y="332" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700">Model execution</text>
-  <text x="358" y="360" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">Loads the target and drafter.</text>
-  <text x="358" y="380" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">Runs CUDA graphs and the</text>
-  <text x="358" y="408" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">attention kernels.</text>
-
-  <rect x="636" y="276" width="276" height="180" rx="10" fill="#ffffff" stroke="#d5deea"/>
-  <text x="652" y="304" fill="#5c6b7a" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.1">STOCK ROUTES</text>
-  <text x="652" y="332" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700">AR, MTP, DFlash</text>
-  <text x="652" y="360" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">Stay available wherever</text>
-  <text x="652" y="380" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">SGLang already supports them.</text>
-  <text x="652" y="408" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">The target still samples.</text>
-
-  <line x1="480" y1="478" x2="480" y2="508" stroke="#8aa0b8" stroke-width="1.5" marker-end="url(#arrow)"/>
-
-  <rect x="32" y="516" width="896" height="268" rx="14" fill="#eef8f2" stroke="#b7e0c8"/>
-  <text x="48" y="544" fill="#1f6b45" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="700">AX ENGINE ADDS</text>
-  <text x="188" y="544" fill="#3d6b52" font-family="Helvetica, Arial, sans-serif" font-size="13">The verify shape. Loaded by ax-engine-sglang serve.</text>
-
-  <rect x="48" y="562" width="276" height="198" rx="10" fill="#ffffff" stroke="#b7e0c8"/>
-  <text x="64" y="590" fill="#1f6b45" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.1">ONE REQUEST</text>
-  <text x="64" y="618" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700">DFlash tree</text>
-  <text x="64" y="646" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">An eligible greedy request</text>
-  <text x="64" y="666" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">verifies a 32-node lattice</text>
-  <text x="64" y="686" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">in one target pass.</text>
-  <text x="64" y="714" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">doctor checks this before</text>
-  <text x="64" y="734" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">any weights load.</text>
-
-  <rect x="342" y="562" width="276" height="198" rx="10" fill="#ffffff" stroke="#b7e0c8"/>
-  <text x="358" y="590" fill="#1f6b45" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.1">GROUPED REQUESTS</text>
-  <text x="358" y="618" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700">DFlash chain</text>
-  <text x="358" y="646" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">A width-8 chain per request.</text>
-  <text x="358" y="666" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">Optional accepted-prefix</text>
-  <text x="358" y="686" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">GDN replay on that chain.</text>
-  <text x="358" y="714" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">AX_BTREE, off by default,</text>
-  <text x="358" y="734" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">gives each request a tree.</text>
-
-  <rect x="636" y="562" width="276" height="198" rx="10" fill="#ffffff" stroke="#b7e0c8"/>
-  <text x="652" y="590" fill="#1f6b45" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="1.1">FLASH NEXT</text>
-  <text x="652" y="618" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="700">Longer MTP window</text>
-  <text x="652" y="646" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">A wider QSA pending ring.</text>
-  <text x="652" y="666" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">MTP can verify more draft</text>
-  <text x="652" y="686" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">tokens without losing keys.</text>
-  <text x="652" y="714" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">This target has no DFlash</text>
-  <text x="652" y="734" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">auxiliary state, so no tree.</text>
-
-  <text x="32" y="816" fill="#5c6b7a" font-family="Helvetica, Arial, sans-serif" font-size="13">The target model still decides every emitted token. Only the accepted prefix advances its cache.</text>
-
-  <text x="32" y="858" fill="#1b3a4b" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" letter-spacing="1.4">ONE VERIFY STEP</text>
-
-  <rect x="32" y="874" width="282" height="156" rx="10" fill="#f4f7fb" stroke="#d3deea"/>
-  <circle cx="54" cy="898" r="12" fill="#1b3a4b"/>
-  <text x="54" y="903" fill="#ffffff" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle">1</text>
-  <text x="74" y="903" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Request</text>
-  <text x="248" y="902" fill="#5c6b7a" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700">SGLANG</text>
-  <text x="48" y="934" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">The client calls SGLang's</text>
-  <text x="48" y="954" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">HTTP API. serve only loads</text>
-  <text x="48" y="974" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">the plugin and forwards flags.</text>
-
-  <line x1="316" y1="952" x2="334" y2="952" stroke="#8aa0b8" stroke-width="1.5" marker-end="url(#arrow)"/>
-
-  <rect x="339" y="874" width="282" height="156" rx="10" fill="#f4f7fb" stroke="#d3deea"/>
-  <circle cx="361" cy="898" r="12" fill="#1b3a4b"/>
-  <text x="361" y="903" fill="#ffffff" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle">2</text>
-  <text x="381" y="903" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Schedule</text>
-  <text x="555" y="902" fill="#5c6b7a" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700">SGLANG</text>
-  <text x="355" y="934" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">SGLang admits the batch</text>
-  <text x="355" y="954" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">and decides which requests</text>
-  <text x="355" y="974" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">run in this step.</text>
-
-  <line x1="623" y1="952" x2="641" y2="952" stroke="#8aa0b8" stroke-width="1.5" marker-end="url(#arrow)"/>
-
-  <rect x="646" y="874" width="282" height="156" rx="10" fill="#eef8f2" stroke="#b7e0c8"/>
-  <circle cx="668" cy="898" r="12" fill="#1f6b45"/>
-  <text x="668" y="903" fill="#ffffff" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle">3</text>
-  <text x="688" y="903" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Select</text>
-  <text x="868" y="902" fill="#1f6b45" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700">AX</text>
-  <text x="662" y="934" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">One eligible request: tree.</text>
-  <text x="662" y="954" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">A group: chain. Flash Next:</text>
-  <text x="662" y="974" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">the longer MTP window.</text>
-
-  <text x="480" y="1056" fill="#8a8178" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle" letter-spacing="1.2">THEN</text>
-
-  <rect x="32" y="1070" width="282" height="148" rx="10" fill="#f4f7fb" stroke="#d3deea"/>
-  <circle cx="54" cy="1094" r="12" fill="#1b3a4b"/>
-  <text x="54" y="1099" fill="#ffffff" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle">4</text>
-  <text x="74" y="1099" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Draft</text>
-  <text x="248" y="1098" fill="#5c6b7a" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700">SGLANG</text>
-  <text x="48" y="1130" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">DFlash2 or the MTP head</text>
-  <text x="48" y="1150" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">proposes the candidates.</text>
-  <text x="48" y="1170" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">Those drafters are stock.</text>
-
-  <line x1="316" y1="1144" x2="334" y2="1144" stroke="#8aa0b8" stroke-width="1.5" marker-end="url(#arrow)"/>
-
-  <rect x="339" y="1070" width="282" height="148" rx="10" fill="#eef8f2" stroke="#b7e0c8"/>
-  <circle cx="361" cy="1094" r="12" fill="#1f6b45"/>
-  <text x="361" y="1099" fill="#ffffff" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle">5</text>
-  <text x="381" y="1099" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Verify</text>
-  <text x="578" y="1098" fill="#1f6b45" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700">AX</text>
-  <text x="355" y="1130" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">One target pass checks them.</text>
-  <text x="355" y="1150" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">Keep the accepted prefix.</text>
-  <text x="355" y="1170" fill="#24543a" font-family="Helvetica, Arial, sans-serif" font-size="13">Drop the rest.</text>
-
-  <line x1="623" y1="1144" x2="641" y2="1144" stroke="#8aa0b8" stroke-width="1.5" marker-end="url(#arrow)"/>
-
-  <rect x="646" y="1070" width="282" height="148" rx="10" fill="#f4f7fb" stroke="#d3deea"/>
-  <circle cx="668" cy="1094" r="12" fill="#1b3a4b"/>
-  <text x="668" y="1099" fill="#ffffff" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" text-anchor="middle">6</text>
-  <text x="688" y="1099" fill="#142033" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="700">Stream</text>
-  <text x="862" y="1098" fill="#5c6b7a" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="700">SGLANG</text>
-  <text x="662" y="1130" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">SGLang emits the tokens</text>
-  <text x="662" y="1150" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">the target accepted.</text>
-  <text x="662" y="1170" fill="#3d4c5c" font-family="Helvetica, Arial, sans-serif" font-size="13">The cache advances on that path.</text>
+  <text class="section" x="40" y="538">ONE SPECULATIVE ROUND</text>
+  <rect x="40" y="553" width="202" height="102" rx="10" fill="#ffffff" stroke="#c5d4e4"/>
+  <text class="subhead" x="57" y="581">1  Schedule</text>
+  <text class="body" x="57" y="607">SGLang forms a batch.</text>
+  <rect x="266" y="553" width="202" height="102" rx="10" fill="#ffffff" stroke="#c5d4e4"/>
+  <text class="subhead" x="283" y="581">2  Draft</text>
+  <text class="body" x="283" y="607">Propose candidates</text>
+  <text class="body" x="283" y="629">on the selected route.</text>
+  <rect x="492" y="553" width="202" height="102" rx="10" fill="#e8f6ee" stroke="#b7e0c8"/>
+  <text class="subhead" x="509" y="581">3  Verify</text>
+  <text class="body" x="509" y="607">The target checks</text>
+  <text class="body" x="509" y="629">the candidates.</text>
+  <rect x="718" y="553" width="202" height="102" rx="10" fill="#e8f1fb" stroke="#c5d4ea"/>
+  <text class="subhead" x="735" y="581">4  Commit and emit</text>
+  <text class="body" x="735" y="607">Advance cache state</text>
+  <text class="body" x="735" y="629">and stream output.</text>
+  <path class="edge" d="M242 604 H260" marker-end="url(#arrow)"/>
+  <path class="edge" d="M468 604 H486" marker-end="url(#arrow)"/>
+  <path class="edge" d="M694 604 H712" marker-end="url(#arrow)"/>
+  <path class="edge" d="M819 655 V682 H141 V661" marker-end="url(#arrow)"/>
+  <rect x="310" y="669" width="340" height="26" rx="6" fill="#f5f8fc"/>
+  <text class="body" x="480" y="687" text-anchor="middle">Continue from the committed context</text>
+  <text class="body" x="40" y="723">Eligible replay launches on SM110 and SM120 enable batched trees by default.</text>
 </svg>

@@ -44,16 +44,15 @@ schema. Serving paths and checkpoints stay specific to each runtime.
 
 ## Components and workflow
 
-![What AX Engine adds to SGLang](docs/images/ax-engine-sglang-components.svg)
+![SGLang owns HTTP, scheduling and CUDA execution. The AX add-on configures model routes. A speculative round schedules, drafts, verifies, and commits output.](docs/images/ax-engine-sglang-components.svg)
 
-Callers use SGLang's HTTP API. An OpenAI-compatible client, or SGLang's own
-client, is the supported caller. This edition does not ship a client SDK.
-`ax-engine-sglang serve` loads the plugin into that server and forwards its
-flags. SGLang keeps the scheduler, CUDA execution, and the stock
-autoregressive, MTP, and DFlash routes. The plugin adds the verify shape:
-a DFlash tree for one eligible greedy request, a chain when requests are
-grouped, and a wider QSA ring so Flash Next MTP can check a longer draft.
-The target model still decides every emitted token.
+OpenAI-compatible clients and SGLang's client use the SGLang HTTP API.
+The `ax-engine-sglang serve` command loads the plugin before SGLang resolves
+its launch settings. SGLang owns scheduling,
+model execution and streaming. AX supplies launch defaults and
+route-specific extensions for dense Qwen trees, native Qwen4 DFlash2,
+and Flash Next MTP. On a dense tree launch, each round selects a tree,
+batched trees, or chains according to the batch and configuration.
 [How it works](docs/design.md)
 
 ## Quick start
@@ -102,8 +101,8 @@ SGLang supports them. The add-on adds these routes.
 | Model | Measured precision | Add-on route |
 |---|---|---|
 | Qwen3.5-9B | BF16 | DFlash v1 tree on an eligible request |
-| Qwen3.8-27B dense | BF16 and NVFP4 | DFlash2 tree for one eligible request, and chain verification when requests are grouped. Accepted-prefix GDN replay is an experimental chain option; on SM100, SM110 and SM120 the tree server's chain rounds use it by default. `AX_BTREE` gives each request in a batch of 2–8 its own tree in one target pass; it is on by default on SM110 and SM120 |
-| Qwen4-35B-A3B | NVFP4 | Native DFlash2 with the RadixArk BF16 drafter and an eight-token verification block. AX selects BF16 draft KV before SGLang resolves the target KV format. [Launch instructions](ax-engine-sglang/README.md#qwen4-35b-a3b-with-dflash2) |
+| Qwen3.8-27B dense | BF16 and NVFP4 | DFlash2 tree for one eligible request, with batched trees or chains for grouped requests. Eligible SM110 and SM120 tree launches with GDN replay enable batched trees by default. On SM100, SM110 and SM120, supported tree launches use accepted-prefix replay for chain rounds |
+| Qwen4-35B-A3B | NVFP4 | Native DFlash2 with the RadixArk BF16 drafter. AX derives BF16 draft KV and defaults to a four-token block on eligible single-GPU SM120 launches with four or eight slots when width is unset. [Launch instructions](ax-engine-sglang/README.md#qwen4-35b-a3b-with-dflash2) |
 | Qwen3.8-Flash-Next (Qwen4-Exp) | BF16 and NVFP4 | SGLang MTP plus a QSA pending-ring fix. This target does not expose the auxiliary states DFlash2 reads, so the tree is unavailable. BF16 needs two GPUs |
 
 A route is faster when the tokens accepted per target pass save more time
@@ -112,17 +111,17 @@ than drafting and verification add.
 
 ## How a round is chosen
 
-On the dense Qwen tree server every decode round is a tree, a set of
-batched trees or a chain. Fixed rules pick the shape and one launch setting
-picks the tree size. The other rows are optional and off by default. Two
-of them decide from what the server measures: one for the size of batched
-trees and one for chain widths. They cannot run together.
+On the dense Qwen tree server, launch settings define the available
+verification shapes. Each decode round selects a tree, batched trees, or
+chains. Eligible SM110 and SM120 launches derive batched-tree defaults.
+The adaptive tree-size and chain-width policies are opt-in and cannot run
+together.
 
 | Decision | Set by | Status |
 |---|---|---|
-| Shape of the round | Fixed rules. One eligible greedy request gets a tree. With `AX_BTREE=K`, a batch of 2 to K greedy requests gets one tree per request in one target pass. Every other batch gets a chain round | launch default; `AX_BTREE` is on by default on SM110 and SM120 |
+| Shape of the round | Fixed rules. One eligible greedy request gets a tree. With `AX_BTREE=K`, a batch of 2 to K greedy requests gets one tree per request in one target pass. Every other batch gets a chain round | launch default; eligible SM110 and SM120 tree launches with GDN replay enable `AX_BTREE` |
 | Tree size | `FC1_TREE_N`: 16, 32 or 64 nodes, one value for the whole launch | launch default of 32, the size in the serving tables. 16 and 64 are supported and were measured; 32 stayed the default |
-| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | experimental, since 0.6.6. Off by default except on Jetson Thor: since 0.7.0 the Qwen3.8-27B NVFP4 tree server with five or more slots starts with `2:32,5:16`, and `AX_BTREE_NODES_BY_BATCH=0` keeps 32 nodes. Measured on Jetson Thor only |
+| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | eligible Qwen3.8-27B NVFP4 launches use `2:32,5:16` on SM110 or `2:32,4:16` on SM120. `AX_BTREE_NODES_BY_BATCH=0` keeps the configured fixed size. See the [eligibility rules](ax-engine-sglang/README.md#launch-defaults) |
 | Tree size from measurements | `AX_BTREE_NODES_BY_BATCH=adaptive`: each batch-size group (2, 3 to 4, 5 to 8 requests) runs its batched trees at 16 or 32 nodes, whichever commits more tokens per second. A 32-node round also counts what a 16-node tree would have committed, and short probes time the other size. The one-request tree keeps `FC1_TREE_N` | experimental, off by default, since 0.6.7. Measured on Jetson Thor only, eight slots, two hosts: +6.5% and +6.4% mean request time at eight clients (the table `2:32,5:16`: +7.3% to +8.3%), +2.1% and +1.8% at four, −0.5% and −1.7% at two, where it keeps 32 nodes and pays for measuring |
 | Chain width by batch size | `AX_CHAIN_WIDTH_BY_BATCH`: a static table of `requests:width` entries | experimental, off by default. Measured on RTX PRO 6000 |
 | Chain width from measurements | `AX_POLICY_MODE=adaptive`: chooses each chain round's width from the accepted tokens and round time it measures, per batch-size group. It does not choose the tree size, and it cannot run with GDN replay, which the tree servers on SM100, SM110 and SM120 use by default | experimental, off by default |
