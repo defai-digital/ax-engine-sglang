@@ -54,6 +54,8 @@ linear n-gram proposals. The timed vLLM configuration used MTP3.
 
 ## Measurements
 
+![Historical RTX 5090 Qwen4 throughput at one, two and four concurrent clients across two launches.](../../docs/figures/rtx-5090-qwen4-35b-throughput.svg)
+
 The two numbers in each pass column follow chronological order within
 that concurrency. TTFT measures the time until the first streamed token.
 With 24 observations, the nearest-rank p95 is the second-slowest request.

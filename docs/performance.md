@@ -652,6 +652,10 @@ stress with cancellations completed with 0 errors.
 
 ## Qwen4-35B-A3B NVFP4 across engines
 
+These runs used earlier AX revisions and configurations. The
+[RTX 5090 launch-safeguard retest](#qwen4-dflash2-launch-safeguard-retest)
+compares the newer launch defaults with the matched stock SGLang route.
+
 Each throughput cell lists the first launch and the restart in that order.
 AX change is `100 × (AX tok/s ÷ stock tok/s − 1)`, calculated separately
 for each launch. Each timed pass served 24 short prompts with 128 greedy
@@ -772,9 +776,34 @@ that selector repeated 7/24 within one launch.
 
 ## GeForce RTX 5090 · Qwen4-35B-A3B NVFP4
 
+### Qwen4 DFlash2 launch-safeguard retest
+
+On one 32 GB RTX 5090, stock SGLang and AX `5419293` ran two fresh launches
+each in ABBA order. Both resolved DFlash2 width four, BF16 target and draft
+KV, and breakable prefill token buckets `32, 64, 128, 256`. The benchmark used
+four server slots, a 1,792-token context cap, no radix cache and native QSA.
+Each launch and concurrency has two 24-prompt passes with 128 output tokens
+per request. Table cells list the first and restart pairs of launch medians.
+
+| Clients | Stock SGLang DFlash2 (tok/s) | ax-engine-sglang (tok/s) | AX vs. stock |
+|---:|---:|---:|---:|
+| 1 | 244.2 / 256.5 | 259.8 / 238.6 | +6.4% / −7.0% |
+| 2 | 402.4 / 428.5 | 421.1 / 390.0 | +4.6% / −9.0% |
+| 4 | 675.3 / 672.1 | 675.4 / 647.3 | ≈0% / −3.7% |
+
+![RTX 5090 Qwen4 throughput at one, two and four clients, with stock SGLang first and AX last in each pair.](figures/rtx-5090-qwen4-launch-safeguards.svg)
+
+At four clients, AX tied stock in the first pair (675.4 vs. 675.3 tok/s)
+and trailed by 3.7% after restart (647.3 vs. 672.1 tok/s). The one- and
+two-client rankings reversed. This retest found no repeatable throughput
+gain and did not verify exact greedy output parity. vLLM and TensorRT-LLM
+were not rerun.
+
+[Per-pass timings, output checks, and reproduction](../results/qwen4_rtx5090_launch_safeguards/REPORT.md)
+
 ### Qwen4 DFlash2 launch defaults on two SM120 GPUs
 
-Each cell shows two fresh-server passes in launch order. Stock and AX used the same target, external draft, width four, BF16 KV and four prefill graph buckets. AX defaults leave the short-context QSA optimization off. Each pass measured 24 short prompts with 128 output tokens each. The RTX 5090 used four server slots and the RTX PRO 6000 used eight.
+This earlier comparison used AX `20e8c60`. Each cell shows two fresh-server passes in launch order. Stock and AX used the same target, external draft, width four, BF16 KV and four prefill graph buckets. AX defaults leave the short-context QSA optimization off. Each pass measured 24 short prompts with 128 output tokens each. The RTX 5090 used four server slots and the RTX PRO 6000 used eight.
 
 | GPU | Clients | Stock DFlash2 (tok/s) | AX defaults (tok/s) | AX with short QSA requested (tok/s) |
 |---|---:|---:|---:|---:|

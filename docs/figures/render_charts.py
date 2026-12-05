@@ -225,6 +225,24 @@ def qwen4_rtx_5090():
     )
 
 
+def qwen4_rtx_5090_launch_safeguards():
+    categories = ["1 client", "2 clients", "4 clients"]
+    bar_chart(
+        OUT / "rtx-5090-qwen4-launch-safeguards.svg",
+        title="RTX 5090 · Qwen4-35B-A3B NVFP4",
+        subtitle="DFlash2 width 4 · four slots · 24 prompts per pass · 128 output tokens per request",
+        series=[("Stock SGLang DFlash2", SGLANG), ("ax-engine-sglang", AX)],
+        panels=[
+            {"title": "First pair", "categories": categories, "values": [[244.2, 402.4, 675.3], [259.8, 421.1, 675.4]]},
+            {"title": "Restart pair", "categories": categories, "values": [[256.5, 428.5, 672.1], [238.6, 390.0, 647.3]]},
+        ],
+        xlabel="End-to-end output tokens per second",
+        legend_columns=2,
+        note="Each bar is the median of two passes. The stock and AX servers were launched in ABBA order.",
+        description="RTX 5090 Qwen4 throughput at one, two and four clients, with stock SGLang first and AX last in each pair.",
+    )
+
+
 def qwen4_rtx_5090_prefill():
     path = OUT / "rtx-5090-qwen4-prefill-retest.svg"
     categories = ["Short · 1 client", "Short · 2 clients", "Short · 4 clients", "Longer · 4 clients"]
@@ -328,6 +346,7 @@ def main():
     qwen4_35b_streaming_throughput()
     qwen4_short_context()
     qwen4_rtx_5090()
+    qwen4_rtx_5090_launch_safeguards()
     qwen4_rtx_5090_prefill()
     qwen4_cross_engine()
     qwen4_sm120_defaults()

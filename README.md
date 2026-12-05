@@ -237,6 +237,10 @@ corpus, the TensorRT-LLM comparison, and the kernel ablations are in
 
 ### Qwen4-35B-A3B NVFP4 across engines
 
+These are earlier measurements with different AX revisions and configurations.
+See the [current RTX 5090 retest](#qwen4-dflash2-launch-safeguard-retest) for the
+matched comparison with stock SGLang.
+
 With four concurrent clients on the RTX 5090 and eight on the RTX PRO 6000,
 AX DFlash2 led matched stock SGLang on the first launch of each GPU. Stock
 SGLang led after both restarts. Earlier AX configurations outperformed stock
@@ -629,75 +633,32 @@ outputs were identical on 24 of 24 prompts, and the server used 0.7 GB more.
 
 ### RTX 5090
 
-#### Qwen4 DFlash2 launch defaults on two SM120 GPUs
+#### Qwen4 DFlash2 launch-safeguard retest
 
-Each cell shows two fresh-server passes in launch order. Stock and AX used the same target, external draft, width four, BF16 KV and four prefill graph buckets. AX defaults leave the short-context QSA optimization off. Each pass measured 24 short prompts with 128 output tokens each. The RTX 5090 used four server slots and the RTX PRO 6000 used eight.
+One 32 GB RTX 5090 served Qwen4-35B-A3B NVFP4 with four request slots.
+Stock SGLang and AX (`5419293`) used the same DFlash2 draft, width four,
+BF16 KV and breakable prefill buckets. AX ran with native QSA. Throughput
+cells give the first pair and restart pair. Each rate is the median of
+two passes for that client count and server launch.
 
-| GPU | Clients | Stock DFlash2 (tok/s) | AX defaults (tok/s) | AX with short QSA requested (tok/s) |
-|---|---:|---:|---:|---:|
-| RTX 5090 | 1 | 253.5 / 260.0 | 257.2 / 253.8 | 268.8 / 240.2 |
-| RTX 5090 | 2 | 425.6 / 423.3 | 431.7 / 427.2 | 437.6 / 388.9 |
-| RTX 5090 | 4 | 633.4 / 671.1 | 678.3 / 655.4 | 716.4 / 634.4 |
-| RTX PRO 6000 | 1 | 211.3 / 232.2 | 216.4 / 233.7 | 224.0 / 230.5 |
-| RTX PRO 6000 | 2 | 386.0 / 344.2 | 375.4 / 382.0 | 373.3 / 379.1 |
-| RTX PRO 6000 | 4 | 594.4 / 585.0 | 621.8 / 543.7 | 523.8 / 554.6 |
-| RTX PRO 6000 | 8 | 906.5 / 892.3 | 936.0 / 834.4 | 936.8 / 847.3 |
+| Clients | Stock SGLang DFlash2 (tok/s) | ax-engine-sglang (tok/s) | AX vs. stock |
+|---:|---:|---:|---:|
+| 1 | 244.2 / 256.5 | 259.8 / 238.6 | +6.4% / −7.0% |
+| 2 | 402.4 / 428.5 | 421.1 / 390.0 | +4.6% / −9.0% |
+| 4 | 675.3 / 672.1 | 675.4 / 647.3 | ≈0% / −3.7% |
 
-![Qwen4 DFlash2 throughput on the RTX 5090 and RTX PRO 6000. Markers show mean throughput and whiskers span the first launch and restart.](docs/figures/sm120-qwen4-dflash2-defaults.svg)
+![RTX 5090 Qwen4 throughput at one, two and four clients, with stock SGLang first and AX last in each pair.](docs/figures/rtx-5090-qwen4-launch-safeguards.svg)
 
-At four clients on the 5090, the short-QSA path put AX 13.1% above stock on
-the first launch and 5.5% below on restart. The PRO 6000's 2,048-token
-context plus speculative lookahead and padding exceeded the shortcut's
-physical table limit. Both AX rows on that GPU used native QSA. Their
-differences reflect variation between launches. [Per-pass latency, configuration and output comparisons](results/sm120_qwen4_launch_defaults/REPORT.md)
+At four clients, AX tied stock in the first pair (675.4 vs. 675.3 tok/s)
+and trailed by 3.7% after restart (647.3 vs. 672.1 tok/s). The one- and
+two-client rankings reversed. This retest found no repeatable throughput
+gain and did not verify exact greedy output parity. vLLM and TensorRT-LLM
+were not rerun.
 
-#### Qwen4-35B-A3B NVFP4 with four request slots
-
-One 32 GB RTX 5090 served 24 fixed prompts with 128 generated tokens each.
-Cells give the median end-to-end output tokens/s for the first launch and
-restart. Both SGLang routes used the same external DFlash2 draft at width
-four, with PLE embeddings in host memory. vLLM used native MTP3.
-
-![RTX 5090 Qwen4 throughput at one, two and four concurrent clients across two launches.](docs/figures/rtx-5090-qwen4-35b-throughput.svg)
-
-| Engine | 1 client (tok/s) | 2 clients (tok/s) | 4 clients (tok/s) |
-|---|---:|---:|---:|
-| Stock SGLang DFlash2 | 250.9 / 240.0 | 424.6 / 389.3 | 662.0 / 634.2 |
-| Stock vLLM MTP3 | 234.6 / 236.6 | 376.4 / 384.3 | 595.0 / 604.7 |
-| AX 0.8.0 DFlash2, short QSA | 250.5 / 237.2 | 423.0 / 414.9 | 676.7 / 661.5 |
-| Stock TensorRT-LLM 1.4.0rc5, model load failed | — | — | — |
-
-At four clients, AX delivered 2.2% and 4.3% higher median throughput than
-stock SGLang across the two launches. Its p95 time to first token was also
-higher (102.8 / 106.8 ms vs 85.4 / 90.3 ms, median of the two pass p95s).
-Both DFlash2 routes reproduced the complete 128-token output on 0/24 prompts
-in repeated passes at each concurrency. TensorRT-LLM stopped during model loading with `KeyError: 'qwen4_moe'`.
-[Pass timings, first-token latency, token comparisons and reproduction](results/qwen4_rtx_5090/REPORT.md) ·
-[Follow-up on prefill and first-token latency](results/qwen4_rtx_5090_prefill/REPORT.md)
-
-##### AX 0.8.1 prefill retest
-
-With `AX_QSA_SHORT_CONTEXT=1`, AX 0.8.1 constructs the Qwen4 prefill
-indices in one GPU kernel for up to 256 query rows per forward. Larger
-batches use the previous expansion. This comparison used the final
-0.8.1 code in the 0.8.0 wheel and an earlier 0.8.0 restart on the same
-32 GB card, with four request slots. Each cell summarizes two passes
-from one launch per version. TTFT is client time to first token.
-
-| Inputs (tokens) | Clients | 0.8.0 output tok/s | 0.8.1 output tok/s | 0.8.0 p95 TTFT (ms) | 0.8.1 p95 TTFT (ms) |
-|---|---:|---:|---:|---:|---:|
-| 19–21 | 1 | 251.5 | 264.1 | 48.0 | 42.9 |
-| 19–21 | 2 | 428.1 | 428.9 | 77.3 | 67.9 |
-| 19–21 | 4 | 680.0 | 702.9 | 82.1 | 72.3 |
-| 256–1,536 | 4 | 214.6 | 218.8 | 223.1 | 200.3 |
-
-![RTX 5090 output throughput and p95 time to first token for AX 0.8.0 and the 0.8.1 prefill implementation.](docs/figures/rtx-5090-qwen4-prefill-retest.svg)
-
-Short prompts generated 128 tokens and longer prompts generated 16.
-At four clients, short-prompt throughput rose 3.4% and p95 TTFT fell
-from 82.1 to 72.3 ms. Across versions, 0/144 short completions matched
-all token IDs. Launch-to-launch variation limits the speed comparison.
-[Workload, pass order and index validation](results/qwen4_rtx_5090_prefill/REPORT.md#final-dispatch-retest)
+[Retest setup, timings and output checks](results/qwen4_rtx5090_launch_safeguards/REPORT.md) ·
+[Earlier SM120 defaults study](results/sm120_qwen4_launch_defaults/REPORT.md) ·
+[Earlier vLLM and TensorRT-LLM comparison](results/qwen4_rtx_5090/REPORT.md) ·
+[AX 0.8.1 short-QSA prefill retest](docs/performance.md#ax-081-prefill-retest)
 
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
