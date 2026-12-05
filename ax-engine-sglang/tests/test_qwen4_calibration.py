@@ -34,7 +34,7 @@ def make_pair(root, second_rate, manifest_change=None, route="ax-defaults"):
         lane.mkdir(parents=True)
         write(lane / "launch.json", dict(argv=["launcher", launch_route], concurrency=schedule,
               environment=dict(AX_QSA_SHORT_CONTEXT="0", QWEN4_BENCH_PROFILE="rtx5090",
-                               TARGET="/target", DRAFT="/draft")))
+                               TARGET="/target", DRAFT="/draft", CUDA_VISIBLE_DEVICES="GPU-test")))
         write(lane / "resolved.json", resolve_server(server_info(BASELINE, 4, 1792), BASELINE,
                                                      4, 1792, Path("/target"), Path("/draft")))
         requests = receipt(schedule, rate)
@@ -97,3 +97,17 @@ class Qwen4CalibrationTests(unittest.TestCase):
                 summarize([a])
             with self.assertRaisesRegex(ValueError, "GPU name does not match"):
                 summarize([b])
+
+    def test_rejects_launch_gpu_that_does_not_match_the_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            pair = Path(temp) / "pair"
+            make_pair(pair, 600)
+            file = pair / "calibration" / "candidate" / "launch.json"
+            original = json.loads(file.read_text())
+            for gpu in ("GPU-other", None):
+                with self.subTest(gpu=gpu):
+                    launch = deepcopy(original)
+                    launch["environment"]["CUDA_VISIBLE_DEVICES"] = gpu
+                    write(file, launch)
+                    with self.assertRaisesRegex(ValueError, "launch GPU UUID does not match"):
+                        summarize([pair])

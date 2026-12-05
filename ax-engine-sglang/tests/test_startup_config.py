@@ -146,6 +146,39 @@ class StartupConfigTests(unittest.TestCase):
                                    hooks_available=True)
         self.assertIsNone(server_args_error(config, args))
 
+    def test_doctor_reports_invalid_native_dflash_width_flags(self):
+        from ax_engine_sglang.doctor import diagnose, parse
+
+        command = ["target", "--speculative-algorithm", "DFLASH", "--speculative-draft-model-path", "draft"]
+        def load(path, filename, _revision):
+            if filename == "config.json":
+                return {"architectures": ["DFlash2DraftModel"], "block_size": 8} if path == "draft" else {}
+
+        for flags, expected in (
+            (["--speculative-num-draft-tokens", "8", "--speculative-dflash-block-size", "4"], "must match"),
+            (["--speculative-dflash-block-size", "0"], "must be positive"),
+            (["--speculative-num-draft-tokens", "4", "--speculative-dflash-block-size", "4"], None),
+        ):
+            with self.subTest(flags=flags):
+                report = diagnose(parse(command + flags), {}, load=load, capability=(12, 0), sglang="0.5.23")
+                if expected:
+                    self.assertEqual(report["status"], "unsupported")
+                    self.assertTrue(any(expected in error for error in report["errors"]), report["errors"])
+                else:
+                    self.assertEqual(report["errors"], [])
+
+    def test_doctor_graph_lists_keep_the_last_flag_regardless_of_syntax(self):
+        from ax_engine_sglang.doctor import parse
+
+        for phase in ("prefill", "decode"):
+            flag = f"--cuda-graph-bs-{phase}"
+            separate, attached = [flag, "1", "2", "4"], [flag + "=2"]
+            for flags, expected in ((separate + attached, [2]), (attached + separate, [1, 2, 4])):
+                with self.subTest(flags=flags):
+                    options = parse(["target", *flags])
+                    self.assertEqual(getattr(options, f"cuda_graph_bs_{phase}"), expected)
+                    self.assertEqual(options.unchecked, [])
+
     def test_doctor_checks_legacy_capacity_with_checkpoint_or_dflash_block_flag(self):
         from ax_engine_sglang.doctor import diagnose, parse
 

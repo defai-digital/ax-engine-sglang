@@ -63,6 +63,12 @@ class QualificationTests(unittest.TestCase):
 
 
 class VerifiedProfileTests(unittest.TestCase):
+    def test_verified_accepts_the_explicit_dflash_width_alias(self):
+        result = plan(chain_args(speculative_num_draft_tokens=None, speculative_dflash_block_size=8),
+                      CHAIN, QWEN38_27B_NVFP4, DFLASH2, capability=RTX)
+        self.assertEqual(result.env["FC1_DRAFT_BLOCK"][0], "8")
+        self.assertEqual(result.env["AX_NVFP4_VERIFY_PARITY"][0], "1")
+
     def test_verified_turns_on_the_parity_path_on_a_measured_gpu(self):
         result = plan(chain_args(), CHAIN, QWEN38_27B_NVFP4, DFLASH2, capability=RTX)
         self.assertEqual(result.env["AX_NVFP4_VERIFY_PARITY"], ("1", "AX_QUALITY_PROFILE=verified"))
@@ -357,11 +363,11 @@ class DoctorTests(unittest.TestCase):
     CHAIN_ARGV = TREE_ARGV[:-1] + ["8"]
 
     def test_doctor_passes_explicit_dflash_width_to_tree_validation(self):
-        argv = self.TREE_ARGV[:-2] + ["--speculative-dflash-block-size", "0"]
+        argv = self.TREE_ARGV[:-2] + ["--speculative-dflash-block-size", "1"]
         environ = {"FC1_TREE64": "0", "AX_CHAIN_WIDTH_BY_BATCH": "1:8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
         report = self.report(argv, environ)
         self.assertEqual(report["status"], "unsupported", report)
-        # The alias feeds the tree block derivation too: block 0 is refused by the env validation.
+        # Width one passes the native positive-width check but not the tree's minimum of two.
         self.assertIn("FC1_DRAFT_BLOCK must be at least 2", report["errors"][0])
 
     def test_doctor_refuses_a_node_table_the_launch_defaults_leave_without_btree(self):

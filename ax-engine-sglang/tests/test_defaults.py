@@ -163,6 +163,7 @@ class TreeDefaultsTests(unittest.TestCase):
         self.assertNotIn("min_free_slots_delay", disabled.args)
         for checkpoint in (
             {"dflash_config": {"block_size": 8.0}},
+            {"block_size": 8, "dflash_config": {"block_size": 4}},
             {"dflash_config": None, "block_size": "8"},
             {"dflash_config": "invalid", "block_size": 8},
         ):
@@ -175,7 +176,6 @@ class TreeDefaultsTests(unittest.TestCase):
             ({"tp_size": 2}, QWEN4_35B, DFLASH2, (12, 0)),
             ({"dp_size": 2}, QWEN4_35B, DFLASH2, (12, 0)),
             ({"speculative_dflash_block_size": 6}, QWEN4_35B, DFLASH2, (12, 0)),
-            ({}, QWEN4_35B, {**DFLASH2, "block_size": 8, "dflash_config": {"block_size": 4}}, (12, 0)),
             ({}, QWEN4_35B, {**DFLASH2, "dflash_config": {"block_size": "invalid"}}, (12, 0)),
             ({}, QWEN4_35B, DFLASH2, (12, 1)),
             ({}, QWEN4_35B, DFLASH, (12, 0)),
@@ -250,6 +250,20 @@ class TreeDefaultsTests(unittest.TestCase):
                              cuda_graph_bs_prefill=[64]), {}, QWEN4_35B, DFLASH2, capability=(12, 0))
         self.assertNotIn("cuda_graph_bs_prefill", explicit.args)   # the user's own buckets win
 
+    def test_qwen4_width_four_drafter_gets_same_admission_as_width_flag(self):
+        for block, defaulted in ((4, True), ("4", True), (4.0, True), (6, False)):
+            with self.subTest(block=block):
+                launch = args("DFLASH", max_running_requests=8, speculative_num_draft_tokens=None)
+                draft = {**DFLASH2, "dflash_config": {"block_size": block}}
+                result = plan(launch, {}, QWEN4_35B, draft, capability=(12, 0))
+                self.assertNotIn("speculative_dflash_block_size", result.args)
+                self.assertEqual("min_free_slots_delay" in result.args, defaulted)
+                if defaulted:
+                    self.assertEqual(result.args["min_free_slots_delay"][0], 1)
+                launch.min_free_slots_delay = 2
+                self.assertNotIn("min_free_slots_delay",
+                                 plan(launch, {}, QWEN4_35B, draft, capability=(12, 0)).args)
+
     def test_qwen4_dflash_preserves_explicit_bf16_and_rejects_fp4_target(self):
         for dtype in ("bf16", "bfloat16"):
             result = plan(args("DFLASH", speculative_draft_kv_cache_dtype=dtype), {}, QWEN4_35B, DFLASH2)
@@ -279,6 +293,14 @@ class TreeDefaultsTests(unittest.TestCase):
         result = plan(args(), {}, QWEN38_27B, DFLASH2)
         self.assertTrue(any("drafter config lists block_size 8" in n for n in result.notes))
 
+    def test_tree_uses_top_level_draft_block_and_prefers_nested_block(self):
+        for overrides, expected in (({}, "8"), ({"dflash_config": {"block_size": 16}}, "16"),
+                                    ({"dflash_config": {}}, "8")):
+            with self.subTest(overrides=overrides):
+                draft = {"architectures": ["DFlash2DraftModel"], "block_size": 8, **overrides}
+                launch = args(speculative_num_draft_tokens=None)
+                self.assertEqual(env_of(plan(launch, {}, QWEN38_27B, draft))["FC1_DRAFT_BLOCK"], expected)
+
     def test_missing_draft_block_stops_launch(self):
         bare = {"architectures": ["DFlash2DraftModel"]}   # no dflash_config.block_size
         with self.assertRaisesRegex(LaunchConfigError, "no draft block length"):
@@ -286,8 +308,29 @@ class TreeDefaultsTests(unittest.TestCase):
         explicit = plan(args(speculative_num_draft_tokens=None), {"FC1_DRAFT_BLOCK": "16"}, QWEN38_27B, bare)
         self.assertNotIn("FC1_DRAFT_BLOCK", env_of(explicit))
 
+    def test_invalid_drafter_block_does_not_crash_tree_planning(self):
+        draft = {**DFLASH2, "dflash_config": {"block_size": "invalid"}}
+        with self.assertRaisesRegex(LaunchConfigError, "no draft block length"):
+            plan(args(speculative_num_draft_tokens=None), {}, QWEN38_27B, draft)
+        result = plan(args(speculative_dflash_block_size=8, speculative_num_draft_tokens=None), {}, QWEN38_27B, draft)
+        self.assertEqual(env_of(result)["FC1_DRAFT_BLOCK"], "8")
+
 
 class StockRouteDefaultsTests(unittest.TestCase):
+    def test_replay_accepts_both_dflash_width_flags(self):
+        for algorithm, env in (("DFLASH", {"AX_GDN_CHAIN_REPLAY": "1"}),
+                               ("FC1_DFLASH_TREE", {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8",
+                                                    "AX_CHAIN_GRAPH_WIDTHS": "8"})):
+            with self.subTest(algorithm=algorithm):
+                launch = dict(max_running_requests=8, disable_radix_cache=True)
+                canonical = plan(args(algorithm, speculative_num_draft_tokens=8, **launch),
+                                 env, QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0))
+                aliased = plan(args(algorithm, speculative_num_draft_tokens=None,
+                                    speculative_dflash_block_size=8, **launch),
+                               env, QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0))
+                self.assertTrue(aliased.args["enable_linear_replayssm_spec"][0])
+                self.assertEqual(env_of(aliased), env_of(canonical))
+
     def test_gdn_chain_replay_resolves_with_auto_defaults_disabled(self):
         launch = args("DFLASH", speculative_num_draft_tokens=8, disable_radix_cache=True,
                       model_path="target", speculative_draft_model_path="draft")

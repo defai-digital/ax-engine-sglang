@@ -16,7 +16,7 @@ from . import __version__
 from .compat import TESTED_SGLANG
 from .config import server_args_error, startup_config, unresolved_table_error
 from .tendem import PAIRING_SCHEMA
-from .defaults import (LaunchConfigError, Plan, _plan_gdn_chain_replay, cuda_device_name, device_capability,
+from .defaults import (TREE_ALGORITHM, LaunchConfigError, Plan, _plan_gdn_chain_replay, cuda_device_name, device_capability,
                        dflash_block_size, drafter_kind, gdn_shape, is_nvfp4, is_qwen4, is_qwen4_exp, plan, read_json,
                        route_of)
 from .qualification import lookup, target_key
@@ -143,15 +143,32 @@ def parse(argv):
     """The model comes first, as with `serve`; a value after an unknown flag is not taken for it."""
     argv = list(argv)
     model = argv.pop(0) if argv and not argv[0].startswith("-") else None
-    lists = {}
-    for flag, field, kind, _ in SERVER_FLAGS:
-        while isinstance(kind, list) and flag in argv:   # the flag and the integers that follow it
-            start = end = argv.index(flag)
-            while end + 1 < len(argv) and argv[end + 1].isdecimal():
-                end += 1
-            lists[field] = [kind[0](value) for value in argv[start + 1:end + 1]]
-            del argv[start:end + 1]
-    options, unchecked = parser().parse_known_args(argv)
+    list_flags = {flag: field for flag, field, kind, _ in SERVER_FLAGS if isinstance(kind, list)}
+    lists, remaining = {}, []
+    arg_parser = parser()
+    i = 0
+    while i < len(argv):
+        token = argv[i]
+        if token == "--":
+            remaining.extend(argv[i:])
+            break
+        flag, equals, attached = token.partition("=")
+        i += 1
+        if flag not in list_flags:
+            remaining.append(token)
+            continue
+        if equals:
+            try:
+                sizes = [int(attached)]
+            except ValueError:
+                arg_parser.error(f"{flag}: expected an integer, got {attached!r}")
+        else:
+            sizes = []
+            while i < len(argv) and argv[i].isdecimal():
+                sizes.append(int(argv[i]))
+                i += 1
+        lists[list_flags[flag]] = sizes
+    options, unchecked = arg_parser.parse_known_args(remaining)
     for field, values in lists.items():
         setattr(options, field, values)
     options.model_path = options.model_path or model
@@ -182,6 +199,13 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         errors.append("no target model: pass the model directory or repository of the launch")
     elif target is None:
         warnings.append(f"could not read config.json of {model}")
+    if algorithm in ("DFLASH", TREE_ALGORITHM):
+        block, tokens = args.speculative_dflash_block_size, args.speculative_num_draft_tokens
+        if block is not None:
+            if block <= 0:
+                errors.append("DFLASH --speculative-dflash-block-size must be positive")
+            elif tokens is not None and tokens != block:
+                errors.append("DFLASH --speculative-num-draft-tokens and --speculative-dflash-block-size must match")
     if algorithm == "DFLASH" and is_qwen4(target or {}):
         warnings.append("Qwen4 DFlash2 needs the Qwen4 day-0 runtime or a later SGLang build with Qwen4 DFlash capture")
     # SGLang 0.5.22 has no resolution hooks: the launcher derives nothing and settings must be explicit.

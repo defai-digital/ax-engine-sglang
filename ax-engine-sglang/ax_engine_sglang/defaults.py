@@ -170,8 +170,8 @@ def _plan_qwen4_width(result: Plan, args, target: Mapping | None, target_quant: 
     benchmarks/sglang/run_qwen4_5090.sh).
 
     Explicit width flags win, and a drafter whose config declares another block size keeps it.
-    Returns four when selected here, an explicit width of four or eight, or None. The result gates
-    the measured admission default.
+    Returns the effective width if it is four or eight, or None. The result gates the measured
+    admission default regardless of whether the width comes from a flag or the checkpoint.
 
     The bounded prefill buckets are a stability fix, not a width-four tuning knob: every launch that
     reaches the width check gets them unless its prefill graphs are explicitly configured, including
@@ -183,16 +183,14 @@ def _plan_qwen4_width(result: Plan, args, target: Mapping | None, target_quant: 
         return None
     width = dflash_block_size(args, drafter)
     resolved = width if width in (4, 8) else None
-    if (getattr(args, "speculative_num_draft_tokens", None) is None
+    if (width == 8 and getattr(args, "max_running_requests", None) in (4, 8)
+            and getattr(args, "speculative_num_draft_tokens", None) is None
             and getattr(args, "speculative_dflash_block_size", None) is None):
-        if width == 8 and getattr(args, "max_running_requests", None) in (4, 8):
-            result.args["speculative_dflash_block_size"] = (
-                4, "Qwen4 DFlash2 on SM120: width four measured 242.4 / 1,001.4 output tok/s at one and eight "
-                   "clients against 241.5 / 825.3 at width eight "
-                   "(--speculative-dflash-block-size 8 keeps the drafter width)")
-            resolved = 4
-        else:
-            resolved = None
+        result.args["speculative_dflash_block_size"] = (
+            4, "Qwen4 DFlash2 on SM120: width four measured 242.4 / 1,001.4 output tok/s at one and eight "
+               "clients against 241.5 / 825.3 at width eight "
+               "(--speculative-dflash-block-size 8 keeps the drafter width)")
+        resolved = 4
     graph = getattr(args, "cuda_graph_config", None)
     if isinstance(graph, str):
         try:
@@ -291,7 +289,7 @@ def _plan_gdn_chain_replay(result, args, environ, target, drafter, capability):
         raise LaunchConfigError(f"{feature} requires --speculative-algorithm DFLASH or {TREE_ALGORITHM}")
     # Width eight is the validated route. Width sixteen is experimental: the KV graph, direct
     # writer and plan reuse options check for eight themselves and leave a wider block to SGLang.
-    width = getattr(args, "speculative_num_draft_tokens", None)
+    width = dflash_block_size(args, None)
     if environ.get("AX_DRAFT_MODEL"):
         path = getattr(args, "speculative_draft_model_path", None)
         if (not path or Path(path).resolve() != Path(environ["AX_DRAFT_MODEL"]).resolve()
@@ -814,6 +812,22 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     if pairing is not None and algorithm:
         result.notes.extend(pairing_notes(pairing, getattr(args, "model_path", None),
                                           getattr(args, "revision", None)))
+    block = pairing_block_size(pairing)
+    if (block is not None and algorithm in (TREE_ALGORITHM, "DFLASH")
+            and environ.get("AX_AUTO_DEFAULTS", "1") != "0"
+            and not verified and not parity_requested(environ) and dflash_block_size(args, None) is None):
+        result.args["speculative_num_draft_tokens"] = (
+            block, PAIRING_REASON + " (an explicit draft-tokens flag wins)")
+        pairing_block = block
+        # Let every downstream planner see the record's block just like a CLI flag, including
+        # the early Qwen4 branch which otherwise infers its width from the checkpoint.
+        args = copy.copy(args)
+        args.speculative_num_draft_tokens = block
+        drafter_block = dflash_block_size(None, drafter)
+        if drafter_block is not None and drafter_block != block:
+            result.notes.append(f"the drafter config lists block_size {drafter_block}; drafting {block} "
+                                "tokens per round from the pairing record "
+                                "(FC1_DRAFT_BLOCK follows the record on the tree route)")
     if environ.get("AX_AUTO_DEFAULTS", "1") != "0" and is_qwen4(target or {}):
         if algorithm == TREE_ALGORITHM:
             raise LaunchConfigError("Qwen4-35B-A3B uses --speculative-algorithm DFLASH; "
@@ -842,25 +856,6 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
         _plan_dflash_admission(result, args, environ)
         _plan_gdn_flashinfer_prefill(result, args, environ, target, capability)
         _plan_gdn_prefill_sm100(result, args, environ, target, capability)
-        block = pairing_block_size(pairing)
-        if (block is not None and algorithm in (TREE_ALGORITHM, "DFLASH") and not verified
-                and not parity_requested(environ) and dflash_block_size(args, None) is None):
-            result.args["speculative_num_draft_tokens"] = (
-                block, PAIRING_REASON + " (an explicit draft-tokens flag wins)")
-            pairing_block = block
-            # Every later step (replay eligibility, the tree block and FC1_DRAFT_BLOCK, the SM110
-            # attention choice) sees the record's block exactly as if the flag had been given.
-            args = copy.copy(args)
-            args.speculative_num_draft_tokens = block
-            drafter_block = ((drafter or {}).get("dflash_config") or {}).get("block_size")
-            try:
-                differs = drafter_block is not None and int(drafter_block) != block
-            except (TypeError, ValueError):
-                differs = False
-            if differs:
-                result.notes.append(f"the drafter config lists block_size {drafter_block}; drafting {block} "
-                                    "tokens per round from the pairing record "
-                                    "(FC1_DRAFT_BLOCK follows the record on the tree route)")
     replay = environ.get("AX_GDN_CHAIN_REPLAY") == "1"
     if environ.get("AX_AUTO_DEFAULTS", "1") != "0":
         replay = _plan_tree_replay(result, args, environ, target, drafter, capability) or replay
@@ -934,7 +929,7 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
             if environ.get("AX_TREE_SAMPLING") == "1":
                 raise LaunchConfigError("ax-engine-sglang: AX_QUALITY_PROFILE=verified was measured with greedy "
                                         "requests; AX_TREE_SAMPLING=1 sends sampled requests to the tree")
-            block = getattr(args, "speculative_num_draft_tokens", None)
+            block = dflash_block_size(args, None)
             if route in VERIFIED_BLOCK and block != VERIFIED_BLOCK[route]:
                 raise LaunchConfigError(f"ax-engine-sglang: AX_QUALITY_PROFILE=verified ({route}) was measured with "
                                         f"--speculative-num-draft-tokens {VERIFIED_BLOCK[route]}, got {block}")
@@ -995,14 +990,17 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
 
     kind = drafter_kind(drafter)
     block = dflash_block_size(args, None)   # either width flag, or the pairing record via the copy above
-    block_reason = PAIRING_REASON if pairing_block is not None else "--speculative-num-draft-tokens"
-    if block is None and drafter:
-        block = ((drafter.get("dflash_config") or {}).get("block_size"))
-        block_reason = "drafter dflash_config.block_size"
-    drafter_block = ((drafter or {}).get("dflash_config") or {}).get("block_size")
-    if block_reason.startswith("--") and drafter_block is not None and int(drafter_block) != int(block):
+    drafter_block = dflash_block_size(None, drafter)
+    if pairing_block is not None:
+        block_reason = PAIRING_REASON
+    elif block is None:
+        block, block_reason = drafter_block, "drafter config block_size"
+    else:
+        block_reason = ("--speculative-num-draft-tokens" if getattr(args, "speculative_num_draft_tokens", None)
+                        is not None else "--speculative-dflash-block-size")
+    if block_reason.startswith("--") and drafter_block is not None and drafter_block != block:
         result.notes.append(f"the drafter config lists block_size {drafter_block}; drafting "
-                            f"{block} tokens per round as --speculative-num-draft-tokens asks "
+                            f"{block} tokens per round as {block_reason} asks "
                             f"(FC1_DRAFT_BLOCK follows the flag)")
     if block is not None:
         given = _int_env(environ, "FC1_DRAFT_BLOCK")

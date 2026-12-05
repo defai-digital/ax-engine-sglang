@@ -60,12 +60,12 @@ batched trees, or chains according to the batch and configuration.
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
 13-compatible driver. SGLang 0.5.23 is the reference runtime. Install the
-v0.8.1 wheel in a fresh virtual environment:
+v0.8.2 wheel in a fresh virtual environment:
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.1/ax_engine_sglang-0.8.1-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.2/ax_engine_sglang-0.8.2-py3-none-any.whl
 ```
 
 From a source checkout, use `python -m pip install ./ax-engine-sglang`.

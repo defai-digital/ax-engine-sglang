@@ -15,17 +15,17 @@ SGLang code and validates the expected upstream integration points.
 ## Install and run
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
-fresh virtual environment, install the [v0.8.1 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.1/ax_engine_sglang-0.8.1-py3-none-any.whl)
+fresh virtual environment, install the [v0.8.2 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.2/ax_engine_sglang-0.8.2-py3-none-any.whl)
 to install the add-on and SGLang 0.5.23.
 
 ```bash
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.1/ax_engine_sglang-0.8.1-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.2/ax_engine_sglang-0.8.2-py3-none-any.whl
 ```
 
 Use `python -m pip install ./ax-engine-sglang` from a source checkout. Add
 `--no-deps` when you already have the pinned SGLang environment. An earlier
 installed-wheel check on Jetson Thor used the 0.2.1 wheel in
-`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.8.1.
+`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.8.2.
 
 ```bash
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
@@ -299,7 +299,7 @@ and supply the settings in the table below explicitly.
 | Applies to | Default | Derived from |
 |---|---|---|
 | `FC1_DFLASH_TREE` | `AX_GDN_LAYERS`, `AX_GDN_HEADS` | the target's `layer_types` and `linear_num_value_heads` (48 / 48 for Qwen3.8-27B, 24 / 32 for Qwen3.5-9B) |
-| `FC1_DFLASH_TREE` | `FC1_DRAFT_BLOCK` | `--speculative-num-draft-tokens` (or its `--speculative-dflash-block-size` alias), else the drafter's `tendem.json` pairing record, else `dflash_config.block_size` |
+| `FC1_DFLASH_TREE` | `FC1_DRAFT_BLOCK` | `--speculative-num-draft-tokens` (or its `--speculative-dflash-block-size` alias), else the drafter's `tendem.json` pairing record, else the checkpoint's nested or top-level `block_size` |
 | `FC1_DFLASH_TREE` | `AX_LATTICE=1` | a DFlash2 drafter; a DFlash (v1) drafter needs `FC1_NGRAM_PATH` (checked at launch) |
 | `FC1_DFLASH_TREE` | `FC1_TREE64=1 FC1_BRANCH_PILOT=1 FC1_OURS=1 FC1_FUSED=1 FC1_COMPILE_BUILD=1 AX_FAST=1 FC1_TREE_N=32` | the measured tree configuration |
 | `FC1_DFLASH_TREE` with `AX_LATTICE=1`, not `AX_TREE=0` | `AX_TREE_TEMP=1.55` | the measured lattice tree shape: +3.9% (RTX PRO 6000) and +3.0% (RTX 5090) at one request for tree 16, +2.7% for tree 32 on the RTX 5090. It shapes which nodes are verified, not their number, so a round costs the same; not set under `AX_NVFP4_VERIFY_PARITY=1` or `AX_QUALITY_PROFILE=verified` |
@@ -461,11 +461,11 @@ The AX tree route loads the AutomatosX Tendem NVFP4 DFlash2 drafter directly on 
 A drafter repository may carry an optional `tendem.json` pairing record (schema
 `tendem-pairing-v1`). When the launch names no draft-tokens flag, the record's
 `serve.speculative_num_draft_tokens` becomes the draft block (and `FC1_DRAFT_BLOCK`) ahead of
-`dflash_config.block_size`, so a Tendem drafter trained on 16-token blocks launches correctly from
+the checkpoint's nested or top-level `block_size`, so a Tendem drafter trained on 16-token blocks launches correctly from
 its name alone; an explicit flag still wins, and a contradicting `FC1_DRAFT_BLOCK` is refused. The
 record's block reaches every derived default (replay eligibility, the tree block, the SM110
 attention choice) exactly as if the flag had been given. An unreadable or missing record falls back
-silently to `dflash_config.block_size` (a hub error and an absent file look the same). The
+silently to the ordinary checkpoint/default rules (a hub error and an absent file look the same). The
 launcher notes a target that differs from the record's `target.repo`/`target.revision` (a mismatch
 is advisory, not an error) and prints every `requires` entry. A record with an unknown schema is
 ignored with a note; without a record nothing changes. The parity and verified lanes keep their

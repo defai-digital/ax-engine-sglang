@@ -56,6 +56,9 @@ def summarize(paths):
             raise ValueError(f"{path}: manifest sampling seed differs from the benchmark seed")
         if not profile_matches_gpu(profile, source["gpu"]["name"]):
             raise ValueError(f"{path}: GPU name does not match benchmark profile")
+        gpu_uuid = source["gpu"]["uuid"]
+        if not isinstance(gpu_uuid, str) or not gpu_uuid.startswith("GPU-"):
+            raise ValueError(f"{path}: invalid manifest GPU UUID")
         expected = [1, primary, primary, 1]
         inputs = load_prompts(path / "screen-prompts.json", context)
         sha = prompt_hash(inputs)
@@ -69,6 +72,8 @@ def summarize(paths):
                 raise ValueError(f"{lane}: unexpected workload order or serving route")
             resolved = read(lane / "resolved.json")
             env = launch["environment"]
+            if env.get("CUDA_VISIBLE_DEVICES") != gpu_uuid:
+                raise ValueError(f"{lane}: launch GPU UUID does not match calibration manifest")
             if env["AX_QSA_SHORT_CONTEXT"] != "0" or env["QWEN4_BENCH_PROFILE"] != profile:
                 raise ValueError(f"{lane}: expected native QSA and the manifest's benchmark profile")
             try:

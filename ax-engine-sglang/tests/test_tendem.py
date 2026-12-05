@@ -176,6 +176,25 @@ class PairingRecordTest(unittest.TestCase):
         self.assertNotIn("FC1_DRAFT_BLOCK", result.env)   # tree-only
         self.assertTrue(any("block_size 8" in note and "pairing record" in note for note in result.notes))
 
+    def test_native_qwen4_uses_pairing_before_applying_width_default(self):
+        target = {"architectures": ["Qwen4MoeForConditionalGeneration"], "model_type": "qwen4_moe",
+                  "text_config": {"num_experts": 256},
+                  "quantization_config": {"quant_method": "modelopt", "quant_algo": "MIXED_PRECISION"}}
+        record = {**PAIRING, "serve": {"speculative_num_draft_tokens": 8}}
+        for slots in (4, 8):
+            with self.subTest(slots=slots):
+                launch = args("DFLASH", max_running_requests=slots)
+                ordinary = plan(launch, {}, target, DFLASH2, capability=RTX)
+                self.assertEqual(ordinary.args["speculative_dflash_block_size"][0], 4)
+                paired = plan(launch, {}, target, DFLASH2, capability=RTX, pairing=record)
+                self.assertEqual(paired.args["speculative_num_draft_tokens"][0], 8)
+                self.assertNotIn("speculative_dflash_block_size", paired.args)
+                self.assertEqual(paired.args["cuda_graph_bs_prefill"][0], [32, 64, 128, 256])
+                self.assertEqual("min_free_slots_delay" in paired.args, slots == 8)
+                launch.speculative_dflash_block_size = 4
+                explicit = plan(launch, {}, target, DFLASH2, capability=RTX, pairing=record)
+                self.assertNotIn("speculative_num_draft_tokens", explicit.args)
+
     def test_verified_without_a_flag_is_refused_as_before(self):
         with self.assertRaisesRegex(LaunchConfigError, "draft-tokens 8, got None"):
             plan(args(), {"AX_QUALITY_PROFILE": "verified", "AX_TREE": "0"}, QWEN38_27B_NVFP4, DFLASH2,
