@@ -6,6 +6,12 @@ after restart. A fast single pass is not enough to select a launch default.
 This pilot searches settings for one GPU at a time. It does not modify
 serving defaults or install Optuna as a serving dependency.
 
+On the RTX 5090, neither shortlisted configuration cleared both holdout
+pairs. The width-four, three-bucket configuration lost 10.8% and 12.4% at
+four clients. Width eight with four buckets gained 10.4% in one pair and
+lost 1.8% in the other. The launch defaults remain unchanged.
+[Full pilot and per-pair latency](../results/qwen4_rtx5090_optuna/REPORT.md)
+
 ## Pilot plan
 
 1. Use the real `ax-defaults` route as the reference. It must resolve to

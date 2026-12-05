@@ -243,6 +243,25 @@ def qwen4_rtx_5090_launch_safeguards():
     )
 
 
+def qwen4_rtx_5090_optuna():
+    bar_chart(
+        OUT / "rtx-5090-qwen4-optuna.svg",
+        title="RTX 5090 · Qwen4-35B-A3B NVFP4 tuning",
+        subtitle="Four concurrent clients · independent prompts · 128 output tokens per request",
+        series=[("AX default", AX_LIGHT), ("AX tuning candidate", AX)],
+        panels=[
+            {"title": "Width 4 · 3 buckets", "categories": ["First pair", "Restart pair"],
+             "values": [[723.8, 696.9], [645.7, 610.5]]},
+            {"title": "Width 8 · 4 buckets", "categories": ["First pair", "Restart pair"],
+             "values": [[627.8, 694.5], [693.2, 681.8]]},
+        ],
+        xlabel="End-to-end output tokens per second",
+        legend_columns=2,
+        note="Each bar is the median of two passes. Each candidate has its own fresh reference launches.",
+        description="Independent-workload RTX 5090 Qwen4 DFlash2 throughput. Width four with three buckets trails its reference in both pairs. Width eight with four buckets leads in the first pair and trails after restart.",
+    )
+
+
 def qwen4_rtx_5090_prefill():
     path = OUT / "rtx-5090-qwen4-prefill-retest.svg"
     categories = ["Short · 1 client", "Short · 2 clients", "Short · 4 clients", "Longer · 4 clients"]
@@ -347,6 +366,7 @@ def main():
     qwen4_short_context()
     qwen4_rtx_5090()
     qwen4_rtx_5090_launch_safeguards()
+    qwen4_rtx_5090_optuna()
     qwen4_rtx_5090_prefill()
     qwen4_cross_engine()
     qwen4_sm120_defaults()

@@ -800,7 +800,8 @@ gain and did not verify exact greedy output parity. vLLM and TensorRT-LLM
 were not rerun.
 
 [Per-pass timings, output checks, and reproduction](../results/qwen4_rtx5090_launch_safeguards/REPORT.md) ·
-[Offline Optuna tuning pilot](qwen4_optuna.md)
+[Offline Optuna tuning guide](qwen4_optuna.md) ·
+[RTX 5090 Optuna pilot results](../results/qwen4_rtx5090_optuna/REPORT.md)
 
 ### Qwen4 DFlash2 launch defaults on two SM120 GPUs
 

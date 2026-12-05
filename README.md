@@ -655,6 +655,10 @@ two-client rankings reversed. This retest found no repeatable throughput
 gain and did not verify exact greedy output parity. vLLM and TensorRT-LLM
 were not rerun.
 
+The Optuna follow-up screened three settings on the 5090. Neither of the
+two shortlisted settings passed both independent-workload pairs, so the
+launch defaults were unchanged. [Pilot table and chart](results/qwen4_rtx5090_optuna/REPORT.md)
+
 [Retest setup, timings and output checks](results/qwen4_rtx5090_launch_safeguards/REPORT.md) ·
 [Offline Optuna tuning pilot](docs/qwen4_optuna.md) ·
 [Earlier SM120 defaults study](results/sm120_qwen4_launch_defaults/REPORT.md) ·
