@@ -171,6 +171,49 @@ class Qwen4OfflineTests(unittest.TestCase):
         self.receipt = [dict(c=8, prompt_sha256="a" * 64, max_tokens=2, seed=None,
                              requests=rows, wall_s=2.0)]
 
+    def test_matches_pass_occurrences_and_preserves_original_numbers(self):
+        def schedule(clients):
+            return [dict(deepcopy(self.receipt[0]), c=c, pass_number=i)
+                    for i, c in enumerate(clients, 1)]
+
+        reference = schedule([1, 2, 2, 1])
+        candidate = schedule([2, 1, 1, 2])
+        for record in reference + candidate:
+            for row in record["requests"]:
+                row.update(ttft_s=0.125, first_chunk_tokens=1)
+        for row in candidate[1]["requests"]:
+            row.update(ttft_s=0.25, first_chunk_tokens=2)
+        candidate[1]["requests"][0]["ttft_s"] = 0.5
+        candidate[1]["requests"][1]["output_ids"] = [0, 1]
+        with self.assertRaisesRegex(ValueError, "candidate"):
+            compare_runs(reference, candidate, [1, 2, 2, 1])
+        result = compare_runs(reference, candidate, [1, 2, 2, 1], [2, 1, 1, 2])["passes"]
+        self.assertEqual([r["candidate_pass_number"] for r in result], [2, 1, 4, 3])
+        first = result[0]
+        self.assertEqual(first["candidate"]["p95_ttft_s"], 0.25)
+        self.assertEqual(first["median_paired_ttft_delta_s"], 0.125)
+        self.assertEqual(first["candidate"]["first_chunk_token_counts"], {2: 24})
+        self.assertEqual(first["tokens"]["identical"], 23)
+        self.assertEqual(first["median_common_prefix_tokens"], 2)
+        with self.assertRaisesRegex(ValueError, "equal pass counts"):
+            compare_runs(reference, candidate, [1, 2, 2, 1], [2, 1, 2, 2])
+        candidate[2]["pass_number"] = 4
+        with self.assertRaisesRegex(ValueError, "candidate receipt: incorrect pass number"):
+            compare_runs(reference, candidate, [1, 2, 2, 1], [2, 1, 1, 2])
+
+    def test_rejects_partial_or_invalid_streaming_measurements(self):
+        for key, value in (("ttft_s", None), ("ttft_s", 0.51), ("ttft_s", float("nan")),
+                           ("first_chunk_tokens", 0), ("first_chunk_tokens", True)):
+            bad = deepcopy(self.receipt)
+            for row in bad[0]["requests"]:
+                row.update(ttft_s=0.25, first_chunk_tokens=1)
+            if value is None:
+                del bad[0]["requests"][0][key]
+            else:
+                bad[0]["requests"][0][key] = value
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                compare_runs(self.receipt, bad, [8])
+
     def test_legacy_receipt_and_numbered_repeats(self):
         reference = self.receipt + deepcopy(self.receipt)
         candidate = deepcopy(reference)

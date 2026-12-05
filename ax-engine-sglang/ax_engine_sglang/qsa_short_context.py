@@ -52,6 +52,10 @@ def install(indexer_module):
             raise ValueError("QSA logical positions are shorter than the request mapping")
         query_positions = query_positions[:row_count]
         if not paged:
+            # The RTX 5090 graph benchmark covers up to 256 prefill rows per forward.
+            if row_count <= 256 and query_positions.is_cuda and query_positions.device == lengths.device:
+                from ax_engine_sglang.qsa_prefill import prefill_indices
+                return prefill_indices(query_positions, lengths, self.compress_ratio, self.token_topk)
             counts = torch.minimum(query_positions.to(torch.int32) + 1, lengths) // self.compress_ratio
 
         # SGLang fast_topk.cuh emits ascending relative IDs for length <= 512.

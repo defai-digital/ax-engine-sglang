@@ -71,6 +71,9 @@ table. Larger tables use native scoring from the first token so growing
 requests retain their index keys. The stable-selector and QSA ring
 diagnostic options take precedence. See the settings, throughput and
 same-forward index checks in the [short-context report](../results/qwen4_short_context/REPORT.md).
+On bounded SM120 prefill the shortcut emits expanded token indices in one
+Triton launch for batches of up to 256 query rows, including graph padding.
+Larger batches use SGLang’s block expansion. See the [RTX 5090 index and serving measurements](../results/qwen4_rtx_5090_prefill/REPORT.md).
 
 For the NVFP4 MoE target on one SM120 GPU with eight running slots and width
 eight, AX admits a prefill as soon as one slot is free. Pass

@@ -156,6 +156,24 @@ For older receipts, repeated passes at the same concurrency rely on their
 original file order. Check server arguments, build and hardware separately
 when attributing a difference to a configuration change.
 
+For a restart with a different planned order, specify both schedules.
+The comparator validates each original receipt before pairing the first
+occurrence of each concurrency with the first on the other side, then the
+second with the second. Each pair retains both original pass numbers.
+
+```bash
+python benchmarks/sglang/compare_qwen4_runs.py ax-first.json ax-restart.json \
+  --concurrency 1 2 4 4 2 1 --candidate-concurrency 4 2 1 1 2 4
+```
+
+`median_common_prefix_tokens` counts matching initial output IDs per prompt,
+including the full output length for exact matches. Streaming receipts also
+provide the pass's nearest-rank p95 TTFT and a histogram of how many token
+IDs arrived in the first chunk. `median_paired_ttft_delta_s` is the median
+of candidate minus reference TTFT for the same prompt. Pairing by occurrence
+preserves concurrency while the earlier and later pass positions can have
+different batch histories and temperatures.
+
 Use the same target, BF16 KV caches, graph settings and eight slots in
 both DFlash2 lanes. Launch one with the upstream eight-slot threshold,
 `--min-free-slots-delay 2`, and the other with

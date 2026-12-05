@@ -74,3 +74,59 @@ class ShortContextTests(unittest.TestCase):
         self.native.assert_called_once()
         del self.pool.row_width
         self.assertEqual(self.indexer.forward_cuda(hidden, positions, batch, metadata), "native")
+
+    def test_prefill_dispatch_respects_padded_row_count(self):
+        fused = Mock(return_value="fused")
+        module = SimpleNamespace(prefill_indices=fused)
+        mode = SimpleNamespace(is_decode=lambda: False, is_target_verify=lambda: False,
+                               is_draft_extend_v2=lambda: False)
+        with patch.dict(sys.modules, {"ax_engine_sglang.qsa_prefill": module}), \
+                patch.object(torch.Tensor, "is_cuda", True):
+            for count in (256, 257):
+                positions = torch.arange(count)
+                batch = SimpleNamespace(forward_mode=mode, positions=positions)
+                rows = torch.zeros(count, dtype=torch.long)
+                metadata = SimpleNamespace(get_token_to_batch_idx=lambda: rows,
+                                           get_seqlens_int32=lambda: torch.tensor([count]))
+                result = self.indexer.forward_cuda(torch.empty(count, 1), positions, batch, metadata)
+                if count == 256:
+                    self.assertEqual(result, "fused")
+                else:
+                    self.assertEqual(result.shape, (257, 512))
+        fused.assert_called_once()
+        self.expand.assert_called_once()
+
+
+@unittest.skipUnless(torch is not None and torch.cuda.is_available(), "requires CUDA")
+class CudaPrefillTests(unittest.TestCase):
+    def test_expanded_indices_match_sglang_across_graph_replay(self):
+        try:
+            from sglang.srt.layers.attention.qsa.kernel import expand_qsa_block_indices
+        except ModuleNotFoundError as error:
+            if error.name.startswith("sglang"):
+                self.skipTest("requires SGLang with Qwen4 QSA")
+            raise
+        from ax_engine_sglang.qsa_prefill import prefill_indices
+
+        device = torch.device("cuda")
+        lengths = torch.arange(2049, device=device, dtype=torch.int32)
+        storage = torch.zeros(2 * lengths.numel(), device=device, dtype=torch.long)
+        positions = storage[::2]
+        ids = torch.arange(512, device=device, dtype=torch.int32)
+
+        def reference():
+            counts = torch.minimum(positions.int() + 1, lengths) // 4
+            return expand_qsa_block_indices(torch.where(ids < counts[:, None], ids, -1),
+                                            positions, lengths, 4, 2048)
+
+        self.assertEqual(prefill_indices(positions[:0], lengths[:0], 4, 2048).shape, (0, 2051))
+        prefill_indices(positions, lengths, 4, 2048)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph):
+            output = prefill_indices(positions, lengths, 4, 2048)
+        for offset in (-5, -1, 0, 1, 2, 3, 5):
+            lengths.copy_(lengths.roll(1))
+            positions.copy_((lengths + offset).clamp(-1, 2047))
+            graph.replay()
+            self.assertEqual(output.dtype, torch.int32)
+            self.assertTrue(torch.equal(output, reference()), f"position offset {offset}")

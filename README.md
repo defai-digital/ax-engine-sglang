@@ -694,7 +694,8 @@ stock SGLang across the two launches. Its p95 time to first token was also
 higher (102.8 / 106.8 ms vs 85.4 / 90.3 ms, median of the two pass p95s).
 Both DFlash2 routes reproduced the complete 128-token output on 0/24 prompts
 in repeated passes at each concurrency. TensorRT-LLM stopped during model loading with `KeyError: 'qwen4_moe'`.
-[Pass timings, first-token latency, token comparisons and reproduction](results/qwen4_rtx_5090/REPORT.md)
+[Pass timings, first-token latency, token comparisons and reproduction](results/qwen4_rtx_5090/REPORT.md) ·
+[Follow-up on prefill and first-token latency](results/qwen4_rtx_5090_prefill/REPORT.md)
 
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
