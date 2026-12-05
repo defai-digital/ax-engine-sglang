@@ -606,12 +606,12 @@ def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str], table: str
     against the 32-node one, mean request time over chain rounds (code / math / chat): +37.1 / +16.4 /
     +9.8% against +19.8 / +14.9 / +3.2% at four clients and +9.0 / +4.3 / +0.3% against +3.4 / +4.8 /
     -0.9% at eight, while at two clients 32 nodes led (+28.0 / +19.3 / +13.0% against +25.2 / +8.6 /
-    +7.8%), so the table switches at four (results/sm120_batched_trees). The RTX 5090 measured 32 over
-    16 nodes at two requests and 32-node batched trees against chain rounds at four; its four-client
-    16-node cell follows the RTX PRO 6000 measurement. Up to three requests the rounds are the 32-node
+    +7.8%), so the table switches at four (results/sm120_batched_trees). On a four-slot RTX 5090, two launches per arm
+    directly compared this table to fixed 32 nodes. Mean C4 code request time fell 3.6% and 5.4%,
+    math 0.1% and 2.6%, and chat 2.7% and 2.6% (results/sm120_qwen4_launch_defaults). Up to three requests the rounds are the 32-node
     launch's; from four the greedy outputs differ from it, as on SM110.
 
-    Measured with eight and six slots (SM110) and eight slots (SM120).
+    Measured with eight and six slots (SM110), and four and eight slots (SM120).
     AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes at every batch size.
 
     The table is read at the batch size of the decode graph a round replays. SGLang captures every size up

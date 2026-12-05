@@ -649,9 +649,10 @@ greedy outputs of the tree server were identical with and without replay on
 24 of 24 prompts. Mean request time at eight clients was 33.2 / 35.3 /
 15.3% below vLLM's.
 
-The SM120 launch defaults now also give two to eight grouped requests one
-32-node tree each in one target pass, in place of a chain round
-(`AX_BTREE`). A later pod without vLLM compared that with the tree server
+The original SM120 batched-tree benchmark gave two to eight grouped requests
+one 32-node tree each in a single target pass (`AX_BTREE`). The current
+four-slot and eight-slot profiles can switch to 16 nodes at four requests.
+A later pod without vLLM compared the fixed 32-node launch with the tree server
 above (four servers against three, mean request time, positive is faster):
 
 | Clients | Batched trees against chain rounds | Output tok/s with batched trees |
@@ -672,6 +673,24 @@ outputs were identical on 24 of 24 prompts, and the server used 0.7 GB more.
 [Earlier cross-engine table with TensorRT-LLM](docs/performance.md#rtx-pro-6000-qwen38-27b-nvfp4)
 
 ### RTX 5090
+
+#### Qwen4 DFlash2 launch defaults on two SM120 GPUs
+
+Each cell shows two fresh-server passes in launch order. Stock and AX used the same target, external draft, width four, BF16 KV and four prefill graph buckets. AX defaults leave the short-context QSA optimization off. Each pass measured 24 short prompts with 128 output tokens each. The RTX 5090 used four server slots and the RTX PRO 6000 used eight.
+
+| GPU | Clients | Stock DFlash2 (tok/s) | AX defaults (tok/s) | AX + short QSA (tok/s) |
+|---|---:|---:|---:|---:|
+| RTX 5090 | 1 | 253.5 / 260.0 | 257.2 / 253.8 | 268.8 / 240.2 |
+| RTX 5090 | 2 | 425.6 / 423.3 | 431.7 / 427.2 | 437.6 / 388.9 |
+| RTX 5090 | 4 | 633.4 / 671.1 | 678.3 / 655.4 | 716.4 / 634.4 |
+| RTX PRO 6000 | 1 | 211.3 / 232.2 | 216.4 / 233.7 | 224.0 / 230.5 |
+| RTX PRO 6000 | 2 | 386.0 / 344.2 | 375.4 / 382.0 | 373.3 / 379.1 |
+| RTX PRO 6000 | 4 | 594.4 / 585.0 | 621.8 / 543.7 | 523.8 / 554.6 |
+| RTX PRO 6000 | 8 | 906.5 / 892.3 | 936.0 / 834.4 | 936.8 / 847.3 |
+
+![Qwen4 DFlash2 output throughput by concurrency on the RTX 5090 and RTX PRO 6000, including the range across two restarts.](docs/figures/sm120-qwen4-dflash2-defaults.svg)
+
+At four clients, enabling short QSA put AX 13.1% above stock and 5.5% below stock in the two 5090 passes. On the PRO 6000 it trailed stock by 11.9% and 5.2% at four clients. At eight clients its lead of 3.3% in the first PRO pass became a 5.0% deficit after restart. Two launches leave the sign of several comparisons unresolved. [Per-pass latency, configuration and output comparisons](results/sm120_qwen4_launch_defaults/REPORT.md)
 
 #### Qwen4-35B-A3B NVFP4 with four request slots
 
