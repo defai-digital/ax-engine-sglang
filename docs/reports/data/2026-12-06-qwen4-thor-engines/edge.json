@@ -1,0 +1,92 @@
+{
+  "gpu": "NVIDIA Thor",
+  "label": "Thor-02",
+  "image": "native",
+  "compute_capability": "11.0",
+  "power_mode_w": 120,
+  "board": "NVIDIA Jetson AGX Thor Developer Kit",
+  "cpu_architecture": "aarch64",
+  "cpu_logical_count": 14,
+  "jetpack": "7.2-b187",
+  "driver": "595.78",
+  "jetson_linux": "R39.2.0",
+  "cuda": "13.2.78",
+  "tensorrt": "10.16.2.10",
+  "runtime": "TensorRT Edge-LLM v0.12.1",
+  "commit": "23aa9e4da4a549f15cf0357e0ab1b1d26071132e",
+  "checkpoint_base": "RadixArk/Qwen4-35B-A3B-NVFP4",
+  "checkpoint_draft": "RadixArk/Qwen4-35B-A3B-Dflash2",
+  "checkpoint_base_revision": "7d83fac3c8f038eebf69d6373e332853fb5001a7",
+  "checkpoint_draft_revision": "cb9d9b21871526620506c9a6fb4d3f5ffff1bdc7",
+  "kv_dtype_target": "fp16",
+  "kv_dtype_draft": "fp16",
+  "batch_slots": 4,
+  "max_input_len": 1792,
+  "kv_cache_capacity_per_slot": 2048,
+  "decoding": "DFlash2 chain",
+  "block_size": 8,
+  "proposals": 7,
+  "verify_tokens": 8,
+  "kv_context_reuse": false,
+  "timing_scope": "client wall time, HTTP streaming; output count from native SSE usage",
+  "in_flight_batching": "prefillFirst single-cohort execution",
+  "seed": null,
+  "temperature": 0,
+  "ignore_eos": true,
+  "tokens": 128,
+  "out_token_ids_available": false,
+  "token_parity": null,
+  "ttft": null,
+  "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+  "source_passes_sha256": "e6f0f45873022c93667b39e3c261bc67cd70d7d45843225983a8a1e2e85b0284",
+  "warmup_per_pass": 8,
+  "prompts_per_pass": 24,
+  "timed_requests": 144,
+  "timed_output_tokens": 18432,
+  "schedule": [
+    1,
+    2,
+    4,
+    4,
+    2,
+    1
+  ],
+  "by_clients": {
+    "1": {
+      "output_tok_s": 56.192932999558685,
+      "pass_rates": [
+        56.35255250410914,
+        56.03331349500823
+      ],
+      "pass_wall_s": [
+        54.513945925980806,
+        54.82452863105573
+      ],
+      "display_text_matches": 24
+    },
+    "2": {
+      "output_tok_s": 90.50018756556773,
+      "pass_rates": [
+        90.57406506531255,
+        90.42631006582289
+      ],
+      "pass_wall_s": [
+        33.91699376399629,
+        33.97241353499703
+      ],
+      "display_text_matches": 24
+    },
+    "4": {
+      "output_tok_s": 137.04894214070387,
+      "pass_rates": [
+        137.09647726918055,
+        137.0014070122272
+      ],
+      "pass_wall_s": [
+        22.4075779421255,
+        22.423127375077456
+      ],
+      "display_text_matches": 24
+    }
+  }
+}

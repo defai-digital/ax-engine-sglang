@@ -15,6 +15,7 @@ from chart_style import AXIS, BACKGROUND, GRID, INK, MUTED, WIDTH, bar_chart, pe
 
 OUT = Path(__file__).resolve().parent
 THOR_HC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-hc"
+THOR_QWEN4_ENGINES = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-engines"
 
 SGLANG_LIGHT = "#eea36c"   # stock SGLang AR
 SGLANG = "#e36a12"         # stock SGLang speculative route
@@ -160,6 +161,61 @@ def thor_qwen4_hc_fixed(receipts):
         description="Bit-exact replay counts relative to one within-route reference on each Thor. "
                     "The probe uses real checkpoint weights and frozen reconstructed residual input.",
     )
+
+
+def thor_qwen4_rates(hc_receipts, engine_receipts):
+    def read(root, name):
+        return json.loads((root / f"{name}.json").read_text())
+
+    data = {}
+    for host in ("Thor-01", "Thor-02"):
+        hc = read(hc_receipts, f"{host.lower()}-serving")["by_clients"]
+        data[host] = {
+            label: {c: v[key]["output_tok_s"] for c, v in hc.items()}
+            for label, key in (("ax-native", "reference"), ("ax-stable", "candidate"))
+        }
+    sglang_ar = read(engine_receipts, "sglang-ar")["by_clients"]
+    sglang = read(engine_receipts, "sglang")["by_clients"]
+    vllm = read(engine_receipts, "vllm")["concurrency"]
+    edge = read(engine_receipts, "edge")["by_clients"]
+    data["Thor-01"]["sglang-ar"] = {c: v["output_tok_s"] for c, v in sglang_ar.items()}
+    data["Thor-01"]["vllm"] = {c: v["median_tok_s"] for c, v in vllm.items()}
+    data["Thor-02"]["sglang"] = {c: v["output_tok_s"] for c, v in sglang.items()}
+    data["Thor-02"]["edge"] = {c: v["output_tok_s"] for c, v in edge.items()}
+    return data
+
+
+def thor_qwen4_engines(data):
+    routes = {
+        "sglang-ar": ("Stock SGLang · AR", SGLANG_LIGHT),
+        "sglang": ("Stock SGLang · DFlash2 w4", SGLANG),
+        "edge": ("TensorRT Edge-LLM · DFlash2 w8", EDGE),
+        "vllm": ("Stock vLLM · MTP3", VLLM),
+        "ax-native": ("AX · native HC", AX_LIGHT),
+        "ax-stable": ("AX · non-atomic HC", AX_DARK),
+    }
+    clients = ("1", "2", "4")
+    available = {route for host in data.values() for route in host}
+    series = [item for route, item in routes.items() if route in available]
+    panels = []
+    for host in ("Thor-01", "Thor-02"):
+        rows = data[host]
+        order = [route for route in routes if route in rows]
+        panels.append(dict(title=host, categories=["1 client", "2 clients", "4 clients"],
+                           series=[routes[route] for route in order],
+                           values=[[rows[route][c] for c in clients] for route in order]))
+    bar_chart(
+        OUT / "jetson-thor-qwen4-cross-engine.svg",
+        title="Jetson Thor · Qwen4-35B-A3B NVFP4 · serving throughput",
+        subtitle="24 matched prompts · 128 greedy output tokens per request · AX DFlash2 lanes",
+        series=series, panels=panels,
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        note="Compare within each host. Stock engines use different decode or quantized kernel paths.",
+        fmt=lambda value: f"{value:.1f}", legend_columns=3,
+        description="Stock and AX inference throughput at one, two and four clients. "
+                    "Each panel shows the engines measured on that host only.",
+    )
+
 
 def tendem_gpu_throughput(filename, gpu, grouped_clients, series, rates, *,
                           subtitle="128 greedy output tokens per request · 24 prompts · two timed passes per client count"):
@@ -473,6 +529,7 @@ def qwen4_sm120_defaults():
 def main():
     tendem_throughput()
     thor_tendem_throughput()
+    thor_qwen4_engines(thor_qwen4_rates(THOR_HC, THOR_QWEN4_ENGINES))
     thor_qwen4_hc({"Thor-01": THOR_HC / "thor-01-serving.json",
                   "Thor-02": THOR_HC / "thor-02-serving.json"})
     thor_qwen4_hc_fixed({"Thor-01": THOR_HC / "thor-01-graph.json",

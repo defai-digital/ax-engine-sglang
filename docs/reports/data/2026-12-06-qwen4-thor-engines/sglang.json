@@ -1,0 +1,156 @@
+{
+  "hostname": "df-thor-02",
+  "lane": "stock-dflash",
+  "image": "lmsysorg/sglang@sha256:ee7b5f2e97a68a122f172f26bbb6bc76f7f3e505999f302059364fd4d44eefaf",
+  "versions": {
+    "sglang": "0.5.24.dev1+gcd1dc28",
+    "torch": "2.14.1+cu130",
+    "flashinfer-python": "0.7.4"
+  },
+  "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+  "pass_order": [
+    1,
+    2,
+    4,
+    4,
+    2,
+    1
+  ],
+  "seed": 42,
+  "output_tokens_per_request": 128,
+  "weight_receipt_sha256": "8b9252e83a55315ecad96f732c33d55c87d6d10aad6e6ccd90f9868b035303af",
+  "resolved": {
+    "model_path": "/study/models/target",
+    "speculative_draft_model_path": "/study/models/draft",
+    "speculative_algorithm": "DFLASH",
+    "speculative_dflash_block_size": 4,
+    "speculative_num_draft_tokens": 4,
+    "speculative_draft_kv_cache_dtype": "bf16",
+    "kv_cache_dtype": "bf16",
+    "disable_radix_cache": true,
+    "max_running_requests": 4,
+    "context_length": 1792,
+    "version": "0.5.24.dev1+gcd1dc28",
+    "min_free_slots_delay": null,
+    "moe_runner_backend": "flashinfer_cutlass",
+    "attention_backend": "flashinfer",
+    "max_total_tokens": 8192,
+    "mem_fraction_static": 0.6,
+    "cuda_graph_config": {
+      "decode": {
+        "backend": "full",
+        "max_bs": 4,
+        "bs": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "tc_compiler": "eager",
+        "max_context_size": null,
+        "full_prefill_max_req": null,
+        "full_prefill_prefix_chunk_tokens": null,
+        "max_seq_len": null
+      },
+      "prefill": {
+        "backend": "breakable",
+        "max_bs": 8192,
+        "bs": [
+          32,
+          64,
+          128,
+          256
+        ],
+        "tc_compiler": "eager",
+        "max_context_size": null,
+        "full_prefill_max_req": null,
+        "full_prefill_prefix_chunk_tokens": null,
+        "max_seq_len": null
+      }
+    }
+  },
+  "by_clients": {
+    "1": {
+      "pass_rates": [
+        56.79748390066545,
+        58.84791062695222
+      ],
+      "output_tok_s": 57.822697263808834,
+      "p95_ttft_ms": 193.76518507488072,
+      "requests": 48,
+      "same_output": 1,
+      "repeat_total": 24,
+      "first_chunk_token_counts": [
+        {
+          "1": 24
+        },
+        {
+          "1": 24
+        }
+      ]
+    },
+    "2": {
+      "pass_rates": [
+        92.06491252164015,
+        95.10554897034307
+      ],
+      "output_tok_s": 93.58523074599161,
+      "p95_ttft_ms": 258.18876712583005,
+      "requests": 48,
+      "same_output": 0,
+      "repeat_total": 24,
+      "first_chunk_token_counts": [
+        {
+          "1": 24
+        },
+        {
+          "1": 24
+        }
+      ]
+    },
+    "4": {
+      "pass_rates": [
+        141.9533667315938,
+        132.35298767064913
+      ],
+      "output_tok_s": 137.15317720112148,
+      "p95_ttft_ms": 289.70105201005936,
+      "requests": 48,
+      "same_output": 0,
+      "repeat_total": 24,
+      "first_chunk_token_counts": [
+        {
+          "1": 24
+        },
+        {
+          "1": 24
+        }
+      ]
+    }
+  },
+  "pass_sha256": "879e6cbc6fe2244b5c8a3899901df07dd02f3fc3693f2bb0c130488a9d17a739",
+  "spec_acceptance_length_final": [
+    2.680167148826744
+  ],
+  "summary_sha256": "d3dff78ff7783ad6188a7d60b2aa66d4b3b0e6089be79358c429d7b1a0d1a8da",
+  "same_host_ax_stable_comparison": {
+    "1": {
+      "throughput_ratio": 1.029736187240701,
+      "matched_outputs": 0,
+      "compared_outputs": 48,
+      "median_common_prefix_tokens": 1.0
+    },
+    "2": {
+      "throughput_ratio": 1.022202981994499,
+      "matched_outputs": 0,
+      "compared_outputs": 48,
+      "median_common_prefix_tokens": 1.0
+    },
+    "4": {
+      "throughput_ratio": 1.0466363508649545,
+      "matched_outputs": 1,
+      "compared_outputs": 48,
+      "median_common_prefix_tokens": 1.0
+    }
+  }
+}

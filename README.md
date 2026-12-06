@@ -741,6 +741,36 @@ was 69 / 68 / 44 ms at one request against 41 / 40 / 31 ms.
 
 #### Qwen4-35B-A3B NVFP4 with DFlash2
 
+##### Stock engines and AX on the same workload
+
+Each route served the same 24 measured prompts at 1, 2, and 4 clients,
+with 128 greedy output tokens per request. Compare each stock row with
+AX on the same host. Rates are median end-to-end output tok/s over two
+passes per client count.
+
+![Qwen4 serving throughput by Thor host with stock engines first and AX last.](docs/figures/jetson-thor-qwen4-cross-engine.svg)
+
+| Host | Engine and decoding route | 1 client | 2 clients | 4 clients |
+|---|---|---:|---:|---:|
+| Thor-01 | Stock SGLang AR | 37.8 | 66.2 | 112.4 |
+| Thor-01 | Stock vLLM MTP3 | 52.8 | 85.8 | 139.3 |
+| Thor-01 | AX DFlash2 w4 · native HC | 57.6 | 92.7 | 131.1 |
+| Thor-01 | AX DFlash2 w4 · non-atomic HC | 59.9 | 96.0 | 145.3 |
+| Thor-02 | Stock SGLang DFlash2 w4 | 57.8 | 93.6 | 137.2 |
+| Thor-02 | TensorRT Edge-LLM DFlash2 w8 | 56.2 | 90.5 | 137.0 |
+| Thor-02 | AX DFlash2 w4 · native HC | 60.5 | 93.4 | 138.6 |
+| Thor-02 | AX DFlash2 w4 · non-atomic HC | 59.5 | 95.7 | 143.5 |
+
+At four clients the opt-in AX route led vLLM by 4.3% on Thor-01, and
+stock SGLang and Edge-LLM by about 4.7% on Thor-02. AX native did not
+beat vLLM at that load. Stock SGLang is the closest configuration match.
+Edge-LLM required width eight and used FP16 KV. vLLM used built-in MTP3
+and Marlin W4A16. These are serving comparisons from one launch per
+route on each host, not kernel speed or output parity claims.
+[Builds, settings, and raw-summary receipts](results/qwen4_thor_cross_engine/REPORT.md)
+
+##### Effect of the non-atomic target mixer
+
 With the same AX launch settings and FlashInfer CUTLASS MoE on each Thor,
 the non-atomic HC configuration delivered 10.9% and 3.5% more
 four-client throughput than the native HC configuration. Across the

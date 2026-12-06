@@ -1188,6 +1188,28 @@ not repeatable between servers on this card, so the 16-node rows are another tre
 
 ## Jetson Thor · Qwen4-35B-A3B
 
+### Stock engine comparison
+
+Run a stock-versus-AX comparison within each host, not across host
+measurements. Thor-01 served stock vLLM MTP3 and SGLang AR. Thor-02
+served stock SGLang DFlash2 width four and TensorRT Edge-LLM DFlash2
+width eight. Both hosts have the AX width-four native and non-atomic
+HC results with the same 24 measured tokenized prompts.
+
+![Qwen4 Thor end-to-end throughput with stock engines and AX paths, separated by host.](figures/jetson-thor-qwen4-cross-engine.svg)
+
+At four clients the non-atomic AX configuration produced 145.3 tok/s
+on Thor-01 versus 139.3 for vLLM, and 143.5 on Thor-02 versus 137.2
+for stock SGLang and 137.0 for Edge-LLM. Native AX reached 131.1 and
+138.6. Edge-LLM width four was rejected before any timing. The width-eight
+lane used FP16 rather than BF16 KV and returned generated token counts
+but not token IDs. The native AX and stock SGLang configuration was
+matched, while vLLM and Edge-LLM are end-to-end alternatives with
+different decode or kernel paths.
+[Per-pass throughput, precise settings and receipts](../results/qwen4_thor_cross_engine/REPORT.md)
+
+### HC repeatability comparison
+
 With the 35B-A3B NVFP4 target and DFlash2 width four, AX's opt-in
 non-atomic target mixer reproduced all 24 sequences within each server
 at one, two, and four clients, up from 0–1 with native HC. At each
