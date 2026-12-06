@@ -79,3 +79,30 @@ The [independent prefix-state follow-up](../../results/qwen4_rtx5090_state_refer
 recomputes the accepted GDN prefix and draft K/V, then pairs a fixed next
 target forward with native repeat controls. Interpret a difference from
 state substitution only after the unchanged-state controls are repeatable.
+
+## Receipt hardening follow-up
+
+The read-only bug-hunt panel found disjoint validation gaps. Claude identified
+the untranslated GDN slots in the paired next-forward diagnostic and the offline
+reader's trust in cached `expected_*` fields. Muse identified shifted draft-layer
+IDs, contradictory exact-tensor error sums, and truthy string-valued evidence.
+A follow-up Claude review identified self-consistent rows with a shortened
+verify width. Agy's initial review found no concrete correctness bug.
+
+The follow-up shares one translated-slot helper between commit and paired
+forward checks. The offline reader now derives commits from frozen draft and
+prediction rows, requires those rows to match the requested width, requires
+exact draft-layer coverage, and checks evidence boolean types. State-reference
+metrics must have zero `max_abs` and `sum_abs` exactly when their tensors are
+equal. The initial findings and final review answers are preserved under
+`docs/reviews/2026-12-05-bug-hunt-qa-*` and
+`docs/reviews/2026-12-05-bugfix-final-qa-*`.
+
+The CPU suite passes 588 tests with 8 skips, and the three audit CLIs run
+standalone. The preserved RTX 5090 `run-full`, `run-ref4`, `run-ref5`, and
+`run-ref-cutlass` receipts pass the hardened readers. The changed paired-forward
+hook was checked with a non-identity mock slot mapping; it was not rerun on a
+GPU in this follow-up. Agy, muse, claude, MiniMax-M4, glm-5.4, and qwen4-max
+returned APPROVE in the final panel. Their remaining notes concern test
+coverage, direct-library reporting, or GPU-only hypotheses, not a confirmed
+serving regression.

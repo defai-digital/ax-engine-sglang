@@ -86,6 +86,7 @@ def summarize_reference(records, *, gdn_layers, draft_layers, pair_sizes):
                 or not 0 <= m["unequal"] <= m["elements"] or not isinstance(m["dtype"], str)
                 or not all(math.isfinite(m[k]) and m[k] >= 0 for k in ("max_abs", "sum_abs"))
                 or (m["max_abs"] == 0) != (m["unequal"] == 0)
+                or (m["sum_abs"] == 0) != (m["unequal"] == 0)
                 or not m["max_abs"] <= m["sum_abs"]):
             raise ValueError("invalid tensor metrics")
         return m
@@ -103,7 +104,7 @@ def summarize_reference(records, *, gdn_layers, draft_layers, pair_sizes):
         total["max_abs"] = max(total["max_abs"], m["max_abs"])
 
     for round_index, record in enumerate(records):
-        if record["round"] != round_index or record["replayed_graph"]:
+        if record["round"] != round_index or record["replayed_graph"] is not False:
             raise ValueError("state reference requires contiguous, eager-only rounds")
         state_lengths.update(row["expected_commit_len"] for row in record["rows"])
         for key, count, fields in (("state_reference", gdn_layers, ("temporal", "conv")),
@@ -280,6 +281,7 @@ class StateReference:
     def compare_next_logits(self, original, runner, fb, pp_proxy_tensors, record):
         """A1/A2: native controls, B: only previous GDN commit differs, A3: serving."""
         import torch
+        from qwen4_commit_probe import live_gdn_slots
         from sglang.srt.mem_cache.ple_state_pool import NGRAM_PART, SHORT_CONV_PART
         from sglang.srt.mem_cache.qsa_kv_pool import QSATokenToKVPool
         from sglang.srt.speculative.dflash_info import DFlashVerifyInput
@@ -309,7 +311,7 @@ class StateReference:
                        if isinstance((value := getattr(fb.spec_info, field.name)), torch.Tensor)}
         linear = runner.attn_backend.linear_attn_backend
         caches = linear.state_pool.get_speculative_mamba2_params_all_layers()
-        slots = runner.req_to_token_pool.get_mamba_indices(fb.req_pool_indices).long()
+        slots = live_gdn_slots(runner.req_to_token_pool, fb.req_pool_indices)
         preceding = [self.saved[rid] for rid in self.current]
         if (self.saved_at != self.round - 1
                 or list(zip(slots.tolist(), fb.seq_lens.tolist(), strict=True)) != [row[:2] for row in preceding]):

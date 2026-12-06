@@ -6,8 +6,16 @@ from functools import wraps
 import json
 import os
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ax-engine-sglang"))
+from ax_engine_sglang.contracts import plan_greedy_commit
 
 _registered = False
+
+
+def live_gdn_slots(pool, req_pool_indices):
+    return pool.translate_mamba_indices(pool.get_mamba_indices(req_pool_indices)).long()
 
 
 def summarize(records, *, draft_layers=5, width=4, require_graph=False, require_batch_size=None,
@@ -19,30 +27,41 @@ def summarize(records, *, draft_layers=5, width=4, require_graph=False, require_
     for number, record in enumerate(records):
         if record["round"] != number or not record["rows"]:
             raise ValueError(f"round {number}: missing or out-of-order round")
+        if type(record["replayed_graph"]) is not bool:
+            raise ValueError(f"round {number}: replayed_graph must be boolean")
         rows, gdns, layers = record["rows"], record["gdn"], record["draft_kv"]
-        if len(gdns) != 1 or len(layers) != draft_layers or len({layer["layer"] for layer in layers}) != draft_layers:
+        if (len(gdns) != 1 or len(layers) != draft_layers
+                or sorted(layer["layer"] for layer in layers) != list(range(draft_layers))):
             raise ValueError(f"round {number}: missing or duplicate GDN/KV observations")
-        committed = [row["expected_commit_len"] for row in rows]
+        if any(len(row["draft"]) != width - 1 or len(row["predicted"]) != width for row in rows):
+            raise ValueError(f"round {number}: draft and prediction rows must match the verification width")
+        commits = [plan_greedy_commit(row["draft"], row["predicted"], len(row["predicted"]), ())
+                   for row in rows]
+        committed = [commit.accepted_drafts + 1 for commit in commits]
         if any(not 1 <= n <= width for n in committed):
             raise ValueError(f"round {number}: commit length outside verification width")
         rejected = len(rows) * width - sum(committed)
         gdn = gdns[0]
         if (gdn["steps"] != [n - 1 for n in committed] or not gdn["conv"]
+                or any(type(gdn[key]) is not bool for key in ("slot_mapping_checked", "source_mapping_checked"))
                 or not gdn["slot_mapping_checked"] or not gdn["source_mapping_checked"]):
             raise ValueError(f"round {number}: GDN commit step or conv coverage mismatch")
         checks = [gdn["temporal"], *gdn["conv"]]
         for layer in layers:
             if (layer["committed"] != committed or layer["width"] != width
-                    or layer["rejected_rows"] != rejected or not layer["rejected_unchanged"]
-                    or not layer["location_mapping_checked"]
+                    or layer["rejected_rows"] != rejected
+                    or any(type(layer[key]) is not bool for key in ("rejected_unchanged", "location_mapping_checked"))
+                    or not layer["rejected_unchanged"] or not layer["location_mapping_checked"]
                     or len(layer["written"]) != 2):
                 raise ValueError(f"round {number}: draft KV prefix or rollback mismatch")
             checks.extend(layer["written"])
             totals["layer_rejected_rows"] += layer["rejected_rows"]
-        if any(not (c["elements"] and c["finite"] and c["equal"]) for c in checks):
+        if any(type(c["elements"]) is not int or c["elements"] < 1
+               or any(type(c[key]) is not bool for key in ("finite", "equal"))
+               or not c["finite"] or not c["equal"] for c in checks):
             raise ValueError(f"round {number}: GDN or draft KV tensor mismatch")
         seen = set()
-        for row, post in zip(rows, record["published_lengths"], strict=True):
+        for row, post, commit in zip(rows, record["published_lengths"], commits, strict=True):
             rid = row["request"]
             if rid not in previous:
                 if row["output_before"] != 1:
@@ -52,14 +71,14 @@ def summarize(records, *, draft_layers=5, width=4, require_graph=False, require_
                                (row["anchor"], row["pre_len"], row["budget"])):
                 raise ValueError(f"round {number}: request continuity mismatch")
             seen.add(rid)
-            n = row["expected_commit_len"]
-            visible = row["expected_tokens"][:row["budget"]]
-            if (not row["ignore_eos"] or row["budget"] <= 0
-                    or len(row["expected_tokens"]) != n
+            n = commit.accepted_drafts + 1
+            visible = commit.emitted[:row["budget"]]
+            if (type(row["ignore_eos"]) is not bool or not row["ignore_eos"] or row["budget"] <= 0
+                    or row["expected_tokens"] != commit.emitted or row["expected_commit_len"] != n
                     or row["output_before"] + row["budget"] != observed_requests[rid]
-                    or row["visible"] != visible
+                    or row["visible"] != visible or type(row["finished"]) is not bool
                     or row["finished"] != (len(visible) == row["budget"])
-                    or row["worker_tokens"] != row["expected_tokens"]
+                    or row["worker_tokens"] != commit.emitted
                     or row["commit_len"] != n or post != row["pre_len"] + n):
                 raise ValueError(f"round {number}: greedy commit or visible budget mismatch")
             previous[rid] = None if row["finished"] else (visible[-1], post, row["budget"] - n)
@@ -93,7 +112,6 @@ def register():
     if _registered:
         return
     import torch
-    from ax_engine_sglang.contracts import plan_greedy_commit
     from sglang.srt.layers.attention import hybrid_linear_attn_backend as hybrid
     from sglang.srt.managers.scheduler_components.batch_result_processor import SchedulerBatchResultProcessor
     from sglang.srt.mem_cache.kv.alloc.id_space import IdSpaceKind
@@ -150,7 +168,7 @@ def register():
                 raise RuntimeError("commit probe requires a non-windowed draft without a KV ring")
             pool = worker.target_worker.model_runner.req_to_token_pool
             req_indices = batch.req_pool_indices[:len(batch.reqs)].long()
-            expected_slots = pool.translate_mamba_indices(pool.get_mamba_indices(req_indices)).long()
+            expected_slots = live_gdn_slots(pool, req_indices)
             positions = batch.seq_lens[:, None] + torch.arange(worker.block_size, device=req_indices.device)
             virtual = pool.req_to_token[req_indices[:, None], positions.long()]
             expected_locations = worker.draft_model_runner.runner_ids.ids_in(IdSpaceKind.FULL, virtual).long()

@@ -59,6 +59,20 @@ class TestStateReceipt(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, kind):
                     self.summarize(data)
 
+    def test_rejects_non_boolean_eager_evidence(self):
+        for value in (0, None, "", "false"):
+            with self.subTest(value=value):
+                data = receipt()
+                data[0]["replayed_graph"] = value
+                with self.assertRaisesRegex(ValueError, "eager-only"):
+                    self.summarize(data)
+
+    def test_rejects_nonzero_error_sum_for_an_exact_tensor(self):
+        data = receipt()
+        data[0]["state_reference"][0]["conv"]["sum_abs"] = 1.0
+        with self.assertRaisesRegex(ValueError, "invalid tensor metrics"):
+            self.summarize(data)
+
     def test_rejects_changed_frozen_tokens(self):
         data = deepcopy(receipt())
         data[0]["next_logits_reference"]["input_ids"][1] = 99
