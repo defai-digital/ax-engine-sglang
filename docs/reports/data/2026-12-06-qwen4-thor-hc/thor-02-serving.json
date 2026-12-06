@@ -1,0 +1,222 @@
+{
+  "study": {
+    "gpu": {
+      "name": "NVIDIA Thor",
+      "driver": "595.78",
+      "memory_kind": "shared"
+    },
+    "order": [
+      "stable",
+      "native"
+    ],
+    "concurrency": [
+      1,
+      2,
+      4,
+      4,
+      2,
+      1
+    ],
+    "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3"
+  },
+  "matched_configuration": {
+    "model_path": "target",
+    "speculative_draft_model_path": "draft",
+    "speculative_algorithm": "DFLASH",
+    "speculative_dflash_block_size": 4,
+    "speculative_num_draft_tokens": 4,
+    "speculative_draft_kv_cache_dtype": "bf16",
+    "kv_cache_dtype": "bf16",
+    "disable_radix_cache": true,
+    "max_running_requests": 4,
+    "context_length": 1792,
+    "version": "0.5.24.dev1+gcd1dc28",
+    "min_free_slots_delay": null,
+    "moe_runner_backend": "flashinfer_cutlass",
+    "attention_backend": "flashinfer",
+    "max_total_tokens": 8192,
+    "mem_fraction_static": 0.6,
+    "cuda_graph_config": {
+      "decode": {
+        "backend": "full",
+        "max_bs": 4,
+        "bs": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "tc_compiler": "eager",
+        "max_context_size": null,
+        "full_prefill_max_req": null,
+        "full_prefill_prefix_chunk_tokens": null,
+        "max_seq_len": null
+      },
+      "prefill": {
+        "backend": "breakable",
+        "max_bs": 8192,
+        "bs": [
+          32,
+          64,
+          128,
+          256
+        ],
+        "tc_compiler": "eager",
+        "max_context_size": null,
+        "full_prefill_max_req": null,
+        "full_prefill_prefix_chunk_tokens": null,
+        "max_seq_len": null
+      }
+    }
+  },
+  "by_clients": {
+    "1": {
+      "reference": {
+        "pass_rates": [
+          61.98947795212292,
+          58.933457193694004
+        ],
+        "output_tok_s": 60.46146757290846,
+        "p95_ttft_ms": 195.99348306655884,
+        "requests": 48,
+        "same_output": 0,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "candidate": {
+        "pass_rates": [
+          59.5869769287648,
+          59.49727070405084
+        ],
+        "output_tok_s": 59.54212381640782,
+        "p95_ttft_ms": 196.42984797246754,
+        "requests": 48,
+        "same_output": 24,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "throughput_ratio": 0.9847945510850852,
+      "ttft_ok": true,
+      "same_output": 1,
+      "compared": 48,
+      "median_common_prefix_tokens": 2.0
+    },
+    "2": {
+      "reference": {
+        "pass_rates": [
+          95.34598005107428,
+          91.54308742303442
+        ],
+        "output_tok_s": 93.44453373705434,
+        "p95_ttft_ms": 252.17427406460047,
+        "requests": 48,
+        "same_output": 1,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "candidate": {
+        "pass_rates": [
+          95.64237652382326,
+          95.68382735456856
+        ],
+        "output_tok_s": 95.66310193919591,
+        "p95_ttft_ms": 261.2417789641768,
+        "requests": 48,
+        "same_output": 24,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "throughput_ratio": 1.0237420864914843,
+      "ttft_ok": true,
+      "same_output": 0,
+      "compared": 48,
+      "median_common_prefix_tokens": 2.0
+    },
+    "4": {
+      "reference": {
+        "pass_rates": [
+          135.09220828603986,
+          142.18838388278394
+        ],
+        "output_tok_s": 138.6402960844119,
+        "p95_ttft_ms": 292.0663389377296,
+        "requests": 48,
+        "same_output": 0,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "candidate": {
+        "pass_rates": [
+          143.60700509813483,
+          143.49199669249768
+        ],
+        "output_tok_s": 143.54950089531627,
+        "p95_ttft_ms": 298.6040632240474,
+        "requests": 48,
+        "same_output": 24,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "throughput_ratio": 1.0354096532505628,
+      "ttft_ok": true,
+      "same_output": 0,
+      "compared": 48,
+      "median_common_prefix_tokens": 1.0
+    }
+  },
+  "lane_environment": {
+    "stable": {
+      "AX_QWEN4_STABLE_HC": "1"
+    },
+    "native": {
+      "AX_QWEN4_STABLE_HC": "0"
+    }
+  },
+  "source_summary_sha256": "053d5a9f367ff2a11dd9223ba0576a1e41438a2d22c2e09e6696c512a0cf5471",
+  "source_passes_sha256": {
+    "native": "22e8d7a56aef1043c1f38fb26c482dec305faa36764561791b7106980289aa49",
+    "stable": "7ac3ebed843e6d2cd294b59f2085028b7f82d69004ba2afb831d0638187579a6"
+  }
+}

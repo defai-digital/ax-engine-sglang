@@ -1,0 +1,223 @@
+{
+  "study": {
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 5090",
+      "driver": "595.112.07",
+      "memory_mib": 32607,
+      "power_limit_w": "575.00"
+    },
+    "order": [
+      "stable",
+      "native"
+    ],
+    "concurrency": [
+      1,
+      2,
+      4,
+      4,
+      2,
+      1
+    ],
+    "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3"
+  },
+  "matched_configuration": {
+    "model_path": "target",
+    "speculative_draft_model_path": "draft",
+    "speculative_algorithm": "DFLASH",
+    "speculative_dflash_block_size": 4,
+    "speculative_num_draft_tokens": 4,
+    "speculative_draft_kv_cache_dtype": "bf16",
+    "kv_cache_dtype": "bf16",
+    "disable_radix_cache": true,
+    "max_running_requests": 4,
+    "context_length": 1792,
+    "version": "0.5.24.dev1+gcd1dc28",
+    "min_free_slots_delay": null,
+    "moe_runner_backend": "flashinfer_cutlass",
+    "attention_backend": "flashinfer",
+    "max_total_tokens": 8192,
+    "mem_fraction_static": 0.94,
+    "cuda_graph_config": {
+      "decode": {
+        "backend": "full",
+        "max_bs": 4,
+        "bs": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "tc_compiler": "eager",
+        "max_context_size": null,
+        "full_prefill_max_req": null,
+        "full_prefill_prefix_chunk_tokens": null,
+        "max_seq_len": null
+      },
+      "prefill": {
+        "backend": "breakable",
+        "max_bs": 4096,
+        "bs": [
+          32,
+          64,
+          128,
+          256
+        ],
+        "tc_compiler": "eager",
+        "max_context_size": null,
+        "full_prefill_max_req": null,
+        "full_prefill_prefix_chunk_tokens": null,
+        "max_seq_len": null
+      }
+    }
+  },
+  "by_clients": {
+    "1": {
+      "reference": {
+        "pass_rates": [
+          248.6338126203419,
+          254.37431975352595
+        ],
+        "output_tok_s": 251.50406618693393,
+        "p95_ttft_ms": 98.67979100090452,
+        "requests": 48,
+        "same_output": 3,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "candidate": {
+        "pass_rates": [
+          238.03788788998355,
+          238.47627839970713
+        ],
+        "output_tok_s": 238.25708314484535,
+        "p95_ttft_ms": 97.25405898643658,
+        "requests": 48,
+        "same_output": 24,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "throughput_ratio": 0.9473289508081251,
+      "ttft_ok": true,
+      "same_output": 4,
+      "compared": 48,
+      "median_common_prefix_tokens": 2.0
+    },
+    "2": {
+      "reference": {
+        "pass_rates": [
+          408.25464504527577,
+          433.28364376809
+        ],
+        "output_tok_s": 420.76914440668287,
+        "p95_ttft_ms": 105.5893019947689,
+        "requests": 48,
+        "same_output": 2,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "candidate": {
+        "pass_rates": [
+          423.18829964999503,
+          427.12140075350857
+        ],
+        "output_tok_s": 425.1548502017518,
+        "p95_ttft_ms": 107.66039000009187,
+        "requests": 48,
+        "same_output": 9,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "throughput_ratio": 1.0104230689283387,
+      "ttft_ok": true,
+      "same_output": 2,
+      "compared": 48,
+      "median_common_prefix_tokens": 1.0
+    },
+    "4": {
+      "reference": {
+        "pass_rates": [
+          667.1802006834627,
+          640.201763055804
+        ],
+        "output_tok_s": 653.6909818696333,
+        "p95_ttft_ms": 130.63735599280335,
+        "requests": 48,
+        "same_output": 1,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "candidate": {
+        "pass_rates": [
+          568.6399151672572,
+          568.9082591637372
+        ],
+        "output_tok_s": 568.7740871654971,
+        "p95_ttft_ms": 132.3136420105584,
+        "requests": 48,
+        "same_output": 24,
+        "repeat_total": 24,
+        "first_chunk_token_counts": [
+          {
+            "1": 24
+          },
+          {
+            "1": 24
+          }
+        ]
+      },
+      "throughput_ratio": 0.8700962732249053,
+      "ttft_ok": true,
+      "same_output": 2,
+      "compared": 48,
+      "median_common_prefix_tokens": 1.0
+    }
+  },
+  "lane_environment": {
+    "stable": {
+      "AX_QWEN4_STABLE_HC": "1"
+    },
+    "native": {
+      "AX_QWEN4_STABLE_HC": "0"
+    }
+  },
+  "source_summary_sha256": "6ff5478c60c3f465a5fb9e452ed51e992426c2dffa80535f458e78a9c0f001fc",
+  "source_passes_sha256": {
+    "native": "03a9e157fbf32552f2eccf3e57ba7e8c7e376e2d95269c1cd0e642f47a28625a",
+    "stable": "6ef90097204d51eea1131c587e23199e039909f2ff0446a11569c34908ca2683"
+  }
+}

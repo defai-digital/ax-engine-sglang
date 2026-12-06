@@ -8,11 +8,13 @@ a light color, a standard color, and a dark color:
 stock SGLang is orange, TensorRT is grey, vLLM is blue, and AX Engine is green.
 The standard green matches the README banner.
 """
+import json
 from pathlib import Path
 
 from chart_style import AXIS, BACKGROUND, GRID, INK, MUTED, WIDTH, bar_chart, percent, plt, save_chart
 
 OUT = Path(__file__).resolve().parent
+THOR_HC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-hc"
 
 SGLANG_LIGHT = "#eea36c"   # stock SGLang AR
 SGLANG = "#e36a12"         # stock SGLang speculative route
@@ -90,6 +92,74 @@ def thor_tendem_throughput():
         description="Tendem DFlash2 throughputs at one and four concurrent clients on two Jetson Thor hosts.",
     )
 
+
+def thor_qwen4_hc(receipts):
+    clients = ("1", "2", "4")
+    categories = ["1 client", "2 clients", "4 clients"]
+    series = [("AX native HC", AX_LIGHT), ("AX non-atomic HC", AX_DARK)]
+    routes = ("reference", "candidate")
+    hosts = {
+        label: json.loads(receipt.read_text())["by_clients"]
+        for label, receipt in receipts.items()
+    }
+    totals = {data[c][route]["repeat_total"] for data in hosts.values() for c in clients for route in routes}
+    if len(totals) != 1:
+        raise ValueError("inconsistent Thor repeat workloads")
+    total = totals.pop()
+
+    def panels(metric):
+        return [
+            {"title": label, "categories": categories,
+             "values": [[data[c][route][metric] for c in clients] for route in routes]}
+            for label, data in hosts.items()
+        ]
+
+    bar_chart(
+        OUT / "jetson-thor-qwen4-hc-throughput.svg",
+        title="Jetson Thor · Qwen4-35B-A3B NVFP4 · DFlash2",
+        subtitle="Matched AX launches · width four · 128 greedy output tokens per request",
+        series=series, panels=panels("output_tok_s"),
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        note="Two timed passes per setting. Only the target HC mixer changed.",
+        fmt=lambda value: f"{value:.1f}", legend_columns=2,
+        description="Measured native and non-atomic hyperconnection throughput at one, two and four clients on each Thor.",
+    )
+    bar_chart(
+        OUT / "jetson-thor-qwen4-hc-repeatability.svg",
+        title="Jetson Thor · Qwen4-35B-A3B · output repeatability",
+        subtitle="Exact match across two passes through the same server · higher is better",
+        series=series, panels=panels("same_output"), xmax=total, xticks=range(0, total + 1, max(1, total // 4)),
+        xlabel=f"Matching 128-token output sequences (out of {total})",
+        note="Within a launch only. This does not compare output with AR or certify repeatability after restart.",
+        fmt=lambda value: f"{value}/{total}", legend_columns=2,
+        description="Number of exact output matches across two passes of each client count, by launch and host.",
+    )
+
+
+def thor_qwen4_hc_fixed(receipts):
+    cases = ("run-ref5/batch-1", "run-ref5/batch-4", "run-ref-cutlass/batch-1", "run-ref-cutlass/batch-4")
+    categories = ["AUTO · 4 rows", "AUTO · 16 rows", "CUTLASS · 4 rows", "CUTLASS · 16 rows"]
+    routes = ("native_fused_mix_only", "eager_mix_only")
+    panels = []
+    for label, receipt in receipts.items():
+        run = json.loads(receipt.read_text())
+        if run["execution"] != "cuda_graph" or run["repeats_after_warmup"] != 128:
+            raise ValueError("expected the 128-repeat fixed-input CUDA graph receipt")
+        panels.append({"title": label, "categories": categories,
+                       "values": [[run["results"][case]["routes"][route]["exact"] for case in cases]
+                                  for route in routes]})
+    bar_chart(
+        OUT / "jetson-thor-qwen4-hc-fixed-replay.svg",
+        title="Jetson Thor · Qwen4 hyperconnection replay",
+        subtitle="Layer-zero attention mixer · fixed normalized inputs · CUDA graph replay",
+        series=[("Native fused mix", AX_LIGHT), ("Separate PyTorch mix", AX_DARK)],
+        panels=panels, xmax=128, xticks=(0, 32, 64, 96, 128),
+        xlabel="Bit-exact mixer outputs (out of 128 replays) · same scale in both panels",
+        note="Input labels describe the source trace, not the MoE backend in this mixer-only probe.",
+        fmt=lambda value: f"{value}/128", legend_columns=2,
+        description="Bit-exact replay counts relative to one within-route reference on each Thor. "
+                    "The probe uses real checkpoint weights and frozen reconstructed residual input.",
+    )
 
 def tendem_gpu_throughput(filename, gpu, grouped_clients, series, rates, *,
                           subtitle="128 greedy output tokens per request · 24 prompts · two timed passes per client count"):
@@ -403,6 +473,10 @@ def qwen4_sm120_defaults():
 def main():
     tendem_throughput()
     thor_tendem_throughput()
+    thor_qwen4_hc({"Thor-01": THOR_HC / "thor-01-serving.json",
+                  "Thor-02": THOR_HC / "thor-02-serving.json"})
+    thor_qwen4_hc_fixed({"Thor-01": THOR_HC / "thor-01-graph.json",
+                        "Thor-02": THOR_HC / "thor-02-graph.json"})
     tendem_additional_gpus()
     qwen4_35b_dflash2_throughput()
     qwen4_35b_streaming_throughput()

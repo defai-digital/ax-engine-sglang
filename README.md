@@ -733,6 +733,51 @@ was 69 / 68 / 44 ms at one request against 41 / 40 / 31 ms.
 
 ### Jetson Thor
 
+#### Qwen4-35B-A3B NVFP4 with DFlash2
+
+With the same AX launch settings and FlashInfer CUTLASS MoE on each Thor,
+the non-atomic HC configuration delivered 10.9% and 3.5% more
+four-client throughput than the native HC configuration. Across the
+two hosts, both non-atomic passes agreed on
+all 48 matched output sequences at each client count. Native HC agreed
+on 0–3 of 48. The two configurations generated different tokens, so
+these are serving rates, not isolated mixer speeds or an autoregressive
+parity claim. No stock engines were tested here.
+
+![Qwen4 DFlash2 end-to-end serving throughput at one, two, and four clients on both Thors.](docs/figures/jetson-thor-qwen4-hc-throughput.svg)
+
+| Host | Clients | AX native (tok/s) | AX non-atomic (tok/s) | Change | Exact repeats, native → non-atomic |
+|---|---:|---:|---:|---:|---:|
+| Thor-01 | 1 | 57.6 | 59.9 | +3.9% | 1/24 → 24/24 |
+| Thor-01 | 2 | 92.7 | 96.0 | +3.6% | 1/24 → 24/24 |
+| Thor-01 | 4 | 131.1 | 145.3 | +10.9% | 0/24 → 24/24 |
+| Thor-02 | 1 | 60.5 | 59.5 | −1.5% | 0/24 → 24/24 |
+| Thor-02 | 2 | 93.4 | 95.7 | +2.4% | 1/24 → 24/24 |
+| Thor-02 | 4 | 138.6 | 143.5 | +3.5% | 0/24 → 24/24 |
+
+Throughput is the median of two passes. The exact-repeat column compares
+those two passes within the same server. [Serving repeatability chart](docs/figures/jetson-thor-qwen4-hc-repeatability.svg)
+
+##### Fixed-input drift diagnosis
+
+At fixed input, Qwen4's native fused target hyperconnection (HC) mixer
+differed in a BF16 element on both Thors. The 16-row CUTLASS trace
+matched the native reference in 1 of 128 CUDA graph replays on Thor-01
+and 2 of 128 on Thor-02. The separate PyTorch mixer matched its own
+reference 128/128 on both. The scores measure a fixed layer operation,
+not agreement with autoregressive decoding.
+
+![Fixed-input Qwen4 mixer replay on each Thor, with exact counts for native and separate PyTorch mixers.](docs/figures/jetson-thor-qwen4-hc-fixed-replay.svg)
+
+| Input tokens from RTX 5090 trace (CUDA graph replay) | Thor-01 native | Thor-01 separate | Thor-02 native | Thor-02 separate |
+|---|---:|---:|---:|---:|
+| AUTO · 4 rows | 128/128 | 128/128 | 128/128 | 128/128 |
+| AUTO · 16 rows | 127/128 | 128/128 | 1/128 | 128/128 |
+| CUTLASS · 4 rows | 125/128 | 128/128 | 125/128 | 128/128 |
+| CUTLASS · 16 rows | 1/128 | 128/128 | 2/128 | 128/128 |
+
+[Thor Qwen4 settings and evidence](results/qwen4_thor_stable_hc/REPORT.md)
+
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
 Each Thor processed the same 24 interleaved code, math, and chat prompts with

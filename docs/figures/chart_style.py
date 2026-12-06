@@ -46,7 +46,7 @@ def percent(value, digits=2):
 
 def bar_chart(path, *, title, subtitle, series, panels, xlabel, note=None, description=None,
               fmt=number, share_scale=True, xmax=None, legend_columns=4, tick_suffix="",
-              headroom=0.16, left_headroom=0.12):
+              headroom=0.16, left_headroom=0.12, xticks=None):
     """series: [(label, color)]; panels: [{"title", "categories", "values": [[per series]], "suffix"}].
 
     values[s][c] is the value of series s in category c, or None when the route did not run.
@@ -120,6 +120,8 @@ def bar_chart(path, *, title, subtitle, series, panels, xlabel, note=None, descr
         ax.set_yticklabels(cats, fontsize=9)
         ax.tick_params(axis="y", length=0)
         ax.tick_params(axis="x", labelsize=8.5, length=0)
+        if xticks is not None:
+            ax.set_xticks(xticks)
         ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(
             lambda v, _: f"{v:,.12g}{tick_suffix}".replace("-", "−")))
         ax.grid(axis="x", color=GRID, linewidth=0.8, zorder=0)

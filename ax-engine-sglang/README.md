@@ -70,7 +70,11 @@ It does not change the drafter or the QSA, GDN or MoE backends, and is
 not an exact-output or deterministic-serving guarantee. Set it before
 launch with `ax-engine-sglang serve` and look for `selected non-atomic HC
 mix` in the worker log. Leave it unset for native HC or when using
-`AX_QUALITY_PROFILE=verified`. [RTX 5090 fixed-state diagnosis](../results/qwen4_rtx5090_hc_repeat/REPORT.md)
+`AX_QUALITY_PROFILE=verified`. For the measured Thor configuration,
+use width four and `--moe-runner-backend flashinfer_cutlass`. On the
+pinned Thor image, the automatically selected MoE path failed during
+warmup. [Thor serving results](../results/qwen4_thor_stable_hc/REPORT.md#serving-comparison) ·
+[RTX 5090 fixed-state diagnosis](../results/qwen4_rtx5090_hc_repeat/REPORT.md)
 
 `AX_QSA_SHORT_CONTEXT=1` enables a shorter QSA indexing path on one SM120
 GPU with the radix cache disabled. It applies when the entire physical

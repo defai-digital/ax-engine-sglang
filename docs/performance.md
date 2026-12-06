@@ -1163,6 +1163,56 @@ clients and slower on chat and at eight. Neither is a launch default on SM90. On
 not repeatable between servers on this card, so the 16-node rows are another tree, not a faster one.
 [H200 replay and batched trees](../results/h200_tree_replay/REPORT.md)
 
+## Jetson Thor · Qwen4-35B-A3B
+
+With the 35B-A3B NVFP4 target and DFlash2 width four, AX's opt-in
+non-atomic target mixer reproduced all 24 sequences within each server
+at one, two, and four clients, up from 0–1 with native HC. At each
+client count, all 48 non-atomic sequences matched across hosts
+(two passes paired by order), up from 0, 3, and 1 in native HC.
+This test did not compare with autoregressive outputs or qualify
+general or restart repeatability.
+
+![AX native and non-atomic HC throughput on Thor-01 and Thor-02.](figures/jetson-thor-qwen4-hc-throughput.svg)
+
+![Exact 128-token within-server repeat counts with both HC routes.](figures/jetson-thor-qwen4-hc-repeatability.svg)
+
+At four clients, throughput rose from 131.1 to 145.3 tok/s on Thor-01
+and from 138.6 to 143.5 on Thor-02. p95 time to first token went from
+319 to 288 ms and from 292 to 299 ms, respectively. Single-client
+throughput moved in opposite directions (+3.9% and −1.5%). The two
+hosts used the same width, graph buckets, BF16 KV and FlashInfer CUTLASS
+MoE backend, with launch order reversed across the hosts.
+[Per-pass rates, test settings and receipts](../results/qwen4_thor_stable_hc/REPORT.md#serving-comparison)
+
+Do not extrapolate this to the RTX 5090. With CUTLASS pinned, the
+non-atomic route there reached 24/24 same-server repeats at one and
+four clients, but only 9/24 at two. Four-client throughput was 13.0%
+below native HC. With AUTO MoE it did not improve repeatability at any
+tested client count. [RTX 5090 controls](../results/qwen4_thor_stable_hc/REPORT.md#rtx-5090-control-with-the-serving-option)
+
+### Fixed-input replay
+
+The fixed-input experiment found the same native mixer instability on
+Thor-01 and Thor-02. On the CUTLASS-trace 16-row case, the fused mix
+alone matched its within-route reference on 113/128 and 114/128 eager
+invocations, then 1/128 and 2/128 CUDA graph replays, respectively.
+The largest observed difference was 0.000244140625 in one BF16 element.
+Native RMSNorm alone and the separate PyTorch mix both repeated exactly
+in all six input cases on both hosts, in both modes. The counts are
+relative to the first reference per route. A low count does not imply
+that every replay produced a different value.
+
+![Fixed-input Qwen4 HC replay results from the two Thor hosts.](figures/jetson-thor-qwen4-hc-fixed-replay.svg)
+
+The result isolates the persistent native mix on SM110 with constant
+inputs. It does not require MoE, GDN, QSA, request batching or serving
+state drift to produce the observed difference. It does not rule out
+those sources in an end-to-end test. The preceding
+[RTX 5090 result](../results/qwen4_rtx5090_hc_repeat/REPORT.md) connects
+this kernel difference with next-logit drift in one frozen verifier
+case. [Thor environment, reproduction and exact replay counts](../results/qwen4_thor_stable_hc/REPORT.md)
+
 ## Jetson Thor · Qwen3.8-27B
 
 ### Tendem DFlash2
