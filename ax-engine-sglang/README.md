@@ -94,6 +94,11 @@ served 242.4 / 1,001.4 output tok/s at one and eight clients against
 241.5 / 825.3 at width eight, both with breakable prefill. Exact output
 parity remains unverified.
 
+See the [matched RTX 5090 retest](../results/qwen4_rtx5090_main_retest/REPORT.md)
+for the current stock and AX width-four throughput at one, two and four
+clients. The [fixed-input HC diagnostic](../results/qwen4_rtx5090_hc_repeat/REPORT.md)
+is separate from these uninstrumented timings.
+
 ## Experimental AX Draft checkpoint
 
 SGLang 0.5.23 can run a seven-token AX Draft checkpoint with the native

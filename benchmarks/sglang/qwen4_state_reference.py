@@ -75,7 +75,7 @@ def metrics(got, want, *, logits=False):
     return result
 
 
-def summarize_reference(records, *, gdn_layers, draft_layers, pair_sizes):
+def summarize_reference(records, *, gdn_layers, draft_layers, pair_sizes, require_hc_pair=False):
     """Check coverage before reporting observations. A noisy pair is unqualified."""
     aggregate = {}
     pairs = {}
@@ -137,9 +137,31 @@ def summarize_reference(records, *, gdn_layers, draft_layers, pair_sizes):
             if divergence["stage"] not in ("residual_input", "attention_input", "ffn_input", "ffn_output"):
                 raise ValueError("unknown layer trace stage")
             checked(divergence["metrics"])
+        bypasses = pair.get("atomic_hc_bypasses", 0)
+        if type(bypasses) is not int or bypasses < 0:
+            raise ValueError("invalid atomic HC bypass count")
         pairs[bs] = dict(round=round_index, native_controls_exact=all(
             observations[k]["unequal"] == 0 for k in ("native_repeat", "native_serving")),
-            temporal_swap=temporal_swap, conv_swap=conv_swap, native_first_divergence=divergence, **observations)
+            temporal_swap=temporal_swap, conv_swap=conv_swap, native_first_divergence=divergence,
+            atomic_hc_bypasses=bypasses, **observations)
+        if (split := pair.get("same_prestate_hc")) is not None:
+            counts = split["dispatch"]
+            if (set(counts) != {"a1", "a2", "fallback1", "fallback2", "serving"}
+                    or any(len(count) != 2 or any(type(n) is not int or n < 0 for n in count)
+                           for count in counts.values())
+                    or any(counts[k][0] == 0 or counts[k][1] != 0 for k in ("a1", "a2", "serving"))
+                    or any(counts[k][0] != 0 or counts[k][1] != counts["a1"][0]
+                           for k in ("fallback1", "fallback2"))):
+                raise ValueError("paired HC directions did not take their intended dispatch")
+            delta = checked(split["fallback_repeat"])
+            if delta["rows"] != len(flat_ids) or delta["elements"] != observations["native_repeat"]["elements"]:
+                raise ValueError("incomplete fallback logit rows")
+            fallback_divergence = split["fallback_first_divergence"]
+            if fallback_divergence is not None:
+                checked(fallback_divergence["metrics"])
+            pairs[bs]["same_prestate_hc"] = split
+        elif require_hc_pair:
+            raise ValueError("missing same-prestate HC comparison")
     if not aggregate or pairs.keys() != set(pair_sizes):
         raise ValueError("missing planned batch sizes for the paired next-forward diagnostic")
     for total in aggregate.values():
@@ -164,6 +186,9 @@ class StateReference:
         self.layers = {}
         self.probing = False
         self.trace = None
+        self.hc_policy = "native"
+        self.hc_bypasses = 0
+        self.hc_native_calls = 0
 
     def begin(self, batch):
         self.round += 1
@@ -334,6 +359,7 @@ class StateReference:
             if view is not None and (buffer := getattr(view, name)) is not None:
                 buffers.append(buffer)
         snapshots = [x.clone() for x in buffers]
+        hc_bypasses_at_entry = self.hc_bypasses
         cpu_rng, cuda_rng = torch.get_rng_state(), torch.cuda.get_rng_state()
 
         def restore():
@@ -346,7 +372,15 @@ class StateReference:
             if any(not torch.equal(getattr(arm, name), value) for name, value in frozen.items()):
                 raise RuntimeError("target verify modified frozen inputs, lengths, or addresses")
 
-        def lane(reference=False, trace=False):
+        dispatch = {}
+
+        def counts():
+            return self.hc_native_calls, self.hc_bypasses
+
+        def record_dispatch(name, before):
+            dispatch[name] = [a - b for a, b in zip(counts(), before, strict=True)]
+
+        def lane(lane_name, reference=False, trace=False):
             restore()
             if reference:
                 caches.temporal[:, slots] = state
@@ -371,6 +405,7 @@ class StateReference:
             arm.forward_metadata_ready = False
             assert_frozen(arm)
             self.trace = [] if trace else None
+            before = counts()
             try:
                 result = original(runner, arm, pp_proxy_tensors)
                 stages = self.trace
@@ -379,18 +414,30 @@ class StateReference:
             assert_frozen(arm)
             if result.can_run_graph or result.logits_output.next_token_logits is None:
                 raise RuntimeError("paired lane did not return eager target logits")
+            record_dispatch(lane_name, before)
             return result.logits_output.next_token_logits.clone(), stages
 
         self.probing = True
+        policy = self.hc_policy
+        split = None
         try:
-            a1, trace1 = lane(trace=True)
-            a2, trace2 = lane(trace=True)
-            b, _ = lane(reference=True)
+            a1, trace1 = lane("a1", trace=True)
+            a2, trace2 = lane("a2", trace=True)
+            b, _ = lane("gdn_intervention", reference=True)
+            if policy == "paired":
+                self.hc_policy = "bypass"
+                f1, ftrace1 = lane("fallback1", trace=True)
+                f2, ftrace2 = lane("fallback2", trace=True)
+                split = dict(fallback_repeat=metrics(f1, f2, logits=True),
+                             fallback_first_divergence=self.first_trace_difference(ftrace1, ftrace2))
         finally:
             restore()
             self.probing = False
+            self.hc_policy = policy
         fb.forward_metadata_ready = False
+        before = counts()
         result = original(runner, fb, pp_proxy_tensors)
+        record_dispatch("serving", before)
         assert_frozen(fb)
         if result.can_run_graph:
             raise RuntimeError("serving arm did not use the eager target path")
@@ -399,9 +446,13 @@ class StateReference:
             input_ids=frozen["input_ids"].tolist(), positions=frozen["positions"].tolist(),
             temporal_swap=temporal_swap, conv_swap=conv_swap,
             native_first_divergence=self.first_trace_difference(trace1, trace2),
+            atomic_hc_bypasses=self.hc_bypasses - hc_bypasses_at_entry,
             native_repeat=metrics(a1, a2, logits=True), native_serving=metrics(a1, a3, logits=True),
             gdn_intervention=metrics(a1, b, logits=True),
         )
+        if split is not None:
+            split["dispatch"] = {k: v for k, v in dispatch.items() if k != "gdn_intervention"}
+            record["next_logits_reference"]["same_prestate_hc"] = split
         self.paired.add(bs)
         return result
 
@@ -415,6 +466,7 @@ def main():
     parser.add_argument("--gdn-layers", type=int, default=30)
     parser.add_argument("--draft-layers", type=int, default=5)
     parser.add_argument("--pair-sizes", type=int, nargs="+", default=[1, 4])
+    parser.add_argument("--require-hc-pair", action="store_true")
     args = parser.parse_args()
     try:
         if min(args.gdn_layers, args.draft_layers, *args.pair_sizes) < 1:
@@ -423,7 +475,7 @@ def main():
         commits = summarize(records, draft_layers=args.draft_layers, require_batch_size=max(args.pair_sizes),
                             expected_requests=json.loads(args.requests.read_text()))
         reference = summarize_reference(records, gdn_layers=args.gdn_layers, draft_layers=args.draft_layers,
-                                        pair_sizes=args.pair_sizes)
+                                        pair_sizes=args.pair_sizes, require_hc_pair=args.require_hc_pair)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     print(json.dumps({"commit_checks": commits, **reference}, indent=2, allow_nan=False))

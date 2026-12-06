@@ -131,6 +131,29 @@ def register():
         from sglang.srt.models.qwen4_exp import Qwen4ExpLayerExtensionMixin
 
         reference = StateReference(int(n) for n in raw_sizes.split(","))
+        hc_policy = os.environ.get("AX_QWEN4_ATOMIC_HC_DIAGNOSTIC", "native")
+        if hc_policy not in ("native", "paired"):
+            raise ValueError("expected native or paired HC diagnostic policy")
+        if hc_policy != "native":
+            from sglang.srt.layers import hyperconnection
+
+            native_hc_supported = hyperconnection.fused_hc_mix_supported
+            native_hc_mix = hyperconnection.fused_hc_mix
+            reference.hc_policy = hc_policy
+
+            def fallback_hc(*args, **kw):
+                eligible = native_hc_supported(*args, **kw)
+                if eligible and reference.hc_policy == "bypass":
+                    reference.hc_bypasses += 1
+                    return False
+                return eligible
+
+            def count_hc_mix(*args, **kw):
+                reference.hc_native_calls += 1
+                return native_hc_mix(*args, **kw)
+
+            hyperconnection.fused_hc_mix_supported = fallback_hc
+            hyperconnection.fused_hc_mix = count_hc_mix
 
     def emit(record):
         with out.open("a") as handle:

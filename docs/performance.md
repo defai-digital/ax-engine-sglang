@@ -653,7 +653,7 @@ stress with cancellations completed with 0 errors.
 ## Qwen4-35B-A3B NVFP4 across engines
 
 These runs used earlier AX revisions and configurations. The
-[RTX 5090 launch-safeguard retest](#qwen4-dflash2-launch-safeguard-retest)
+[RTX 5090 current-main retest](#qwen4-dflash2-current-main-retest)
 compares the newer launch defaults with the matched stock SGLang route.
 
 Each throughput cell lists the first launch and the restart in that order.
@@ -776,6 +776,28 @@ that selector repeated 7/24 within one launch.
 
 ## GeForce RTX 5090 · Qwen4-35B-A3B NVFP4
 
+### Qwen4 DFlash2 current-main retest
+
+On one RTX 5090, stock SGLang and AX `0a0e722` used the same width-four
+DFlash2 target and drafter settings with no diagnostic hooks. The same
+24-prompt workload was run twice at each concurrency on each server.
+Cells list the first pair and restart pair of launch medians.
+
+| Clients | Stock SGLang DFlash2 (tok/s) | ax-engine-sglang (tok/s) | AX vs. stock |
+|---:|---:|---:|---:|
+| 1 | 258.3 / 257.1 | 257.1 / 261.4 | −0.5% / +1.6% |
+| 2 | 424.7 / 422.1 | 420.3 / 424.2 | −1.0% / +0.5% |
+| 4 | 662.6 / 673.8 | 674.5 / 689.2 | +1.8% / +2.3% |
+
+![RTX 5090 Qwen4 matched throughput at one, two and four clients, with stock SGLang first and AX last.](figures/rtx-5090-qwen4-main-retest.svg)
+
+At four clients, stock/AX p95 first-token latency was 87.9/90.6 ms in
+the first pair and 79.5/85.2 ms after restart. The throughput lead was
+less than 3% in both pairs, the earlier screening threshold. All 576
+timed requests met their token budget. None of the 288 cross-route
+output pairs were identical, and no vLLM or TensorRT-LLM measurement was
+rerun. [Raw pass summaries and reproduction](../results/qwen4_rtx5090_main_retest/REPORT.md)
+
 ### Qwen4 DFlash2 launch-safeguard retest
 
 On one 32 GB RTX 5090, stock SGLang and AX `5419293` ran two fresh launches
@@ -810,6 +832,17 @@ width-four verification. CUTLASS was 3.7% and 7.1% slower than AUTO
 at one client, and the four-client ranking reversed across the two launch
 orders. This result does not justify changing the default runner.
 [Backend table, chart and protocol](../results/qwen4_rtx5090_moe/REPORT.md)
+
+### Qwen4 fixed-input repeatability on the RTX 5090
+
+Separate diagnostics traced eager logits with frozen target inputs and
+restored state. One source of variation was the fused hyper-connection
+mix at the input to attention. With the same frozen inputs and state at
+four requests, native repeats changed 4 of 16 top tokens. The server's
+existing fallback repeated exactly on those inputs. The serving numbers
+above do not enable these hooks or imply exact greedy output parity.
+[Fixed-state target trace](../results/qwen4_rtx5090_state_reference/REPORT.md) ·
+[Isolated HC repeatability](../results/qwen4_rtx5090_hc_repeat/REPORT.md)
 
 ### Qwen4 DFlash2 launch defaults on two SM120 GPUs
 

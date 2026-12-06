@@ -238,7 +238,7 @@ corpus, the TensorRT-LLM comparison, and the kernel ablations are in
 ### Qwen4-35B-A3B NVFP4 across engines
 
 These are earlier measurements with different AX revisions and configurations.
-See the [current RTX 5090 retest](#qwen4-dflash2-launch-safeguard-retest) for the
+See the [current RTX 5090 retest](#qwen4-dflash2-current-main-retest) for the
 matched comparison with stock SGLang.
 
 With four concurrent clients on the RTX 5090 and eight on the RTX PRO 6000,
@@ -633,26 +633,25 @@ outputs were identical on 24 of 24 prompts, and the server used 0.7 GB more.
 
 ### RTX 5090
 
-#### Qwen4 DFlash2 launch-safeguard retest
+#### Qwen4 DFlash2 current-main retest
 
 One 32 GB RTX 5090 served Qwen4-35B-A3B NVFP4 with four request slots.
-Stock SGLang and AX (`5419293`) used the same DFlash2 draft, width four,
+Stock SGLang and AX (`0a0e722`) used the same DFlash2 draft, width four,
 BF16 KV and breakable prefill buckets. AX ran with native QSA. Throughput
 cells give the first pair and restart pair. Each rate is the median of
 two passes for that client count and server launch.
 
 | Clients | Stock SGLang DFlash2 (tok/s) | ax-engine-sglang (tok/s) | AX vs. stock |
 |---:|---:|---:|---:|
-| 1 | 244.2 / 256.5 | 259.8 / 238.6 | +6.4% / −7.0% |
-| 2 | 402.4 / 428.5 | 421.1 / 390.0 | +4.6% / −9.0% |
-| 4 | 675.3 / 672.1 | 675.4 / 647.3 | ≈0% / −3.7% |
+| 1 | 258.3 / 257.1 | 257.1 / 261.4 | −0.5% / +1.6% |
+| 2 | 424.7 / 422.1 | 420.3 / 424.2 | −1.0% / +0.5% |
+| 4 | 662.6 / 673.8 | 674.5 / 689.2 | +1.8% / +2.3% |
 
-![RTX 5090 Qwen4 throughput at one, two and four clients, with stock SGLang first and AX last in each pair.](docs/figures/rtx-5090-qwen4-launch-safeguards.svg)
+![RTX 5090 Qwen4 matched throughput at one, two and four clients, with stock SGLang first and AX last in each pair.](docs/figures/rtx-5090-qwen4-main-retest.svg)
 
-At four clients, AX tied stock in the first pair (675.4 vs. 675.3 tok/s)
-and trailed by 3.7% after restart (647.3 vs. 672.1 tok/s). The one- and
-two-client rankings reversed. This retest found no repeatable throughput
-gain and did not verify exact greedy output parity. vLLM and TensorRT-LLM
+AX had a small throughput lead at four clients in both launch pairs, with
+higher p95 first-token latency. The one- and two-client rankings reversed.
+Exact greedy output parity was not established. vLLM and TensorRT-LLM
 were not rerun.
 
 The Optuna follow-up screened three settings on the 5090. Neither of the
@@ -668,7 +667,8 @@ In the same-weight MoE backend follow-up, FlashInfer CUTLASS went from
 +1.6% to −10.2% at four clients across two launch orders. AX kept AUTO
 as the default. [MoE backend table and chart](results/qwen4_rtx5090_moe/REPORT.md#serving-results)
 
-[Retest setup, timings and output checks](results/qwen4_rtx5090_launch_safeguards/REPORT.md) ·
+[Retest setup, timings and output checks](results/qwen4_rtx5090_main_retest/REPORT.md) ·
+[Previous launch-safeguard retest](results/qwen4_rtx5090_launch_safeguards/REPORT.md) ·
 [Offline Optuna tuning pilot](docs/qwen4_optuna.md) ·
 [Earlier SM120 defaults study](results/sm120_qwen4_launch_defaults/REPORT.md) ·
 [Earlier vLLM and TensorRT-LLM comparison](results/qwen4_rtx_5090/REPORT.md) ·

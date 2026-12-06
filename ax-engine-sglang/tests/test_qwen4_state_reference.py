@@ -47,6 +47,29 @@ class TestStateReceipt(unittest.TestCase):
         pair["native_repeat"] = dict(pair["gdn_intervention"])
         self.assertFalse(self.summarize(data)["next_logits_by_batch"][1]["native_controls_exact"])
 
+    def test_reports_real_hc_bypass_counts(self):
+        data = receipt()
+        pair = data[0]["next_logits_reference"]
+        pair["atomic_hc_bypasses"] = 4
+        self.assertEqual(self.summarize(data)["next_logits_by_batch"][1]["atomic_hc_bypasses"], 4)
+        pair["atomic_hc_bypasses"] = True
+        with self.assertRaisesRegex(ValueError, "invalid atomic HC bypass"):
+            self.summarize(data)
+
+    def test_paired_hc_requires_both_routes_to_dispatch(self):
+        data = receipt()
+        pair = data[0]["next_logits_reference"]
+        with self.assertRaisesRegex(ValueError, "missing same-prestate"):
+            self.summarize(data, require_hc_pair=True)
+        dispatch = dict(a1=[81, 0], a2=[81, 0], serving=[81, 0], fallback1=[0, 81], fallback2=[0, 81])
+        pair["same_prestate_hc"] = dict(dispatch=dispatch, fallback_repeat=pair["native_repeat"],
+                                        fallback_first_divergence=None)
+        self.assertEqual(self.summarize(data, require_hc_pair=True)["next_logits_by_batch"][1]
+                         ["same_prestate_hc"]["dispatch"], dispatch)
+        dispatch["fallback2"] = [0, 0]
+        with self.assertRaisesRegex(ValueError, "intended dispatch"):
+            self.summarize(data, require_hc_pair=True)
+
     def test_rejects_missing_or_mixed_coverage(self):
         for key, value, kind in (
             ("replayed_graph", True, "eager-only"),

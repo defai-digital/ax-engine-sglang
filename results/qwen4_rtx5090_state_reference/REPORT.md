@@ -69,6 +69,9 @@ SHA-256 is
 `c5d4f0ee493be0b08e42069cf5613330508884dff60bd043d76bb280a5c90d2c`.
 No production default or throughput claim changes.
 
+The [HC follow-up](../qwen4_rtx5090_hc_repeat/REPORT.md) isolated
+layer-zero attention preparation using inputs from this study.
+
 ## Method
 
 - The target, DFlash2 checkpoint, single RTX 5090, pinned SGLang source

@@ -243,6 +243,28 @@ def qwen4_rtx_5090_launch_safeguards():
     )
 
 
+def qwen4_rtx_5090_main_retest():
+    categories = ["1 client", "2 clients", "4 clients"]
+    bar_chart(
+        OUT / "rtx-5090-qwen4-main-retest.svg",
+        title="RTX 5090 · Qwen4-35B-A3B NVFP4",
+        subtitle="Matched width-four DFlash2 · AX main 0a0e722 · 24 prompts × 128 output tokens per pass",
+        series=[("Stock SGLang DFlash2", SGLANG), ("ax-engine-sglang", AX)],
+        panels=[
+            {"title": "First pair · Stock then AX", "categories": categories,
+             "values": [[258.3, 424.7, 662.6], [257.1, 420.3, 674.5]]},
+            {"title": "Restart pair · AX then Stock", "categories": categories,
+             "values": [[257.1, 422.1, 673.8], [261.4, 424.2, 689.2]]},
+        ],
+        xlabel="End-to-end output tokens per second",
+        legend_columns=2,
+        note="Each bar is the median of two passes. AX led at four clients in both pairs.",
+        description="Throughput on one RTX 5090 at one, two, and four concurrent requests. "
+                    "Stock SGLang is shown first and AX last in each group. "
+                    "AX reached 674.5 and 689.2 output tokens per second at four clients.",
+    )
+
+
 def qwen4_rtx_5090_optuna():
     bar_chart(
         OUT / "rtx-5090-qwen4-optuna.svg",
@@ -387,6 +409,7 @@ def main():
     qwen4_short_context()
     qwen4_rtx_5090()
     qwen4_rtx_5090_launch_safeguards()
+    qwen4_rtx_5090_main_retest()
     qwen4_rtx_5090_optuna()
     qwen4_rtx_5090_moe_backend()
     qwen4_rtx_5090_prefill()
