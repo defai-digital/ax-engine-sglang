@@ -100,11 +100,13 @@ case "$route" in
     if [[ "$route" == ax-hc ]]; then
       # Shared native/stable lane; the retest harness explicitly sets AX_QWEN4_STABLE_HC.
       flags+=(--speculative-draft-kv-cache-dtype bf16)
-      if [[ "${QWEN4_BENCH_PROFILE:-rtx5090}" == thor ]]; then
-        # The pinned ARM stack's auto NVFP4 TRTLLM path reaches the
-        # runner without a materialized g1_scale_c on this checkpoint.
-        flags+=(--moe-runner-backend flashinfer_cutlass)
-      fi
+      # Allow a matched explicit backend on either architecture. The pinned
+      # ARM stack's automatic TRTLLM route lacks g1_scale_c for this target.
+      case "${QWEN4_HC_MOE_BACKEND:-auto}" in
+        auto) ;;
+        flashinfer_cutlass) flags+=(--moe-runner-backend flashinfer_cutlass) ;;
+        *) echo "QWEN4_HC_MOE_BACKEND must be auto or flashinfer_cutlass" >&2; exit 2 ;;
+      esac
     fi
     export SGLANG_PLUGINS=ax-engine AX_ALLOW_UNTESTED_SGLANG=1 AX_QSA_SHORT_CONTEXT="${AX_QSA_SHORT_CONTEXT:-0}"
     exec "$python" -m ax_engine_sglang.cli serve "$TARGET" "${flags[@]}"

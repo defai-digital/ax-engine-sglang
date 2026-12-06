@@ -34,9 +34,11 @@ class HCBench(Bench):
         config = json.loads((args.target / "config.json").read_text())
         self.expected_mixers = 2 * config["text_config"]["num_hidden_layers"] + 1
         self.resolved_settings = None
+        self.moe_backend = args.moe_backend or ("flashinfer_cutlass" if args.profile == "thor" else "auto")
 
     def launch_options(self, cfg, lane):
-        return "ax-hc", {FEATURE: "1" if lane.name == "stable" else "0"}
+        return "ax-hc", {FEATURE: "1" if lane.name == "stable" else "0",
+                         "QWEN4_HC_MOE_BACKEND": self.moe_backend}
 
     def check_idle(self):
         if self.args.profile != "thor":
@@ -53,6 +55,8 @@ class HCBench(Bench):
         raise TrialError("Thor GPU already has an active compute process")
 
     def verify_resolved(self, resolved):
+        if self.moe_backend != "auto" and resolved.get("moe_runner_backend") != self.moe_backend:
+            raise TrialError(f"expected MoE backend {self.moe_backend}")
         if self.resolved_settings is None:
             self.resolved_settings = resolved
         elif self.resolved_settings != resolved:
@@ -71,6 +75,8 @@ def main():
         parser.add_argument(f"--{field}", required=True, type=Path)
     parser.add_argument("--profile", required=True, choices=("thor", "rtx5090"))
     parser.add_argument("--first", required=True, choices=("native", "stable"))
+    parser.add_argument("--moe-backend", choices=("auto", "flashinfer_cutlass"),
+                        help="use the same backend in both lanes (Thor defaults to flashinfer_cutlass)")
     parser.add_argument("--gpu-index", type=int, default=0)
     parser.add_argument("--port", type=int, default=31886)
     args = parser.parse_args()

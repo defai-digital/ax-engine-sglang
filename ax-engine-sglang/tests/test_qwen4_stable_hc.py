@@ -157,10 +157,13 @@ class TestStableHC(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "config.json").write_text(json.dumps({"text_config": {"num_hidden_layers": 2}}))
-            bench = HCBench(NS(profile="thor", target=root, port=1), {})
-            bench.verify_resolved({"version": "same", "kv_cache_dtype": "bf16"})
+            bench = HCBench(NS(profile="thor", target=root, port=1, moe_backend=None), {})
+            resolved = {"version": "same", "kv_cache_dtype": "bf16", "moe_runner_backend": "flashinfer_cutlass"}
+            bench.verify_resolved(resolved)
+            with self.assertRaisesRegex(TrialError, "expected MoE backend"):
+                bench.verify_resolved(dict(resolved, moe_runner_backend="auto"))
             with self.assertRaisesRegex(TrialError, "resolved serving settings"):
-                bench.verify_resolved({"version": "same", "kv_cache_dtype": "fp8_e4m3"})
+                bench.verify_resolved(dict(resolved, kv_cache_dtype="fp8_e4m3"))
             stable, native = root / "stable", root / "native"
             stable.mkdir()
             native.mkdir()
