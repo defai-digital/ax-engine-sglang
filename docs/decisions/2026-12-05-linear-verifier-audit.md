@@ -74,3 +74,8 @@ still consumes the target IDs from the same forward. This can isolate a
 commit error without treating a difference between two nondeterministic
 forwards as a rollback bug. An independent next-forward reference is a
 separate gate, as is comparing native GDN against AX ReplaySSM.
+
+The [independent prefix-state follow-up](../../results/qwen4_rtx5090_state_reference/REPORT.md)
+recomputes the accepted GDN prefix and draft K/V, then pairs a fixed next
+target forward with native repeat controls. Interpret a difference from
+state substitution only after the unchanged-state controls are repeatable.

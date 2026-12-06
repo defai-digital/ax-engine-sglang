@@ -105,6 +105,14 @@ def register():
     active, expected_slots, expected_locations, rounds = None, None, None, 0
     kv_writes = {}
     waiting = {}
+    reference = None
+    if raw_sizes := os.environ.get("AX_QWEN4_STATE_REFERENCE"):
+        from qwen4_state_reference import StateReference
+        from sglang.srt.layers.attention.linear.gdn_backend import GDNAttnBackend
+        from sglang.srt.model_executor.model_runner import ModelRunner
+        from sglang.srt.models.qwen4_exp import Qwen4ExpLayerExtensionMixin
+
+        reference = StateReference(int(n) for n in raw_sizes.split(","))
 
     def emit(record):
         with out.open("a") as handle:
@@ -136,6 +144,8 @@ def register():
             raise RuntimeError("commit probe reached its round limit before the workload ended")
         active = {"round": rounds, "gdn": [], "draft_kv": []}
         try:
+            if reference is not None:
+                reference.begin(batch)
             if worker.draft_kv_ring is not None or worker.use_compact_draft_cache:
                 raise RuntimeError("commit probe requires a non-windowed draft without a KV ring")
             pool = worker.target_worker.model_runner.req_to_token_pool
@@ -157,6 +167,8 @@ def register():
             rounds += 1
             return result
         finally:
+            if reference is not None:
+                reference.end()
             active = None
             expected_slots = None
             expected_locations = None
@@ -230,6 +242,8 @@ def register():
             "temporal": compare(caches.temporal[:, live], expected),
             "conv": [compare(state[:, live], want) for state, want in conv],
         })
+        if reference is not None:
+            reference.compare_committed(caches, live, steps, active)
         return result
 
     def append_kv(original, worker, **kw):
@@ -266,6 +280,8 @@ def register():
                                                           old.contiguous().view(torch.uint8))
                                               for buf, old in zip(buffers, before, strict=True)),
                 })
+            if reference is not None:
+                reference.compare_kv(worker, originals, accepted, kw, active)
             return result
         finally:
             kv_writes.clear()
@@ -297,6 +313,30 @@ def register():
     wrap(SchedulerBatchResultProcessor, "process_batch_result_decode", decode_output)
     wrap(hybrid, "scatter_mamba_states_after_mtp_verify", scatter)
     wrap(MHATokenToKVPool, "set_kv_buffer_prefix_valid", write_kv)
+    if reference is not None:
+        def target_forward(original, runner, fb, pp_proxy_tensors):
+            if (active is not None and not runner.is_draft_worker and fb.forward_mode.is_target_verify()
+                    and len(reference.current) in reference.pair_sizes - reference.paired
+                    and all(rid in reference.saved for rid in reference.current)):
+                return reference.compare_next_logits(original, runner, fb, pp_proxy_tensors, active)
+            return original(runner, fb, pp_proxy_tensors)
+
+        def trace_attn(original, layer, hidden_states, *a, **kw):
+            reference.trace_stage("residual_input", layer, hidden_states)
+            output = original(layer, hidden_states, *a, **kw)
+            reference.trace_stage("attention_input", layer, output)
+            return output
+
+        def trace_ffn(original, layer, hidden_states, *a, **kw):
+            reference.trace_stage("ffn_input", layer, hidden_states)
+            output = original(layer, hidden_states, *a, **kw)
+            reference.trace_stage("ffn_output", layer, output)
+            return output
+
+        wrap(GDNAttnBackend, "forward_extend", reference.capture_layer)
+        wrap(ModelRunner, "_forward_raw", target_forward)
+        wrap(Qwen4ExpLayerExtensionMixin, "_prepare_attn_stage", trace_attn)
+        wrap(Qwen4ExpLayerExtensionMixin, "_run_ffn_stage", trace_ffn)
     _registered = True
 
 
