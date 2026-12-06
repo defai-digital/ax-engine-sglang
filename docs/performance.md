@@ -727,8 +727,11 @@ on both cards even with zero or copied companion rows. SGLang's
 batch-invariant GEMM removed it in isolation. An opt-in eager SGLang
 deterministic run with AX's stable QSA selector also matched the
 singleton and grouped canary logits bit for bit on both cards, without
-activation substitutions. This is a reproducible reference lane,
-separate from the fast DFlash2 configurations below.
+activation substitutions. The 24-prompt rollout also matched all
+128-token sequences across AR and DFlash2 and across C1/C4, in both
+eager and graph execution. With graphs, DFlash2 reached 531.2 and
+533.8 tok/s at C4 on RTX 5090 and RTX PRO 6000. This is a
+deterministic reference lane, separate from the fast configurations below.
 [Deterministic serving and token-level results](../results/qwen4_sm120_deterministic/REPORT.md)
 
 #### Initial width-eight baseline with eager prefill

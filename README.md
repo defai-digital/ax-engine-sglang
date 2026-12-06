@@ -666,10 +666,12 @@ solo first token on RTX 5090, but not exact logits on either card.
 [Two-GPU prefill trace](results/qwen4_pro6000_hc_vram/REPORT.md#layer-zero-interventions-in-the-752-token-prefill)
 
 The separate deterministic reference combines SGLang batch-invariant
-execution with AX's stable QSA selector. It matched the solo and grouped
-canary logits exactly on both SM120 cards with no substitutions. This
-opt-in route does not change the fast-path ranking above.
-[Deterministic serving results](results/qwen4_sm120_deterministic/REPORT.md)
+execution with AX's stable QSA selector. On RTX 5090 and RTX PRO 6000,
+AR and DFlash2 produced identical 128-token sequences for 24 prompts
+at one and four clients, with and without CUDA graphs. With graphs, AX
+DFlash2 reached 531.2 and 533.8 tok/s at four clients, respectively.
+This opt-in route does not change the fast-path ranking above.
+[Deterministic serving table, chart and receipts](results/qwen4_sm120_deterministic/REPORT.md#full-rollout-with-the-automatic-selector)
 
 The Optuna follow-up screened three settings on the 5090. Neither of the
 two shortlisted settings passed both independent-workload pairs, so the

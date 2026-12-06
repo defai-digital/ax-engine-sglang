@@ -68,8 +68,10 @@ For a reproducible reference, explicitly request SGLang's
 Qwen4 NVFP4 launches then select `AX_QSA_STABLE_TOPK=1` unless you set it
 explicitly. The stable selector avoids an unsupported FlashInfer
 deterministic Top-K call. On v0.8.2, set it explicitly. Use the tested
-eager, radix-off configuration for the reference. This is separate
-from the fast path and from `AX_QUALITY_PROFILE=verified`.
+radix-off configuration for the reference. Eager and CUDA graph runs
+both matched AR and width-four DFlash2 for the tested 128-token
+outputs on RTX 5090 and RTX PRO 6000. This is separate from the fast
+path and from `AX_QUALITY_PROFILE=verified`.
 [Deterministic serving recipe and scope](../results/qwen4_sm120_deterministic/REPORT.md#serving-configuration)
 
 `AX_QWEN4_STABLE_HC=1` is an experimental, opt-in target hyperconnection

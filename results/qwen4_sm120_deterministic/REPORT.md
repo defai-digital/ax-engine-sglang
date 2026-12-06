@@ -53,8 +53,10 @@ with PyTorch 2.14.1+cu130, FlashInfer 0.7.4, RadixArk
 Qwen4-35B-A3B NVFP4 and the RadixArk DFlash2 drafter with width four.
 We use one CUDA GPU, TP/PP/DP of one, a context cap of 1,792, 8,192
 KV tokens, BF16 KV, four running slots and FlashInfer CUTLASS MoE.
-The measured mode disables radix caching, the prefill/decode graphs,
-and FlashInfer autotuning.
+All runs disable radix caching and FlashInfer autotuning. Eager and
+graph launches differ in the configured prefill and decode graphs.
+The static memory fractions were 0.75 on RTX PRO 6000 and 0.94 on
+RTX 5090 with the same fixed KV token cap.
 
 The upstream deterministic switch alone selected FlashInfer's
 graph-safe QSA Top-K branch and failed on the first prefill on RTX PRO
@@ -86,6 +88,62 @@ deterministic AR, not the default fast AR route.
 [RTX PRO 6000 first-token receipt](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/pro6000-first-token.json) ·
 [RTX PRO 6000 16-token parity gate](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/pro6000-rollouts-16.json)
 
+### Full rollout with the automatic selector
+
+The launcher selected the stable QSA fallback automatically with no
+explicit HC override. Each route served the same 24 prompts and 128
+greedy output tokens, in the pass order C1, C4, C4, C1. Each cell pairs
+the number of full-sequence matches against the first deterministic AR
+pass with the median of two passes at that client count.
+
+![Deterministic AR and AX DFlash2 throughput at one and four clients on RTX 5090 and RTX PRO 6000, with eager and CUDA graph execution.](../../docs/figures/sm120-qwen4-deterministic-throughput.svg)
+
+| GPU and execution | Route | C1 exact / tok/s | C4 exact / tok/s |
+|---|---|---:|---:|
+| RTX 5090 · eager | AR | 24/24 · 12.4 | 24/24 · 44.5 |
+| RTX 5090 · eager | AX DFlash2 | 24/24 · 25.7 | 24/24 · 88.2 |
+| RTX 5090 · graphs | AR | 24/24 · 99.4 | 24/24 · 327.5 |
+| RTX 5090 · graphs | AX DFlash2 | 24/24 · 171.3 | 24/24 · 531.2 |
+| RTX PRO 6000 · eager | AR | 24/24 · 22.5 | 24/24 · 87.0 |
+| RTX PRO 6000 · eager | AX DFlash2 | 24/24 · 46.3 | 24/24 · 170.0 |
+| RTX PRO 6000 · graphs | AR | 24/24 · 92.7 | 24/24 · 321.1 |
+| RTX PRO 6000 · graphs | AX DFlash2 | 24/24 · 177.1 | 24/24 · 533.8 |
+
+All 32 pass hashes matched across GPUs, execution modes, client counts
+and routes for this workload. On PRO 6000 the first 16 tokens also
+matched the prior explicit-selector tests, across fresh launches and
+without requiring the opt-in HC patch. The graph launches used full
+decode graphs and breakable prefill buckets of 32, 64, 128 and 256 rows.
+Larger prefills could stay eager. The logs confirm replay in both
+routes. At C4, graph DFlash2 was 62% to 66% faster than graph AR.
+This establishes token parity for the tested runs, not bitwise logits
+throughout decoding or a general cross-GPU guarantee. These timings
+compare deterministic routes, not the default stock engines.
+[RTX 5090 eager receipt](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/rtx5090-rollouts-128.json) ·
+[RTX 5090 CUDA graph receipt](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/rtx5090-rollouts-128-graphs.json) ·
+[RTX PRO 6000 eager receipt](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/pro6000-rollouts-128.json) ·
+[RTX PRO 6000 CUDA graph receipt](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/pro6000-rollouts-128-graphs.json)
+
+### Cost of deterministic execution on RTX PRO 6000
+
+A separate graph run on this card removed
+`--enable-deterministic-inference` and kept the same model, runtime,
+graph settings, cache policy and workload. This compares the whole
+deterministic configuration against ordinary AX execution, not just the
+cost of the QSA selector.
+
+| Route | C1 fast / deterministic (tok/s) | C4 fast / deterministic (tok/s) |
+|---|---:|---:|
+| AR | 142.9 / 92.7 | 449.2 / 321.1 |
+| AX DFlash2 | 240.5 / 177.1 | 631.1 / 533.8 |
+
+With deterministic mode disabled, neither C4 AR pass matched the first
+C1 AR pass on any of the 24 full sequences, and the second C1 AR pass
+matched only 2/24. With it enabled, all passed. Deterministic DFlash2
+was 15.4% below fast DFlash2 at C4, but remained above fast AR at both
+client counts. No vLLM or TensorRT-LLM baseline was rerun here.
+[RTX PRO 6000 fast-path control](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/pro6000-rollouts-128-fast.json)
+
 ## Reproduce
 
 Capture the tensors with the [existing worker and client setup](../qwen4_pro6000_hc_vram/REPORT.md#reproduce-the-boundary-probe),
@@ -116,6 +174,10 @@ For DFlash2 add `--speculative-algorithm DFLASH`,
 `--speculative-draft-model-path "$DRAFT"`, `--speculative-dflash-block-size 4`
 and `--speculative-use-block-verification`. Without AX launch defaults,
 set `AX_QSA_STABLE_TOPK=1` and explicitly supply BF16 draft KV.
+
+For the graph runs replace the two `--disable-*-cuda-graph` flags with
+`--cuda-graph-backend-decode full --cuda-graph-max-bs-decode 4` and
+`--cuda-graph-backend-prefill breakable --cuda-graph-bs-prefill 32 64 128 256`.
 
 ```bash
 python benchmarks/sglang/bench_qwen4_dflash2.py "$PROMPTS" ar.json \

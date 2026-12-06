@@ -1,0 +1,83 @@
+{
+  "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+  "output_tokens_per_prompt": 128,
+  "seed": 42,
+  "cuda_graphs": true,
+  "deterministic_inference": false,
+  "passes": {
+    "ar": [
+      {
+        "clients": 1,
+        "self_ar_matches": 24,
+        "first_different_output_position": null,
+        "deterministic_ar_matches": 0,
+        "throughput_tok_s": 142.76597008136218,
+        "output_sha256": "9a6332a3b12b376ec67bae9c37d38aaf7fc06e29663d45fd7a467c74c06d0f76"
+      },
+      {
+        "clients": 4,
+        "self_ar_matches": 0,
+        "first_different_output_position": 0,
+        "deterministic_ar_matches": 0,
+        "throughput_tok_s": 449.4364169704044,
+        "output_sha256": "617ea0be3bf6e8fcfc3be94c0b7092d8674963f1d8703232dbedd397dd3bf185"
+      },
+      {
+        "clients": 4,
+        "self_ar_matches": 0,
+        "first_different_output_position": 0,
+        "deterministic_ar_matches": 0,
+        "throughput_tok_s": 449.01086007260443,
+        "output_sha256": "9f807bf0ab82dd4cb3b304a74f925bbfc8a805dc228fcf26baf0546750f67053"
+      },
+      {
+        "clients": 1,
+        "self_ar_matches": 2,
+        "first_different_output_position": 1,
+        "deterministic_ar_matches": 0,
+        "throughput_tok_s": 143.05184519255388,
+        "output_sha256": "d301880e92f104d11c7cafe3df7a7628923150586edce4ce3ba1e71a1353b1d2"
+      }
+    ],
+    "dflash": [
+      {
+        "clients": 1,
+        "self_ar_matches": 0,
+        "first_different_output_position": 1,
+        "deterministic_ar_matches": 0,
+        "throughput_tok_s": 245.5501022018268,
+        "output_sha256": "c1e63547aef980b7ca08dbcbdbbee112208f62928e2eb5f6368cc1221538dc23"
+      },
+      {
+        "clients": 4,
+        "self_ar_matches": 0,
+        "first_different_output_position": 0,
+        "deterministic_ar_matches": 0,
+        "throughput_tok_s": 626.1902971511361,
+        "output_sha256": "2055ceb0aa086db14a3e07c9718f1c8305de41b9911fe7cb771e9a361a998135"
+      },
+      {
+        "clients": 4,
+        "self_ar_matches": 0,
+        "first_different_output_position": 0,
+        "deterministic_ar_matches": 0,
+        "throughput_tok_s": 635.929300072621,
+        "output_sha256": "3324ebd4427dcd12891d9f5e6f6cfa0357cd3c3cc48a251589a306a53b4118c6"
+      },
+      {
+        "clients": 1,
+        "self_ar_matches": 0,
+        "first_different_output_position": 1,
+        "deterministic_ar_matches": 0,
+        "throughput_tok_s": 235.37831758725716,
+        "output_sha256": "1554ef0147c9f82fdec529999b515fb8ceab6d15e1e45dcd47cafddb420577aa"
+      }
+    ]
+  },
+  "sha256": {
+    "ar.json": "1362d7af4c8b12eb3897398a207f6ce9dbfbb766d8d7e3293ad80ca9ff31e625",
+    "ar.log": "b57a6541e6ab999160add75893e5c5672cfd0d5a50ddc4787c3250f93815769e",
+    "dflash.json": "f9fe521545259434dd7e4c35a6b8e3bb50a3d9d6623403aa3674c26a96f0f276",
+    "dflash.log": "92375ab5c1ef7c114444e0970d6286d72d8ef9ceb43e6620797b71dbbae1d8ff"
+  }
+}

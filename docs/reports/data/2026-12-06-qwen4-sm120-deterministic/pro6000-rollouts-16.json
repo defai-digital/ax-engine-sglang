@@ -72,6 +72,7 @@
       }
     ]
   },
+  "recorded_cuda_graph_mode": false,
   "server_checks": {
     "ar": {
       "selector_automatic": false,
@@ -87,6 +88,12 @@
         "2": 0,
         "3": 0,
         "4": 6
+      },
+      "graph_batches": {
+        "prefill_true": 0,
+        "prefill_false": 98,
+        "decode_true": 0,
+        "decode_false": 30
       }
     },
     "dflash": {
@@ -103,6 +110,12 @@
         "2": 0,
         "3": 1,
         "4": 3
+      },
+      "graph_batches": {
+        "prefill_true": 0,
+        "prefill_false": 114,
+        "decode_true": 0,
+        "decode_false": 18
       },
       "reported_accept_length_range": [
         1.68,

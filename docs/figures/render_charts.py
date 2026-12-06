@@ -10,12 +10,14 @@ The standard green matches the README banner.
 """
 import json
 from pathlib import Path
+from statistics import median
 
 from chart_style import AXIS, BACKGROUND, GRID, INK, MUTED, WIDTH, bar_chart, percent, plt, save_chart
 
 OUT = Path(__file__).resolve().parent
 THOR_HC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-hc"
 THOR_QWEN4_ENGINES = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-engines"
+QWEN4_DETERMINISTIC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-sm120-deterministic"
 
 SGLANG_LIGHT = "#eea36c"   # stock SGLang AR
 SGLANG = "#e36a12"         # stock SGLang speculative route
@@ -477,6 +479,42 @@ def qwen4_cross_engine():
     )
 
 
+def qwen4_sm120_deterministic(receipts):
+    panels = []
+    for gpu, pair in receipts.items():
+        categories, values = [], [[], []]
+        for graph, receipt in zip((False, True), pair, strict=True):
+            data = json.loads(receipt.read_text())
+            if (data["output_tokens_per_prompt"] != 128
+                    or data["recorded_cuda_graph_mode"] != graph
+                    or set(data["passes"]) != {"ar", "dflash"}
+                    or any(bool(check["graph_batches"]["decode_true"]) != graph
+                           for check in data["server_checks"].values())
+                    or any(tuple(row["clients"] for row in passes) != (1, 4, 4, 1)
+                           or any(row["identical"] != 24 or row["total"] != 24 for row in passes)
+                           for passes in data["passes"].values())):
+                raise ValueError("expected complete 128-token deterministic parity receipts")
+            suffix = "graphs" if graph else "eager"
+            categories.extend([f"1 client · {suffix}", f"4 clients · {suffix}"])
+            for idx, route in enumerate(("ar", "dflash")):
+                values[idx].extend(
+                    median(row["throughput_tok_s"] for row in data["passes"][route] if row["clients"] == clients)
+                    for clients in (1, 4)
+                )
+        panels.append({"title": gpu, "categories": categories, "values": values})
+    bar_chart(
+        OUT / "sm120-qwen4-deterministic-throughput.svg",
+        title="SM120 · Qwen4-35B-A3B NVFP4 · deterministic reference",
+        subtitle="24 prompts · 128 greedy output tokens · median of two passes per client count",
+        series=[("Deterministic AR", AX_LIGHT), ("AX deterministic DFlash2", AX)],
+        panels=panels, legend_columns=2,
+        xlabel="End-to-end output tokens per second · higher is better",
+        note="Matched deterministic settings within each pair. Not a comparison of fast stock engines.",
+        description="Throughput of deterministic autoregressive and AX DFlash2 inference with one and four clients. "
+                    "All measured DFlash2 outputs matched the deterministic AR reference on the same GPU.",
+    )
+
+
 def qwen4_sm120_defaults():
     path = OUT / "sm120-qwen4-dflash2-defaults.svg"
     title = "Qwen4-35B-A3B NVFP4 · DFlash2 on two SM120 GPUs"
@@ -546,6 +584,10 @@ def main():
     qwen4_rtx_5090_prefill()
     qwen4_cross_engine()
     qwen4_sm120_defaults()
+    qwen4_sm120_deterministic({
+        gpu: [QWEN4_DETERMINISTIC / f"{slug}-rollouts-128{suffix}.json" for suffix in ("", "-graphs")]
+        for gpu, slug in (("RTX 5090", "rtx5090"), ("RTX PRO 6000", "pro6000"))
+    })
     bar_chart(
         OUT / "b300-flash-next-bf16-throughput.svg",
         title="Two B300 GPUs · Qwen3.8-Flash-Next BF16",
