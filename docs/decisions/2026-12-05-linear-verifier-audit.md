@@ -1,0 +1,66 @@
+# Fixed-input verification baseline
+
+Keep SGLang's worker and scheduler in place. Start with an offline audit of
+greedy linear rounds using fixed candidates and target-selected token IDs.
+The same audit can accept a trace from another drafter once its adapter can
+present this linear verification boundary. It does not define a new serving
+ABI or change the shared host oracle's version.
+
+## Observe two boundaries separately
+
+The existing [commit corpus](../../contracts/speculation-v1.json) checks
+first mismatch, target bonus, EOS and the output budget. Its retained draft
+count is a host-level result. It is not the size of SGLang's worker commit.
+
+| Boundary | Facts to record |
+|---|---|
+| Target verify input | Opaque request ID, already emitted anchor, pre-verify cache length, draft tokens after the anchor, one target prediction per input row |
+| Worker commit, before scheduler truncation | Valid output tokens only, commit length, new sequence length, last GDN step, logical draft KV positions and the input IDs that produced those rows |
+| Scheduler output | Remaining output budget at entry, effective EOS IDs (empty if ignored), visible token IDs and whether generation stopped at this boundary |
+
+The worker can commit the anchor and the accepted draft rows, but not
+materialize the new bonus token until the next round. A terminal round
+can expose fewer output IDs than the worker produced. The audit checks the
+worker's pre-cleanup fields and does not infer which allocations survive
+request completion. After a nonterminal round it checks the next anchor,
+logical sequence length and remaining output budget by request ID, even
+when requests switch batch rows.
+[SGLang v0.5.23 worker](https://github.com/sgl-project/sglang/blob/v0.5.23/python/sglang/srt/speculative/dflash_worker_v2.py) ·
+[Scheduler request finish rules](https://github.com/sgl-project/sglang/blob/v0.5.23/python/sglang/srt/managers/schedule_batch.py)
+
+## Run the CPU check
+
+```bash
+python benchmarks/sglang/audit_linear_verify.py benchmarks/sglang/fixtures/linear_verify_greedy_v1.json
+python -m unittest discover -s ax-engine-sglang/tests -p test_linear_verify_audit.py
+```
+
+The fixture is synthetic. It covers a match followed by a mismatch, full
+acceptance with EOS inside the accepted prefix, a target bonus that is
+EOS, a length cut, and a second round after batch rows change. An audit
+may end partway through a request and reports open requests explicitly.
+Each batch must have a uniform verify width. This format excludes ragged
+verification, sampled requests, text stop rules, cancellations, zero-budget
+scheduling, prefill, and tree verification. The diagnostic
+cannot validate real KV tensor contents, state payloads or performance.
+The four fixture rounds were also checked against the token-packing and
+commit-length function from the pinned upstream worker on CPU. The GDN
+unit test exercises the AX adapter with a mock fold and checks row-to-slot
+mapping after reordering, not the CUDA fold itself.
+
+## Next validation gate
+
+On the pinned Qwen4 runtime, capture the worker and scheduler fields at
+their actual call sites in a separate, non-overlap diagnostic launch.
+Only include rounds that reached the scheduler's output boundary. An
+overlap launch may enqueue work that never becomes visible and needs a
+separate cancellation-aware receipt. Reject a trace
+that substitutes oracle-derived values for observations. Use the same
+fixed target inputs on both sides, then check selected GDN state and KV
+contents against a reference and compare the next target forward. The
+first Native Tendem adapter can use the same audit after it exposes
+equivalent rows. Only measure speed in a separate uninstrumented run.
+
+A future deployment manifest should keep required capabilities, suggested
+settings and benchmark qualification separate. No new manifest is needed
+to exercise the fixed-input correctness gate.

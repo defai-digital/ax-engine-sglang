@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -66,6 +67,20 @@ class GdnChainReplayTests(unittest.TestCase):
         self.assertIs(args["accept_lens"], lengths)
         self.assertIsInstance(args["last_correct_step_indices"], IndexVector)
         self.assertEqual(args["last_correct_step_indices"], (0, 7))
+
+    def test_fixed_token_receipt_maps_gdn_steps_to_live_slots_after_reordering(self):
+        fixture = (Path(__file__).resolve().parents[2] / "benchmarks/sglang" /
+                   "fixtures/linear_verify_greedy_v1.json")
+        batches = json.loads(fixture.read_text())["batches"]
+        slot_by_request = {"continues": 4, "ends-at-eos": 1, "first-mismatch": 3}
+        for batch in batches:
+            slots = tuple(slot_by_request[row["request"]] for row in batch)
+            self.metadata.mamba_cache_indices = IndexVector((*slots, -1, -1))
+            self.run_commit(IndexVector(row["commit_len"] for row in batch))
+            observed = self.fold.call_args.kwargs
+            self.assertEqual(observed["state_batch_indices"], slots)
+            self.assertEqual(observed["last_correct_step_indices"], tuple(row["gdn_step"] for row in batch))
+        self.original.assert_not_called()
 
     def test_fallback_translates_pool_slots(self):
         self.metadata.mamba_cache_indices = None

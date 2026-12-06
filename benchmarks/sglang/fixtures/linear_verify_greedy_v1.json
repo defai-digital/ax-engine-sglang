@@ -1,0 +1,37 @@
+{
+  "schema": "ax.sglang.linear-verify.v1",
+  "batches": [
+    [
+      {
+        "request": "continues", "anchor": 5, "pre_len": 100, "budget": 3, "eos": [],
+        "draft": [6, 7, 8], "predicted": [6, 9, 8, 10],
+        "worker_tokens": [6, 9], "commit_len": 2, "post_len": 102,
+        "gdn_step": 1, "draft_kv_positions": [100, 101], "draft_kv_input_ids": [5, 6],
+        "visible_tokens": [6, 9], "finished": false
+      },
+      {
+        "request": "ends-at-eos", "anchor": 20, "pre_len": 60, "budget": 10, "eos": [22],
+        "draft": [21, 22, 23], "predicted": [21, 22, 23, 24],
+        "worker_tokens": [21, 22, 23, 24], "commit_len": 4, "post_len": 64,
+        "gdn_step": 3, "draft_kv_positions": [60, 61, 62, 63], "draft_kv_input_ids": [20, 21, 22, 23],
+        "visible_tokens": [21, 22], "finished": true
+      }
+    ],
+    [
+      {
+        "request": "first-mismatch", "anchor": 41, "pre_len": 10, "budget": 5, "eos": [45],
+        "draft": [42, 43, 44], "predicted": [45, 43, 44, 46],
+        "worker_tokens": [45], "commit_len": 1, "post_len": 11,
+        "gdn_step": 0, "draft_kv_positions": [10], "draft_kv_input_ids": [41],
+        "visible_tokens": [45], "finished": true
+      },
+      {
+        "request": "continues", "anchor": 9, "pre_len": 102, "budget": 1, "eos": [],
+        "draft": [11, 13, 14], "predicted": [11, 12, 14, 15],
+        "worker_tokens": [11, 12], "commit_len": 2, "post_len": 104,
+        "gdn_step": 1, "draft_kv_positions": [102, 103], "draft_kv_input_ids": [9, 11],
+        "visible_tokens": [11], "finished": true
+      }
+    ]
+  ]
+}

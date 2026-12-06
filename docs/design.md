@@ -89,6 +89,11 @@ checking them.
 
 ## Check throughput and output behavior
 
+The offline fixed-input audit separates the worker's anchor and draft-row
+commits from the scheduler's EOS and output-budget cuts. It checks
+continuity across rounds without comparing two nondeterministic model
+generations. [Audit and next GPU validation gate](decisions/2026-12-05-linear-verifier-audit.md)
+
 The target decides which tokens to emit on the configured numerical path.
 Batched verification and single-token AR can use different kernels and
 produce slightly different logits. The default speed profile reports
