@@ -18,6 +18,7 @@ from probe_qwen4_prefill_canary import EXPECTED_WORKLOAD
 
 SOLO = (11,)
 GROUP = (11, 12, 13, 14)
+PLAN_COMPARE = ("solo", "group", "group", "solo")
 PLAN = ("solo", "group", "replace", "replace", "group", "solo")
 PLAN_WITH_PROJECTION = ("solo", "group", "replace", "replace_project",
                         "replace_project", "replace", "group", "solo")
@@ -57,11 +58,12 @@ def drive(prompts, send, plan=PLAN):
     return receipts
 
 
-def audit(trace, client, *, require_projection=False):
+def audit(trace, client, *, required_plan=None):
     """Require matching HTTP/worker receipts and independent controls before interpretation."""
-    plan = PLAN_WITH_PROJECTION if len(trace) == len(PLAN_WITH_PROJECTION) else PLAN
+    plans = {len(plan): plan for plan in (PLAN_COMPARE, PLAN, PLAN_WITH_PROJECTION)}
+    plan = plans.get(len(trace), PLAN)
     if (len(trace) != len(plan) or len(client) != len(plan)
-            or (require_projection and plan != PLAN_WITH_PROJECTION)):
+            or (required_plan is not None and plan != required_plan)):
         raise ValueError("incomplete prefill probe")
     if plan != plan[::-1]:
         raise ValueError("expected mirrored prefill controls")
@@ -94,15 +96,19 @@ def audit(trace, client, *, require_projection=False):
                 or client[i]["token_ids"] != client[j]["token_ids"]):
             raise ValueError(f"within-lane controls drifted at steps {i} and {j}")
 
-    solo, baseline, intervened = (record["stages"] for record in trace[:3])
-    upstream = ("0.layer_input", "0.hc_residual", "0.hc_norm", "0.hc_raw")
-    for stage in (key for key in upstream if key in keys):
-        if baseline[stage] != intervened[stage]:
-            raise ValueError(f"substitution changed a stage upstream of the intervention: {stage}")
-    for stage in ("0.hc_used", "0.gdn_input"):
-        if solo[stage] != intervened[stage]:
-            raise ValueError(f"substitution did not restore {stage}")
     arms = {lane: trace[step] for step, lane in enumerate(plan[:len(plan) // 2])}
+    solo, baseline = (arms[lane]["stages"] for lane in ("solo", "group"))
+    first_after_hc = None
+    if "replace" in arms:
+        intervened = arms["replace"]["stages"]
+        upstream = ("0.layer_input", "0.hc_residual", "0.hc_norm", "0.hc_raw")
+        for stage in (key for key in upstream if key in keys):
+            if baseline[stage] != intervened[stage]:
+                raise ValueError(f"substitution changed a stage upstream of the intervention: {stage}")
+        for stage in ("0.hc_used", "0.gdn_input"):
+            if solo[stage] != intervened[stage]:
+                raise ValueError(f"substitution did not restore {stage}")
+        first_after_hc = next((key for key in keys if key != "0.hc_raw" and intervened[key] != solo[key]), None)
     first_after_both = None
     if dual:
         patched = arms["replace_project"]["stages"]
@@ -124,16 +130,12 @@ def audit(trace, client, *, require_projection=False):
                              for step, lane in enumerate(arms) if lane != "solo"},
         "projection_implementation": implementation,
         "first_difference_baseline": next((key for key in keys if baseline[key] != solo[key]), None),
-        "first_difference_after_replacement": next(
-            (key for key in keys if key != "0.hc_raw" and intervened[key] != solo[key]), None
-        ),
+        "first_difference_after_replacement": first_after_hc,
         "first_difference_after_both": first_after_both,
         "stages": {
             key: {lane: record["stages"][key] for lane, record in arms.items()}
-            for key in ("0.layer_input", "0.hc_residual", "0.hc_norm", "0.hc_raw", *GDN_INPUT_STAGES,
-                        "0.gdn_project_raw", "0.gdn_project_used", "0.gdn_output",
-                        "0.ffn_norm", "0.ffn_input", "logits")
-            if key in keys
+            for key in keys
+            if key.startswith("0.") or key == "logits"
         },
     }
 
@@ -144,11 +146,33 @@ def install(model_class, mixin, linear_class, attention_class, gdn_class):
 
     workload = read_workload(os.environ["AX_PREFILL_BOUNDARY_PROMPTS"])
     path = Path(os.environ["AX_PREFILL_BOUNDARY_TRACE"])
-    plan = PLAN_WITH_PROJECTION if os.environ.get("AX_PREFILL_BOUNDARY_SECOND") == "1" else PLAN
+    if os.environ.get("AX_PREFILL_BOUNDARY_COMPARE") == "1":
+        plan = PLAN_COMPARE
+    else:
+        plan = PLAN_WITH_PROJECTION if os.environ.get("AX_PREFILL_BOUNDARY_SECOND") == "1" else PLAN
+    replay_dir = os.environ.get("AX_PREFILL_BOUNDARY_REPLAY")
+    if replay_dir and plan != PLAN_WITH_PROJECTION:
+        raise ValueError("operator replay requires both substitutions")
     count = len(workload[SOLO[0]])
     inputs = {i: tuple(workload[i]) for i in GROUP}
     state = {"step": 0, "record": None, "layer": None, "solo": None, "solo_projection": None}
     refs = {}
+
+    def capture(kind, **values):
+        if not replay_dir:
+            return
+        lane = state["record"]["lane"]
+        wanted = "replace" if kind == "gdn-project" else "replace_project"
+        step = state["step"]
+        if step >= len(plan) // 2 or lane not in ("solo", wanted):
+            return
+        # CPU copies avoid keeping the live forward's storage pinned. The trace
+        # and independent replay verify that the copies are numerically faithful.
+        payload = {key: value.detach().cpu().clone() if torch.is_tensor(value) else value
+                   for key, value in values.items()}
+        dest = Path(replay_dir) / f"{kind}-{lane}.pt"
+        with dest.open("xb") as handle:
+            torch.save(payload, handle)
 
     def digest(tensor):
         return sha256(tensor.contiguous().view(torch.uint8).numpy().tobytes()).hexdigest()
@@ -270,7 +294,7 @@ def install(model_class, mixin, linear_class, attention_class, gdn_class):
             def trace_norm(_module, _inputs, value):
                 stage("0.gdn_normalized", value.reshape(hidden_states.shape[0], -1))
 
-            def trace_projection(module, _inputs, output):
+            def trace_projection(module, actual_inputs, output):
                 y, bias = output
                 record = state["record"]
                 record["projection_implementation"] = {
@@ -278,7 +302,15 @@ def install(model_class, mixin, linear_class, attention_class, gdn_class):
                     "dtype": str(module.weight.dtype),
                     "weight_shape": list(module.weight.shape),
                 }
+                if replay_dir and (bias is not None or module.bias is not None
+                                   or type(module.quant_method).__name__ != "UnquantizedLinearMethod"
+                                   or module.weight.dtype != torch.bfloat16):
+                    raise RuntimeError("expected a bias-free BF16 GDN projection")
+                if replay_dir:
+                    stage("0.gdn_project_input", actual_inputs[0])
                 stage("0.gdn_project_raw", y)
+                if replay_dir:
+                    capture("gdn-project", inputs=actual_inputs[0], output=y, weight=module.weight)
                 if record["step"] == 0:
                     state["solo_projection"] = y.detach().clone()
                 if record["lane"] == "replace_project":
@@ -311,6 +343,15 @@ def install(model_class, mixin, linear_class, attention_class, gdn_class):
     @wraps(plain_ffn)
     def ffn_mix(self, residual):
         mixed, mix_state = plain_ffn(self, residual)
+        if replay_dir and self.layer_id == 0 and state["record"] is not None:
+            hc = self.mlp_hyper_connection
+            if not getattr(hc, "_ax_qwen4_stable_hc", False) or mix_state[2] is not None:
+                raise RuntimeError("unexpected layer-zero FFN HC path")
+            stage("0.ffn_residual_input", residual)
+            stage("0.ffn_residual_returned", mix_state[0])
+            capture("ffn-hc", inputs=mix_state[1], output=mixed,
+                    residual=residual, down=hc.input_mix_weight_down.weight,
+                    up=hc.input_mix_weight_up.weight, streams=hc.hc_count)
         stage(f"{self.layer_id}.ffn_norm", mix_state[1])
         stage(f"{self.layer_id}.ffn_input", mixed)
         return mixed, mix_state
@@ -352,12 +393,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="pinned prompt list, or client JSON with --audit-trace")
     parser.add_argument("--port", type=int, default=32987)
-    parser.add_argument("--second-projection", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--second-projection", action="store_true")
+    mode.add_argument("--compare-only", action="store_true", help="trace mirrored solo/group, without substitutions")
     parser.add_argument("--audit-trace", type=Path, help="audit this saved worker JSONL instead of sending requests")
     args = parser.parse_args()
+    plan = PLAN_COMPARE if args.compare_only else PLAN_WITH_PROJECTION if args.second_projection else None
     if args.audit_trace:
         trace = [json.loads(line) for line in args.audit_trace.read_text().splitlines()]
-        result = audit(trace, json.loads(args.input.read_text()), require_projection=args.second_projection)
+        result = audit(trace, json.loads(args.input.read_text()), required_plan=plan)
         print(json.dumps(result, indent=2, allow_nan=False))
         return
     if not 1 <= args.port <= 65535:
@@ -369,8 +413,7 @@ def main():
         with urlopen(req, timeout=90) as response:
             return json.load(response)
 
-    plan = PLAN_WITH_PROJECTION if args.second_projection else PLAN
-    print(json.dumps(drive(read_workload(args.input), send, plan), indent=2, allow_nan=False))
+    print(json.dumps(drive(read_workload(args.input), send, plan or PLAN), indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

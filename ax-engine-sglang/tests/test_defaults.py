@@ -142,6 +142,30 @@ class TreeDefaultsTests(unittest.TestCase):
         with self.assertRaisesRegex(LaunchConfigError, "does not support Qwen4-Exp"):
             plan(args(), {}, FLASH_NEXT, DFLASH2)
 
+    def test_qwen4_sm120_deterministic_qsa_defaults_to_working_selector(self):
+        for algorithm in (None, "DFLASH"):
+            with self.subTest(algorithm=algorithm):
+                launch = args(algorithm, enable_deterministic_inference=True)
+                result = plan(launch, {}, QWEN4_35B, DFLASH2, capability=(12, 0))
+                self.assertEqual(env_of(result)["AX_QSA_STABLE_TOPK"], "1")
+                self.assertNotIn("AX_QWEN4_STABLE_HC", result.env)
+                for env in ({"AX_QSA_STABLE_TOPK": "0"}, {"AX_QSA_STABLE_TOPK": "1"},
+                            {"AX_AUTO_DEFAULTS": "0"}):
+                    self.assertNotIn("AX_QSA_STABLE_TOPK", plan(
+                        launch, env, QWEN4_35B, DFLASH2, capability=(12, 0)).env)
+                self.assertNotIn("AX_QSA_STABLE_TOPK", plan(
+                    launch, {}, QWEN4_35B, DFLASH2, capability=(11, 0)).env)
+                self.assertNotIn("AX_QSA_STABLE_TOPK", plan(
+                    launch, {}, QWEN38_27B_NVFP4, DFLASH2, capability=(12, 0)).env)
+                self.assertNotIn("AX_QSA_STABLE_TOPK", plan(
+                    launch, {}, {**QWEN4_35B, "quantization_config": {}}, DFLASH2, capability=(12, 0)).env)
+        self.assertNotIn("AX_QSA_STABLE_TOPK", plan(args(None), {}, QWEN4_35B, None, capability=(12, 0)).env)
+        for outside in ({"tp_size": 2}, {"pp_size": 2}, {"dp_size": 2}, {"device": "cpu"}):
+            with self.subTest(outside=outside):
+                self.assertNotIn("AX_QSA_STABLE_TOPK", plan(
+                    args(None, enable_deterministic_inference=True, **outside), {},
+                    QWEN4_35B, None, capability=(12, 0)).env)
+
     def test_qwen4_dflash_defaults_draft_kv_without_legacy_tuning(self):
         for capability in ((10, 0), (12, 0)):
             result = plan(args("DFLASH", max_running_requests=8, chunked_prefill_size=4096), {},

@@ -63,6 +63,15 @@ When using SGLang directly without AX, pass
 `--speculative-draft-kv-cache-dtype bf16` explicitly. This route uses the
 native DFlash verifier. [Drafter model card](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)
 
+For a reproducible reference, explicitly request SGLang's
+`--enable-deterministic-inference`. On current main, single-GPU SM120
+Qwen4 NVFP4 launches then select `AX_QSA_STABLE_TOPK=1` unless you set it
+explicitly. The stable selector avoids an unsupported FlashInfer
+deterministic Top-K call. On v0.8.2, set it explicitly. Use the tested
+eager, radix-off configuration for the reference. This is separate
+from the fast path and from `AX_QUALITY_PROFILE=verified`.
+[Deterministic serving recipe and scope](../results/qwen4_sm120_deterministic/REPORT.md#serving-configuration)
+
 `AX_QWEN4_STABLE_HC=1` is an experimental, opt-in target hyperconnection
 (HC) route for one SM110 or SM120 GPU (TP1/PP1/DP1). It uses SGLang's own
 non-atomic fallback for the target's attention, FFN and final mixers.

@@ -665,6 +665,12 @@ both RTX 5090 and RTX PRO 6000. Layer-zero substitutions recovered one
 solo first token on RTX 5090, but not exact logits on either card.
 [Two-GPU prefill trace](results/qwen4_pro6000_hc_vram/REPORT.md#layer-zero-interventions-in-the-752-token-prefill)
 
+The separate deterministic reference combines SGLang batch-invariant
+execution with AX's stable QSA selector. It matched the solo and grouped
+canary logits exactly on both SM120 cards with no substitutions. This
+opt-in route does not change the fast-path ranking above.
+[Deterministic serving results](results/qwen4_sm120_deterministic/REPORT.md)
+
 The Optuna follow-up screened three settings on the 5090. Neither of the
 two shortlisted settings passed both independent-workload pairs, so the
 launch defaults were unchanged. [Pilot table and chart](results/qwen4_rtx5090_optuna/REPORT.md) ·

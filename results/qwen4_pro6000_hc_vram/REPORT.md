@@ -226,12 +226,11 @@ HC input matched. The FFN HC read, before the MoE, still differed.
 The two substitutions recovered the singleton's first token on the
 5090 but did not recover its logits. They recovered neither on
 PRO 6000. A first-token match on one card is not exact-output parity.
-The next tests are to capture the FFN HC residual and any other mixer
-inputs with the same controls, then
-replay the projection independently with identical canary inputs and
-weights at 128 and 752 rows. A grouped clone-without-replacement
-control would also check whether the intervention's allocation alone
-changes results. No serving default was changed.
+The follow-up captured the FFN HC residual and replayed the projection
+independently at 128 and 752 rows. It also tested an eager deterministic
+serving route without substitutions. No serving default was changed by
+these intervention experiments.
+[Independent replay and deterministic serving](../qwen4_sm120_deterministic/REPORT.md) ·
 [PRO 6000 audited receipt](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/prefill-boundary-pro6000.json) ·
 [RTX 5090 audited receipt](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/prefill-boundary-rtx5090.json) ·
 [Probe and offline audit](../../benchmarks/sglang/probe_qwen4_prefill_boundary.py)

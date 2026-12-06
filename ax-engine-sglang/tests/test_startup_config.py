@@ -167,6 +167,26 @@ class StartupConfigTests(unittest.TestCase):
                 else:
                     self.assertEqual(report["errors"], [])
 
+    def test_doctor_reports_sm120_deterministic_qsa_as_experimental(self):
+        from ax_engine_sglang.doctor import diagnose, parse
+
+        target = {"model_type": "qwen4_moe", "text_config": {"num_experts": 256},
+                  "quantization_config": {"quant_method": "modelopt", "quant_algo": "NVFP4"}}
+
+        def load(path, filename, _revision):
+            return target if path == "target" and filename == "config.json" else None
+
+        command = parse(["target", "--enable-deterministic-inference"])
+        report = diagnose(command, {}, load=load, capability=(12, 0), sglang="0.5.23")
+        self.assertEqual(report["status"], "experimental")
+        self.assertEqual(report["derived"]["env"]["AX_QSA_STABLE_TOPK"]["value"], "1")
+        self.assertIn("AX_QSA_STABLE_TOPK=1", report["experimental_features"])
+        self.assertFalse(report["quality"]["claims_exact_output"])
+        disabled = diagnose(command, {"AX_QSA_STABLE_TOPK": "0"}, load=load,
+                            capability=(12, 0), sglang="0.5.23")
+        self.assertNotIn("AX_QSA_STABLE_TOPK", disabled["derived"]["env"])
+        self.assertNotIn("AX_QSA_STABLE_TOPK=1", disabled["experimental_features"])
+
     def test_doctor_graph_lists_keep_the_last_flag_regardless_of_syntax(self):
         from ax_engine_sglang.doctor import parse
 

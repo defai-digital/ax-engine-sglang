@@ -1,0 +1,28 @@
+{
+  "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+  "canary_rows": 128,
+  "grouped_rows": 752,
+  "tokens": {
+    "solo": 271,
+    "group": 271
+  },
+  "first_differing_captured_stage": null,
+  "logits": {
+    "solo": {
+      "different": 0,
+      "elements": 248320,
+      "max_abs": 0.0,
+      "sha256": "77697f194c9ca92e96e762a21de1ab2ed1ca5fe313e81329333e5021b01dad54"
+    },
+    "group": {
+      "different": 0,
+      "elements": 248320,
+      "max_abs": 0.0,
+      "sha256": "77697f194c9ca92e96e762a21de1ab2ed1ca5fe313e81329333e5021b01dad54"
+    }
+  },
+  "sha256": {
+    "trace.jsonl": "77ef13e6f84e768aa92bd68d4e02f3a14599825216a55278e687b1aa9406cc10",
+    "client.json": "c0f3a7db96c228247aef935431038134b8cefc01b3d93a6a57eb78242729f4ef"
+  }
+}

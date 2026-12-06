@@ -792,6 +792,17 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     when no flag names one, and advises on the measured target and runtime requirements."""
     result = Plan()
     verified = verified_requested(environ)
+    if (environ.get("AX_AUTO_DEFAULTS", "1") != "0"
+            and getattr(args, "enable_deterministic_inference", False)
+            and getattr(args, "device", None) in (None, "cuda") and capability == (12, 0)
+            and all(getattr(args, name, 1) == 1 for name in ("tp_size", "pp_size", "dp_size"))
+            and is_qwen4(target or {}) and has_nvfp4_moe(target or {}, target_quant)):
+        # The pinned SGLang QSA deterministic call requests graph-safe
+        # FlashInfer FilteredTopK; it cannot launch on these SM120 cards.
+        # The stable tensor selector keeps the same index contract.
+        # results/qwen4_sm120_deterministic/REPORT.md
+        result.default_env(environ, "AX_QSA_STABLE_TOPK", "1",
+                           "Qwen4 NVFP4 deterministic mode on SM120: use the stable QSA selector")
     if environ.get("AX_QWEN4_STABLE_HC") == "1":
         from .ax_qwen4_stable_hc import launch_error
 

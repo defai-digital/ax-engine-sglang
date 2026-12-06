@@ -279,6 +279,7 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         ("AX_GDN_PREFILL_POOL=1", bool(config and config.gdn_prefill_pool)),
         ("AX_GDN_PREFILL_GRAPH=1", bool(config and config.gdn_prefill_graph)),
         ("AX_QWEN4_STABLE_HC=1", bool(config and config.qwen4_stable_hc)),
+        ("AX_QSA_STABLE_TOPK=1", bool(config and config.qsa_stable_topk)),
         ("AX_POLICY_MODE=adaptive", bool(config and config.policy_mode == "adaptive")),
     ) if on]
     if errors:

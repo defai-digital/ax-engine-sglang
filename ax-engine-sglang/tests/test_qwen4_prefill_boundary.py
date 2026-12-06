@@ -6,17 +6,18 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "sglang"))
-from probe_qwen4_prefill_boundary import GDN_INPUT_STAGES, GROUP, PLAN, PLAN_WITH_PROJECTION, SOLO, audit
+from probe_qwen4_prefill_boundary import GDN_INPUT_STAGES, GROUP, PLAN, PLAN_COMPARE, PLAN_WITH_PROJECTION, SOLO, audit
 
 
-def receipts(dual=False):
+def receipts(dual=False, compare=False):
     trace, http = [], []
     prefix = ("0.layer_input", "0.hc_residual", "0.hc_norm", "0.hc_raw")
     inputs = GDN_INPUT_STAGES if dual else GDN_INPUT_STAGES[:3]
     output = ("0.gdn_project_raw", "0.gdn_project_used", "0.gdn_output",
               "0.ffn_norm", "0.ffn_input") if dual else ("0.gdn_output",)
     keys = (*prefix, *inputs, *output, "39.layer_output", "logits")
-    for step, lane in enumerate(PLAN_WITH_PROJECTION if dual else PLAN):
+    plan = PLAN_COMPARE if compare else PLAN_WITH_PROJECTION if dual else PLAN
+    for step, lane in enumerate(plan):
         solo = lane == "solo"
         keys_different = {
             "solo": set(), "group": set(keys[3:]), "replace": {"0.hc_raw", *output, *keys[-2:]},
@@ -39,6 +40,12 @@ def receipts(dual=False):
 
 
 class PrefillBoundaryAudit(unittest.TestCase):
+    def test_compare_only_has_no_interventions(self):
+        result = audit(*receipts(compare=True), required_plan=PLAN_COMPARE)
+        self.assertEqual(set(result["tokens"]), {"solo", "group"})
+        self.assertEqual(result["first_difference_baseline"], "0.hc_raw")
+        self.assertIsNone(result["first_difference_after_replacement"])
+
     def test_ignores_shadow_raw_hc_after_replacement(self):
         result = audit(*receipts())
         self.assertEqual(result["first_difference_baseline"], "0.hc_raw")
@@ -51,7 +58,7 @@ class PrefillBoundaryAudit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete"):
             audit(incomplete, http)
         with self.assertRaisesRegex(ValueError, "incomplete"):
-            audit(trace, http, require_projection=True)
+            audit(trace, http, required_plan=PLAN_WITH_PROJECTION)
         drifted = deepcopy(trace)
         drifted[4]["stages"]["0.gdn_output"]["sha256"] = "different_again"
         with self.assertRaisesRegex(ValueError, "controls drifted"):

@@ -722,6 +722,15 @@ on RTX 5090 and did not recover the logits on either GPU. This is a
 diagnostic, not an exact-output or throughput result.
 [Two-GPU activation trace and audited receipts](../results/qwen4_pro6000_hc_vram/REPORT.md#layer-zero-interventions-in-the-752-token-prefill)
 
+The independent follow-up reproduced the native GDN projection difference
+on both cards even with zero or copied companion rows. SGLang's
+batch-invariant GEMM removed it in isolation. An opt-in eager SGLang
+deterministic run with AX's stable QSA selector also matched the
+singleton and grouped canary logits bit for bit on both cards, without
+activation substitutions. This is a reproducible reference lane,
+separate from the fast DFlash2 configurations below.
+[Deterministic serving and token-level results](../results/qwen4_sm120_deterministic/REPORT.md)
+
 #### Initial width-eight baseline with eager prefill
 
 One RTX PRO 6000 Blackwell Server Edition served 24 shared prompts with
