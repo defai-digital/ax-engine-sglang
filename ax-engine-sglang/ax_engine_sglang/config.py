@@ -52,6 +52,7 @@ class PluginConfig:
     qsa_ring: int = 0
     qsa_stable_topk: bool = False
     qsa_short_context: bool = False
+    qwen4_stable_hc: bool = False
     eagle_joint_sampling: bool = False
     dflash_joint_sampling: bool = False
     allow_untested_sglang: bool = False
@@ -197,6 +198,7 @@ class PluginConfig:
             eagle_joint_sampling=flag("AX_EAGLE_JOINT_SAMPLING"),
             dflash_joint_sampling=flag("AX_DFLASH_JOINT_SAMPLING"),
             allow_untested_sglang=flag("AX_ALLOW_UNTESTED_SGLANG"),
+            qwen4_stable_hc=flag("AX_QWEN4_STABLE_HC"),
             gdn_unpacked_decode=flag("AX_GDN_UNPACKED_DECODE"),
             gdn_recurrent_verify=flag("AX_GDN_RECURRENT_VERIFY"),
             gdn_chain_replay=flag("AX_GDN_CHAIN_REPLAY"),
@@ -234,6 +236,8 @@ class PluginConfig:
     def validate(self):
         if self.quality_profile not in (None, "verified", "fast"):
             raise ValueError(f"AX_QUALITY_PROFILE must be verified or fast, got {self.quality_profile!r}")
+        if self.qwen4_stable_hc and self.quality_profile == "verified":
+            raise ValueError("AX_QWEN4_STABLE_HC is not covered by AX_QUALITY_PROFILE=verified")
         if self.quality_profile == "verified" and not self.nvfp4_verify_parity:
             raise ValueError("AX_QUALITY_PROFILE=verified runs the parity path: it needs the launch defaults or "
                              "AX_NVFP4_VERIFY_PARITY=1, and AX_NVFP4_VERIFY_PARITY=0 contradicts it")

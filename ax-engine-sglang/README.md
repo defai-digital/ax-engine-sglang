@@ -63,6 +63,15 @@ When using SGLang directly without AX, pass
 `--speculative-draft-kv-cache-dtype bf16` explicitly. This route uses the
 native DFlash verifier. [Drafter model card](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)
 
+`AX_QWEN4_STABLE_HC=1` is an experimental, opt-in target hyperconnection
+(HC) route for one SM110 or SM120 GPU (TP1/PP1/DP1). It uses SGLang's own
+non-atomic fallback for the target's attention, FFN and final mixers.
+It does not change the drafter or the QSA, GDN or MoE backends, and is
+not an exact-output or deterministic-serving guarantee. Set it before
+launch with `ax-engine-sglang serve` and look for `selected non-atomic HC
+mix` in the worker log. Leave it unset for native HC or when using
+`AX_QUALITY_PROFILE=verified`. [RTX 5090 fixed-state diagnosis](../results/qwen4_rtx5090_hc_repeat/REPORT.md)
+
 `AX_QSA_SHORT_CONTEXT=1` enables a shorter QSA indexing path on one SM120
 GPU with the radix cache disabled. It applies when the entire physical
 request table fits 2,048 tokens, including SGLang's speculative lookahead

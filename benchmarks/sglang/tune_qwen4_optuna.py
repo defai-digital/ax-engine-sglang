@@ -218,10 +218,12 @@ def stop_server(proc):
 
 
 class Bench:
+    profiles = PROFILES
+
     def __init__(self, args, gpu):
         self.args = args
         self.gpu = gpu
-        self.slots, self.context = PROFILES[args.profile]
+        self.slots, self.context = self.profiles[args.profile]
         self.url = f"http://127.0.0.1:{args.port}"
         self.common = None
 
@@ -235,9 +237,15 @@ class Bench:
     def verify_resolved(self, resolved):
         pass
 
+    def check_idle(self):
+        require_idle(self.gpu["uuid"], self.args.max_idle_mib)
+
+    def verify_launch(self, lane):
+        pass
+
     def run(self, cfg, lane, prompts, concurrency):
         args = self.args
-        require_idle(self.gpu["uuid"], args.max_idle_mib)
+        self.check_idle()
         with socket.socket() as sock:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind(("127.0.0.1", args.port))
@@ -280,6 +288,7 @@ class Bench:
                 write_json(lane / "resolved.json", resolved)
                 self.verify_resolved(resolved)
                 validate_capture(lane / "server.log", cfg)
+                self.verify_launch(lane)
                 common = {k: resolved[k] for k in COMMON_FIELDS}
                 if self.common is None:
                     self.common = common
@@ -299,7 +308,7 @@ class Bench:
                 raise
             finally:
                 stop_server(proc)
-                require_idle(self.gpu["uuid"], args.max_idle_mib)
+                self.check_idle()
         try:
             passes = json.loads((lane / "passes.json").read_text())
             sha = prompt_hash(json.loads(prompts.read_text()))

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run Qwen4 with the RTX 5090 defaults, or the eight-slot RTX PRO 6000 SGLang benchmark profile.
+# Run Qwen4 with the RTX 5090, RTX PRO 6000 or Jetson Thor benchmark profile.
 set -euo pipefail
 
 route=${1:-}
@@ -10,6 +10,10 @@ case "${QWEN4_BENCH_PROFILE:-rtx5090}" in
   rtx5090)
     slots=4
     capacity=(--context-length 1792 --mem-fraction-static 0.94 --max-total-tokens 8192)
+    ;;
+  thor)
+    slots=4
+    capacity=(--context-length 1792 --mem-fraction-static 0.60 --max-total-tokens 8192)
     ;;
   rtx-pro-6000)
     slots=8
@@ -38,13 +42,13 @@ case "$route" in
       --url "http://$host:$port/v1/completions" --model "${SERVED_MODEL:-qwen}" \
       --stream-token-ids --seed 42 --max-tokens 128 --concurrency "${clients[@]}"
     ;;
-  stock|stock-matched|ar|ax|ax-defaults|ax-tune|ax-moe|vllm|vllm-dflash|trt) ;;
-  *) echo "Usage: $0 {stock|stock-matched|ar|ax|ax-defaults|ax-tune|ax-moe|vllm|vllm-dflash|trt|bench|bench-restart}" >&2; exit 2 ;;
+  stock|stock-matched|ar|ax|ax-defaults|ax-tune|ax-moe|ax-hc|vllm|vllm-dflash|trt) ;;
+  *) echo "Usage: $0 {stock|stock-matched|ar|ax|ax-defaults|ax-tune|ax-moe|ax-hc|vllm|vllm-dflash|trt|bench|bench-restart}" >&2; exit 2 ;;
 esac
 
 : "${TARGET:?Set TARGET to the NVFP4 target checkpoint}"
 case "$route" in
-  stock|stock-matched|ar|ax|ax-defaults|ax-tune|ax-moe)
+  stock|stock-matched|ar|ax|ax-defaults|ax-tune|ax-moe|ax-hc)
     flags=(
       --host "$host" --port "$port" --served-model-name qwen --trust-remote-code
       --tp-size 1 --max-running-requests "$slots" "${capacity[@]}" --disable-radix-cache
@@ -84,12 +88,23 @@ case "$route" in
             --speculative-use-block-verification)
     if [[ "$route" != ax-defaults && "$route" != ax-tune && "$route" != ax-moe ]]; then
       flags+=(--speculative-dflash-block-size 4)
-      if [[ "$route" != stock-matched || "$slots" == 8 ]]; then flags+=(--min-free-slots-delay 1); fi
+      if [[ "$route" != stock-matched && "$route" != ax-hc || "$slots" == 8 ]]; then
+        flags+=(--min-free-slots-delay 1)
+      fi
     fi
     if [[ "$route" == stock || "$route" == stock-matched ]]; then
       export SGLANG_PLUGINS=benchmark-no-plugins
       exec "$python" -m sglang.launch_server --model-path "$TARGET" "${flags[@]}" \
         --speculative-draft-kv-cache-dtype bf16
+    fi
+    if [[ "$route" == ax-hc ]]; then
+      # Shared native/stable lane; the retest harness explicitly sets AX_QWEN4_STABLE_HC.
+      flags+=(--speculative-draft-kv-cache-dtype bf16)
+      if [[ "${QWEN4_BENCH_PROFILE:-rtx5090}" == thor ]]; then
+        # The pinned ARM stack's auto NVFP4 TRTLLM path reaches the
+        # runner without a materialized g1_scale_c on this checkpoint.
+        flags+=(--moe-runner-backend flashinfer_cutlass)
+      fi
     fi
     export SGLANG_PLUGINS=ax-engine AX_ALLOW_UNTESTED_SGLANG=1 AX_QSA_SHORT_CONTEXT="${AX_QSA_SHORT_CONTEXT:-0}"
     exec "$python" -m ax_engine_sglang.cli serve "$TARGET" "${flags[@]}"

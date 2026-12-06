@@ -792,6 +792,12 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     when no flag names one, and advises on the measured target and runtime requirements."""
     result = Plan()
     verified = verified_requested(environ)
+    if environ.get("AX_QWEN4_STABLE_HC") == "1":
+        from .ax_qwen4_stable_hc import launch_error
+
+        if error := launch_error(args, capability, is_qwen4(target or {})):
+            raise LaunchConfigError(error)
+        result.notes.append("Qwen4 stable HC: skip the atomic target mixer; not an exact-output profile")
     if verified and environ.get("AX_GDN_CHAIN_REPLAY") == "1":
         raise LaunchConfigError("ax-engine-sglang: AX_QUALITY_PROFILE=verified does not cover "
                                 "AX_GDN_CHAIN_REPLAY=1 (replay was compared with stock DFlash2, not with AR)")

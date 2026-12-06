@@ -68,6 +68,9 @@ def _install_fixes(config):
     if config.gdn_chain_replay:
         from . import ax_gdn_chain_replay
         ax_gdn_chain_replay.install()
+    if config.qwen4_stable_hc:
+        from . import ax_qwen4_stable_hc
+        ax_qwen4_stable_hc.install()
     if config.ax_draft_model:
         from . import ax_draft
         ax_draft.install(config.ax_draft_model)

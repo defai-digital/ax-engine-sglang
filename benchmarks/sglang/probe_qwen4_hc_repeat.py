@@ -38,7 +38,7 @@ def receipt_cases(receipts):
     return cases
 
 
-def repeat(target, *, reps, seed, cases):
+def repeat(target, *, reps, seed, cases, graph=False):
     import torch
     from safetensors import safe_open
     from torch.nn import functional as F
@@ -76,6 +76,22 @@ def repeat(target, *, reps, seed, cases):
         def mix_native(x):
             return fused_hc_mix(x, down, up, hc, hs)
 
+        def capture(run):
+            # Each route holds its own graph and output allocation. Warm
+            # before capture so the Triton kernels and counters are ready.
+            for _ in range(3):
+                run()
+            torch.cuda.synchronize()
+            captured = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(captured):
+                output = run()
+
+            def replay():
+                captured.replay()
+                return output
+
+            return replay
+
         result = {}
         emb_name = "model.language_model.embed_tokens.weight"
         with safe_open(target / index[emb_name], framework="pt", device="cpu") as handle:
@@ -95,6 +111,8 @@ def repeat(target, *, reps, seed, cases):
                 "eager_mix_only": lambda: mix_eager(normalized),
                 "eager_rmsnorm_and_mix": lambda: mix_eager(norm_native(x)),
             }
+            if graph:
+                routes = {name: capture(run) for name, run in routes.items()}
             # Warm every route and retain owned copies. No synthetic tolerance.
             refs = {name: run().clone() for name, run in routes.items()}
             torch.cuda.synchronize()
@@ -106,7 +124,8 @@ def repeat(target, *, reps, seed, cases):
                 raise RuntimeError("an invocation mutated a frozen input")
             result[case_name] = dict(token_ids=seq, rows=len(seq), routes=summarize_runs(comparisons))
         return dict(gpu=torch.cuda.get_device_name(0), torch=torch.__version__, sglang=sglang.__version__,
-                    seed=seed, repeats_after_warmup=reps, results=result)
+                    seed=seed, execution="cuda_graph" if graph else "eager",
+                    repeats_after_warmup=reps, results=result)
 
 
 def main():
@@ -115,10 +134,12 @@ def main():
     parser.add_argument("--reps", type=int, default=64)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--receipt", type=Path, action="append", default=[])
+    parser.add_argument("--cuda-graph", action="store_true", help="repeat each frozen route with CUDA graph replay")
     args = parser.parse_args()
     if args.reps < 1:
         parser.error("reps must be positive")
-    print(json.dumps(repeat(args.target, reps=args.reps, seed=args.seed, cases=receipt_cases(args.receipt)),
+    print(json.dumps(repeat(args.target, reps=args.reps, seed=args.seed, cases=receipt_cases(args.receipt),
+                            graph=args.cuda_graph),
                      indent=2, allow_nan=False))
 
 
