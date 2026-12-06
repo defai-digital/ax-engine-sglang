@@ -1,0 +1,1419 @@
+{
+  "gpu": "H200",
+  "target": {
+    "repo": "RadixArk/Qwen4-35B-A3B-NVFP4",
+    "revision": "7d83fac3c8f038eebf69d6373e332853fb5001a7"
+  },
+  "draft": {
+    "repo": "RadixArk/Qwen4-35B-A3B-Dflash2",
+    "revision": "cb9d9b21871526620506c9a6fb4d3f5ffff1bdc7"
+  },
+  "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+  "output_tokens_per_request": 128,
+  "concurrency_pass_order": [
+    1,
+    4,
+    4,
+    1
+  ],
+  "routes": {
+    "sglang": {
+      "runtime": "SGLang Qwen4 day-0 0.5.24.dev1+gcd1dc28 (cd1dc2840977f9a39c731442f09fcee9cabd2225)",
+      "decoding": "DFlash2 width 4, native block verification, BF16 target/draft KV, FA3 + Hopper Marlin weight-only FP4 MoE",
+      "status": "measured",
+      "server_log_sha256": "3b2d95ba422a2d164287893aeb66e12704af753898ade261aa50327d76a3fc52",
+      "by_clients": {
+        "1": {
+          "median_output_tok_s": 350.61447238907846,
+          "per_pass_output_tok_s": [
+            348.0750743272409,
+            353.15387045091603
+          ],
+          "pooled_ttft_ms_p95": 111.91124399192631,
+          "repeat": {
+            "identical": 0,
+            "total": 24,
+            "differences": [
+              {
+                "index": 8,
+                "output_position": 1,
+                "reference_token_id": 760,
+                "candidate_token_id": 8046
+              },
+              {
+                "index": 9,
+                "output_position": 2,
+                "reference_token_id": 220,
+                "candidate_token_id": 4962
+              },
+              {
+                "index": 10,
+                "output_position": 1,
+                "reference_token_id": 550,
+                "candidate_token_id": 760
+              },
+              {
+                "index": 11,
+                "output_position": 0,
+                "reference_token_id": 271,
+                "candidate_token_id": 5272
+              },
+              {
+                "index": 12,
+                "output_position": 70,
+                "reference_token_id": 1141,
+                "candidate_token_id": 279
+              },
+              {
+                "index": 13,
+                "output_position": 1,
+                "reference_token_id": 262,
+                "candidate_token_id": 2
+              },
+              {
+                "index": 14,
+                "output_position": 1,
+                "reference_token_id": 17047,
+                "candidate_token_id": 46270
+              },
+              {
+                "index": 15,
+                "output_position": 2,
+                "reference_token_id": 4236,
+                "candidate_token_id": 23325
+              },
+              {
+                "index": 16,
+                "output_position": 2,
+                "reference_token_id": 1118,
+                "candidate_token_id": 6355
+              },
+              {
+                "index": 17,
+                "output_position": 1,
+                "reference_token_id": 4277,
+                "candidate_token_id": 760
+              },
+              {
+                "index": 18,
+                "output_position": 10,
+                "reference_token_id": 7189,
+                "candidate_token_id": 4965
+              },
+              {
+                "index": 19,
+                "output_position": 0,
+                "reference_token_id": 271,
+                "candidate_token_id": 198
+              },
+              {
+                "index": 20,
+                "output_position": 16,
+                "reference_token_id": 449,
+                "candidate_token_id": 3481
+              },
+              {
+                "index": 21,
+                "output_position": 6,
+                "reference_token_id": 279,
+                "candidate_token_id": 6355
+              },
+              {
+                "index": 22,
+                "output_position": 2,
+                "reference_token_id": 369,
+                "candidate_token_id": 3644
+              },
+              {
+                "index": 23,
+                "output_position": 1,
+                "reference_token_id": 3710,
+                "candidate_token_id": 14162
+              },
+              {
+                "index": 24,
+                "output_position": 8,
+                "reference_token_id": 3074,
+                "candidate_token_id": 1103
+              },
+              {
+                "index": 25,
+                "output_position": 2,
+                "reference_token_id": 33828,
+                "candidate_token_id": 2614
+              },
+              {
+                "index": 26,
+                "output_position": 1,
+                "reference_token_id": 3710,
+                "candidate_token_id": 35944
+              },
+              {
+                "index": 27,
+                "output_position": 0,
+                "reference_token_id": 271,
+                "candidate_token_id": 198
+              },
+              {
+                "index": 28,
+                "output_position": 30,
+                "reference_token_id": 33829,
+                "candidate_token_id": 1455
+              },
+              {
+                "index": 29,
+                "output_position": 4,
+                "reference_token_id": 6463,
+                "candidate_token_id": 3481
+              },
+              {
+                "index": 30,
+                "output_position": 2,
+                "reference_token_id": 513,
+                "candidate_token_id": 369
+              },
+              {
+                "index": 31,
+                "output_position": 5,
+                "reference_token_id": 220,
+                "candidate_token_id": 279
+              }
+            ]
+          }
+        },
+        "4": {
+          "median_output_tok_s": 849.8007103854492,
+          "per_pass_output_tok_s": [
+            841.9875129936798,
+            857.6139077772185
+          ],
+          "pooled_ttft_ms_p95": 119.85914711840451,
+          "repeat": {
+            "identical": 0,
+            "total": 24,
+            "differences": [
+              {
+                "index": 8,
+                "output_position": 10,
+                "reference_token_id": 478,
+                "candidate_token_id": 283
+              },
+              {
+                "index": 9,
+                "output_position": 1,
+                "reference_token_id": 2,
+                "candidate_token_id": 760
+              },
+              {
+                "index": 10,
+                "output_position": 0,
+                "reference_token_id": 271,
+                "candidate_token_id": 198
+              },
+              {
+                "index": 11,
+                "output_position": 1,
+                "reference_token_id": 1206,
+                "candidate_token_id": 2
+              },
+              {
+                "index": 12,
+                "output_position": 1,
+                "reference_token_id": 760,
+                "candidate_token_id": 13962
+              },
+              {
+                "index": 13,
+                "output_position": 1,
+                "reference_token_id": 2,
+                "candidate_token_id": 262
+              },
+              {
+                "index": 14,
+                "output_position": 0,
+                "reference_token_id": 5272,
+                "candidate_token_id": 271
+              },
+              {
+                "index": 15,
+                "output_position": 2,
+                "reference_token_id": 21902,
+                "candidate_token_id": 23325
+              },
+              {
+                "index": 16,
+                "output_position": 5,
+                "reference_token_id": 421,
+                "candidate_token_id": 1881
+              },
+              {
+                "index": 17,
+                "output_position": 17,
+                "reference_token_id": 11,
+                "candidate_token_id": 369
+              },
+              {
+                "index": 18,
+                "output_position": 1,
+                "reference_token_id": 37405,
+                "candidate_token_id": 760
+              },
+              {
+                "index": 19,
+                "output_position": 0,
+                "reference_token_id": 198,
+                "candidate_token_id": 271
+              },
+              {
+                "index": 20,
+                "output_position": 4,
+                "reference_token_id": 733,
+                "candidate_token_id": 198
+              },
+              {
+                "index": 21,
+                "output_position": 1,
+                "reference_token_id": 760,
+                "candidate_token_id": 5170
+              },
+              {
+                "index": 22,
+                "output_position": 2,
+                "reference_token_id": 3644,
+                "candidate_token_id": 369
+              },
+              {
+                "index": 23,
+                "output_position": 1,
+                "reference_token_id": 35944,
+                "candidate_token_id": 4274
+              },
+              {
+                "index": 24,
+                "output_position": 9,
+                "reference_token_id": 1287,
+                "candidate_token_id": 1898
+              },
+              {
+                "index": 25,
+                "output_position": 4,
+                "reference_token_id": 449,
+                "candidate_token_id": 264
+              },
+              {
+                "index": 26,
+                "output_position": 27,
+                "reference_token_id": 369,
+                "candidate_token_id": 1220
+              },
+              {
+                "index": 27,
+                "output_position": 41,
+                "reference_token_id": 264,
+                "candidate_token_id": 17509
+              },
+              {
+                "index": 28,
+                "output_position": 2,
+                "reference_token_id": 3296,
+                "candidate_token_id": 13159
+              },
+              {
+                "index": 29,
+                "output_position": 1,
+                "reference_token_id": 3710,
+                "candidate_token_id": 35944
+              },
+              {
+                "index": 30,
+                "output_position": 1,
+                "reference_token_id": 3710,
+                "candidate_token_id": 760
+              },
+              {
+                "index": 31,
+                "output_position": 1,
+                "reference_token_id": 760,
+                "candidate_token_id": 14162
+              }
+            ]
+          }
+        }
+      },
+      "receipt_sha256": "7cde0615b69cf237071e95a75e52b22a70c98c0c2c6bd6ebb91a5ee3ca8486ba"
+    },
+    "tensorrt": {
+      "runtime": "TensorRT-LLM 1.4.0rc5 PyTorch backend",
+      "decoding": "Attempted target launch, no draft",
+      "status": "not_measured",
+      "server_log_sha256": "77dd0d8921b023f2b31693d298593946f0b58d9a73ce2f1b70f24255aefaf410",
+      "reason": "startup_failed: KeyError: 'qwen4_moe'"
+    },
+    "vllm": {
+      "runtime": "vLLM Qwen4 0.1.dev26393+gf247de72b (vllm/vllm-openai:qwen4 linux amd64 image 5db74326d369be645e368454e81e0fd46e5bc0b383996254838bd776ebcd88ae)",
+      "decoding": "Qwen4 native MTP3, KV cache auto",
+      "status": "measured",
+      "server_log_sha256": "e4d6a9d5c68c37d1d70325d8951ad1b85b37ce63bf2cdffa0daca2a1fa35cf8d",
+      "by_clients": {
+        "1": {
+          "median_output_tok_s": 334.7641857125005,
+          "per_pass_output_tok_s": [
+            333.7393477444002,
+            335.78902368060074
+          ],
+          "pooled_ttft_ms_p95": 93.37468398734927,
+          "repeat": {
+            "identical": 21,
+            "total": 24,
+            "differences": [
+              {
+                "index": 15,
+                "output_position": 2,
+                "reference_token_id": 21902,
+                "candidate_token_id": 44255
+              },
+              {
+                "index": 23,
+                "output_position": 2,
+                "reference_token_id": 198,
+                "candidate_token_id": 220
+              },
+              {
+                "index": 31,
+                "output_position": 2,
+                "reference_token_id": 3296,
+                "candidate_token_id": 3481
+              }
+            ]
+          }
+        },
+        "4": {
+          "median_output_tok_s": 741.1667120277248,
+          "per_pass_output_tok_s": [
+            689.8900440129319,
+            792.4433800425177
+          ],
+          "pooled_ttft_ms_p95": 229.0769750252366,
+          "repeat": {
+            "identical": 5,
+            "total": 24,
+            "differences": [
+              {
+                "index": 12,
+                "output_position": 0,
+                "reference_token_id": 271,
+                "candidate_token_id": 198
+              },
+              {
+                "index": 13,
+                "output_position": 0,
+                "reference_token_id": 198,
+                "candidate_token_id": 271
+              },
+              {
+                "index": 14,
+                "output_position": 1,
+                "reference_token_id": 15,
+                "candidate_token_id": 13962
+              },
+              {
+                "index": 15,
+                "output_position": 2,
+                "reference_token_id": 4236,
+                "candidate_token_id": 44255
+              },
+              {
+                "index": 16,
+                "output_position": 36,
+                "reference_token_id": 381,
+                "candidate_token_id": 3655
+              },
+              {
+                "index": 17,
+                "output_position": 1,
+                "reference_token_id": 760,
+                "candidate_token_id": 1919
+              },
+              {
+                "index": 18,
+                "output_position": 1,
+                "reference_token_id": 32827,
+                "candidate_token_id": 37405
+              },
+              {
+                "index": 19,
+                "output_position": 53,
+                "reference_token_id": 6951,
+                "candidate_token_id": 10304
+              },
+              {
+                "index": 20,
+                "output_position": 83,
+                "reference_token_id": 28539,
+                "candidate_token_id": 17614
+              },
+              {
+                "index": 21,
+                "output_position": 27,
+                "reference_token_id": 6951,
+                "candidate_token_id": 1324
+              },
+              {
+                "index": 22,
+                "output_position": 14,
+                "reference_token_id": 2790,
+                "candidate_token_id": 11125
+              },
+              {
+                "index": 23,
+                "output_position": 1,
+                "reference_token_id": 14162,
+                "candidate_token_id": 37
+              },
+              {
+                "index": 24,
+                "output_position": 47,
+                "reference_token_id": 524,
+                "candidate_token_id": 4147
+              },
+              {
+                "index": 25,
+                "output_position": 30,
+                "reference_token_id": 4145,
+                "candidate_token_id": 777
+              },
+              {
+                "index": 26,
+                "output_position": 11,
+                "reference_token_id": 198,
+                "candidate_token_id": 696
+              },
+              {
+                "index": 28,
+                "output_position": 17,
+                "reference_token_id": 314,
+                "candidate_token_id": 13
+              },
+              {
+                "index": 29,
+                "output_position": 12,
+                "reference_token_id": 13190,
+                "candidate_token_id": 198
+              },
+              {
+                "index": 30,
+                "output_position": 1,
+                "reference_token_id": 14162,
+                "candidate_token_id": 3710
+              },
+              {
+                "index": 31,
+                "output_position": 33,
+                "reference_token_id": 18,
+                "candidate_token_id": 16
+              }
+            ]
+          }
+        }
+      },
+      "receipt_sha256": "ad4af892546af64c86cbaa7bb784c6f3e8236b43648023b616df77a9c215acfd"
+    },
+    "ax": {
+      "runtime": "AX Engine 0.8.3 on SGLang Qwen4 day-0 0.5.24.dev1+gcd1dc28 (cd1dc2840977f9a39c731442f09fcee9cabd2225)",
+      "decoding": "DFlash2 width 4, native block verification, BF16 target/draft KV, FA3 + Hopper Marlin weight-only FP4 MoE",
+      "status": "measured",
+      "server_log_sha256": "24fb1b2460e39977c0e37a59c93231e8b45d7e392e006525f6c4dc61831d8372",
+      "by_clients": {
+        "1": {
+          "median_output_tok_s": 365.88551184477205,
+          "per_pass_output_tok_s": [
+            361.12768985244907,
+            370.643333837095
+          ],
+          "pooled_ttft_ms_p95": 113.66149596869946,
+          "repeat": {
+            "identical": 2,
+            "total": 24,
+            "differences": [
+              {
+                "index": 8,
+                "output_position": 4,
+                "reference_token_id": 25,
+                "candidate_token_id": 220
+              },
+              {
+                "index": 9,
+                "output_position": 116,
+                "reference_token_id": 3481,
+                "candidate_token_id": 1324
+              },
+              {
+                "index": 10,
+                "output_position": 0,
+                "reference_token_id": 198,
+                "candidate_token_id": 271
+              },
+              {
+                "index": 11,
+                "output_position": 0,
+                "reference_token_id": 271,
+                "candidate_token_id": 5272
+              },
+              {
+                "index": 12,
+                "output_position": 0,
+                "reference_token_id": 198,
+                "candidate_token_id": 271
+              },
+              {
+                "index": 13,
+                "output_position": 1,
+                "reference_token_id": 14162,
+                "candidate_token_id": 262
+              },
+              {
+                "index": 14,
+                "output_position": 2,
+                "reference_token_id": 1946,
+                "candidate_token_id": 5374
+              },
+              {
+                "index": 15,
+                "output_position": 1,
+                "reference_token_id": 2,
+                "candidate_token_id": 15666
+              },
+              {
+                "index": 16,
+                "output_position": 5,
+                "reference_token_id": 421,
+                "candidate_token_id": 1881
+              },
+              {
+                "index": 17,
+                "output_position": 7,
+                "reference_token_id": 328,
+                "candidate_token_id": 6355
+              },
+              {
+                "index": 18,
+                "output_position": 7,
+                "reference_token_id": 1394,
+                "candidate_token_id": 13190
+              },
+              {
+                "index": 19,
+                "output_position": 1,
+                "reference_token_id": 4274,
+                "candidate_token_id": 2523
+              },
+              {
+                "index": 20,
+                "output_position": 2,
+                "reference_token_id": 15673,
+                "candidate_token_id": 4087
+              },
+              {
+                "index": 21,
+                "output_position": 1,
+                "reference_token_id": 2,
+                "candidate_token_id": 760
+              },
+              {
+                "index": 23,
+                "output_position": 3,
+                "reference_token_id": 3010,
+                "candidate_token_id": 264
+              },
+              {
+                "index": 24,
+                "output_position": 10,
+                "reference_token_id": 13,
+                "candidate_token_id": 314
+              },
+              {
+                "index": 25,
+                "output_position": 19,
+                "reference_token_id": 4145,
+                "candidate_token_id": 1228
+              },
+              {
+                "index": 26,
+                "output_position": 11,
+                "reference_token_id": 7329,
+                "candidate_token_id": 198
+              },
+              {
+                "index": 28,
+                "output_position": 1,
+                "reference_token_id": 760,
+                "candidate_token_id": 14162
+              },
+              {
+                "index": 29,
+                "output_position": 1,
+                "reference_token_id": 3710,
+                "candidate_token_id": 760
+              },
+              {
+                "index": 30,
+                "output_position": 1,
+                "reference_token_id": 14162,
+                "candidate_token_id": 760
+              },
+              {
+                "index": 31,
+                "output_position": 1,
+                "reference_token_id": 14162,
+                "candidate_token_id": 760
+              }
+            ]
+          }
+        },
+        "4": {
+          "median_output_tok_s": 862.9369655349963,
+          "per_pass_output_tok_s": [
+            838.2243938461061,
+            887.6495372238866
+          ],
+          "pooled_ttft_ms_p95": 159.8526919260621,
+          "repeat": {
+            "identical": 0,
+            "total": 24,
+            "differences": [
+              {
+                "index": 8,
+                "output_position": 23,
+                "reference_token_id": 279,
+                "candidate_token_id": 799
+              },
+              {
+                "index": 9,
+                "output_position": 10,
+                "reference_token_id": 19,
+                "candidate_token_id": 16
+              },
+              {
+                "index": 10,
+                "output_position": 0,
+                "reference_token_id": 198,
+                "candidate_token_id": 271
+              },
+              {
+                "index": 11,
+                "output_position": 1,
+                "reference_token_id": 12929,
+                "candidate_token_id": 2
+              },
+              {
+                "index": 12,
+                "output_position": 0,
+                "reference_token_id": 198,
+                "candidate_token_id": 271
+              },
+              {
+                "index": 13,
+                "output_position": 37,
+                "reference_token_id": 15,
+                "candidate_token_id": 11
+              },
+              {
+                "index": 14,
+                "output_position": 1,
+                "reference_token_id": 15,
+                "candidate_token_id": 2
+              },
+              {
+                "index": 15,
+                "output_position": 3,
+                "reference_token_id": 16107,
+                "candidate_token_id": 10499
+              },
+              {
+                "index": 16,
+                "output_position": 16,
+                "reference_token_id": 8307,
+                "candidate_token_id": 2624
+              },
+              {
+                "index": 17,
+                "output_position": 1,
+                "reference_token_id": 1919,
+                "candidate_token_id": 760
+              },
+              {
+                "index": 18,
+                "output_position": 52,
+                "reference_token_id": 198,
+                "candidate_token_id": 1061
+              },
+              {
+                "index": 19,
+                "output_position": 1,
+                "reference_token_id": 760,
+                "candidate_token_id": 8046
+              },
+              {
+                "index": 20,
+                "output_position": 4,
+                "reference_token_id": 198,
+                "candidate_token_id": 733
+              },
+              {
+                "index": 21,
+                "output_position": 4,
+                "reference_token_id": 3010,
+                "candidate_token_id": 1817
+              },
+              {
+                "index": 22,
+                "output_position": 3,
+                "reference_token_id": 264,
+                "candidate_token_id": 3010
+              },
+              {
+                "index": 23,
+                "output_position": 1,
+                "reference_token_id": 1138,
+                "candidate_token_id": 38
+              },
+              {
+                "index": 24,
+                "output_position": 2,
+                "reference_token_id": 2614,
+                "candidate_token_id": 43070
+              },
+              {
+                "index": 25,
+                "output_position": 4,
+                "reference_token_id": 449,
+                "candidate_token_id": 264
+              },
+              {
+                "index": 26,
+                "output_position": 12,
+                "reference_token_id": 32,
+                "candidate_token_id": 3710
+              },
+              {
+                "index": 27,
+                "output_position": 0,
+                "reference_token_id": 271,
+                "candidate_token_id": 198
+              },
+              {
+                "index": 28,
+                "output_position": 1,
+                "reference_token_id": 760,
+                "candidate_token_id": 14162
+              },
+              {
+                "index": 29,
+                "output_position": 1,
+                "reference_token_id": 3710,
+                "candidate_token_id": 760
+              },
+              {
+                "index": 30,
+                "output_position": 2,
+                "reference_token_id": 3377,
+                "candidate_token_id": 3481
+              },
+              {
+                "index": 31,
+                "output_position": 7,
+                "reference_token_id": 264,
+                "candidate_token_id": 424
+              }
+            ]
+          }
+        }
+      },
+      "receipt_sha256": "302bf085b290c28530e25941acc8c2af71afc5ae4e924c444aa7d1e906ec5118"
+    }
+  },
+  "ax_vs_stock_sglang_tokens": [
+    {
+      "identical": 1,
+      "total": 24,
+      "differences": [
+        {
+          "index": 8,
+          "output_position": 22,
+          "reference_token_id": 11,
+          "candidate_token_id": 13
+        },
+        {
+          "index": 9,
+          "output_position": 1,
+          "reference_token_id": 2,
+          "candidate_token_id": 15057
+        },
+        {
+          "index": 10,
+          "output_position": 0,
+          "reference_token_id": 271,
+          "candidate_token_id": 198
+        },
+        {
+          "index": 11,
+          "output_position": 1,
+          "reference_token_id": 12929,
+          "candidate_token_id": 2
+        },
+        {
+          "index": 12,
+          "output_position": 1,
+          "reference_token_id": 13962,
+          "candidate_token_id": 760
+        },
+        {
+          "index": 13,
+          "output_position": 1,
+          "reference_token_id": 262,
+          "candidate_token_id": 14162
+        },
+        {
+          "index": 14,
+          "output_position": 1,
+          "reference_token_id": 17047,
+          "candidate_token_id": 13962
+        },
+        {
+          "index": 15,
+          "output_position": 3,
+          "reference_token_id": 10499,
+          "candidate_token_id": 14246
+        },
+        {
+          "index": 16,
+          "output_position": 2,
+          "reference_token_id": 1118,
+          "candidate_token_id": 6355
+        },
+        {
+          "index": 17,
+          "output_position": 1,
+          "reference_token_id": 4277,
+          "candidate_token_id": 1919
+        },
+        {
+          "index": 18,
+          "output_position": 11,
+          "reference_token_id": 25,
+          "candidate_token_id": 13
+        },
+        {
+          "index": 19,
+          "output_position": 0,
+          "reference_token_id": 271,
+          "candidate_token_id": 198
+        },
+        {
+          "index": 20,
+          "output_position": 2,
+          "reference_token_id": 4087,
+          "candidate_token_id": 15673
+        },
+        {
+          "index": 21,
+          "output_position": 1,
+          "reference_token_id": 760,
+          "candidate_token_id": 2
+        },
+        {
+          "index": 23,
+          "output_position": 1,
+          "reference_token_id": 3710,
+          "candidate_token_id": 1919
+        },
+        {
+          "index": 24,
+          "output_position": 59,
+          "reference_token_id": 3750,
+          "candidate_token_id": 1324
+        },
+        {
+          "index": 25,
+          "output_position": 2,
+          "reference_token_id": 33828,
+          "candidate_token_id": 2614
+        },
+        {
+          "index": 26,
+          "output_position": 11,
+          "reference_token_id": 198,
+          "candidate_token_id": 7329
+        },
+        {
+          "index": 27,
+          "output_position": 0,
+          "reference_token_id": 271,
+          "candidate_token_id": 198
+        },
+        {
+          "index": 28,
+          "output_position": 5,
+          "reference_token_id": 2790,
+          "candidate_token_id": 4072
+        },
+        {
+          "index": 29,
+          "output_position": 4,
+          "reference_token_id": 6463,
+          "candidate_token_id": 3481
+        },
+        {
+          "index": 30,
+          "output_position": 1,
+          "reference_token_id": 3710,
+          "candidate_token_id": 14162
+        },
+        {
+          "index": 31,
+          "output_position": 1,
+          "reference_token_id": 760,
+          "candidate_token_id": 14162
+        }
+      ]
+    },
+    {
+      "identical": 1,
+      "total": 24,
+      "differences": [
+        {
+          "index": 8,
+          "output_position": 10,
+          "reference_token_id": 478,
+          "candidate_token_id": 283
+        },
+        {
+          "index": 9,
+          "output_position": 1,
+          "reference_token_id": 2,
+          "candidate_token_id": 760
+        },
+        {
+          "index": 10,
+          "output_position": 0,
+          "reference_token_id": 271,
+          "candidate_token_id": 198
+        },
+        {
+          "index": 11,
+          "output_position": 1,
+          "reference_token_id": 1206,
+          "candidate_token_id": 12929
+        },
+        {
+          "index": 12,
+          "output_position": 6,
+          "reference_token_id": 2702,
+          "candidate_token_id": 3481
+        },
+        {
+          "index": 13,
+          "output_position": 1,
+          "reference_token_id": 2,
+          "candidate_token_id": 550
+        },
+        {
+          "index": 14,
+          "output_position": 0,
+          "reference_token_id": 5272,
+          "candidate_token_id": 271
+        },
+        {
+          "index": 15,
+          "output_position": 2,
+          "reference_token_id": 21902,
+          "candidate_token_id": 4236
+        },
+        {
+          "index": 16,
+          "output_position": 5,
+          "reference_token_id": 421,
+          "candidate_token_id": 1881
+        },
+        {
+          "index": 17,
+          "output_position": 1,
+          "reference_token_id": 760,
+          "candidate_token_id": 1919
+        },
+        {
+          "index": 18,
+          "output_position": 77,
+          "reference_token_id": 8618,
+          "candidate_token_id": 1061
+        },
+        {
+          "index": 19,
+          "output_position": 1,
+          "reference_token_id": 8046,
+          "candidate_token_id": 760
+        },
+        {
+          "index": 20,
+          "output_position": 4,
+          "reference_token_id": 733,
+          "candidate_token_id": 198
+        },
+        {
+          "index": 21,
+          "output_position": 6,
+          "reference_token_id": 279,
+          "candidate_token_id": 6355
+        },
+        {
+          "index": 22,
+          "output_position": 2,
+          "reference_token_id": 3644,
+          "candidate_token_id": 369
+        },
+        {
+          "index": 23,
+          "output_position": 1,
+          "reference_token_id": 35944,
+          "candidate_token_id": 1138
+        },
+        {
+          "index": 24,
+          "output_position": 2,
+          "reference_token_id": 43070,
+          "candidate_token_id": 2614
+        },
+        {
+          "index": 25,
+          "output_position": 12,
+          "reference_token_id": 760,
+          "candidate_token_id": 16
+        },
+        {
+          "index": 26,
+          "output_position": 12,
+          "reference_token_id": 760,
+          "candidate_token_id": 32
+        },
+        {
+          "index": 28,
+          "output_position": 32,
+          "reference_token_id": 1608,
+          "candidate_token_id": 6611
+        },
+        {
+          "index": 29,
+          "output_position": 11,
+          "reference_token_id": 2592,
+          "candidate_token_id": 3710
+        },
+        {
+          "index": 30,
+          "output_position": 1,
+          "reference_token_id": 3710,
+          "candidate_token_id": 760
+        },
+        {
+          "index": 31,
+          "output_position": 10,
+          "reference_token_id": 494,
+          "candidate_token_id": 1518
+        }
+      ]
+    },
+    {
+      "identical": 1,
+      "total": 24,
+      "differences": [
+        {
+          "index": 8,
+          "output_position": 19,
+          "reference_token_id": 314,
+          "candidate_token_id": 5488
+        },
+        {
+          "index": 9,
+          "output_position": 20,
+          "reference_token_id": 198,
+          "candidate_token_id": 13
+        },
+        {
+          "index": 10,
+          "output_position": 0,
+          "reference_token_id": 198,
+          "candidate_token_id": 271
+        },
+        {
+          "index": 11,
+          "output_position": 2,
+          "reference_token_id": 21134,
+          "candidate_token_id": 9392
+        },
+        {
+          "index": 12,
+          "output_position": 0,
+          "reference_token_id": 198,
+          "candidate_token_id": 271
+        },
+        {
+          "index": 13,
+          "output_position": 1,
+          "reference_token_id": 262,
+          "candidate_token_id": 550
+        },
+        {
+          "index": 14,
+          "output_position": 1,
+          "reference_token_id": 13962,
+          "candidate_token_id": 2
+        },
+        {
+          "index": 15,
+          "output_position": 2,
+          "reference_token_id": 23325,
+          "candidate_token_id": 4236
+        },
+        {
+          "index": 16,
+          "output_position": 13,
+          "reference_token_id": 8495,
+          "candidate_token_id": 2695
+        },
+        {
+          "index": 17,
+          "output_position": 2,
+          "reference_token_id": 33828,
+          "candidate_token_id": 6355
+        },
+        {
+          "index": 18,
+          "output_position": 1,
+          "reference_token_id": 760,
+          "candidate_token_id": 37405
+        },
+        {
+          "index": 19,
+          "output_position": 0,
+          "reference_token_id": 271,
+          "candidate_token_id": 198
+        },
+        {
+          "index": 20,
+          "output_position": 4,
+          "reference_token_id": 198,
+          "candidate_token_id": 733
+        },
+        {
+          "index": 21,
+          "output_position": 1,
+          "reference_token_id": 5170,
+          "candidate_token_id": 760
+        },
+        {
+          "index": 23,
+          "output_position": 1,
+          "reference_token_id": 4274,
+          "candidate_token_id": 38
+        },
+        {
+          "index": 24,
+          "output_position": 9,
+          "reference_token_id": 1898,
+          "candidate_token_id": 1287
+        },
+        {
+          "index": 25,
+          "output_position": 5,
+          "reference_token_id": 1957,
+          "candidate_token_id": 4145
+        },
+        {
+          "index": 26,
+          "output_position": 12,
+          "reference_token_id": 760,
+          "candidate_token_id": 3710
+        },
+        {
+          "index": 27,
+          "output_position": 0,
+          "reference_token_id": 271,
+          "candidate_token_id": 198
+        },
+        {
+          "index": 28,
+          "output_position": 1,
+          "reference_token_id": 760,
+          "candidate_token_id": 14162
+        },
+        {
+          "index": 29,
+          "output_position": 1,
+          "reference_token_id": 35944,
+          "candidate_token_id": 760
+        },
+        {
+          "index": 30,
+          "output_position": 2,
+          "reference_token_id": 3377,
+          "candidate_token_id": 3481
+        },
+        {
+          "index": 31,
+          "output_position": 1,
+          "reference_token_id": 14162,
+          "candidate_token_id": 760
+        }
+      ]
+    },
+    {
+      "identical": 0,
+      "total": 24,
+      "differences": [
+        {
+          "index": 8,
+          "output_position": 1,
+          "reference_token_id": 8046,
+          "candidate_token_id": 760
+        },
+        {
+          "index": 9,
+          "output_position": 1,
+          "reference_token_id": 2,
+          "candidate_token_id": 15057
+        },
+        {
+          "index": 10,
+          "output_position": 11,
+          "reference_token_id": 303,
+          "candidate_token_id": 3018
+        },
+        {
+          "index": 11,
+          "output_position": 1,
+          "reference_token_id": 47193,
+          "candidate_token_id": 3999
+        },
+        {
+          "index": 12,
+          "output_position": 0,
+          "reference_token_id": 198,
+          "candidate_token_id": 271
+        },
+        {
+          "index": 13,
+          "output_position": 1,
+          "reference_token_id": 2,
+          "candidate_token_id": 262
+        },
+        {
+          "index": 14,
+          "output_position": 1,
+          "reference_token_id": 46270,
+          "candidate_token_id": 13962
+        },
+        {
+          "index": 15,
+          "output_position": 1,
+          "reference_token_id": 2,
+          "candidate_token_id": 15666
+        },
+        {
+          "index": 16,
+          "output_position": 13,
+          "reference_token_id": 8495,
+          "candidate_token_id": 2695
+        },
+        {
+          "index": 17,
+          "output_position": 1,
+          "reference_token_id": 760,
+          "candidate_token_id": 1919
+        },
+        {
+          "index": 18,
+          "output_position": 7,
+          "reference_token_id": 1394,
+          "candidate_token_id": 13190
+        },
+        {
+          "index": 19,
+          "output_position": 1,
+          "reference_token_id": 8046,
+          "candidate_token_id": 2523
+        },
+        {
+          "index": 20,
+          "output_position": 16,
+          "reference_token_id": 3481,
+          "candidate_token_id": 449
+        },
+        {
+          "index": 21,
+          "output_position": 2,
+          "reference_token_id": 23223,
+          "candidate_token_id": 6355
+        },
+        {
+          "index": 22,
+          "output_position": 2,
+          "reference_token_id": 3644,
+          "candidate_token_id": 369
+        },
+        {
+          "index": 23,
+          "output_position": 1,
+          "reference_token_id": 14162,
+          "candidate_token_id": 1919
+        },
+        {
+          "index": 24,
+          "output_position": 8,
+          "reference_token_id": 1103,
+          "candidate_token_id": 3074
+        },
+        {
+          "index": 25,
+          "output_position": 4,
+          "reference_token_id": 264,
+          "candidate_token_id": 449
+        },
+        {
+          "index": 26,
+          "output_position": 1,
+          "reference_token_id": 35944,
+          "candidate_token_id": 3710
+        },
+        {
+          "index": 27,
+          "output_position": 1,
+          "reference_token_id": 37,
+          "candidate_token_id": 760
+        },
+        {
+          "index": 28,
+          "output_position": 1,
+          "reference_token_id": 760,
+          "candidate_token_id": 14162
+        },
+        {
+          "index": 29,
+          "output_position": 1,
+          "reference_token_id": 3710,
+          "candidate_token_id": 760
+        },
+        {
+          "index": 30,
+          "output_position": 1,
+          "reference_token_id": 3710,
+          "candidate_token_id": 760
+        },
+        {
+          "index": 31,
+          "output_position": 5,
+          "reference_token_id": 279,
+          "candidate_token_id": 220
+        }
+      ]
+    }
+  ]
+}

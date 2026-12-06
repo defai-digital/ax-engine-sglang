@@ -15,17 +15,17 @@ SGLang code and validates the expected upstream integration points.
 ## Install and run
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
-fresh virtual environment, install the [v0.8.2 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.2/ax_engine_sglang-0.8.2-py3-none-any.whl)
+fresh virtual environment, install the [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl)
 to install the add-on and SGLang 0.5.23.
 
 ```bash
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.2/ax_engine_sglang-0.8.2-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl
 ```
 
 Use `python -m pip install ./ax-engine-sglang` from a source checkout. Add
 `--no-deps` when you already have the pinned SGLang environment. An earlier
 installed-wheel check on Jetson Thor used the 0.2.1 wheel in
-`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.8.2.
+`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.8.3.
 
 ```bash
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
@@ -64,7 +64,7 @@ When using SGLang directly without AX, pass
 native DFlash verifier. [Drafter model card](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)
 
 For a reproducible reference, explicitly request SGLang's
-`--enable-deterministic-inference`. On current main, single-GPU SM120
+`--enable-deterministic-inference`. As of v0.8.3, single-GPU SM120
 Qwen4 NVFP4 launches then select `AX_QSA_STABLE_TOPK=1` unless you set it
 explicitly. The stable selector avoids an unsupported FlashInfer
 deterministic Top-K call. On v0.8.2, set it explicitly. Use the tested

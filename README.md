@@ -60,12 +60,12 @@ batched trees, or chains according to the batch and configuration.
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
 13-compatible driver. SGLang 0.5.23 is the reference runtime. Install the
-v0.8.2 wheel in a fresh virtual environment:
+v0.8.3 wheel in a fresh virtual environment:
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.2/ax_engine_sglang-0.8.2-py3-none-any.whl
+python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl
 ```
 
 From a source checkout, use `python -m pip install ./ax-engine-sglang`.
@@ -256,7 +256,28 @@ end-to-end output tok/s relative to the named stock engine, first launch / resta
 ![Output tokens per second by GPU and launch, with the stock baseline first and ax-engine-sglang last in each pair. Stock SGLang leads after restart on both GPUs.](docs/figures/qwen4-nvfp4-cross-engine.svg)
 
 Each pass used 24 short prompts and generated 128 tokens per request. Exact greedy
-output parity remains unverified. [Throughput by launch, runtime revisions and compatibility results](docs/performance.md#qwen4-35b-a3b-nvfp4-across-engines)
+output parity remains unverified. [Throughput by launch, runtime revisions and compatibility results](docs/performance.md#earlier-rtx-5090-and-rtx-pro-6000-comparison)
+
+#### v0.8.3 on B200 and H200
+
+Each row reports median end-to-end output tok/s at **1 / 4 clients**
+on the same 24 prompts with 128 greedy output tokens per request.
+
+| Runtime and decoding route | B200 | H200 |
+|---|---:|---:|
+| Stock SGLang · DFlash2 w4 | 357.0 / 882.6 | 350.6 / 849.8 |
+| Stock TensorRT-LLM 1.4.0rc5 | Model load failed | Model load failed |
+| Stock vLLM · MTP3 | 550.1 / 1,219.0 | 334.8 / 741.2 |
+| AX Engine 0.8.3 · DFlash2 w4 | 360.0 / 871.4 | 365.9 / 862.9 |
+
+![B200 and H200 throughput on Qwen4-35B-A3B NVFP4, with stock engines first and AX last.](docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
+
+vLLM led at both client counts on B200. AX had the highest measured
+throughput on H200, but its C4 results overlapped stock SGLang and
+its first-token p95 was higher. Both TensorRT-LLM launches rejected
+the checkpoint. These are configuration-specific measurements, not
+an exact-output claim.
+[Latency, token checks and compatibility details](results/qwen4_b200_h200_v083/REPORT.md)
 
 ### B200
 

@@ -18,6 +18,7 @@ OUT = Path(__file__).resolve().parent
 THOR_HC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-hc"
 THOR_QWEN4_ENGINES = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-engines"
 QWEN4_DETERMINISTIC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-sm120-deterministic"
+QWEN4_DATACENTER = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-b200-h200-v083"
 
 SGLANG_LIGHT = "#eea36c"   # stock SGLang AR
 SGLANG = "#e36a12"         # stock SGLang speculative route
@@ -546,6 +547,34 @@ def qwen4_sm120_deterministic_cost(receipts):
     )
 
 
+def qwen4_datacenter_engines(receipts):
+    series = [("Stock SGLang DFlash2", SGLANG), ("Stock TensorRT-LLM", EDGE),
+              ("Stock vLLM MTP3", VLLM), ("AX Engine for SGLang", AX)]
+    panels = []
+    for gpu, receipt in receipts.items():
+        data = json.loads(receipt.read_text())
+        if data["gpu"] != gpu or data["concurrency_pass_order"] != [1, 4, 4, 1]:
+            raise ValueError(f"mismatched engine receipt for {gpu}")
+        panel = {"title": gpu, "categories": ["1 client", "4 clients"], "values": [], "missing": "not measured"}
+        for name in ("sglang", "tensorrt", "vllm", "ax"):
+            lane = data["routes"][name]
+            if lane["status"] == "measured":
+                panel["values"].append([lane["by_clients"][str(c)]["median_output_tok_s"] for c in (1, 4)])
+            else:
+                panel["values"].append([None, None])
+        panels.append(panel)
+    bar_chart(
+        OUT / "b200-h200-qwen4-v083-cross-engine.svg",
+        title="B200 and H200 · Qwen4-35B-A3B NVFP4",
+        subtitle="24 prompts · 128 greedy output tokens · median of two passes per client count",
+        series=series, panels=panels,
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        note="Engines may use different decoding routes. A missing bar is not a zero-throughput result.",
+        description="Measured serving throughput on B200 and H200. Compare routes within each card. "
+                    "See the report for exact configurations and unmeasured routes.",
+    )
+
+
 def qwen4_sm120_defaults():
     path = OUT / "sm120-qwen4-dflash2-defaults.svg"
     title = "Qwen4-35B-A3B NVFP4 · DFlash2 on two SM120 GPUs"
@@ -615,6 +644,9 @@ def main():
     qwen4_rtx_5090_prefill()
     qwen4_cross_engine()
     qwen4_sm120_defaults()
+    qwen4_datacenter_engines({
+        gpu: QWEN4_DATACENTER / f"{gpu.lower()}.json" for gpu in ("B200", "H200")
+    })
     qwen4_sm120_deterministic({
         gpu: [QWEN4_DETERMINISTIC / f"{slug}-rollouts-128{suffix}.json" for suffix in ("", "-graphs")]
         for gpu, slug in (("RTX 5090", "rtx5090"), ("RTX PRO 6000", "pro6000"))

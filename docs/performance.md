@@ -652,7 +652,26 @@ stress with cancellations completed with 0 errors.
 
 ## Qwen4-35B-A3B NVFP4 across engines
 
-These runs used earlier AX revisions and configurations. The
+### B200 and H200 · v0.8.3
+
+The release retest uses 24 matched prompts, 128 greedy output tokens
+per request, and two passes each at C1 and C4. Each AX/stock SGLang
+pair has the same resolved server arguments. vLLM uses its own MTP3
+route, and TensorRT-LLM 1.4.0rc5 fails to load this checkpoint.
+
+![Qwen4-35B-A3B NVFP4 throughput across engines on B200 and H200.](figures/b200-h200-qwen4-v083-cross-engine.svg)
+
+At C4, B200 output rates were 871.4 for AX, 882.6 for stock SGLang
+and 1,219.0 tok/s for vLLM. H200 rates were 862.9, 849.8 and
+741.2 tok/s, respectively. AX's H200 C4 p95 TTFT was 159.9 ms
+against stock SGLang's 119.9 ms, and their throughput pass ranges
+overlapped. The benchmark does not establish an exact-output or
+general speed advantage for AX.
+[Tables, token checks, and pinned runtimes](../results/qwen4_b200_h200_v083/REPORT.md)
+
+### Earlier RTX 5090 and RTX PRO 6000 comparison
+
+These workstation runs used earlier AX revisions and configurations. The
 [RTX 5090 current-main retest](#qwen4-dflash2-current-main-retest)
 compares the newer launch defaults with the matched stock SGLang route.
 
