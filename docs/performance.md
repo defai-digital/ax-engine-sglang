@@ -709,9 +709,18 @@ one-sequence and four-sequence AR prefills, with HC non-atomic, the
 drafter disabled, and prefill graphs explicitly off. Keeping the
 four-request length vector and the measured prompt's slot fixed while
 replacing the companions preserved the returned top five log
-probabilities. The test points to the target prefill path. It does not
-identify the first differing layer.
+probabilities. This first test points to the target prefill path.
 [AR first-token comparison](../results/qwen4_pro6000_hc_vram/REPORT.md#the-first-token-difference-also-occurs-without-dflash2)
+
+The follow-up on RTX PRO 6000 and RTX 5090 localized three layer-zero
+boundaries on the 128-token prompt versus the 752-token prefill.
+Substituting the solo attention HC read made the GDN convolution,
+recurrence, and gated normalization match. The BF16 output projection
+still differed. Substituting that projection too left a difference
+at the FFN HC read before MoE. It recovered the solo first token only
+on RTX 5090 and did not recover the logits on either GPU. This is a
+diagnostic, not an exact-output or throughput result.
+[Two-GPU activation trace and audited receipts](../results/qwen4_pro6000_hc_vram/REPORT.md#layer-zero-interventions-in-the-752-token-prefill)
 
 #### Initial width-eight baseline with eager prefill
 

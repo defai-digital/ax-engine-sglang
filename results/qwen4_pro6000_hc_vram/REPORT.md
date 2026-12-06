@@ -170,19 +170,123 @@ speed and was not added to the engine.
 The same overlay did not improve the RTX 5090 canaries: both singleton
 prompts gave token 271, but the 312-token group chose 198 and 5272.
 That is stronger evidence against shipping this padding workaround.
-A focused next experiment is to substitute just the isolated
-layer-zero mixer output for the frozen prompt rows, then trace the
-next unequal stage. A full batch-invariant path would need separate
-accuracy, autoregressive parity and fixed-work performance tests.
+A full batch-invariant path would need separate accuracy, autoregressive
+parity and fixed-work performance tests.
 [Fixed-tile layer-zero receipt](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/fixed-tile-layer0.json) ·
 [PRO 6000 and RTX 5090 canary results](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/fixed-tile-canaries.json)
 
-agy, Kimi Code, Claude Code, and Muse reviewed the hypothesis before
-the runs and checked the conclusions after the traces. The common
-recommendation is to trace or substitute the narrow numerical
-boundary before proposing a default change. The memory result applies
-to the tested headroom control, not to fragmentation, memory traffic,
+#### Layer-zero interventions in the 752-token prefill
+
+The unmodified non-atomic route ran prompt 11 alone (128 tokens) and
+first in the fixed group `[128, 160, 208, 256]`. The live worker checked
+the actual token IDs, zero cached prefixes, and token positions.
+The offline audit checks the recorded request order and lengths against
+the HTTP receipt. Both GPUs used
+the same Qwen4-35B-A3B NVFP4 target, SGLang source
+`cd1dc2840977f9a39c731442f09fcee9cabd2225`, PyTorch 2.14.1+cu130,
+FlashInfer 0.7.4, native QSA, and FlashInfer CUTLASS MoE. Both graphs,
+the drafter, and radix cache were off. The fixed KV cap was 8,192 tokens
+with 1,792 context and four request slots. The static fraction was 0.75
+on PRO 6000 and 0.94 on RTX 5090. Comparisons are within each card.
+
+Each of four arms ran twice in a mirrored order under the same worker.
+The repeats matched at every captured stage and in the returned top
+five log probabilities. Substitutions used solo activations from that
+worker and directly wrote only the canary's 128 rows without splitting
+the grouped forward. The three companions kept their first token IDs
+in all group arms on each card. Their hidden states were not audited.
+These eager runs generated one greedy token and did not measure throughput.
+
+| First token ID | RTX PRO 6000 | RTX 5090 |
+|---|---:|---:|
+| Solo | 3054 | 3054 |
+| Group with no substitution | 5272 | 271 |
+| Group with layer-zero attention HC read substituted | 5272 | 271 |
+| Group with that HC read and the GDN output projection substituted | 271 | 3054 |
+
+| First difference among captured boundaries on the active path | RTX PRO 6000 | RTX 5090 |
+|---|---:|---:|
+| No substitution · attention HC read | 18,860 | 27,014 |
+| After HC read substitution · GDN output projection | 123,005 | 121,716 |
+| After both substitutions · FFN HC read | 84,152 | 85,141 |
+
+Each count is the number of unequal BF16 elements out of 262,144 in
+the prompt's rows. The layer input, attention HC residual and
+normalized input matched before the first difference. After substituting
+the HC read, the GDN input, packed projections, convolution, recurrent
+inputs and output, and post-gate normalized output all matched bit for bit.
+The first remaining difference was the BF16 GDN output projection
+(`UnquantizedLinearMethod`, weight shape `[2048, 4096]`, maximum absolute
+difference 0.015625 on both cards). This localizes the next shape-sensitive
+operation to the projection in this run. It does not identify the
+underlying BLAS kernel or its accumulation order.
+
+After both substitutions, the layer-zero GDN output and normalized FFN
+HC input matched. The FFN HC read, before the MoE, still differed.
+The two substitutions recovered the singleton's first token on the
+5090 but did not recover its logits. They recovered neither on
+PRO 6000. A first-token match on one card is not exact-output parity.
+The next tests are to capture the FFN HC residual and any other mixer
+inputs with the same controls, then
+replay the projection independently with identical canary inputs and
+weights at 128 and 752 rows. A grouped clone-without-replacement
+control would also check whether the intervention's allocation alone
+changes results. No serving default was changed.
+[PRO 6000 audited receipt](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/prefill-boundary-pro6000.json) ·
+[RTX 5090 audited receipt](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/prefill-boundary-rtx5090.json) ·
+[Probe and offline audit](../../benchmarks/sglang/probe_qwen4_prefill_boundary.py)
+
+agy, Kimi Code, Claude Code, and Muse reviewed the boundary probe design
+and the interpretation. The actual-group and fresh-prefix checks,
+mirrored repeats, and separation of first-token agreement from logit
+agreement reflect that review. The preceding memory result applies to
+the tested headroom control, not to fragmentation, memory traffic,
 bandwidth, or every allocator choice.
+
+##### Reproduce the boundary probe
+
+Use a dedicated TP1 server and a clean copy of the pinned SGLang
+`python/` source tree. Append the following to the copy of
+`sglang/srt/models/qwen4_exp.py`, leaving the production install intact.
+
+```python
+import os as _ax_trace_os
+if _ax_trace_os.environ.get("AX_PREFILL_BOUNDARY_TRACE"):
+    from probe_qwen4_prefill_boundary import install as _ax_trace_install
+    _ax_trace_install(
+        Qwen4ExpForConditionalGeneration, Qwen4ExpLayerExtensionMixin,
+        Qwen4ExpLinearDecoderLayer, Qwen4ExpAttentionDecoderLayer,
+        Qwen3_5GatedDeltaNet,
+    )
+```
+
+From the AX repository root, use absolute paths for the copied
+`$SGLANG_PYTHON`, verified `$TARGET`, pinned `$PROMPTS` and fresh
+`$TRACE`. Keep the environment's installed dependencies and AX plugin
+metadata, and place the copied source first on `PYTHONPATH`.
+
+```bash
+PYTHONPATH="$SGLANG_PYTHON:$PWD/benchmarks/sglang:${PYTHONPATH:-}" \
+  AX_QWEN4_STABLE_HC=1 AX_QSA_SHORT_CONTEXT=0 AX_ALLOW_UNTESTED_SGLANG=1 \
+  SGLANG_PLUGINS=ax-engine AX_PREFILL_BOUNDARY_PROMPTS="$PROMPTS" \
+  AX_PREFILL_BOUNDARY_TRACE="$TRACE" AX_PREFILL_BOUNDARY_SECOND=1 \
+  python -m ax_engine_sglang.cli serve "$TARGET" --host 127.0.0.1 --port 32989 \
+  --served-model-name qwen --trust-remote-code --tp-size 1 --max-running-requests 4 \
+  --context-length 1792 --max-total-tokens 8192 --mem-fraction-static "$FRACTION" \
+  --disable-radix-cache --disable-flashinfer-autotune --skip-server-warmup \
+  --random-seed 42 --kv-cache-dtype bf16 --disable-decode-cuda-graph \
+  --disable-prefill-cuda-graph --moe-runner-backend flashinfer_cutlass
+```
+
+Once ready, run the client from another terminal, then stop the
+diagnostic server. Use a new trace file and worker for each replay.
+
+```bash
+python benchmarks/sglang/probe_qwen4_prefill_boundary.py "$PROMPTS" \
+  --port 32989 --second-projection > client.json
+python benchmarks/sglang/probe_qwen4_prefill_boundary.py client.json \
+  --audit-trace "$TRACE" --second-projection
+```
 
 ### Reproduce the static budget runs
 
