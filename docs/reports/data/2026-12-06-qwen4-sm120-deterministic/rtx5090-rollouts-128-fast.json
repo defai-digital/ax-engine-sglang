@@ -1,0 +1,164 @@
+{
+  "prefill_buckets": [
+    32,
+    64,
+    128,
+    256
+  ],
+  "cuda_graphs": true,
+  "deterministic_inference": false,
+  "passes": {
+    "ar": [
+      {
+        "clients": 1,
+        "self_ar_matches": 24,
+        "deterministic_ar_matches": 0,
+        "first_different_output_position": null,
+        "throughput_tok_s": 155.56976204468106,
+        "output_sha256": "b7e9536d91039214d3d2faa3b218b38d1248be0c09bcf07ac0c7536717f10114"
+      },
+      {
+        "clients": 4,
+        "self_ar_matches": 1,
+        "deterministic_ar_matches": 0,
+        "first_different_output_position": 0,
+        "throughput_tok_s": 488.11328688093994,
+        "output_sha256": "cc5150906f1b7bf055f08f2da11b558ad52d34eb26a22794b22e11343bab3b3b"
+      },
+      {
+        "clients": 4,
+        "self_ar_matches": 1,
+        "deterministic_ar_matches": 0,
+        "first_different_output_position": 0,
+        "throughput_tok_s": 488.11804907263615,
+        "output_sha256": "051aa4d868fd86e1020dbe63f1080892f043a83f8ea964ac736e601e9e028437"
+      },
+      {
+        "clients": 1,
+        "self_ar_matches": 2,
+        "deterministic_ar_matches": 1,
+        "first_different_output_position": 1,
+        "throughput_tok_s": 155.98478619431302,
+        "output_sha256": "5aad72c5f9edbda674488f648a09d0caf0b920231e1a045ce7ba87e964509c91"
+      }
+    ],
+    "dflash": [
+      {
+        "clients": 1,
+        "self_ar_matches": 2,
+        "deterministic_ar_matches": 0,
+        "first_different_output_position": 1,
+        "throughput_tok_s": 266.6099233498226,
+        "output_sha256": "f5083f80cffcfbb80e07841256e959acfd1525f37fc82422491c105eb8cd32ff"
+      },
+      {
+        "clients": 4,
+        "self_ar_matches": 2,
+        "deterministic_ar_matches": 0,
+        "first_different_output_position": 0,
+        "throughput_tok_s": 656.0991853445206,
+        "output_sha256": "3d4300148ca028e52d00f94f6e00e7caa7cf2a746345f8a481d2fbdfad193639"
+      },
+      {
+        "clients": 4,
+        "self_ar_matches": 1,
+        "deterministic_ar_matches": 0,
+        "first_different_output_position": 0,
+        "throughput_tok_s": 672.410987787962,
+        "output_sha256": "e16a95d0e26967e2b5e037bdd5e3f4e4265212ccb60d96f134bdfbf1b9a4db66"
+      },
+      {
+        "clients": 1,
+        "self_ar_matches": 1,
+        "deterministic_ar_matches": 0,
+        "first_different_output_position": 1,
+        "throughput_tok_s": 252.87878457544574,
+        "output_sha256": "e0d307b0844b7c7f8736c40c5eac32b73d9be8ee99a55d7740a3c57f1d827ec8"
+      }
+    ]
+  },
+  "metrics": {
+    "ar": {
+      "1": {
+        "median_output_tok_s": 155.77727411949704,
+        "per_pass_output_tok_s": [
+          155.56976204468106,
+          155.98478619431302
+        ],
+        "pooled_ttft_ms_p95": 93.1179609906394,
+        "ttft_samples": 48
+      },
+      "4": {
+        "median_output_tok_s": 488.115667976788,
+        "per_pass_output_tok_s": [
+          488.11328688093994,
+          488.11804907263615
+        ],
+        "pooled_ttft_ms_p95": 131.1384539876599,
+        "ttft_samples": 48
+      }
+    },
+    "dflash": {
+      "1": {
+        "median_output_tok_s": 259.7443539626342,
+        "per_pass_output_tok_s": [
+          266.6099233498226,
+          252.87878457544574
+        ],
+        "pooled_ttft_ms_p95": 97.9526310111396,
+        "ttft_samples": 48
+      },
+      "4": {
+        "median_output_tok_s": 664.2550865662413,
+        "per_pass_output_tok_s": [
+          656.0991853445206,
+          672.410987787962
+        ],
+        "pooled_ttft_ms_p95": 136.72992400825024,
+        "ttft_samples": 48
+      }
+    }
+  },
+  "server_checks": {
+    "ar": {
+      "selector_automatic": false,
+      "graph_batches_in_log": {
+        "prefill": {
+          "graph": 74,
+          "eager": 24,
+          "graph_over_256_rows": 0
+        },
+        "decode": {
+          "graph": 254,
+          "eager": 0
+        }
+      },
+      "dflash_acceptance_reported": false
+    },
+    "dflash": {
+      "selector_automatic": false,
+      "graph_batches_in_log": {
+        "prefill": {
+          "graph": 99,
+          "eager": 20,
+          "graph_over_256_rows": 0
+        },
+        "decode": {
+          "graph": 97,
+          "eager": 0
+        }
+      },
+      "dflash_acceptance_reported": true
+    }
+  },
+  "sha256": {
+    "ar.log": "4cb0674ff61cb1f545bc597d0d1d36b3d7e4d9cf28b7941aea1e2c1f07d981c2",
+    "ar.json": "dd0ba8f96316f85bffb59d1a4624555314e9911d9bc8fe24b053c42f97fc8e13",
+    "dflash.log": "b8bdd35ba5185a8332a50e431aaed322b7fae0bbcb18af7f3ad868f5563fdad0",
+    "dflash.json": "cc6ff42f2dc99241e7f6daff1e9155ea644f05728abbe440e74aefa4d5c2b828"
+  },
+  "workload": "screen",
+  "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+  "output_tokens_per_prompt": 128,
+  "seed": 42
+}

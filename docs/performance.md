@@ -734,6 +734,13 @@ eager and graph execution. With graphs, DFlash2 reached 531.2 and
 deterministic reference lane, separate from the fast configurations below.
 [Deterministic serving and token-level results](../results/qwen4_sm120_deterministic/REPORT.md)
 
+Both cards also matched all 128-token outputs on the disjoint synthetic
+holdout. In a four-launch PRO 6000 follow-up on that set, adding prefill
+graph buckets through 1,024 rows reduced C4 p95 TTFT from 95.4–96.0 to
+75.0–75.2 ms without changing tokens. The larger buckets cost another
+0.41–0.47 GB at capture, so the default stays unchanged.
+[Holdout and bucket study](../results/qwen4_sm120_deterministic/REPORT.md#holdout-workload-and-larger-prefill-buckets)
+
 #### Initial width-eight baseline with eager prefill
 
 One RTX PRO 6000 Blackwell Server Edition served 24 shared prompts with

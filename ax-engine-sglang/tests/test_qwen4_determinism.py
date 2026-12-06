@@ -5,18 +5,26 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "sglang"))
-from check_qwen4_determinism import EXPECTED_WORKLOAD, PASS_ORDER, audit
+from check_qwen4_determinism import WORKLOADS, PASS_ORDER, audit
 
 
-def passes():
+def passes(workload="screen"):
     return [
-        {"c": c, "prompt_sha256": EXPECTED_WORKLOAD, "seed": 42, "max_tokens": 2,
+        {"c": c, "prompt_sha256": WORKLOADS[workload], "seed": 42, "max_tokens": 2,
          "requests": [{"index": idx, "output_ids": [idx, 17]} for idx in range(8, 32)]}
         for c in PASS_ORDER
     ]
 
 
 class Qwen4DeterminismGate(unittest.TestCase):
+    def test_holdout_requires_explicit_selection_and_matching_receipts(self):
+        ar, dflash = passes("holdout"), passes("holdout")
+        self.assertEqual(audit(ar, dflash, length=2, workload="holdout")["dflash"][0]["identical"], 24)
+        with self.assertRaisesRegex(ValueError, "prompt_sha256"):
+            audit(ar, dflash, length=2)
+        with self.assertRaisesRegex(ValueError, "prompt_sha256"):
+            audit(ar, passes(), length=2, workload="holdout")
+
     def test_compares_cross_concurrency_to_one_ar_reference(self):
         ar, dflash = passes(), passes()
         dflash[2]["requests"][3]["output_ids"][1] = 999

@@ -1,0 +1,363 @@
+{
+  "launch_order": [
+    "narrow",
+    "wide",
+    "wide",
+    "narrow"
+  ],
+  "reference_ar_sha256": "e3d11c220c9c2ff0c2966a8132cf2ff7dbc3b6a07b2fefa6a5eb85ba8ae20d96",
+  "launches": [
+    {
+      "prefill_buckets": [
+        32,
+        64,
+        128,
+        256
+      ],
+      "passes": [
+        {
+          "clients": 1,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 195.42331269801556,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 4,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 574.6056341594956,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 4,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 575.0397148396339,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 1,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 194.99942672765593,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        }
+      ],
+      "metrics": {
+        "1": {
+          "median_output_tok_s": 195.21136971283573,
+          "per_pass_output_tok_s": [
+            195.42331269801556,
+            194.99942672765593
+          ],
+          "pooled_ttft_ms_p95": 78.42168817296624,
+          "ttft_samples": 48
+        },
+        "4": {
+          "median_output_tok_s": 574.8226744995648,
+          "per_pass_output_tok_s": [
+            574.6056341594956,
+            575.0397148396339
+          ],
+          "pooled_ttft_ms_p95": 95.38823086768389,
+          "ttft_samples": 48
+        }
+      },
+      "server_checks": {
+        "selector_automatic": true,
+        "graph_batches_in_log": {
+          "prefill": {
+            "graph": 97,
+            "eager": 21,
+            "graph_over_256_rows": 0
+          },
+          "decode": {
+            "graph": 95,
+            "eager": 0
+          }
+        },
+        "dflash_acceptance_reported": true
+      },
+      "target_prefill_graph_capture": {
+        "elapsed_s": 2.44,
+        "reported_mem_gb": 0.17
+      },
+      "sha256": {
+        "dflash.json": "71ec53ded03f18ad8ca64871cd7c251b9e4d03b2711f87622c22d9375b0fad9c",
+        "dflash.log": "8d18f1c24c11a9d2af7057b928dc46d09ef64fe1d5cc759bd078ff3e3b12cc82"
+      }
+    },
+    {
+      "prefill_buckets": [
+        32,
+        64,
+        128,
+        256,
+        384,
+        512,
+        768,
+        1024
+      ],
+      "passes": [
+        {
+          "clients": 1,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 196.41588494940538,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 4,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 587.6265510813314,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 4,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 587.6501104263696,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 1,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 196.80130762792226,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        }
+      ],
+      "metrics": {
+        "1": {
+          "median_output_tok_s": 196.60859628866382,
+          "per_pass_output_tok_s": [
+            196.41588494940538,
+            196.80130762792226
+          ],
+          "pooled_ttft_ms_p95": 57.03303683549166,
+          "ttft_samples": 48
+        },
+        "4": {
+          "median_output_tok_s": 587.6383307538505,
+          "per_pass_output_tok_s": [
+            587.6265510813314,
+            587.6501104263696
+          ],
+          "pooled_ttft_ms_p95": 75.18957578577101,
+          "ttft_samples": 48
+        }
+      },
+      "server_checks": {
+        "selector_automatic": true,
+        "graph_batches_in_log": {
+          "prefill": {
+            "graph": 120,
+            "eager": 0,
+            "graph_over_256_rows": 19
+          },
+          "decode": {
+            "graph": 95,
+            "eager": 0
+          }
+        },
+        "dflash_acceptance_reported": true
+      },
+      "target_prefill_graph_capture": {
+        "elapsed_s": 3.79,
+        "reported_mem_gb": 0.64
+      },
+      "sha256": {
+        "dflash.json": "28fa17988543bbf14a98956fd44ea20ffe36932544ddcf19b5483eeef334b99a",
+        "dflash.log": "802b2d1204edc4107bf17387b5d3f39c534f679dc6b90253d0605ae50cde0810"
+      }
+    },
+    {
+      "prefill_buckets": [
+        32,
+        64,
+        128,
+        256,
+        384,
+        512,
+        768,
+        1024
+      ],
+      "passes": [
+        {
+          "clients": 1,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 196.8167615533438,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 4,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 586.1544362186783,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 4,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 584.4238497304967,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 1,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 196.64660660775525,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        }
+      ],
+      "metrics": {
+        "1": {
+          "median_output_tok_s": 196.73168408054954,
+          "per_pass_output_tok_s": [
+            196.8167615533438,
+            196.64660660775525
+          ],
+          "pooled_ttft_ms_p95": 56.95377802476287,
+          "ttft_samples": 48
+        },
+        "4": {
+          "median_output_tok_s": 585.2891429745875,
+          "per_pass_output_tok_s": [
+            586.1544362186783,
+            584.4238497304967
+          ],
+          "pooled_ttft_ms_p95": 75.04758099094033,
+          "ttft_samples": 48
+        }
+      },
+      "server_checks": {
+        "selector_automatic": true,
+        "graph_batches_in_log": {
+          "prefill": {
+            "graph": 120,
+            "eager": 0,
+            "graph_over_256_rows": 19
+          },
+          "decode": {
+            "graph": 95,
+            "eager": 0
+          }
+        },
+        "dflash_acceptance_reported": true
+      },
+      "target_prefill_graph_capture": {
+        "elapsed_s": 3.24,
+        "reported_mem_gb": 0.58
+      },
+      "sha256": {
+        "dflash.json": "19e102e69e9c0046ee2c36e4017637c9dddefc7f139e7225fce297efe6e054f1",
+        "dflash.log": "ffa01e5721d24b5164d45a54612e26cdbafa712350b59ed9aa60ec267f0ce21b"
+      }
+    },
+    {
+      "prefill_buckets": [
+        32,
+        64,
+        128,
+        256
+      ],
+      "passes": [
+        {
+          "clients": 1,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 195.7010029393382,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 4,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 575.1656227394304,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 4,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 573.4089792716692,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        },
+        {
+          "clients": 1,
+          "output_sha256": "095f814714ae83650e93435e392b79e296919b1e572f0668d90370822794ecb5",
+          "throughput_tok_s": 194.89698661686958,
+          "identical": 24,
+          "total": 24,
+          "differences": []
+        }
+      ],
+      "metrics": {
+        "1": {
+          "median_output_tok_s": 195.2989947781039,
+          "per_pass_output_tok_s": [
+            195.7010029393382,
+            194.89698661686958
+          ],
+          "pooled_ttft_ms_p95": 78.00654787570238,
+          "ttft_samples": 48
+        },
+        "4": {
+          "median_output_tok_s": 574.2873010055498,
+          "per_pass_output_tok_s": [
+            575.1656227394304,
+            573.4089792716692
+          ],
+          "pooled_ttft_ms_p95": 95.97765491344035,
+          "ttft_samples": 48
+        }
+      },
+      "server_checks": {
+        "selector_automatic": true,
+        "graph_batches_in_log": {
+          "prefill": {
+            "graph": 100,
+            "eager": 20,
+            "graph_over_256_rows": 0
+          },
+          "decode": {
+            "graph": 95,
+            "eager": 0
+          }
+        },
+        "dflash_acceptance_reported": true
+      },
+      "target_prefill_graph_capture": {
+        "elapsed_s": 2.43,
+        "reported_mem_gb": 0.17
+      },
+      "sha256": {
+        "dflash.json": "1d05bb2f2d61e746dbfe4322dd2d4b6140002f45582318278937ecf4a70d44ee",
+        "dflash.log": "f4ed6da0bf44976ce0d5257fc28fd95ec0c68b32e8d19799273feeb2d83d23c4"
+      }
+    }
+  ],
+  "workload": "holdout",
+  "prompt_sha256": "3e3c08e274438ba3c4d76b62cad16cbb0df84e0bc7a6c3a15e55bfe5d7a4a033",
+  "output_tokens_per_prompt": 128,
+  "seed": 42
+}

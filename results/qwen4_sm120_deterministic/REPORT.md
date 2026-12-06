@@ -90,8 +90,9 @@ deterministic AR, not the default fast AR route.
 
 ### Full rollout with the automatic selector
 
-The launcher selected the stable QSA fallback automatically with no
-explicit HC override. Each route served the same 24 prompts and 128
+On the initial screen workload, the launcher selected the stable QSA
+fallback automatically with no explicit HC override. Each route
+served the same 24 prompts and 128
 greedy output tokens, in the pass order C1, C4, C4, C1. Each cell pairs
 the number of full-sequence matches against the first deterministic AR
 pass with the median of two passes at that client count.
@@ -124,24 +125,88 @@ compare deterministic routes, not the default stock engines.
 [RTX PRO 6000 eager receipt](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/pro6000-rollouts-128.json) ·
 [RTX PRO 6000 CUDA graph receipt](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/pro6000-rollouts-128-graphs.json)
 
-### Cost of deterministic execution on RTX PRO 6000
+### Holdout workload and larger prefill buckets
 
-A separate graph run on this card removed
+The Optuna holdout has 32 token lists, none shared with the screen
+set. Each measured pass uses 24 prompts with lengths of 32, 64, 112,
+128, 176, 224, 240 and 640 tokens, three prompts per length. Eight
+other prompts warm the server. Both workloads use the same synthetic
+prompt generator. This tests new input sequences and a longer maximum
+input, not a different data distribution or production traffic.
+
+The holdout runs used the same graph settings and C1/C4/C4/C1 pass
+order as the screen. The parity gate checks the pinned holdout prompt
+digest and compares all 128 generated token IDs for every request
+with the first AR pass.
+
+Each cell reports the number of exact sequences per pass, then the
+median output tok/s over two passes, and the pooled nearest-rank p95
+time to first token (TTFT) over 48 timed requests.
+
+| GPU and route | C1 exact · tok/s · p95 TTFT | C4 exact · tok/s · p95 TTFT |
+|---|---:|---:|
+| RTX 5090 · AR | 24/24 · 99.9 · 104.3 ms | 24/24 · 329.0 · 148.7 ms |
+| RTX 5090 · AX DFlash2 | 24/24 · 194.1 · 111.8 ms | 24/24 · 570.5 · 141.8 ms |
+| RTX PRO 6000 · AR | 24/24 · 93.2 · 68.9 ms | 24/24 · 324.6 · 96.2 ms |
+| RTX PRO 6000 · AX DFlash2 | 24/24 · 195.2 · 78.4 ms | 24/24 · 574.8 · 95.4 ms |
+
+All 16 holdout passes had the same ordered output-token hash. The
+logged C4 latencies differ between the two hosts even at similar
+throughput. These are end-to-end HTTP results, not a controlled
+comparison of GPU first-token latency.
+[RTX 5090 holdout receipt](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/rtx5090-holdout-128.json) ·
+[RTX PRO 6000 holdout receipt](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/pro6000-holdout-128.json)
+
+The RTX PRO 6000 follow-up added prefill graph buckets of 384, 512, 768
+and 1,024 rows. Four DFlash2 launches ran in narrow, wide, wide, narrow
+order. All four exactly matched the unchanged holdout AR reference.
+The wider list replayed 19 prefills over 256 rows per launch, and
+neither wider launch logged eager prefill. The original list logged
+20–21 eager prefills per launch. These counts include warmup.
+
+| Prefill buckets | C4 output tok/s across launches | C4 p95 TTFT across launches | Prefill graph memory reported at capture |
+|---|---:|---:|---:|
+| Through 256 rows | 574.3–574.8 | 95.4–96.0 ms | 0.17 GB |
+| Through 1,024 rows | 585.3–587.6 | 75.0–75.2 ms | 0.58–0.64 GB |
+
+Wider buckets reduced C4 p95 TTFT by 21–22% across the two paired
+orders and raised throughput by 1.9–2.2% on this workload. They
+required 0.41–0.47 GB more prefill graph memory and about 0.8–1.4
+seconds more prefill graph capture time. Use this as an optional
+RTX PRO 6000 tuning point with headroom, not an automatic default
+or an RTX 5090 recommendation.
+[Four-launch bucket study and capture receipts](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/pro6000-holdout-prefill-buckets.json)
+
+agy, Kimi Code, Claude Code and Qwen4 Max reviewed the holdout gate and
+claim boundaries. Muse was unavailable because its quota was exhausted.
+
+### Cost of deterministic execution
+
+A separate graph run on each card removed
 `--enable-deterministic-inference` and kept the same model, runtime,
 graph settings, cache policy and workload. This compares the whole
 deterministic configuration against ordinary AX execution, not just the
-cost of the QSA selector.
+cost of the QSA selector. Each mode was tested in a separate launch
+with no counterbalanced order, so the observed cost can include
+launch-to-launch variation.
 
-| Route | C1 fast / deterministic (tok/s) | C4 fast / deterministic (tok/s) |
+![Fast and deterministic AX graph throughput for AR and DFlash2, on RTX 5090 and RTX PRO 6000.](../../docs/figures/sm120-qwen4-deterministic-cost.svg)
+
+| GPU and route | C1 fast / deterministic (tok/s) | C4 fast / deterministic (tok/s) |
 |---|---:|---:|
-| AR | 142.9 / 92.7 | 449.2 / 321.1 |
-| AX DFlash2 | 240.5 / 177.1 | 631.1 / 533.8 |
+| RTX 5090 · AR | 155.8 / 99.4 | 488.1 / 327.5 |
+| RTX 5090 · AX DFlash2 | 259.7 / 171.3 | 664.3 / 531.2 |
+| RTX PRO 6000 · AR | 142.9 / 92.7 | 449.2 / 321.1 |
+| RTX PRO 6000 · AX DFlash2 | 240.5 / 177.1 | 631.1 / 533.8 |
 
-With deterministic mode disabled, neither C4 AR pass matched the first
-C1 AR pass on any of the 24 full sequences, and the second C1 AR pass
-matched only 2/24. With it enabled, all passed. Deterministic DFlash2
-was 15.4% below fast DFlash2 at C4, but remained above fast AR at both
-client counts. No vLLM or TensorRT-LLM baseline was rerun here.
+With deterministic mode disabled, the two C4 AR passes matched the
+first C1 AR pass on only 1/24 prompts each on RTX 5090 and 0/24 each on
+RTX PRO 6000. Both GPUs matched only 2/24 in the second C1 AR pass.
+With deterministic mode enabled, all passed. Deterministic DFlash2 was
+20.0% below fast DFlash2 at C4 on RTX 5090 and 15.4% below it on PRO 6000,
+but remained above fast AR at both client counts on both GPUs.
+No vLLM or TensorRT-LLM baseline was rerun here.
+[RTX 5090 fast-path control](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/rtx5090-rollouts-128-fast.json) ·
 [RTX PRO 6000 fast-path control](../../docs/reports/data/2026-12-06-qwen4-sm120-deterministic/pro6000-rollouts-128-fast.json)
 
 ## Reproduce
@@ -189,6 +254,13 @@ python benchmarks/sglang/bench_qwen4_dflash2.py "$PROMPTS" dflash.json \
   --concurrency 1 4 4 1 --max-tokens 128 --seed 42 --reference ar.json
 python benchmarks/sglang/check_qwen4_determinism.py ar.json dflash.json
 ```
+
+The two pinned prompt sets can be recreated with
+`benchmarks/sglang/qwen4_optuna_prompts.py` and the same local target
+tokenizer. To verify holdout outputs, rerun both graph lanes with
+`holdout.json` and pass `--workload holdout` to the offline gate.
+For the wider-bucket DFlash2 variant, append `384 512 768 1024` to
+`--cuda-graph-bs-prefill` and keep the same holdout AR reference.
 
 The offline gate scores each pass against the first AR pass using token
 IDs, rejects incomplete or mismatched receipts, and exits nonzero on

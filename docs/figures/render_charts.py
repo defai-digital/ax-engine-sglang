@@ -515,6 +515,37 @@ def qwen4_sm120_deterministic(receipts):
     )
 
 
+def qwen4_sm120_deterministic_cost(receipts):
+    panels = []
+    for gpu, pair in receipts.items():
+        fast, deterministic = (json.loads(path.read_text()) for path in pair)
+        if (fast["deterministic_inference"] is not False or not fast["cuda_graphs"]
+                or not deterministic["recorded_cuda_graph_mode"]
+                or any(fast[key] != deterministic[key]
+                       for key in ("prompt_sha256", "seed", "output_tokens_per_prompt"))):
+            raise ValueError("expected matched fast and deterministic graph workloads")
+        values = []
+        for mode in (fast, deterministic):
+            values.append([
+                median(row["throughput_tok_s"] for row in mode["passes"][route] if row["clients"] == clients)
+                for route in ("ar", "dflash") for clients in (1, 4)
+            ])
+        panels.append({"title": gpu, "categories": ["AR · 1 client", "AR · 4 clients",
+                                                   "DFlash2 · 1 client", "DFlash2 · 4 clients"],
+                       "values": values})
+    bar_chart(
+        OUT / "sm120-qwen4-deterministic-cost.svg",
+        title="SM120 · Qwen4-35B-A3B NVFP4 · determinism cost",
+        subtitle="Same graph settings · 24 prompts · 128 output tokens · two passes per client count",
+        series=[("AX fast path", AX_LIGHT), ("AX deterministic", AX)],
+        panels=panels, legend_columns=2,
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        note="Separate server launches on each GPU. Fast-path outputs did not match the deterministic reference.",
+        description="Measured throughput with and without deterministic inference for the same graph settings, "
+                    "showing AR and DFlash2 at one and four clients on each GPU.",
+    )
+
+
 def qwen4_sm120_defaults():
     path = OUT / "sm120-qwen4-dflash2-defaults.svg"
     title = "Qwen4-35B-A3B NVFP4 · DFlash2 on two SM120 GPUs"
@@ -586,6 +617,11 @@ def main():
     qwen4_sm120_defaults()
     qwen4_sm120_deterministic({
         gpu: [QWEN4_DETERMINISTIC / f"{slug}-rollouts-128{suffix}.json" for suffix in ("", "-graphs")]
+        for gpu, slug in (("RTX 5090", "rtx5090"), ("RTX PRO 6000", "pro6000"))
+    })
+    qwen4_sm120_deterministic_cost({
+        gpu: [QWEN4_DETERMINISTIC / f"{slug}-rollouts-128{suffix}.json"
+              for suffix in ("-fast", "-graphs")]
         for gpu, slug in (("RTX 5090", "rtx5090"), ("RTX PRO 6000", "pro6000"))
     })
     bar_chart(

@@ -673,6 +673,12 @@ DFlash2 reached 531.2 and 533.8 tok/s at four clients, respectively.
 This opt-in route does not change the fast-path ranking above.
 [Deterministic serving table, chart and receipts](results/qwen4_sm120_deterministic/REPORT.md#full-rollout-with-the-automatic-selector)
 
+A disjoint 24-prompt holdout also matched all 128-token sequences.
+With the same graph setup, DFlash2 reached 570.5 tok/s on RTX 5090
+and 574.8 tok/s on RTX PRO 6000 at four clients.
+[Holdout results](results/qwen4_sm120_deterministic/REPORT.md#holdout-workload-and-larger-prefill-buckets) ·
+[Matched fast-path cost chart](results/qwen4_sm120_deterministic/REPORT.md#cost-of-deterministic-execution)
+
 The Optuna follow-up screened three settings on the 5090. Neither of the
 two shortlisted settings passed both independent-workload pairs, so the
 launch defaults were unchanged. [Pilot table and chart](results/qwen4_rtx5090_optuna/REPORT.md) ·
