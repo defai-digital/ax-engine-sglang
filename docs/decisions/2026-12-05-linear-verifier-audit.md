@@ -64,3 +64,13 @@ equivalent rows. Only measure speed in a separate uninstrumented run.
 A future deployment manifest should keep required capabilities, suggested
 settings and benchmark qualification separate. No new manifest is needed
 to exercise the fixed-input correctness gate.
+
+## Native snapshot and draft-KV probe
+
+The [RTX 5090 commit audit](../../results/qwen4_rtx5090_commit/REPORT.md)
+documents the first live diagnostic and its bounds. It checks routing and
+readback from native GDN snapshot scatter and draft KV writes. The oracle
+still consumes the target IDs from the same forward. This can isolate a
+commit error without treating a difference between two nondeterministic
+forwards as a rollback bug. An independent next-forward reference is a
+separate gate, as is comparing native GDN against AX ReplaySSM.
