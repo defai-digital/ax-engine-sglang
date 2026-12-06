@@ -1,0 +1,59 @@
+{
+  "tile_rows": 64,
+  "pairs": [
+    {
+      "token_ids": {
+        "unequal": 0,
+        "elements": 56,
+        "max_abs": 0
+      },
+      "positions": {
+        "unequal": 0,
+        "elements": 56,
+        "max_abs": 0
+      },
+      "gdn_input": {
+        "unequal": 0,
+        "elements": 114688,
+        "max_abs": 0
+      },
+      "qkvz": {
+        "unequal": 0,
+        "elements": 688128,
+        "max_abs": 0
+      },
+      "ba": {
+        "unequal": 0,
+        "elements": 3584,
+        "max_abs": 0
+      }
+    },
+    {
+      "token_ids": {
+        "unequal": 0,
+        "elements": 56,
+        "max_abs": 0
+      },
+      "positions": {
+        "unequal": 0,
+        "elements": 56,
+        "max_abs": 0
+      },
+      "gdn_input": {
+        "unequal": 0,
+        "elements": 114688,
+        "max_abs": 0
+      },
+      "qkvz": {
+        "unequal": 0,
+        "elements": 688128,
+        "max_abs": 0
+      },
+      "ba": {
+        "unequal": 0,
+        "elements": 3584,
+        "max_abs": 0
+      }
+    }
+  ]
+}

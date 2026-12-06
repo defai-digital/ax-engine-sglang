@@ -1,0 +1,56 @@
+{
+  "1": {
+    "token_ids": {
+      "unequal": 0,
+      "elements": 56,
+      "max_abs": 0.0
+    },
+    "positions": {
+      "unequal": 0,
+      "elements": 56,
+      "max_abs": 0.0
+    },
+    "gdn_input": {
+      "unequal": 5361,
+      "elements": 114688,
+      "max_abs": 0.0625
+    },
+    "qkvz": {
+      "unequal": 110641,
+      "elements": 688128,
+      "max_abs": 0.125
+    },
+    "ba": {
+      "unequal": 344,
+      "elements": 3584,
+      "max_abs": 0.03125
+    }
+  },
+  "2": {
+    "token_ids": {
+      "unequal": 0,
+      "elements": 56,
+      "max_abs": 0.0
+    },
+    "positions": {
+      "unequal": 0,
+      "elements": 56,
+      "max_abs": 0.0
+    },
+    "gdn_input": {
+      "unequal": 5361,
+      "elements": 114688,
+      "max_abs": 0.0625
+    },
+    "qkvz": {
+      "unequal": 110641,
+      "elements": 688128,
+      "max_abs": 0.125
+    },
+    "ba": {
+      "unequal": 344,
+      "elements": 3584,
+      "max_abs": 0.03125
+    }
+  }
+}

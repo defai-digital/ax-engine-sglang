@@ -127,6 +127,63 @@ and 312-token group, before changing any kernel or scheduling default.
 [Top-five receipt](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/ar-first-token.json) ·
 [Observed prefill shapes](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/ar-first-token-shapes.json)
 
+#### Layer-zero trace and RTX 5090 replication
+
+On PRO 6000, two independent eager singleton/group pairs gave
+identical input token IDs, positions, embeddings, and the captured
+layer-zero HC normalization output for the 56-token prompt. At the
+input to the layer-zero Gated DeltaNet, before the packed projection
+or recurrence ran, 5,361 of 114,688 BF16 elements differed, with a
+maximum absolute difference of 0.0625. The projection and routed MoE
+also differed later. This narrows the first observed difference to
+the path from normalization into GDN, with the non-atomic HC mix
+among the operations in that interval. The counts do not imply
+the GDN recurrence caused the upstream difference.
+[Two paired activation summaries](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/layer0-gdn-input.json)
+
+The RTX 5090 reran the same 96-request canary with no drafter, non-atomic
+HC and prefill graphs off. Prompt 11 changed from token ID 3054 alone
+to 198 in the 312-token group on all three replays. The PRO 6000
+changed from 3054 to 271 for that same group. Prompt 9 retained token
+198 in both configurations on the 5090, although its returned
+top-five log probabilities changed. This reproduces the effect of
+prefill shape across SM120 cards without requiring the exact same
+decoded token on the two cards. It does not qualify cross-GPU
+output parity.
+[RTX 5090 top-five receipt](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/rtx5090-ar-first-token.json)
+
+#### Fixed-shape HC experiment, not a serving fix
+
+A diagnostic-only source overlay invoked the same non-atomic mixer
+in 64-row tiles on every marked target HC instance, zero-padding the
+last tile and slicing the padding away. With both graphs off, the
+layer-zero GDN input and packed projections for prompt 9 were
+bit-identical between solo and grouped runs, in two independent pairs.
+Both canaries then chose the same first token alone and in the
+312-token group. Prompt 11 still changed in the 752-token group and
+its solo token changed compared with the unmodified mixer. This
+confirms HC fallback shape sensitivity in the measured layer-zero
+case, but does not make the full target batch invariant or preserve
+the unmodified route's numerics. The overlay was not benchmarked for
+speed and was not added to the engine.
+
+The same overlay did not improve the RTX 5090 canaries: both singleton
+prompts gave token 271, but the 312-token group chose 198 and 5272.
+That is stronger evidence against shipping this padding workaround.
+A focused next experiment is to substitute just the isolated
+layer-zero mixer output for the frozen prompt rows, then trace the
+next unequal stage. A full batch-invariant path would need separate
+accuracy, autoregressive parity and fixed-work performance tests.
+[Fixed-tile layer-zero receipt](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/fixed-tile-layer0.json) ·
+[PRO 6000 and RTX 5090 canary results](../../docs/reports/data/2026-12-06-qwen4-pro6000-hc/fixed-tile-canaries.json)
+
+agy, Kimi Code, Claude Code, and Muse reviewed the hypothesis before
+the runs and checked the conclusions after the traces. The common
+recommendation is to trace or substitute the narrow numerical
+boundary before proposing a default change. The memory result applies
+to the tested headroom control, not to fragmentation, memory traffic,
+bandwidth, or every allocator choice.
+
 ### Reproduce the static budget runs
 
 ```bash

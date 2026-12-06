@@ -1,0 +1,482 @@
+{
+  "ar-matched-off": {
+    "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+    "receipt_sha256": "f9ff5b27b7910560d7a6ec0e844a44cf8d92061d0f1316bc43d7e3cab52c82fb",
+    "canaries": [
+      {
+        "indices": [
+          9
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          3054
+        ]
+      },
+      {
+        "indices": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          9920
+        ]
+      },
+      {
+        "indices": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          271
+        ]
+      },
+      {
+        "indices": [
+          16,
+          9,
+          18,
+          19
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          9920
+        ]
+      },
+      {
+        "indices": [
+          24,
+          9,
+          26,
+          27
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          9920
+        ]
+      },
+      {
+        "indices": [
+          16,
+          17,
+          18,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          271
+        ]
+      },
+      {
+        "indices": [
+          24,
+          25,
+          26,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          271
+        ]
+      },
+      {
+        "indices": [
+          11,
+          12,
+          13,
+          14
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          5272
+        ]
+      },
+      {
+        "indices": [
+          9,
+          12,
+          13,
+          14
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      }
+    ]
+  },
+  "ar-fixed-tile": {
+    "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+    "receipt_sha256": "6658c70feac8da279c1f688cfa92edc2697a9d2f2f25f8d0778c3bdee1833378",
+    "canaries": [
+      {
+        "indices": [
+          9
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          271
+        ]
+      },
+      {
+        "indices": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          271
+        ]
+      },
+      {
+        "indices": [
+          16,
+          9,
+          18,
+          19
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          24,
+          9,
+          26,
+          27
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          16,
+          17,
+          18,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          271
+        ]
+      },
+      {
+        "indices": [
+          24,
+          25,
+          26,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          271
+        ]
+      },
+      {
+        "indices": [
+          11,
+          12,
+          13,
+          14
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          3054
+        ]
+      },
+      {
+        "indices": [
+          9,
+          12,
+          13,
+          14
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      }
+    ]
+  },
+  "rtx5090-ar-first-token": {
+    "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+    "receipt_sha256": "e0e3d571e8a61329bdd8d952dbc73600ba9608da1876b54ddaddb97b0a3ed323",
+    "canaries": [
+      {
+        "indices": [
+          9
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          3054
+        ]
+      },
+      {
+        "indices": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          16,
+          9,
+          18,
+          19
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          24,
+          9,
+          26,
+          27
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          16,
+          17,
+          18,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          24,
+          25,
+          26,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          11,
+          12,
+          13,
+          14
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          271
+        ]
+      },
+      {
+        "indices": [
+          9,
+          12,
+          13,
+          14
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      }
+    ]
+  },
+  "rtx5090-fixed-tile": {
+    "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+    "receipt_sha256": "21e3337164683da56d3b9a788bfcff3f53c01d8f4fe7c500e4df45583e71c289",
+    "canaries": [
+      {
+        "indices": [
+          9
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          271
+        ]
+      },
+      {
+        "indices": [
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          271
+        ]
+      },
+      {
+        "indices": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          8,
+          9,
+          10,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          5272
+        ]
+      },
+      {
+        "indices": [
+          16,
+          9,
+          18,
+          19
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          24,
+          9,
+          26,
+          27
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      },
+      {
+        "indices": [
+          16,
+          17,
+          18,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          5272
+        ]
+      },
+      {
+        "indices": [
+          24,
+          25,
+          26,
+          11
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          5272
+        ]
+      },
+      {
+        "indices": [
+          11,
+          12,
+          13,
+          14
+        ],
+        "prompt": 11,
+        "first_token_ids": [
+          3054
+        ]
+      },
+      {
+        "indices": [
+          9,
+          12,
+          13,
+          14
+        ],
+        "prompt": 9,
+        "first_token_ids": [
+          198
+        ]
+      }
+    ]
+  }
+}
