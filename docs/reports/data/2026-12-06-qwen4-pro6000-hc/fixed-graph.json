@@ -1,0 +1,292 @@
+{
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "torch": "2.14.1+cu130",
+  "sglang": "0.5.24.dev1+gcd1dc28",
+  "seed": 42,
+  "execution": "cuda_graph",
+  "repeats_after_warmup": 128,
+  "results": {
+    "seeded/rows-4": {
+      "token_ids": [
+        83,
+        1897,
+        166,
+        1714
+      ],
+      "rows": 4,
+      "routes": {
+        "native_rmsnorm": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "native_fused_mix_only": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "native_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "eager_mix_only": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "eager_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        }
+      }
+    },
+    "seeded/rows-16": {
+      "token_ids": [
+        83,
+        1897,
+        166,
+        1714,
+        2321,
+        2783,
+        1086,
+        3884,
+        2828,
+        1473,
+        1817,
+        225,
+        509,
+        2546,
+        1547,
+        540
+      ],
+      "rows": 16,
+      "routes": {
+        "native_rmsnorm": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "native_fused_mix_only": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "native_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "eager_mix_only": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "eager_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        }
+      }
+    },
+    "run-ref5/batch-1": {
+      "token_ids": [
+        2784,
+        11,
+        292,
+        1590
+      ],
+      "rows": 4,
+      "routes": {
+        "native_rmsnorm": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "native_fused_mix_only": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "native_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "eager_mix_only": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "eager_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        }
+      }
+    },
+    "run-ref5/batch-4": {
+      "token_ids": [
+        2784,
+        11,
+        292,
+        1590,
+        363,
+        198,
+        262,
+        460,
+        46303,
+        1521,
+        424,
+        369,
+        588,
+        11,
+        1330,
+        11
+      ],
+      "rows": 16,
+      "routes": {
+        "native_rmsnorm": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "native_fused_mix_only": {
+          "comparisons": 128,
+          "exact": 125,
+          "max_abs": 0.000244140625,
+          "max_unequal": 1
+        },
+        "native_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 124,
+          "max_abs": 0.000244140625,
+          "max_unequal": 1
+        },
+        "eager_mix_only": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "eager_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        }
+      }
+    },
+    "run-ref-cutlass/batch-1": {
+      "token_ids": [
+        11,
+        292,
+        1590,
+        198
+      ],
+      "rows": 4,
+      "routes": {
+        "native_rmsnorm": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "native_fused_mix_only": {
+          "comparisons": 128,
+          "exact": 126,
+          "max_abs": 0.000244140625,
+          "max_unequal": 1
+        },
+        "native_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 125,
+          "max_abs": 0.000244140625,
+          "max_unequal": 1
+        },
+        "eager_mix_only": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "eager_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        }
+      }
+    },
+    "run-ref-cutlass/batch-4": {
+      "token_ids": [
+        48,
+        25,
+        271,
+        82,
+        363,
+        198,
+        262,
+        460,
+        46303,
+        1521,
+        424,
+        369,
+        760,
+        2614,
+        7123,
+        4487
+      ],
+      "rows": 16,
+      "routes": {
+        "native_rmsnorm": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "native_fused_mix_only": {
+          "comparisons": 128,
+          "exact": 127,
+          "max_abs": 0.000244140625,
+          "max_unequal": 1
+        },
+        "native_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 127,
+          "max_abs": 0.000244140625,
+          "max_unequal": 1
+        },
+        "eager_mix_only": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        },
+        "eager_rmsnorm_and_mix": {
+          "comparisons": 128,
+          "exact": 128,
+          "max_abs": 0.0,
+          "max_unequal": 0
+        }
+      }
+    }
+  }
+}

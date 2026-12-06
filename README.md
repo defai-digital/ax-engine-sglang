@@ -536,6 +536,12 @@ overlapping pass ranges. The later matched SGLang comparison put AX
 **3.3% ahead on the first launch and 6.5% behind after restart**. TensorRT-LLM
 1.4.0rc5 failed to load the model. [Historical charts, exact settings, and the separate short-QSA experiment](docs/performance.md#rtx-pro-6000--qwen4-35b-a3b-nvfp4) · [Paired cross-engine chart](#qwen4-35b-a3b-nvfp4-across-engines)
 
+In a separate four-slot test, reducing free VRAM on the same PRO 6000
+from roughly 95 to 31 GiB did not change any of the non-atomic HC
+outputs at a given load. Changing from one to four clients still
+changed 21 of 24 sequences at either memory level.
+[Memory and repeatability controls](results/qwen4_pro6000_hc_vram/REPORT.md)
+
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
 The Tendem study ran on one RTX PRO 6000 Blackwell Workstation Edition with a
@@ -757,6 +763,11 @@ parity claim. No stock engines were tested here.
 
 Throughput is the median of two passes. The exact-repeat column compares
 those two passes within the same server. [Serving repeatability chart](docs/figures/jetson-thor-qwen4-hc-repeatability.svg)
+
+Changing concurrency still changed outputs. On both Thors, non-atomic HC
+matched 24/24 prompts between one and two clients, but only 1/24 when
+either was compared with four clients. Two prompts changed on the first
+generated token. [Cross-concurrency comparison](results/qwen4_thor_stable_hc/REPORT.md#cross-concurrency-comparison)
 
 ##### Fixed-input drift diagnosis
 

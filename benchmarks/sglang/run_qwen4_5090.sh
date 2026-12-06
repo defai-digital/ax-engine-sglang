@@ -15,6 +15,15 @@ case "${QWEN4_BENCH_PROFILE:-rtx5090}" in
     slots=4
     capacity=(--context-length 1792 --mem-fraction-static 0.60 --max-total-tokens 8192)
     ;;
+  rtx-pro-6000-hc)
+    slots=4
+    case "${QWEN4_HC_MEMORY_BUDGET:-}" in
+      tight) fraction=0.31 ;;
+      roomy) fraction=0.75 ;;
+      *) echo "QWEN4_HC_MEMORY_BUDGET must be tight or roomy" >&2; exit 2 ;;
+    esac
+    capacity=(--context-length 1792 --mem-fraction-static "$fraction" --max-total-tokens 8192)
+    ;;
   rtx-pro-6000)
     slots=8
     capacity=(--context-length 2048 --mem-fraction-static 0.75 --enable-metrics)
@@ -78,6 +87,10 @@ case "$route" in
       fi
     elif [[ "$route" != ax-defaults ]]; then
       flags+=(--cuda-graph-backend-prefill breakable --cuda-graph-bs-prefill 32 64 128 256)
+    fi
+    if [[ "${QWEN4_BENCH_PROFILE:-rtx5090}" == thor &&
+          ( "$route" == stock || "$route" == stock-matched || "$route" == ar ) ]]; then
+      flags+=(--moe-runner-backend flashinfer_cutlass)
     fi
     if [[ "$route" == ar ]]; then
       export SGLANG_PLUGINS=benchmark-no-plugins

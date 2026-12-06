@@ -13,7 +13,7 @@ from ax_engine_sglang.ax_qwen4_stable_hc import FEATURE, MARK, install, launch_e
 from ax_engine_sglang.compat import installation
 from ax_engine_sglang.config import PluginConfig
 from ax_engine_sglang.defaults import LaunchConfigError, plan
-from retest_qwen4_stable_hc import HCBench, TrialError
+from retest_qwen4_stable_hc import HCBench, TrialError, compare_concurrency
 
 
 def fused_hc_mix_supported(x):
@@ -71,6 +71,21 @@ class Runner:
 
 
 class TestStableHC(unittest.TestCase):
+    def test_concurrency_correlates_the_same_requests_and_counts_first_token(self):
+        def receipt(clients, output):
+            return {"c": clients, "prompt_sha256": "test", "max_tokens": 3, "seed": 42,
+                    "requests": [{"index": 8, "output_ids": output}]}
+
+        runs = [receipt(c, ids) for c, ids in (
+            (1, [1, 2, 3]), (2, [1, 2, 3]), (4, [4, 2, 3]),
+            (4, [1, 4, 3]), (2, [1, 2, 3]), (1, [1, 2, 3]))]
+        result = compare_concurrency(runs)
+        self.assertEqual([item["exact"] for item in result["1-2"]], [1, 1])
+        self.assertEqual([item["diverged_at_first_token"] for item in result["1-4"]], [1, 0])
+        runs[2]["prompt_sha256"] = "different"
+        with self.assertRaisesRegex(ValueError, "different concurrency, prompts"):
+            compare_concurrency(runs)
+
     def test_flag_is_strict_and_opt_in(self):
         self.assertFalse(PluginConfig.from_env({}).qwen4_stable_hc)
         self.assertTrue(PluginConfig.from_env({FEATURE: "1"}).qwen4_stable_hc)

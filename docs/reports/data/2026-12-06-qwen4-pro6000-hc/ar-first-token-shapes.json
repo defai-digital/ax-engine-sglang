@@ -1,0 +1,84 @@
+{
+  "prefill_graph_on": {
+    "server_log_sha256": "0a0ea98453a6e684950a463cdcb53fe47ef20cdbb6fa242cd6b2682312b6c146",
+    "batches": [
+      {
+        "sequences": 1,
+        "tokens": 1,
+        "graph": true,
+        "count": 2
+      },
+      {
+        "sequences": 1,
+        "tokens": 56,
+        "graph": true,
+        "count": 6
+      },
+      {
+        "sequences": 1,
+        "tokens": 128,
+        "graph": true,
+        "count": 6
+      },
+      {
+        "sequences": 4,
+        "tokens": 312,
+        "graph": false,
+        "count": 15
+      },
+      {
+        "sequences": 4,
+        "tokens": 680,
+        "graph": false,
+        "count": 3
+      },
+      {
+        "sequences": 4,
+        "tokens": 752,
+        "graph": false,
+        "count": 3
+      }
+    ]
+  },
+  "prefill_graph_off": {
+    "server_log_sha256": "7070ea54fde2ac97e93541c8f0738bc469682ecaf6170d38bda3c065a4ad0af6",
+    "batches": [
+      {
+        "sequences": 1,
+        "tokens": 1,
+        "graph": false,
+        "count": 2
+      },
+      {
+        "sequences": 1,
+        "tokens": 56,
+        "graph": false,
+        "count": 6
+      },
+      {
+        "sequences": 1,
+        "tokens": 128,
+        "graph": false,
+        "count": 6
+      },
+      {
+        "sequences": 4,
+        "tokens": 312,
+        "graph": false,
+        "count": 15
+      },
+      {
+        "sequences": 4,
+        "tokens": 680,
+        "graph": false,
+        "count": 3
+      },
+      {
+        "sequences": 4,
+        "tokens": 752,
+        "graph": false,
+        "count": 3
+      }
+    ]
+  }
+}

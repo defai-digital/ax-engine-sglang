@@ -127,6 +127,30 @@ python benchmarks/sglang/retest_qwen4_stable_hc.py --profile thor --first native
 
 Use `--first stable` on the second Thor. The output path must be new.
 
+### Cross-concurrency comparison
+
+Reanalyzing the non-atomic serving streams by prompt index gives a
+different result from repeating a pass at the same client count.
+
+| Client counts compared | Thor-01 exact, early / late passes | Thor-02 exact, early / late passes |
+|---|---:|---:|
+| 1 vs. 2 | 24/24 and 24/24 | 24/24 and 24/24 |
+| 1 vs. 4 | 1/24 and 1/24 | 1/24 and 1/24 |
+| 2 vs. 4 | 1/24 and 1/24 | 1/24 and 1/24 |
+
+For the four-client comparisons, two prompts with 56 and 128 input
+tokens disagreed at the first emitted token, and 13 of 24 had diverged
+by the third token. Both first-token differences were one versus two
+newlines in the checkpoint tokenizer. They locate an early difference
+in exact output but do not by themselves show a semantic or state error.
+The counts were the same on both hosts, on both pass pairings.
+Thus the intervention improved repeatability at a
+given load without making the serving output invariant to load.
+Client concurrency does not identify the GPU batch, and these
+receipts do not distinguish prefill shape, graph replay, companion
+requests or another numerically sensitive path. The earliest split
+is the next point to trace before attributing it to DFlash2 commit.
+
 ## RTX 5090 control with the serving option
 
 In a separate eager SM120 run with FlashInfer CUTLASS MoE, the actual AX

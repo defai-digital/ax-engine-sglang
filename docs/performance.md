@@ -690,6 +690,29 @@ throughput difference is unavailable. [RTX 5090 load result](../results/qwen4_rt
 
 ### RTX PRO 6000 · Qwen4-35B-A3B NVFP4
 
+#### HC repeatability and memory-budget control
+
+The native HC mixer showed fixed-input drift on this 96 GB GPU, and the
+opt-in non-atomic route matched 48/48 output sequences between SGLang
+static budgets of 0.31 and 0.75 at each client count. With fixed KV
+capacity, neither static budget made the result load invariant. From one
+to four clients only 3/24 outputs matched under either budget. A separate
+pair held the software settings fixed and reduced free VRAM from 97,252
+to 31,438 MiB with an idle CUDA allocation. It again matched 48/48
+between conditions at each client count, with less than 0.7% throughput
+difference, and still only 3/24 between one and four clients. This tests
+available capacity, not the physical RTX 5090 memory subsystem.
+[PRO 6000 settings and receipts](../results/qwen4_pro6000_hc_vram/REPORT.md)
+
+Two targeted prompts changed their first token between actual
+one-sequence and four-sequence AR prefills, with HC non-atomic, the
+drafter disabled, and prefill graphs explicitly off. Keeping the
+four-request length vector and the measured prompt's slot fixed while
+replacing the companions preserved the returned top five log
+probabilities. The test points to the target prefill path. It does not
+identify the first differing layer.
+[AR first-token comparison](../results/qwen4_pro6000_hc_vram/REPORT.md#the-first-token-difference-also-occurs-without-dflash2)
+
 #### Initial width-eight baseline with eager prefill
 
 One RTX PRO 6000 Blackwell Server Edition served 24 shared prompts with
@@ -1172,6 +1195,13 @@ client count, all 48 non-atomic sequences matched across hosts
 (two passes paired by order), up from 0, 3, and 1 in native HC.
 This test did not compare with autoregressive outputs or qualify
 general or restart repeatability.
+
+Recomparing the same non-atomic streams at different client counts
+gave 24/24 matches between one and two clients, but just 1/24 between
+either of those loads and four clients on both hosts. Two prompts
+already disagreed at the first generated token. Same-load repeatability
+is therefore not evidence that changing load preserves the output.
+[Cross-concurrency method and counts](../results/qwen4_thor_stable_hc/REPORT.md#cross-concurrency-comparison)
 
 ![AX native and non-atomic HC throughput on Thor-01 and Thor-02.](figures/jetson-thor-qwen4-hc-throughput.svg)
 
