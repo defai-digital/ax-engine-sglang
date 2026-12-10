@@ -91,15 +91,20 @@ def write(path, obj):
     tmp.replace(path)
 
 
-def text_request(base, model, tokens, index, prompt, capture_output=False):
+SPEC_COUNTS = ("spec_verify_ct", "spec_num_proposed_drafts", "spec_num_correct_drafts")
+
+
+def text_request(base, model, tokens, index, prompt, capture_output=False, capture_spec=False):
     payload = {
         "model": model, "prompt": prompt, "seed": 42, "max_tokens": tokens,
         "temperature": 0, "top_p": 1.0, "repetition_penalty": 1.0,
         "ignore_eos": True, "stream": True,
         "stream_options": {"include_usage": True},
     }
+    if capture_spec:
+        payload["return_spec_tokens_details"] = True
     start = time.monotonic()
-    first = usage = finish = None
+    first = usage = finish = spec = None
     parts = []
     with request(base + "/v1/completions", payload, timeout=300) as response:
         for line in response:
@@ -113,6 +118,12 @@ def text_request(base, model, tokens, index, prompt, capture_output=False):
                 raise RuntimeError(chunk["error"])
             if chunk.get("usage"):
                 usage = chunk["usage"]
+            if capture_spec:
+                details = (chunk.get("sglext") or {}).get("spec_tokens_details")
+                if details is not None:
+                    if not isinstance(details, dict) or any(type(details.get(k)) is not int for k in SPEC_COUNTS):
+                        raise RuntimeError(f"Prompt {index} got invalid speculative counters")
+                    spec = {key: details[key] for key in SPEC_COUNTS}
             for choice in chunk.get("choices", []):
                 if choice.get("text"):
                     if first is None:
@@ -122,12 +133,17 @@ def text_request(base, model, tokens, index, prompt, capture_output=False):
                     finish = choice["finish_reason"]
     if not usage or usage["completion_tokens"] != tokens or finish != "length" or first is None:
         raise RuntimeError(f"Prompt {index} expected {tokens} output tokens, got {usage}, {finish}")
+    if capture_spec and (spec is None or spec["spec_verify_ct"] <= 0
+                         or not 0 <= spec["spec_num_correct_drafts"] <= spec["spec_num_proposed_drafts"]):
+        raise RuntimeError(f"Prompt {index} did not report valid speculative counters")
     output = "".join(parts)
     result = {"index": index, "ttft_s": first, "duration_s": time.monotonic() - start,
               "prompt_tokens": usage["prompt_tokens"], "completion_tokens": tokens,
               "output_sha256": hashlib.sha256(output.encode()).hexdigest()}
     if capture_output:
         result["output"] = output
+    if capture_spec:
+        result["spec"] = spec
     return result
 
 
@@ -135,7 +151,8 @@ def text_pass(args, prompts, indices, clients):
     started = time.monotonic()
     with ThreadPoolExecutor(max_workers=clients) as workers:
         rows = list(workers.map(
-            lambda i: text_request(args.url, args.model, args.output_tokens, i, prompts[i], args.capture_output),
+            lambda i: text_request(args.url, args.model, args.output_tokens, i, prompts[i],
+                                   args.capture_output, args.capture_spec),
             indices,
         ))
     wall = time.monotonic() - started
@@ -165,6 +182,16 @@ def run_text(args):
             "ttft_p50_s": statistics.median(r["ttft_s"] for p in passes if p["c"] == c for r in p["requests"]),
         } for c in args.clients
     }
+    if getattr(args, "capture_spec", False):
+        for clients in args.clients:
+            rows = [r for p in passes if p["c"] == clients for r in p["requests"]]
+            counts = {key: sum(row["spec"][key] for row in rows) for key in SPEC_COUNTS}
+            verifications, proposals, accepted = (counts[key] for key in SPEC_COUNTS)
+            summary[str(clients)]["spec"] = {
+                **counts,
+                "accept_rate": accepted / proposals if proposals else None,
+                "output_tokens_per_verify": sum(row["completion_tokens"] for row in rows) / verifications,
+            }
     write(args.out / "summary.json", summary)
 
 
@@ -301,6 +328,8 @@ def main():
                               help="Load levels, swept forwards and then backwards after warm-up.")
             subp.add_argument("--capture-output", action="store_true",
                               help="Keep generated text from the fixed synthetic prompts in the local receipt.")
+            subp.add_argument("--capture-spec", action="store_true",
+                              help="Require SGLang speculative counters in the completion stream.")
             subp.add_argument("--quality-after", action="store_true",
                               help="Score complete answers after timed requests, writing two sibling receipts.")
         elif name == "video":

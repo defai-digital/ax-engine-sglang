@@ -1,5 +1,6 @@
 """CPU checks for the MiniMax complete-answer benchmark."""
 
+import io
 import json
 from pathlib import Path
 import sys
@@ -13,6 +14,33 @@ import bench_minimax_thor as bench
 
 
 class MiniMaxQualityTest(unittest.TestCase):
+    def test_text_records_spec_counters_in_the_sglext_stream_chunk(self):
+        counters = {"spec_verify_ct": 4, "spec_num_proposed_drafts": 4, "spec_num_correct_drafts": 3}
+        stream = [
+            {"choices": [{"text": "answer", "finish_reason": "length"}]},
+            {"choices": [], "sglext": {"spec_tokens_details": {**counters, "spec_accept_rate": 0.75}}},
+            {"usage": {"prompt_tokens": 10, "completion_tokens": 7}},
+        ]
+        with patch.object(bench, "request", return_value=self.sse(stream)) as call:
+            result = bench.text_request("url", "m27", 7, 0, [42], capture_spec=True)
+        self.assertEqual(result["spec"], counters)
+        self.assertTrue(call.call_args.args[1]["return_spec_tokens_details"])
+
+    def test_text_requires_valid_counters_only_when_requested(self):
+        stream = [
+            {"choices": [{"text": "answer", "finish_reason": "length"}]},
+            {"usage": {"prompt_tokens": 10, "completion_tokens": 7}},
+        ]
+        with patch.object(bench, "request", side_effect=lambda *a, **kw: self.sse(stream)) as call:
+            self.assertNotIn("spec", bench.text_request("url", "m27", 7, 0, [42]))
+            self.assertNotIn("return_spec_tokens_details", call.call_args.args[1])
+            with self.assertRaisesRegex(RuntimeError, "speculative counters"):
+                bench.text_request("url", "m27", 7, 0, [42], capture_spec=True)
+
+    @staticmethod
+    def sse(chunks):
+        return io.BytesIO(b"".join(b"data: " + json.dumps(item).encode() + b"\n\n" for item in chunks))
+
     def test_extracts_only_the_visible_answer_for_inline_and_split_reasoning(self):
         self.assertEqual(bench.visible_answer("<think>draft</think>\nAnswer"), "Answer")
         self.assertEqual(bench.visible_answer(" Answer "), "Answer")
