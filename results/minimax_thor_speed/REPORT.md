@@ -1,0 +1,182 @@
+# MiniMax M2.7 NVFP4 throughput follow-up on Thor
+
+The [matched eager comparison](../minimax_thor_nvfp4/REPORT.md) measured
+6.42 single-client and 31.23 four-client output tok/s for AX, versus
+16.74 and 38.04 for vLLM 0.34.0. The eager comparison also showed why
+an isolated four-client gap is not a regression claim. Reversing the
+boot order reduced the AX versus stock gap from 7.9% to 0.7%.
+
+Keep the two 120 W Thor systems, pinned NVIDIA M2.7 NVFP4 checkpoint,
+PP2/TP1, 10GbE NCCL socket path, BF16 KV, four request slots and fixed
+token-ID workload. Each lane uses two warm-up windows followed by four
+timed passes in C1, C4, C4, C1 order, with eight requests and exactly
+64 output tokens per request per pass. Exclude startup and warm-up.
+Compare both C1 and C4 and report first-token latency alongside throughput. A win over the
+previous eager numbers is directional, not a win over tuned vLLM or
+stock SGLang using the same available optimizations.
+
+## Measured screen
+
+| Configuration | C1 output tok/s | C4 output tok/s | C1 median TTFT | C4 median TTFT |
+|---|---:|---:|---:|---:|
+| AX with native decode CUDA graphs and FlashInfer CUTLASS | 17.31 | 40.26 | 428 ms | 662 ms |
+| AX with native decode CUDA graphs and Marlin FP4/MoE | 17.29 | 39.03 | 544 ms | 769 ms |
+| AX with native decode CUDA graphs, CUTLASS, and native PP overlap options | 17.41 | 43.55 | 420 ms | 677 ms |
+
+Relative to the initial eager AX run, enabling decode graphs with capture
+sizes 1, 2 and 4 improved C1 throughput by 2.70× and C4 by 28.9%. The
+rank logs show replay rather than eager fallback. The candidate uses no
+AX-specific kernel change. It is 3.4% and 5.8% above the earlier eager
+vLLM throughputs and must still be compared against vLLM with graph
+replay enabled and against stock SGLang with the same decode settings.
+
+Switching both the FP4 linear and MoE backends to Marlin preserved C1
+throughput but reduced C4 throughput and increased median TTFT at both
+levels. The screen does not establish which of the two backend switches
+caused the difference. It does show that this paired Marlin setup is
+not an improvement over the measured CUTLASS graph configuration.
+
+The combined native PP flags `SGLANG_PP_COMM_OVERLAP=1` and
+`SGLANG_ENABLE_PP_OUTPUT_RECV_AFTER_FORWARD=1` increased C4 throughput
+by 8.2% over the same CUTLASS graph screen, with nearly unchanged C1.
+The comparison does not isolate the contribution of each flag. The
+optimized stock control must have access to both flags too.
+
+## Graph-enabled controls
+
+| Configuration | C1 output tok/s | C4 output tok/s | C1 median TTFT | C4 median TTFT |
+|---|---:|---:|---:|---:|
+| Stock SGLang with decode graphs, CUTLASS and native PP overlap options | 17.46 | 42.72 | 420 ms | 675 ms |
+| Stock SGLang, same options on a second boot | 17.32 | 39.98 | 427 ms | 650 ms |
+| AX TP1 Q/K RMSNorm fusion, same native graph, CUTLASS and PP options | 17.50 | 43.39 | 421 ms | 663 ms |
+| vLLM 0.34.0 with full decode-only CUDA graphs | 17.01 | 38.67 | 503 ms | 828 ms |
+| AX PP2 EAGLE3, three draft steps, 200K draft vocabulary | 17.42 | 25.66 | 447 ms | 793 ms |
+
+The stock control completed all timed passes on the same socket path. It
+is close to the AX-enabled native screen and rules out attributing that
+screen's gain over eager SGLang to AX itself. The original stock quality
+command failed before reaching the server because it was quoted as one
+SSH argument. We retain the valid timed passes. The second stock boot
+confirmed all 8/8 answers correct and complete at C1 and at C4, after
+the timed passes closed.
+
+The fused lane was 0.3% above the first optimized stock C1 result and
+1.6% higher at C4, but did not exceed both rates from the preceding native
+AX screen. In the second stock boot, pooled C4 throughput was 6.4% below
+the first boot. The two C4 passes in that boot ran at 42.57 and 37.68
+tok/s. These are separate boots with observable variation. This does
+not establish a stable end-to-end improvement from the fusion.
+
+Both vLLM ranks completed full decode graph capture. The timed
+configuration retains BF16 KV and the same completion workload. The
+fused AX route led this vLLM configuration by 2.9% at C1 and 12.2% at
+C4, while stock SGLang with native tuning also led at both levels. The
+difference against vLLM is not evidence of a repeatable AX-only gain.
+
+## Separating native tuning, AX code and quality
+
+The [review brief](../../docs/reviews/2026-12-10-minimax-thor-speed-qa-brief.md)
+and reviews by [Grok](../../docs/reviews/2026-12-10-minimax-thor-speed-qa-grok.md),
+[Muse](../../docs/reviews/2026-12-10-minimax-thor-speed-qa-muse.md), and
+[AGY](../../docs/reviews/2026-12-10-minimax-thor-speed-qa-agy.md) agree that
+graph replay and the NVFP4 MoE backend should be isolated before attributing
+throughput to an AX change. Grok and Muse ranked Marlin first because it
+is the weight-only route from the prior vLLM run. AGY ranked graph replay
+first. All three consider PP communication overlap primarily a concurrency
+test, and consider the proposed Q/K fusion a smaller independent change.
+
+The opt-in `AX_MINIMAX_QKNORM` candidate reads strided Q/K directly and
+combines their TP1 RMSNorm reductions and weighted output into one launch.
+Its CUDA test compares fresh contiguous outputs with the pinned native
+implementation, including CUDA graph replay. Supported shapes and dtypes
+are guarded, and the default is off. No end-to-end gain is claimed without
+an actual paired measurement.
+
+Both Thor devices passed the CUDA test against the pinned SGLang 1.0.0
+implementation. Q and K outputs were bitwise equal in the tested layouts,
+including strided projections, contiguous tensors, BF16 and FP32 norm
+weights, and graph replay. This is a kernel-level result. The actual
+throughput comparison still uses a separate optimized stock boot.
+
+In addition to capped generation, compare complete chat answers with EOS
+enabled on objectively scored questions. Preserve the number of truncated
+and incorrect answers. This small screen is a check for obvious damage,
+not a general claim about MiniMax quality.
+
+The fused route and vLLM each answered 8/8 correctly at C1 and 8/8 at C4,
+with all responses complete. Native SGLang returned inline thoughts
+terminated by `</think>`.
+That format requires scoring the explicit final answer, not the whole
+message. We kept the original response receipts and applied the same
+final-answer rule to every engine. The quality workload ran only after
+the timed throughput passes closed.
+
+The fused and stock routes also matched all 16 timed C1 text digests.
+At C4 the two routes matched 6/16, while repeat agreement within each
+route was only 4/8. Those prefix differences are not a quality score.
+
+The initial 768-token open-answer pilot completed just one of six
+stock answers. The MiniMax chat template emits its opening thought
+marker in the prompt. An unfinished thought can therefore arrive as
+unmarked response text. Exclude truncated answers from judging, report
+their counts, and use the same higher token cap for both lanes in a
+separate open-answer run. Do not interpret the 768-token pilot as a
+quality comparison.
+
+## PP2 EAGLE3 candidate
+
+The SGLang 1.0.0 PP validation admits native EAGLE but not EAGLE3 in the
+aggregate relay. MiniMax also captures EAGLE3 features only at the tail
+in the stock implementation. The experimental `AX_MINIMAX_PP_EAGLE3`
+patch keeps the native target verifier. It relays the ordered features
+from stage 0 so the draft still receives all three original target layers.
+Shape and presence checks happen before live graph replay because
+the stock copy loop ignores absent keys and would otherwise preserve old
+rows. Dummy rows are separate and preallocated before graph capture.
+
+The [pinned full-vocabulary one-layer draft](https://huggingface.co/asherszhang/MiniMax-M2.7-EAGLE3-draft-vocab200k/tree/252b54f7d05a5d0db7734563ae10e2e6a81d6a7d)
+has a BF16 3,072×9,216 input projection and a 200,064×3,072 language
+head, confirmed from the `safetensors` header. The initial run targets
+the same unmodified NVIDIA NVFP4 target weights and BF16 KV.
+
+The [EAGLE3 review brief](../../docs/reviews/2026-12-10-minimax-pp-eagle3-qa-brief.md)
+and [Grok](../../docs/reviews/2026-12-10-minimax-pp-eagle3-qa-grok.md),
+[Muse](../../docs/reviews/2026-12-10-minimax-pp-eagle3-qa-muse.md), and
+[AGY](../../docs/reviews/2026-12-10-minimax-pp-eagle3-qa-agy.md) reviews
+agree on the validation, feature-order and graph-buffer requirements.
+AGY flagged the missing draft worker on the first rank. The complete
+SGLang scheduler source shows that rank 0 already runs its verify-shaped
+model chunk through the plain target worker and does not enter the tail
+worker's draft branch. We leave that worker and target verification
+unchanged. In the pinned enum, `is_eagle()` includes EAGLE3, so the
+existing graph dummy and verify branches already apply to this mode.
+
+The candidate installed successfully in the pinned Thor image, and
+SGLang resolved and validated the actual launch options as EAGLE3, PP2,
+TP1 and BF16 KV. Both ranks captured target verify graphs for batch sizes
+1, 2 and 4. On the first boot, HTTP `/ready` answered before the tail
+finished draft graph capture. The driver's subsequent `/server_info`
+query waited for live scheduler state and exceeded its five-second
+deadline. The driver tore down that run without sending a generation
+request, so it supplies no throughput or quality result. The second run
+waited for both scheduler initialization markers and checked model
+identity via `/model_info` before sending the same workload.
+
+The second run finished both target verify graph captures, and the
+tail also captured draft-decode and draft-extend graphs for batch sizes
+1, 2 and 4. The tail reported target-verify replay in live decode
+batches, and both ranks used the same QSFP interface as the stock lane.
+Pooled throughput was 17.42 tok/s at C1 and 25.66 tok/s at C4. C1 was
+effectively tied with tuned stock. C4 was 39.9% below the first tuned
+stock run and 35.8% below its repetition. The native verifier typically
+reported about 2.0 to 2.6 tokens advanced per verification at a
+four-token target width. This proves the transport works, but the
+full-vocabulary, three-step profile is not a performance improvement.
+All eight objective answers were correct and complete at each
+concurrency.
+
+The next profile uses the [pinned 32K-vocabulary draft](https://huggingface.co/asherszhang/MiniMax-M2.7-EAGLE3-draft-vocab32k/tree/180d09b2607081bb15acbeef20f72aa3fd72c133)
+with one draft step. Native EAGLE3 maps the draft's token IDs back to
+the same 200,064-token target vocabulary before verification. One step
+also avoids the additional sequential inner draft forwards. The pinned
+target and quality checks are unchanged.
