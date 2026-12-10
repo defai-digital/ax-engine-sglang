@@ -13,7 +13,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from statistics import median
 
-from chart_style import AXIS, BACKGROUND, GRID, INK, MUTED, WIDTH, bar_chart, percent, plt, save_chart
+from chart_style import AXIS, BACKGROUND, GRID, INK, MUTED, WIDTH, bar_chart, percent, plt, save_chart, versioned
 
 OUT = Path(__file__).resolve().parent
 THOR_HC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-hc"
@@ -128,8 +128,8 @@ def thor_tendem_throughput():
 def thor_sglang_v1_throughput():
     data = json.loads((THOR_SGLANG_V1 / "throughput.json").read_text())
     versions = data["runtime"]["versions"]
-    stock = f"Stock SGLang {versions['sglang']}"
-    ax_engine = f"ax-engine-sglang {versions['ax-engine-sglang']}"
+    stock = versioned("SGLang", versions["sglang"])
+    ax_engine = versioned("AX Engine", versions["ax-engine-sglang"])
     routes = [
         ("ar", f"{stock} · AR", SGLANG_LIGHT),
         ("stock8", f"{stock} · DFlash2 block 8", SGLANG),
@@ -632,8 +632,10 @@ def qwen4_sm120_deterministic_cost(receipts):
 
 
 def qwen4_datacenter_engines(receipts):
-    series = [("Stock SGLang DFlash2", SGLANG), ("Stock TensorRT-LLM", EDGE),
-              ("Stock vLLM MTP3", VLLM), ("AX Engine for SGLang", AX)]
+    series = [(versioned("SGLang", "0.5.24.dev1") + " · DFlash2", SGLANG),
+              (versioned("TensorRT-LLM", "1.4.0rc5"), EDGE),
+              ("vLLM 0.1.dev26393 · MTP3", VLLM),
+              (versioned("AX Engine", "0.8.3") + " · DFlash2", AX)]
     panels = []
     for gpu, receipt in receipts.items():
         data = json.loads(receipt.read_text())
@@ -651,7 +653,7 @@ def qwen4_datacenter_engines(receipts):
         OUT / "b200-h200-qwen4-v083-cross-engine.svg",
         title="B200 and H200 · Qwen4-35B-A3B NVFP4",
         subtitle="24 prompts · 128 greedy output tokens · median of two passes per client count",
-        series=series, panels=panels,
+        series=series, panels=panels, legend_columns=2,
         xlabel="End-to-end output tokens per second · same scale in both panels",
         note="Engines may use different decoding routes. A missing bar is not a zero-throughput result.",
         description="Measured serving throughput on B200 and H200. Compare routes within each card. "
@@ -709,8 +711,9 @@ def qwen4_sm120_defaults():
 
 
 def sglang_v1_datacenter_throughput():
-    series = [("Stock SGLang AR", SGLANG_LIGHT), ("Stock DFlash2 block 8", SGLANG),
-              ("AX GDN replay 8", AX), ("AX tree 32", AX_DARK)]
+    stock, ax_engine = versioned("SGLang", "1.0.0"), versioned("AX Engine", "1.0.0")
+    series = [(f"{stock} · AR", SGLANG_LIGHT), (f"{stock} · DFlash2 block 8", SGLANG),
+              (f"{ax_engine} · GDN replay 8", AX), (f"{ax_engine} · tree 32", AX_DARK)]
     for slug, gpu, c1, c2 in (
         ("h200", "H200", [106.41, 243.89, 233.27, 255.11], [199.14, 383.77, 397.32, 399.70]),
         ("rtx-pro-6000", "RTX PRO 6000", [71.21, 141.78, 152.15, 169.50],
@@ -718,7 +721,7 @@ def sglang_v1_datacenter_throughput():
     ):
         bar_chart(
             OUT / f"{slug}-sglang-v1-throughput.svg",
-            title=f"{gpu} · SGLang 1.0.0 vs. AX Engine 1.0.0",
+            title=f"{gpu} · {stock} vs. {ax_engine}",
             subtitle="Qwen3.8-27B NVFP4 · ten prompts · 128 greedy output tokens · development single-server measurements",
             series=series,
             panels=[
@@ -729,8 +732,8 @@ def sglang_v1_datacenter_throughput():
             ],
             xlabel="End-to-end output tokens per second · same scale in both panels",
             note="One server per lane. AX comparisons use stock DFlash2 block 8 as the baseline; no exact-output qualification.",
-            fmt=lambda value: f"{value:.2f}", legend_columns=4,
-            description=f"Stock SGLang 1.0.0 and AX Engine 1.0.0 throughput on one {gpu} at one and two clients. "
+            fmt=lambda value: f"{value:.2f}", legend_columns=2,
+            description=f"{stock} and {ax_engine} throughput on one {gpu} at one and two clients. "
                         "C1 is the median of three passes and C2 is one 40-request pass.",
         )
 

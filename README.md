@@ -242,7 +242,7 @@ on the same 24 prompts with 128 greedy output tokens per request.
 | Stock vLLM · MTP3 | 550.1 / 1,219.0 | 334.8 / 741.2 |
 | AX Engine 0.8.3 · DFlash2 w4 | 360.0 / 871.4 | 365.9 / 862.9 |
 
-![B200 and H200 throughput on Qwen4-35B-A3B NVFP4, with stock engines first and AX last.](docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
+![B200 and H200 throughput on Qwen4-35B-A3B NVFP4. SGLang v0.5.24.dev1, TensorRT-LLM v1.4.0rc5, vLLM 0.1.dev26393, then AX Engine v0.8.3.](docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
 
 vLLM led at both client counts on B200. AX had the highest measured
 throughput on H200, but its C4 results overlapped stock SGLang and
@@ -407,7 +407,7 @@ Each cell is median end-to-end output tok/s at **1 / 4 clients** on the same 24 
 | Stock vLLM · MTP3 | 334.8 / 741.2 |
 | AX Engine 0.8.3 · DFlash2 w4 | 365.9 / 862.9 |
 
-![B200 and H200 throughput on Qwen4-35B-A3B NVFP4, with stock engines first and AX last.](docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
+![B200 and H200 throughput on Qwen4-35B-A3B NVFP4. SGLang v0.5.24.dev1, TensorRT-LLM v1.4.0rc5, vLLM 0.1.dev26393, then AX Engine v0.8.3.](docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
 
 AX had the highest measured throughput on H200, but its C4 results overlapped stock SGLang and its first-token p95 was higher. TensorRT-LLM rejected the checkpoint.
 [Latency, token checks and compatibility details](results/qwen4_b200_h200_v083/REPORT.md)
@@ -429,7 +429,7 @@ or exact-output parity.
 | AX GDN replay, block 8 | 233.27 | 397.32 | −4.35% | +3.53% |
 | AX 32-node tree | **255.11** | **399.70** | **+4.60%** | **+4.15%** |
 
-![H200 stock SGLang 1.0.0 and AX Engine 1.0.0 throughput at one and two clients. The AX tree leads stock DFlash2 block 8 at both client counts; replay trails at one client and leads at two.](docs/figures/h200-sglang-v1-throughput.svg)
+![H200 SGLang v1.0.0 and AX Engine v1.0.0 throughput at one and two clients. The AX tree leads stock DFlash2 block 8 at both client counts; replay trails at one client and leads at two.](docs/figures/h200-sglang-v1-throughput.svg)
 
 The H200 used FA3 attention, Marlin FP4 GEMMs and FP8 KV cache. Replay was
 slower than stock at C1 but faster at C2; the tree led at both.
@@ -618,7 +618,7 @@ or exact-output parity.
 | AX GDN replay, block 8 | 152.15 | 288.48 | +7.31% | +7.73% |
 | AX 32-node tree | **169.50** | **299.60** | **+19.55%** | **+11.88%** |
 
-![RTX PRO 6000 stock SGLang 1.0.0 and AX Engine 1.0.0 throughput at one and two clients. AX replay and the AX tree both lead stock DFlash2 block 8.](docs/figures/rtx-pro-6000-sglang-v1-throughput.svg)
+![RTX PRO 6000 SGLang v1.0.0 and AX Engine v1.0.0 throughput at one and two clients. AX replay and the AX tree both lead stock DFlash2 block 8.](docs/figures/rtx-pro-6000-sglang-v1-throughput.svg)
 
 The PRO 6000 used FlashInfer attention, CuteDSL FP4 GEMMs and FP8 KV cache.
 Both AX routes led stock DFlash2 at C1 and C2 on this server.
@@ -892,7 +892,7 @@ per request. The unit is output tok/s per host, not combined throughput.
 | ax-engine-sglang 1.0.0 (source) | BF16 | 52.54 | 139.54 |
 | ax-engine-sglang 1.0.0 (source) | NVFP4 | 61.54 | 147.80 |
 
-![Two-host mean of stock SGLang 1.0.0 and ax-engine-sglang 1.0.0 Tendem DFlash2 throughput, at one and four concurrent clients.](docs/figures/jetson-thor-tendem-v1-throughput.svg)
+![Two-host mean of SGLang v1.0.0 and AX Engine v1.0.0 Tendem DFlash2 throughput, at one and four concurrent clients.](docs/figures/jetson-thor-tendem-v1-throughput.svg)
 
 Stock could not load the NVFP4 drafter, so the AX NVFP4 lane has no
 matched stock comparison. In a separate stock PP2 test, the active
@@ -916,7 +916,7 @@ target and DFlash2 drafter on one Jetson Thor.
 | AX GDN replay, block 8 | 32.37 | 56.49 | 91.48 | 139.96 |
 | AX 32-node tree, draft block 16 | 41.89 | 67.25 | 108.26 | 150.51 |
 
-![At eight clients on Jetson Thor, ax-engine-sglang 1.0.0 reaches 139.96 output tokens per second with replay and 150.51 with the tree, compared with 114.76 for the fastest stock SGLang 1.0.0 lane.](docs/figures/jetson-thor-sglang-v1-throughput.svg)
+![At eight clients on Jetson Thor, AX Engine v1.0.0 reaches 139.96 output tokens per second with replay and 150.51 with the tree, compared with 114.76 for the fastest SGLang v1.0.0 lane.](docs/figures/jetson-thor-sglang-v1-throughput.svg)
 
 **Answer quality.** Stock block 8, AX replay and AX tree answered the same
 **32 of 33** questions correctly in a targeted solve-first rerun. In blinded

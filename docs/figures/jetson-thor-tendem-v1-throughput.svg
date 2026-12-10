@@ -3,14 +3,14 @@
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
 <svg xmlns:xlink="http://www.w3.org/1999/xlink" width="756pt" height="272.16pt" viewBox="0 0 756 272.16" xmlns="http://www.w3.org/2000/svg" version="1.1" role="img" aria-labelledby="chart-title" aria-describedby="chart-desc">
  <title id="chart-title">Jetson Thor · Qwen3.8-27B NVFP4 · Tendem DFlash2</title>
- <desc id="chart-desc">Mean throughput per Jetson Thor at one and four clients for Stock SGLang 1.0.0 and AX Engine 1.0.0, with the BF16 and NVFP4 Tendem drafters. Missing results are not zero throughput.</desc>
+ <desc id="chart-desc">Mean throughput per Jetson Thor at one and four clients for SGLang v1.0.0 and AX Engine v1.0.0, with the BF16 and NVFP4 Tendem drafters. Missing results are not zero throughput.</desc>
  <title>Jetson Thor · Qwen3.8-27B NVFP4 · Tendem DFlash2</title>
  <metadata>
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
     <dc:title>Jetson Thor · Qwen3.8-27B NVFP4 · Tendem DFlash2</dc:title>
-    <dc:description>Mean throughput per Jetson Thor at one and four clients for Stock SGLang 1.0.0 and AX Engine 1.0.0, with the BF16 and NVFP4 Tendem drafters. Missing results are not zero throughput.</dc:description>
+    <dc:description>Mean throughput per Jetson Thor at one and four clients for SGLang v1.0.0 and AX Engine v1.0.0, with the BF16 and NVFP4 Tendem drafters. Missing results are not zero throughput.</dc:description>
     <dc:format>image/svg+xml</dc:format>
    </cc:Work>
   </rdf:RDF>
@@ -392,16 +392,16 @@ z
    <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #485971" x="25.2" y="46.8" transform="rotate(-0 25.2 46.8)">Two-host mean · 24 matched prompts · 128 greedy tokens per request</text>
   </g>
   <g id="text_33">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="46.8" y="73.618242" transform="rotate(-0 46.8 73.618242)">Stock SGLang 1.0.0 · BF16</text>
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="46.8" y="73.617891" transform="rotate(-0 46.8 73.617891)">SGLang v1.0.0 · BF16</text>
   </g>
   <g id="text_34">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="399.6" y="73.618242" transform="rotate(-0 399.6 73.618242)">Stock SGLang 1.0.0 · NVFP4</text>
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="399.6" y="73.617891" transform="rotate(-0 399.6 73.617891)">SGLang v1.0.0 · NVFP4</text>
   </g>
   <g id="text_35">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="46.8" y="92.338242" transform="rotate(-0 46.8 92.338242)">AX Engine 1.0.0 · BF16</text>
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="46.8" y="92.338242" transform="rotate(-0 46.8 92.338242)">AX Engine v1.0.0 · BF16</text>
   </g>
   <g id="text_36">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="399.6" y="92.338242" transform="rotate(-0 399.6 92.338242)">AX Engine 1.0.0 · NVFP4</text>
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="399.6" y="92.338242" transform="rotate(-0 399.6 92.338242)">AX Engine v1.0.0 · NVFP4</text>
   </g>
   <g id="text_37">
    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: middle; fill: #485971" x="378" y="236.16" transform="rotate(-0 378 236.16)">Mean end-to-end output tokens per second per host · same scale in both panels</text>

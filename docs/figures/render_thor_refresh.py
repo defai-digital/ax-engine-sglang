@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from chart_style import bar_chart
+from chart_style import bar_chart, versioned
 
 
 OUT = Path(__file__).resolve().parent
@@ -12,7 +12,8 @@ DATA = OUT.parent / "reports" / "data" / "2026-12-10-thor-v1-refresh" / "measure
 def main():
     data = json.loads(DATA.read_text())
     versions = data["runtime"]["versions"]
-    stock, ax = f"Stock SGLang {versions['sglang']}", f"AX Engine {versions['ax-engine-sglang']}"
+    stock = versioned("SGLang", versions["sglang"])
+    ax = versioned("AX Engine", versions["ax-engine-sglang"])
     routes = [
         ("stock-bf16", f"{stock} · BF16", "#e36a12"),
         ("stock-nvfp4", f"{stock} · NVFP4", "#a34108"),

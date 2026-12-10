@@ -31,6 +31,14 @@ plt.rcParams.update({
     "ytick.color": MUTED,
 })
 
+def versioned(name, version):
+    """Engine label with a v-prefixed release, such as SGLang v1.0.0."""
+    text = str(version)
+    if not text.lower().startswith("v"):
+        text = f"v{text}"
+    return f"{name} {text}"
+
+
 WIDTH = 10.5        # inches
 BAR = 0.19          # bar thickness, inches
 GAP = 0.20          # space between categories, inches

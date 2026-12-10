@@ -2,15 +2,15 @@
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
   "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
 <svg xmlns:xlink="http://www.w3.org/1999/xlink" width="756pt" height="368.64pt" viewBox="0 0 756 368.64" xmlns="http://www.w3.org/2000/svg" version="1.1" role="img" aria-labelledby="chart-title" aria-describedby="chart-desc">
- <title id="chart-title">Jetson Thor · Stock SGLang 1.0.0 vs. ax-engine-sglang 1.0.0</title>
- <desc id="chart-desc">Throughput of Stock SGLang 1.0.0 and ax-engine-sglang 1.0.0 at one, two, four and eight clients on one Jetson Thor. At eight clients, stock DFlash2 block 8 reaches 114.76 tokens/s, AX replay 139.96 and AX Tree 150.51.</desc>
- <title>Jetson Thor · Stock SGLang 1.0.0 vs. ax-engine-sglang 1.0.0</title>
+ <title id="chart-title">Jetson Thor · SGLang v1.0.0 vs. AX Engine v1.0.0</title>
+ <desc id="chart-desc">Throughput of SGLang v1.0.0 and AX Engine v1.0.0 at one, two, four and eight clients on one Jetson Thor. At eight clients, stock DFlash2 block 8 reaches 114.76 tokens/s, AX replay 139.96 and AX Tree 150.51.</desc>
+ <title>Jetson Thor · SGLang v1.0.0 vs. AX Engine v1.0.0</title>
  <metadata>
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:title>Jetson Thor · Stock SGLang 1.0.0 vs. ax-engine-sglang 1.0.0</dc:title>
-    <dc:description>Throughput of Stock SGLang 1.0.0 and ax-engine-sglang 1.0.0 at one, two, four and eight clients on one Jetson Thor. At eight clients, stock DFlash2 block 8 reaches 114.76 tokens/s, AX replay 139.96 and AX Tree 150.51.</dc:description>
+    <dc:title>Jetson Thor · SGLang v1.0.0 vs. AX Engine v1.0.0</dc:title>
+    <dc:description>Throughput of SGLang v1.0.0 and AX Engine v1.0.0 at one, two, four and eight clients on one Jetson Thor. At eight clients, stock DFlash2 block 8 reaches 114.76 tokens/s, AX replay 139.96 and AX Tree 150.51.</dc:description>
     <dc:format>image/svg+xml</dc:format>
    </cc:Work>
   </rdf:RDF>
@@ -554,25 +554,25 @@ z
 " style="fill: #0b5d36; stroke: #0b5d36; stroke-linejoin: miter"/>
   </g>
   <g id="text_45">
-   <text style="font-weight: 700; font-size: 15px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="25.2" y="27.36" transform="rotate(-0 25.2 27.36)">Jetson Thor · Stock SGLang 1.0.0 vs. ax-engine-sglang 1.0.0</text>
+   <text style="font-weight: 700; font-size: 15px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="25.2" y="27.36" transform="rotate(-0 25.2 27.36)">Jetson Thor · SGLang v1.0.0 vs. AX Engine v1.0.0</text>
   </g>
   <g id="text_46">
    <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #485971" x="25.2" y="46.8" transform="rotate(-0 25.2 46.8)">Qwen3.8-27B NVFP4 · 128 greedy output tokens per request · two timed passes per client count</text>
   </g>
   <g id="text_47">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="46.8" y="73.618242" transform="rotate(-0 46.8 73.618242)">Stock SGLang 1.0.0 · AR</text>
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="46.8" y="73.617891" transform="rotate(-0 46.8 73.617891)">SGLang v1.0.0 · AR</text>
   </g>
   <g id="text_48">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="282" y="73.618242" transform="rotate(-0 282 73.618242)">Stock SGLang 1.0.0 · DFlash2 block 8</text>
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="282" y="73.618242" transform="rotate(-0 282 73.618242)">SGLang v1.0.0 · DFlash2 block 8</text>
   </g>
   <g id="text_49">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="517.2" y="73.618242" transform="rotate(-0 517.2 73.618242)">Stock SGLang 1.0.0 · DFlash2 block 16</text>
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="517.2" y="73.618242" transform="rotate(-0 517.2 73.618242)">SGLang v1.0.0 · DFlash2 block 16</text>
   </g>
   <g id="text_50">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="46.8" y="92.338242" transform="rotate(-0 46.8 92.338242)">ax-engine-sglang 1.0.0 · replay block 8</text>
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="46.8" y="92.338242" transform="rotate(-0 46.8 92.338242)">AX Engine v1.0.0 · replay block 8</text>
   </g>
   <g id="text_51">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="282" y="92.338242" transform="rotate(-0 282 92.338242)">ax-engine-sglang 1.0.0 · tree32 block 16</text>
+   <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: start; fill: #14243b" x="282" y="92.338242" transform="rotate(-0 282 92.338242)">AX Engine v1.0.0 · tree32 block 16</text>
   </g>
   <g id="text_52">
    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; text-anchor: middle; fill: #485971" x="378" y="332.64" transform="rotate(-0 378 332.64)">End-to-end output tokens per second · same scale in both panels</text>

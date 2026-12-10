@@ -47,7 +47,7 @@ The H200 used FA3 attention, Marlin FP4 GEMMs and FP8-E4M3 KV cache.
 | AX accepted-prefix replay 8 | 233.27 | 397.32 | −4.35% | +3.53% |
 | AX tree 32 | **255.11** | **399.70** | **+4.60%** | **+4.15%** |
 
-![H200 SGLang 1.0.0 throughput for stock AR, stock DFlash2, AX replay and AX tree at one and two clients.](figures/h200-sglang-v1-throughput.svg)
+![H200 SGLang v1.0.0 throughput for stock AR, stock DFlash2, AX Engine v1.0.0 replay and tree at one and two clients.](figures/h200-sglang-v1-throughput.svg)
 
 Replay measured 4.35% below stock at C1 and 3.53% above at C2. Tree 32 led
 stock by 4.60% and 4.15%. These are mixed results, not a blanket replay
@@ -65,7 +65,7 @@ CuteDSL FP4 GEMMs and FP8-E4M3 KV cache.
 | AX accepted-prefix replay 8 | 152.15 | 288.48 | +7.31% | +7.73% |
 | AX tree 32 | **169.50** | **299.60** | **+19.55%** | **+11.88%** |
 
-![RTX PRO 6000 SGLang 1.0.0 throughput for stock AR, stock DFlash2, AX replay and AX tree at one and two clients.](figures/rtx-pro-6000-sglang-v1-throughput.svg)
+![RTX PRO 6000 SGLang v1.0.0 throughput for stock AR, stock DFlash2, AX Engine v1.0.0 replay and tree at one and two clients.](figures/rtx-pro-6000-sglang-v1-throughput.svg)
 
 Both AX routes led stock DFlash2 at both measured client counts on this pod.
 The tree launch enabled replay for its chain rounds through the launch
@@ -107,7 +107,7 @@ equal-weight mean across the hosts. This is throughput per host.
 | ax-engine-sglang 1.0.0 (source) | BF16 | 52.54 | 139.54 |
 | ax-engine-sglang 1.0.0 (source) | NVFP4 | 61.54 | 147.80 |
 
-![Stock SGLang 1.0.0 and ax-engine-sglang 1.0.0 Tendem DFlash2 results at C1 and C4, averaged across two independent Thor hosts.](figures/jetson-thor-tendem-v1-throughput.svg)
+![SGLang v1.0.0 and AX Engine v1.0.0 Tendem DFlash2 results at C1 and C4, averaged across two independent Thor hosts.](figures/jetson-thor-tendem-v1-throughput.svg)
 
 AX 1.0.0 was built from a pinned source commit. Stock rejected the mixed
 NVFP4 drafter and the v1 image could not recognize the old `qwen4_moe`
@@ -139,7 +139,7 @@ startup graph capture and warm-up are excluded.
 | AX GDN replay, block 8 | 32.37 | 56.49 | 91.48 | 139.96 | 5.44 / 8.86 |
 | AX 32-node tree, draft block 16 | 41.89 | 67.25 | 108.26 | 150.51 | 5.49 / 8.48 |
 
-![Jetson Thor throughput at one, two, four and eight clients for stock SGLang 1.0.0 and ax-engine-sglang 1.0.0. At eight clients, AX GDN replay reaches 139.96 tokens per second and AX Tree reaches 150.51.](figures/jetson-thor-sglang-v1-throughput.svg)
+![Jetson Thor throughput at one, two, four and eight clients for SGLang v1.0.0 and AX Engine v1.0.0. At eight clients, AX GDN replay reaches 139.96 tokens per second and AX Tree reaches 150.51.](figures/jetson-thor-sglang-v1-throughput.svg)
 
 At C8, Replay was **22.0% faster** than stock with the same draft block 8.
 Tree was **31.1% faster** than the fastest stock lane at C8, which used
@@ -809,7 +809,7 @@ per request, and two passes each at C1 and C4. Each AX/stock SGLang
 pair has the same resolved server arguments. vLLM uses its own MTP3
 route, and TensorRT-LLM 1.4.0rc5 fails to load this checkpoint.
 
-![Qwen4-35B-A3B NVFP4 throughput across engines on B200 and H200.](figures/b200-h200-qwen4-v083-cross-engine.svg)
+![Qwen4-35B-A3B NVFP4 throughput on B200 and H200 for SGLang v0.5.24.dev1, TensorRT-LLM v1.4.0rc5, vLLM 0.1.dev26393 and AX Engine v0.8.3.](figures/b200-h200-qwen4-v083-cross-engine.svg)
 
 At C4, B200 output rates were 871.4 for AX, 882.6 for stock SGLang
 and 1,219.0 tok/s for vLLM. H200 rates were 862.9, 849.8 and
