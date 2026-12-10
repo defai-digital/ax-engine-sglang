@@ -8,6 +8,7 @@ import re
 import statistics
 import subprocess
 import time
+from types import SimpleNamespace
 from urllib.request import ProxyHandler, Request, build_opener
 
 PROMPTS = [
@@ -149,6 +150,14 @@ def read_json(url, payload=None):
         return json.load(response)
 
 
+def final_choice(content):
+    # Some servers split reasoning out of message.content, while others
+    # return the thought block inline. Only grade the visible answer.
+    visible = content.rpartition("</think>")[2].strip()
+    match = re.fullmatch(r"([A-D])(?:[.)])?", visible, flags=re.IGNORECASE)
+    return match[1].upper() if match else None
+
+
 def quality_request(url, model, row):
     index, (question, options, correct) = row
     prompt = question + "\n" + "\n".join(f"{letter}. {answer}" for letter, answer in zip("ABCD", options))
@@ -159,8 +168,7 @@ def quality_request(url, model, row):
     response = read_json(url + "/v1/chat/completions", payload)
     choice = response["choices"][0]
     content = (choice["message"].get("content") or "").strip()
-    match = re.fullmatch(r"([A-D])(?:[.)])?", content, flags=re.IGNORECASE)
-    answer = match[1].upper() if match else None
+    answer = final_choice(content)
     complete = choice.get("finish_reason") == "stop"
     return {"index": index, "answer": answer, "expected": correct, "content": content,
             "complete": complete, "correct": complete and answer == correct}
@@ -238,6 +246,8 @@ def main():
             subp.add_argument("--output-tokens", type=int, default=64)
             subp.add_argument("--capture-output", action="store_true",
                               help="Keep generated text from the fixed synthetic prompts in the local receipt.")
+            subp.add_argument("--quality-after", action="store_true",
+                              help="Score complete answers after timed requests, writing two sibling receipts.")
         elif name == "video":
             subp.add_argument("--steps", type=int, default=12)
             subp.add_argument("--short-edge", type=int, default=480)
@@ -251,6 +261,12 @@ def main():
         write(args.out, [tokenizer.encode(prompt, add_special_tokens=True) for prompt in PROMPTS])
     elif args.mode == "text":
         run_text(args)
+        if args.quality_after:
+            for clients in (1, 4):
+                run_quality(SimpleNamespace(
+                    url=args.url, model=args.model, clients=clients,
+                    out=args.out.with_name(f"{args.out.name}-quality{clients}"),
+                ))
     elif args.mode == "video":
         run_video(args)
     else:
