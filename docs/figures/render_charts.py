@@ -18,6 +18,7 @@ from chart_style import AXIS, BACKGROUND, GRID, INK, MUTED, WIDTH, bar_chart, pe
 OUT = Path(__file__).resolve().parent
 THOR_HC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-hc"
 THOR_SGLANG_V1 = OUT.parent / "reports" / "data" / "2026-12-10-sglang-v1-thor"
+THOR_MINIMAX_W8A16 = OUT.parent / "reports" / "data" / "2026-12-10-minimax-thor-w8a16" / "throughput.json"
 THOR_QWEN4_ENGINES = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-engines"
 QWEN4_DETERMINISTIC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-sm120-deterministic"
 QWEN4_DATACENTER = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-b200-h200-v083"
@@ -191,6 +192,29 @@ def thor_minimax_m27_throughput():
         description="MiniMax M2.7 NVFP4 throughput on two Thor hosts. AX one-step EAGLE3 reaches "
                     "18.92 tokens/s at one client. At four clients, its extra-slot variant reaches "
                     "32.77 tokens/s, below stock SGLang at 42.72 and stock vLLM at 38.67.",
+    )
+
+
+def thor_minimax_m27_w8a16_throughput():
+    data = json.loads(THOR_MINIMAX_W8A16.read_text())
+    versions = data["runtime"]["versions"]
+    stock = versioned("Stock SGLang", versions["sglang"])
+    ax = versioned("AX Engine", versions["ax-engine-sglang"])
+    clients = data["clients"]
+    values = [[data["lanes"][lane][str(n)]["pooled_output_tok_s"] for n in clients]
+              for lane in ("stock", "ax_w8a16")]
+    bar_chart(
+        OUT / "dual-thor-minimax-m27-w8a16.svg",
+        title="Two Jetson Thor hosts · MiniMax M2.7 NVFP4",
+        subtitle="One PP2 replica over the same 10GbE QSFP link · 64 greedy output tokens per request",
+        series=[(f"{stock} · BF16 attention", SGLANG), (f"{ax} · W8A16 attention (source)", AX)],
+        panels=[{"title": "Autoregressive serving", "categories": [f"C{n}" for n in clients],
+                 "values": values, "suffix": against(values, ref=0)}],
+        xlabel="End-to-end output tokens per second for the replica",
+        fmt=lambda value: f"{value:.2f}", legend_columns=2,
+        note="Opt-in W8A16 uses INT8 weights for small-row projections. NVFP4 experts and BF16 KV stay unchanged.",
+        description=f"Matched MiniMax M2.7 throughput with {stock} and {ax}. "
+                    "The AX run uses the optional mixed-precision attention projection route.",
     )
 
 
@@ -803,6 +827,7 @@ def main():
     thor_tendem_throughput()
     thor_sglang_v1_throughput()
     thor_minimax_m27_throughput()
+    thor_minimax_m27_w8a16_throughput()
     sglang_v1_datacenter_throughput()
     thor_qwen4_engines(thor_qwen4_rates(THOR_HC, THOR_QWEN4_ENGINES))
     thor_qwen4_hc({"Thor-01": THOR_HC / "thor-01-serving.json",

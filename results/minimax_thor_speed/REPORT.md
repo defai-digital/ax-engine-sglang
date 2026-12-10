@@ -1,5 +1,10 @@
 # MiniMax M2.7 NVFP4 throughput follow-up on Thor
 
+The [opt-in W8A16 autoregressive profile](#pp2-autoregressive-serving-with-w8a16-attention)
+is the fastest measured AX route in this report at one, two and four
+concurrent clients. The earlier EAGLE3 and topology rows are retained as
+controls and use different decoding or link settings where noted.
+
 The [matched eager comparison](../minimax_thor_nvfp4/REPORT.md) measured
 6.42 single-client and 31.23 four-client output tok/s for AX, versus
 16.74 and 38.04 for vLLM 0.34.0. The eager comparison also showed why
@@ -596,3 +601,237 @@ at C4. C1 improved 2.4% over the unmodified AX arm and 10.0% over stock.
 Both objective sets again scored 8/8 with complete answers. All C1
 digests matched and 10/16 C4 digests matched. This was one boot per
 variant and does not qualify the codec as a production default.
+
+## Attention projections with less weight traffic
+
+The target trace also spent about 0.35 ms per layer in two small-row
+BF16 projection kernels, separate from the NVFP4 experts. The
+[attention probe](../../benchmarks/sglang/probe_minimax_attention_w8a16.py)
+loaded six real projection pairs on each Thor. The pinned checkpoint
+stores these matrices in FP32, so the probe first casts to the same BF16
+used by the server. It compares the fused QKV and O projection against
+Marlin with INT8 weights and BF16 activations (W8A16). The expert and KV
+formats are not part of this change. Each captured graph cycles through
+six different weights. After 700 ms of GPU-active warm-up it measures
+six shuffled forward and reverse rounds of 80 CUDA graph replays.
+
+| Layer operation, one row | Thor-01 BF16 / W8A16 (µs) | Thor-02 BF16 / W8A16 (µs) |
+|---|---:|---:|
+| Fused Q/K/V projection | 210.93 / 104.46 | 211.09 / 105.21 |
+| Attention output projection | 156.40 / 83.14 | 155.49 / 83.27 |
+
+The roughly 46–51% kernel time reductions held at 1, 2, 4 and 8
+rows on both hosts. The selected group size of 64 had at most 0.74%
+relative L2 error against BF16 in these synthetic-input cases. The
+group-64 CUDA graphs matched their own eager outputs. Group 128 and
+per-channel scaling were slightly faster in several cases but had
+larger projection errors. This is a lower-precision option, not
+bitwise parity with the BF16 reference. It is worth testing in a full
+PP2 autoregressive server with both the standard short throughput
+workload and complete-answer quality checks.
+
+### PP2 autoregressive serving with W8A16 attention
+
+Both arms used the same RX-only QSFP profile, 31/31 layer split,
+native PP overlap, BF16 KV and CUDA graph sizes 1, 2 and 4. Both
+were autoregressive. The source build loaded the same NVIDIA M2.7
+NVFP4 checkpoint and built an extra group-64 INT8 copy of the attention
+projection weights. It did not change the experts, KV format, sampling
+policy, or the BF16 projection path for forwards larger than eight rows.
+The AX run enabled `AX_MINIMAX_ATTN_W8A16=1` through the installed plugin,
+without a model-source mount. Both ranks logged the active kernel route
+during target graph capture. Both arms verified their dedicated link and
+live NCCL Socket peers.
+
+| Concurrent clients | Stock SGLang 1.0.0 output tok/s | AX Engine 1.0.0 W8A16 (source) output tok/s | Gain | Stock / AX median TTFT |
+|---|---:|---:|---:|---:|
+| 1 | 17.45 | 21.92 | +25.7% | 418 / 415 ms |
+| 2 | 28.43 | 33.26 | +17.0% | 507 / 493 ms |
+| 4 | 40.26 | 49.60 | +23.2% | 667 / 635 ms |
+
+![MiniMax M2.7 serving on one two-host replica with stock SGLang v1.0.0 and AX Engine v1.0.0 W8A16, at one, two and four clients.](../../docs/figures/dual-thor-minimax-m27-w8a16.svg)
+
+After warm-up, each arm swept C1/C2/C4/C4/C2/C1 with the same eight
+token-ID prompts and exactly 64 greedy output tokens per request. The
+two C4 passes were 42.83 and 37.98 tok/s for stock and 49.56 and 49.64
+for the AX source package. The earlier mount-only prototype boot had
+measured 21.59 / 32.84 / 49.38 tok/s at C1/C2/C4, with the two C4
+passes at 49.32 and 49.44. The speedup survived the source integration
+and exceeded the fastest stock pass. This does not establish a general
+first-token latency gain. The W8A16 weights add about 1.31 GiB per rank.
+[Exact values and pass timings](../../docs/reports/data/2026-12-10-minimax-thor-w8a16/throughput.json)
+
+The design review flagged the extra weight copy, CUDA graph input
+updates, and fallback for unsupported layouts. The packaged route shares
+the probe's packing code, allocates scratch per projection before capture,
+keeps the BF16 parameters for native fallback, and declares its derived
+weights to SGLang's online-update guard.
+[Grok](../../docs/reviews/2026-12-10-minimax-attention-w8a16-qa-grok.md) ·
+[Muse](../../docs/reviews/2026-12-10-minimax-attention-w8a16-qa-muse.md) ·
+[AGY](../../docs/reviews/2026-12-10-minimax-attention-w8a16-qa-agy.md)
+
+### Answer checks for W8A16
+
+Stock, the prototype and the source package scored 8/8 correct and
+complete at C1 and again at C4. The source package passed a separate
+GPU smoke test comparing Marlin graph replay with eager execution after
+changing the input, for both shapes and for 1, 2, 4 and 8 rows. That
+smoke test passed on both Thor hosts and confirmed that the pinned
+SGLang updater's native preflight recognized the packed-weight guard.
+
+In a separate [paired log-probability check](../../benchmarks/sglang/probe_minimax_decode_logprobs.py),
+the AX source package and stock produced the same first token and the
+same second greedy token on all 20 fixed prefixes. Their second-token
+top tens shared a median of nine token IDs. The median absolute
+log-probability change among shared entries was 0.17 and the maximum
+was 1.15. This is a short fixed-prefix diagnostic, not evidence of
+distributional parity or of answer quality on longer tasks.
+
+The first sampled open-answer screen used the prototype, six prompts at
+C4, request seed 42, temperature 1.0, top-p 0.95, top-k 40 and a
+3,072-token limit. Stock completed 6/6 and W8A16 completed 5/6. The
+cache-policy trade-off reply ran out of tokens in the AX arm. Three
+blinded reviewers scored only visible answers and counted the unfinished
+reply against AX.
+
+| Blinded reviewer | W8A16 preferred | Stock preferred | Tied |
+|---|---:|---:|---:|
+| [Grok](../../docs/reviews/2026-12-10-minimax-m27-w8a16-blind-qa-grok.md) | 1 | 2 | 3 |
+| [Muse](../../docs/reviews/2026-12-10-minimax-m27-w8a16-blind-qa-muse.md) | 1 | 2 | 3 |
+| [AGY](../../docs/reviews/2026-12-10-minimax-m27-w8a16-blind-qa-agy.md) | 1 | 1 | 4 |
+
+All three preferred the AX reply when the prompt explicitly requested
+Traditional Chinese. Stock used mostly Simplified Chinese there. All
+three preferred stock on the truncated prompt. Grok and Muse also
+preferred stock on a grounded summary, because AX said the backup had
+finished successfully when the note only said it had finished. AGY
+scored that pair as a tie. No reviewer was told which arm was which.
+
+#### Cache capacity in the matched-seed repeat
+
+The first targeted repeat ran only the cache-policy prompt at eight
+seeds and C4. At the 8,192-slot KV limit from the 64-token speed test,
+stock retracted one request and completed 7/8. Its seed 42 now hit the
+limit, whereas the same seed completed in the original mixed workload.
+The AX arm also exhausted the KV pool, triggering one HTTP 500 with
+the native scheduler's `retract_decode` OOM message on both ranks.
+That is a real service failure at this capacity. The client exited on
+the error, so there is no complete AX quality receipt from that run.
+
+Four concurrent requests with the 74-token prompt and 3,072-token
+output cap can use about 12,600 slots before scheduler headroom.
+The capacity-controlled repeat therefore sets the same 16,384-token
+pool in both arms. This separates response quality from the 8,192-slot
+capacity failure without changing the prompt, sampling parameters,
+output cap, concurrency or model precision in either arm.
+
+Before evaluating long answers, both engines repeated the short greedy
+speed sweep with the larger pool. The NIC profile and live NCCL socket
+checks again matched, along with the resolved serving arguments apart
+from the automatically assigned server seed. The sampled requests set
+their own seeds explicitly. The aggregate speed gain persisted, but the
+four-client result was smaller and varied between passes.
+
+| Clients | Stock SGLang 1.0.0 output tok/s | AX Engine 1.0.0 W8A16 (source) output tok/s | Gain | Stock / AX median TTFT |
+|---|---:|---:|---:|---:|
+| 1 | 17.53 | 21.74 | +24.0% | 421 / 419 ms |
+| 2 | 28.32 | 33.33 | +17.7% | 517 / 490 ms |
+| 4 | 43.08 | 45.07 | +4.6% | 682 / 672 ms |
+
+Stock's two C4 passes reached 43.05 and 43.12 tok/s. AX reached 48.56
+and 42.05 tok/s. The second AX pass took 1.64 seconds longer, mostly
+in the last four requests. This run does not show a C4 win on every
+pass or establish that KV pool size caused the timing variation.
+
+With the 16,384-slot pool, neither engine logged a retraction or returned
+a request error. Stock completed 5/8 answers. W8A16 completed 7/8,
+including seeds 42 and 44, which both hit the output limit on stock.
+Both engines hit the limit at seed 45. This is one prompt repeated across
+eight seeds, not eight independent tasks or an output parity test.
+
+| Capacity-controlled open-answer batch | Stock SGLang 1.0.0 | AX Engine 1.0.0 W8A16 (source) |
+|---|---:|---:|
+| Complete answers | 5/8 | 7/8 |
+| Reached the output cap | 3 | 1 |
+| Request errors / KV retractions | 0 / 0 | 0 / 0 |
+| Generated tokens, including reasoning | 20,809 | 19,367 |
+| Batch elapsed, from server logs | 516 s | 429 s |
+
+The elapsed times use the first sampled prefill and last chat response
+timestamps on rank zero, rounded to seconds. AX finished the batch in
+about 17% less time while producing two more complete answers. The
+sampled batch did not force equal generated lengths, so its time
+difference includes both engine throughput and how long the model
+chose to generate.
+[Per-seed quality receipt](../../docs/reports/data/2026-12-10-minimax-thor-w8a16/quality.json)
+
+All three blinded reviewers tied the five pairs that both engines
+completed and found no material content error in those answers. They
+preferred AX on the two pairs stock did not complete and marked the
+one shared truncation as a failure for both. The first screen's
+grounding and language differences still stand. This follow-up did
+not reproduce a W8A16 completion disadvantage under sufficient KV
+capacity. The limited quality coverage is why this remains opt-in.
+[Grok](../../docs/reviews/2026-12-10-minimax-m27-w8a16-repeat-qa-grok.md) ·
+[Muse](../../docs/reviews/2026-12-10-minimax-m27-w8a16-repeat-qa-muse.md) ·
+[AGY](../../docs/reviews/2026-12-10-minimax-m27-w8a16-repeat-qa-agy.md)
+
+### Reproduce the W8A16 comparison
+
+Use the pinned image and target in the
+[machine-readable receipt](../../docs/reports/data/2026-12-10-minimax-thor-w8a16/throughput.json).
+Both hosts need the same checkpoint. `rank` is `0` or `1`, `dist_addr`
+is the rank-zero QSFP IP and rendezvous port, `qsfp_if` is the local
+dedicated NIC, and `model_dir` is the checkpoint directory. Start one arm
+at a time. Use the same network tuning and verify NCCL Socket bootstrap,
+transport and live peer sockets on the data interface on both ranks. The
+measured runs temporarily used RX 16 µs/1 frame and left TX at the
+original 256 µs/16 frames.
+
+```bash
+export NCCL_SOCKET_IFNAME="=$qsfp_if" GLOO_SOCKET_IFNAME="$qsfp_if"
+export NCCL_NET=Socket NCCL_IB_DISABLE=1 NCCL_SOCKET_FAMILY=AF_INET NCCL_DEBUG=INFO
+export SGLANG_PP_COMM_OVERLAP=1 SGLANG_ENABLE_PP_OUTPUT_RECV_AFTER_FORWARD=1
+kv_budget=8192  # Use 16384 for the capacity-controlled long-answer repeat.
+
+common=(
+  --model-path "$model_dir" --served-model-name m27 --trust-remote-code
+  --host 127.0.0.1 --port 30889 --nnodes 2 --node-rank "$rank" --dist-init-addr "$dist_addr"
+  --tp-size 1 --pp-size 2 --quantization modelopt_fp4 --dtype bfloat16 --kv-cache-dtype bfloat16
+  --attention-backend triton --fp4-gemm-backend flashinfer_cutlass
+  --moe-runner-backend flashinfer_cutlass --mem-fraction-static 0.85
+  --context-length 4096 --max-total-tokens "$kv_budget" --max-running-requests 4
+  --chunked-prefill-size 512 --disable-radix-cache --disable-flashinfer-autotune
+  --disable-overlap-schedule --skip-server-warmup --disable-prefill-cuda-graph
+  --cuda-graph-bs-decode 1 2 4
+)
+
+# Stock arm, on each rank.
+SGLANG_PLUGINS=none python -m sglang.launch_server "${common[@]}"
+
+# AX arm, on each rank with the source package installed.
+SGLANG_PLUGINS=ax-engine AX_MINIMAX_ATTN_W8A16=1 \
+  python -m ax_engine_sglang.cli serve "${common[@]}"
+```
+
+Encode the frozen prompts once with the same target tokenizer. Run the
+same client on rank zero for each arm and write to a fresh output path.
+Score complete replies in untimed requests after the throughput sweep.
+
+```bash
+client=benchmarks/sglang/bench_minimax_thor.py
+url=http://127.0.0.1:30889
+out=results/minimax_thor_speed/raw/your-run
+python "$client" encode "$model_dir" m27-prompts.json
+python "$client" text --model m27 --url "$url" --token-ids m27-prompts.json \
+  --clients 1 2 4 --out "$out"
+for clients in 1 4; do
+  python "$client" quality --model m27 --url "$url" --clients "$clients" \
+    --out "${out}-quality${clients}"
+done
+python "$client" quality-open --model m27 --url "$url" --clients 4 \
+  --sampling minimax-m27 --max-tokens 3072 --out "${out}-open"
+python "$client" quality-open --model m27 --url "$url" --clients 4 \
+  --sampling minimax-m27 --max-tokens 3072 --cases tradeoff \
+  --seeds 42 43 44 45 46 47 48 49 --out "${out}-tradeoff"
+```

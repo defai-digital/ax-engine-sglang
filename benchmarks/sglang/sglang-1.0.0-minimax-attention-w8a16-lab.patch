@@ -1,0 +1,53 @@
+--- pinned-sglang/minimax_m2.py
++++ w8a16-prototype/minimax_m2.py
+@@ -629,6 +629,38 @@
+     # TBO Operations for MiniMax MoE
+
+
++from sglang.srt.layers.quantization.unquant import UnquantizedLinearMethod as _BaseBF16Linear
++from ax_probe_m27_attention_int8 import q8_pack as _ax_group_pack
++from ax_probe_m27_attention_int8 import marlin as _ax_group_forward
++from ax_probe_m27_attention_int8 import marlin_make_workspace as _ax_group_workspace
++from ax_probe_m27_attention_int8 import get_scalar_types as _ax_group_types
++
++
++class _AxMiniMaxAttentionW8(_BaseBF16Linear):
++    def process_weights_after_loading(self, layer):
++        super().process_weights_after_loading(layer)
++        weight = layer.weight
++        if (
++            not weight.is_cuda or weight.dtype != torch.bfloat16
++            or tuple(weight.shape) not in ((8192, 3072), (3072, 6144))
++            or torch.cuda.get_device_capability(weight.device) != (11, 0)
++        ):
++            raise RuntimeError("AX MiniMax W8A16 trial needs Thor TP1 and BF16 attention projection weights")
++        with torch.no_grad():
++            layer._ax_group_weights = _ax_group_pack(weight, 64)
++            layer._ax_workspace = _ax_group_workspace(weight.device)
++        self._ax_type = _ax_group_types()[1].uint8b128
++        logger.info("AX MiniMax W8A16 attention prepared shape=%s group=64", tuple(weight.shape))
++
++    def apply(self, layer, x, bias=None):
++        if bias is None and x.ndim == 2 and 0 < x.shape[0] <= 8 and x.dtype == torch.bfloat16:
++            if not getattr(self, "_ax_w8_ran", False):
++                logger.info("AX MiniMax W8A16 small-row graph/forward shape=%s", tuple(x.shape))
++                self._ax_w8_ran = True
++            return _ax_group_forward(x.contiguous(), layer._ax_group_weights, layer._ax_workspace, self._ax_type)
++        return super().apply(layer, x, bias)
++
++
+ class MiniMaxM2Attention(nn.Module):
+     """MiniMax Attention implementation with QK normalization and partial RoPE."""
+
+@@ -701,6 +733,11 @@
+             parallel_group="attn_tp",
+             prefix=add_prefix("o_proj", prefix),
+         )
++
++        for projection in (self.qkv_proj, self.o_proj):
++            if type(projection.quant_method) is not _BaseBF16Linear:
++                raise RuntimeError("AX MiniMax W8A16 trial refuses to replace a quantized projection")
++            projection.quant_method = _AxMiniMaxAttentionW8()
+
+         # Setup RoPE with partial rotary dimension
+         self.rotary_emb = get_rope(

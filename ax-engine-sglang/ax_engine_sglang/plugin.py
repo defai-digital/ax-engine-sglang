@@ -124,6 +124,9 @@ def _install_fixes(config):
     if config.minimax_pp_eagle3:
         from . import ax_minimax_pp_eagle3
         ax_minimax_pp_eagle3.install()
+    if config.minimax_attention_w8a16:
+        from . import ax_minimax_attention_w8a16
+        ax_minimax_attention_w8a16.install()
     if config.gdn_verify_tiles:
         from . import ax_gdn_verify_tiles
         ax_gdn_verify_tiles.install()

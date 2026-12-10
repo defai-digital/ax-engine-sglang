@@ -1974,6 +1974,16 @@ fit one Thor and was not run.
 [Edge-LLM lanes](../results/edgellm_thor/REPORT.md#qwen38-flash-next-nvfp4-concurrency-1-and-4)
 [Single-Thor setup, all lanes, Optuna and the QSA fix](reports/2026-11-21-flash-next-single-thor.md)
 
+## Jetson Thor MiniMax M2.7 NVFP4
+
+On one two-host PP2 replica, AX Engine 1.0.0 with W8A16 attention reached
+21.92 / 33.26 / 49.60 output tok/s at one, two and four clients. The matched
+stock SGLang 1.0.0 rates were 17.45 / 28.43 / 40.26. Both used the same
+10 GbE QSFP lane, FP4 target, BF16 KV cache and greedy autoregressive workload.
+This speed comparison is for an opt-in attention precision change.
+[Table, chart, first-token latency and quality](../results/minimax_thor_speed/REPORT.md#pp2-autoregressive-serving-with-w8a16-attention) ·
+[Run the MiniMax profile](minimax-thor.md)
+
 ## Reproduce
 
 - [Run the GeForce RTX 5090 comparison](../results/rtx_5090_27b_nvfp4/REPORT.md#reproduce-the-comparison).

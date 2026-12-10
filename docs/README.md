@@ -118,6 +118,7 @@ record applies to its checkpoint, GPU and serving configuration.
 | Qwen3.8-27B dense (Gated DeltaNet) | BF16 and NVFP4 | DFlash2 tree for eligible single requests, with chains or batched trees for grouped requests. Eligible tree launches on SM100, SM110 and SM120 use accepted-prefix GDN replay by default for chain rounds. Use `doctor` to check the settings for your launch. | [Dense 27B performance](performance.md) |
 | Qwen4-35B-A3B | NVFP4 | Opt-in native MTP3 on a pinned Qwen4 build. AX delegates to SGLang's MTP worker without its DFlash2 patches. | [B200 MTP3 results](../results/qwen4_b200_mtp3/REPORT.md) |
 | Qwen3.8-Flash-Next (Qwen4-Exp) | BF16 and NVFP4 | SGLang MTP with the QSA pending-ring fix. DFlash2 stays unavailable: this target does not expose the auxiliary hidden states the drafter reads. BF16 needs two GPUs | [NVFP4 serving retest](../results/blackwell_nvfp4_serving_retest/REPORT.md) · [BF16 on two B200s](performance.md#qwen38-flash-next-bf16-mtp) · [Single Thor NVFP4](reports/2026-11-21-flash-next-single-thor.md) |
+| MiniMax M2.7 | NVFP4 experts, BF16 KV | Opt-in W8A16 attention projections with native autoregressive PP2 on two Thor hosts | [Launch and precision scope](minimax-thor.md) · [Matched serving benchmark](../results/minimax_thor_speed/REPORT.md#pp2-autoregressive-serving-with-w8a16-attention) |
 
 ### NVFP4 deployment
 
@@ -151,6 +152,9 @@ Published benchmarks are ordered by GPU: B200, H200, RTX PRO 6000, GeForce RTX 5
   distinguish a two-host mean of standalone engines from two-node stock PP2.
   The report records the source revision, workload, and observed
   compatibility limits.
+- [Dual-Thor MiniMax M2.7](performance.md#jetson-thor-minimax-m27-nvfp4)
+  compares whole-replica AR throughput on stock SGLang 1.0.0 and the AX
+  Engine 1.0.0 W8A16 projection option at one, two and four clients.
 - `ax-engine-sglang doctor <model> <speculative flags>` applies the launch
   rules to a planned launch without loading weights. It reports whether the
   launch is supported, which settings it would derive, and whether that GPU,

@@ -1,0 +1,336 @@
+{
+  "benchmark_date": "2026-12-10",
+  "runtime": {
+    "versions": {
+      "sglang": "1.0.0",
+      "ax-engine-sglang": "1.0.0"
+    },
+    "sglang_image": "lmsysorg/sglang@sha256:02dea624d027bf1ecd8bbab4638b7c8481f8bb90a882c5b187e609c6b7110c97",
+    "ax_build": "source package, without a model-source mount",
+    "target": "nvidia/MiniMax-M2.7-NVFP4",
+    "target_revision": "e79701cb1f9dce8fe5395b9ed2b20170beebecde"
+  },
+  "topology": {
+    "hardware": "two Jetson Thor SM110 at 120 W each",
+    "replicas": 1,
+    "pipeline_parallel_size": 2,
+    "tensor_parallel_size": 1,
+    "layers_per_rank": [
+      31,
+      31
+    ],
+    "link": "one 10 GbE QSFP lane, NCCL Socket",
+    "temporary_coalescing": {
+      "rx_usecs": 16,
+      "rx_frames": 1,
+      "tx_usecs": 256,
+      "tx_frames": 16
+    }
+  },
+  "clients": [
+    1,
+    2,
+    4
+  ],
+  "workload": {
+    "requests_per_pass": 8,
+    "output_tokens_per_request": 64,
+    "temperature": 0,
+    "prompt_token_ids_sha256": "5ee8276f1685b98ad70f41fd105e2e7f2683eb5d8b3f0fa900b02803861c4da4",
+    "kv_dtype": "bfloat16",
+    "cuda_graph_sizes": [
+      1,
+      2,
+      4
+    ],
+    "max_running_requests": 4,
+    "max_total_tokens": 8192,
+    "context_limit": 4096,
+    "prefill_chunk": 512,
+    "pass_order_after_warmup": [
+      1,
+      2,
+      4,
+      4,
+      2,
+      1
+    ]
+  },
+  "lanes": {
+    "stock": {
+      "1": {
+        "pooled_output_tok_s": 17.446747584699505,
+        "ttft_p50_s": 0.41824340797029436
+      },
+      "2": {
+        "pooled_output_tok_s": 28.432954129432026,
+        "ttft_p50_s": 0.507032398483716
+      },
+      "4": {
+        "pooled_output_tok_s": 40.25970359582044,
+        "ttft_p50_s": 0.6670833140378818
+      }
+    },
+    "ax_w8a16": {
+      "1": {
+        "pooled_output_tok_s": 21.922504500056178,
+        "ttft_p50_s": 0.4146107059204951
+      },
+      "2": {
+        "pooled_output_tok_s": 33.26166376382811,
+        "ttft_p50_s": 0.49329183262307197
+      },
+      "4": {
+        "pooled_output_tok_s": 49.59777431383871,
+        "ttft_p50_s": 0.6354340803809464
+      }
+    }
+  },
+  "passes": {
+    "stock": [
+      {
+        "c": 1,
+        "wall_s": 29.39820162090473,
+        "output_tok_s": 17.416031313831205,
+        "ttft_p50_s": 0.4336730084614828
+      },
+      {
+        "c": 2,
+        "wall_s": 18.06651467597112,
+        "output_tok_s": 28.339721810370637,
+        "ttft_p50_s": 0.4859482570318505
+      },
+      {
+        "c": 4,
+        "wall_s": 11.95372568583116,
+        "output_tok_s": 42.83183448043127,
+        "ttft_p50_s": 0.7186206540791318
+      },
+      {
+        "c": 4,
+        "wall_s": 13.481136186979711,
+        "output_tok_s": 37.978994715185614,
+        "ttft_p50_s": 0.6326562369940802
+      },
+      {
+        "c": 2,
+        "wall_s": 17.94803363084793,
+        "output_tok_s": 28.52680190658921,
+        "ttft_p50_s": 0.507032398483716
+      },
+      {
+        "c": 1,
+        "wall_s": 29.29468626715243,
+        "output_tok_s": 17.477572394215937,
+        "ttft_p50_s": 0.41824340797029436
+      }
+    ],
+    "ax_w8a16": [
+      {
+        "c": 1,
+        "wall_s": 23.244239160092548,
+        "output_tok_s": 22.02696317455897,
+        "ttft_p50_s": 0.39803627552464604
+      },
+      {
+        "c": 2,
+        "wall_s": 15.399731416953728,
+        "output_tok_s": 33.247333095454756,
+        "ttft_p50_s": 0.4945568696130067
+      },
+      {
+        "c": 4,
+        "wall_s": 10.33157635317184,
+        "output_tok_s": 49.556813258493094,
+        "ttft_p50_s": 0.641145275440067
+      },
+      {
+        "c": 4,
+        "wall_s": 10.314511382952332,
+        "output_tok_s": 49.63880313770615,
+        "ttft_p50_s": 0.6296058039879426
+      },
+      {
+        "c": 2,
+        "wall_s": 15.386461579008028,
+        "output_tok_s": 33.27600679148538,
+        "ttft_p50_s": 0.48547547752968967
+      },
+      {
+        "c": 1,
+        "wall_s": 23.465752392075956,
+        "output_tok_s": 21.819031899991195,
+        "ttft_p50_s": 0.4296101339859888
+      }
+    ]
+  },
+  "network_checks_by_rank": {
+    "stock": [
+      {
+        "bootstrap_on_interface": true,
+        "socket_transport_on_interface": true,
+        "peer_tcp_on_interface": true
+      },
+      {
+        "bootstrap_on_interface": true,
+        "socket_transport_on_interface": true,
+        "peer_tcp_on_interface": true
+      }
+    ],
+    "ax_w8a16": [
+      {
+        "bootstrap_on_interface": true,
+        "socket_transport_on_interface": true,
+        "peer_tcp_on_interface": true
+      },
+      {
+        "bootstrap_on_interface": true,
+        "socket_transport_on_interface": true,
+        "peer_tcp_on_interface": true
+      }
+    ]
+  },
+  "capacity_controlled_repeat": {
+    "max_total_tokens": 16384,
+    "lanes": {
+      "stock": {
+        "1": {
+          "pooled_output_tok_s": 17.52871278867147,
+          "ttft_p50_s": 0.42139834456611425
+        },
+        "2": {
+          "pooled_output_tok_s": 28.31801770564843,
+          "ttft_p50_s": 0.5165821530390531
+        },
+        "4": {
+          "pooled_output_tok_s": 43.08327058733092,
+          "ttft_p50_s": 0.6815802630735561
+        }
+      },
+      "ax_w8a16": {
+        "1": {
+          "pooled_output_tok_s": 21.738479545846435,
+          "ttft_p50_s": 0.41897901508491486
+        },
+        "2": {
+          "pooled_output_tok_s": 33.32949449521383,
+          "ttft_p50_s": 0.4895342605886981
+        },
+        "4": {
+          "pooled_output_tok_s": 45.0702922008274,
+          "ttft_p50_s": 0.6720651240320876
+        }
+      }
+    },
+    "passes": {
+      "stock": [
+        {
+          "c": 1,
+          "wall_s": 29.250678435899317,
+          "output_tok_s": 17.5038675127488,
+          "ttft_p50_s": 0.4345879669999704
+        },
+        {
+          "c": 2,
+          "wall_s": 18.266520681092516,
+          "output_tok_s": 28.02942108893052,
+          "ttft_p50_s": 0.5165821530390531
+        },
+        {
+          "c": 4,
+          "wall_s": 11.893464103108272,
+          "output_tok_s": 43.04885402278992,
+          "ttft_p50_s": 0.7068791749188676
+        },
+        {
+          "c": 4,
+          "wall_s": 11.874462194973603,
+          "output_tok_s": 43.117742226399685,
+          "ttft_p50_s": 0.6815802630735561
+        },
+        {
+          "c": 2,
+          "wall_s": 17.89420252502896,
+          "output_tok_s": 28.61261904708276,
+          "ttft_p50_s": 0.4994489391101524
+        },
+        {
+          "c": 1,
+          "wall_s": 29.167758350959048,
+          "output_tok_s": 17.553628696432384,
+          "ttft_p50_s": 0.42139834456611425
+        }
+      ],
+      "ax_w8a16": [
+        {
+          "c": 1,
+          "wall_s": 23.51204287004657,
+          "output_tok_s": 21.77607461971193,
+          "ttft_p50_s": 0.4074867805466056
+        },
+        {
+          "c": 2,
+          "wall_s": 15.261775279883295,
+          "output_tok_s": 33.547866523422904,
+          "ttft_p50_s": 0.4895342605886981
+        },
+        {
+          "c": 4,
+          "wall_s": 10.543412807863206,
+          "output_tok_s": 48.561126205563525,
+          "ttft_p50_s": 0.6935915794456378
+        },
+        {
+          "c": 4,
+          "wall_s": 12.176652893889695,
+          "output_tok_s": 42.04767964248403,
+          "ttft_p50_s": 0.6720651240320876
+        },
+        {
+          "c": 2,
+          "wall_s": 15.461763000814244,
+          "output_tok_s": 33.11394696536463,
+          "ttft_p50_s": 0.4991390825016424
+        },
+        {
+          "c": 1,
+          "wall_s": 23.59336750791408,
+          "output_tok_s": 21.70101405949178,
+          "ttft_p50_s": 0.43257926998194307
+        }
+      ]
+    },
+    "network_checks_by_rank": {
+      "stock": [
+        {
+          "bootstrap_on_interface": true,
+          "socket_transport_on_interface": true,
+          "peer_tcp_on_interface": true
+        },
+        {
+          "bootstrap_on_interface": true,
+          "socket_transport_on_interface": true,
+          "peer_tcp_on_interface": true
+        }
+      ],
+      "ax_w8a16": [
+        {
+          "bootstrap_on_interface": true,
+          "socket_transport_on_interface": true,
+          "peer_tcp_on_interface": true
+        },
+        {
+          "bootstrap_on_interface": true,
+          "socket_transport_on_interface": true,
+          "peer_tcp_on_interface": true
+        }
+      ]
+    },
+    "temporary_coalescing": {
+      "rx_usecs": 16,
+      "rx_frames": 1,
+      "tx_usecs": 256,
+      "tx_frames": 16
+    }
+  }
+}

@@ -69,6 +69,7 @@ class PluginConfig:
     nvfp4_humming: bool = False
     norm_fp4: bool = False
     minimax_pp_eagle3: bool = False
+    minimax_attention_w8a16: bool = False
     gdn_verify_tiles: bool = False
     gdn_verify_views: bool = False
     gdn_verify_conv: bool = False
@@ -214,6 +215,7 @@ class PluginConfig:
             nvfp4_humming=flag("AX_NVFP4_HUMMING"),
             norm_fp4=flag("AX_NORM_FP4"),
             minimax_pp_eagle3=flag("AX_MINIMAX_PP_EAGLE3"),
+            minimax_attention_w8a16=flag("AX_MINIMAX_ATTN_W8A16"),
             gdn_verify_tiles=flag("AX_GDN_VERIFY_TILES"),
             gdn_verify_views=flag("AX_GDN_VERIFY_VIEWS"),
             gdn_verify_conv=flag("AX_GDN_VERIFY_CONV"),
@@ -242,6 +244,9 @@ class PluginConfig:
             raise ValueError(f"AX_QUALITY_PROFILE must be verified or fast, got {self.quality_profile!r}")
         if self.qwen4_stable_hc and self.quality_profile == "verified":
             raise ValueError("AX_QWEN4_STABLE_HC is not covered by AX_QUALITY_PROFILE=verified")
+        if self.minimax_attention_w8a16 and self.quality_profile == "verified":
+            raise ValueError("AX_MINIMAX_ATTN_W8A16 changes projection precision and is not covered by "
+                             "AX_QUALITY_PROFILE=verified")
         if self.quality_profile == "verified" and not self.nvfp4_verify_parity:
             raise ValueError("AX_QUALITY_PROFILE=verified runs the parity path: it needs the launch defaults or "
                              "AX_NVFP4_VERIFY_PARITY=1, and AX_NVFP4_VERIFY_PARITY=0 contradicts it")

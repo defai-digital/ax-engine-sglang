@@ -982,6 +982,34 @@ or general quality improvement.
 
 Earlier Qwen3.8-27B and Tendem measurements, including per-host tables and charts, are in [Serving performance](docs/performance.md#jetson-thor-qwen38-27b).
 
+#### MiniMax M2.7 NVFP4 on two Thor hosts
+
+AX Engine 1.0.0 with opt-in W8A16 attention delivered **25.7% more output
+tokens per second at C1**, **17.0% at C2**, and **23.2% at C4** than stock
+SGLang 1.0.0. Both used one autoregressive PP2 replica over the same
+10 GbE QSFP lane, with the same NVFP4 experts and BF16 KV cache. The
+rates are for the whole replica, not averages of two standalone hosts.
+
+| Engine | Attention projections | C1 | C2 | C4 |
+|---|---|---:|---:|---:|
+| Stock SGLang 1.0.0 | BF16 | 17.45 | 28.43 | 40.26 |
+| ax-engine-sglang 1.0.0 (source) | W8A16 for 1–8 rows | 21.92 | 33.26 | 49.60 |
+
+![Stock SGLang v1.0.0 and AX Engine v1.0.0 output tokens per second on the same dual-Thor MiniMax M2.7 replica, at one, two and four clients.](docs/figures/dual-thor-minimax-m27-w8a16.svg)
+
+The option changes attention weight precision and is off by default.
+With the larger KV pool used for long-answer testing, a second speed
+sweep gained 24.0%, 17.7%, and 4.6% at C1, C2, and C4. One of the two
+AX C4 passes was slower than stock in that run.
+
+Both engines answered 8/8 objective questions at C1 and C4. In the
+larger-pool sampled repeat, AX completed 7/8 long answers and stock
+completed 5/8, with no request errors in either arm. Grok, Muse, and AGY
+tied all five pairs in which both engines completed an answer. These
+are small quality checks, not an exact-output claim.
+[Launch profile](docs/minimax-thor.md#w8a16-attention-for-autoregressive-serving) ·
+[Throughput, first-token latency and answer checks](results/minimax_thor_speed/REPORT.md#pp2-autoregressive-serving-with-w8a16-attention)
+
 ### Exact outputs
 
 `AX_QUALITY_PROFILE=verified` refuses SGLang 1.0.0 because the existing
