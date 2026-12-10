@@ -51,6 +51,7 @@ optimized stock control must have access to both flags too.
 | AX TP1 Q/K RMSNorm fusion, same native graph, CUTLASS and PP options | 17.50 | 43.39 | 421 ms | 663 ms |
 | vLLM 0.34.0 with full decode-only CUDA graphs | 17.01 | 38.67 | 503 ms | 828 ms |
 | AX PP2 EAGLE3, three draft steps, 200K draft vocabulary | 17.42 | 25.66 | 447 ms | 793 ms |
+| AX PP2 EAGLE3, one draft step, 32K draft vocabulary | 18.92 | 27.92 | 445 ms | 714 ms |
 
 The stock control completed all timed passes on the same socket path. It
 is close to the AX-enabled native screen and rules out attributing that
@@ -175,8 +176,30 @@ full-vocabulary, three-step profile is not a performance improvement.
 All eight objective answers were correct and complete at each
 concurrency.
 
-The next profile uses the [pinned 32K-vocabulary draft](https://huggingface.co/asherszhang/MiniMax-M2.7-EAGLE3-draft-vocab32k/tree/180d09b2607081bb15acbeef20f72aa3fd72c133)
+The next measured profile used the [pinned 32K-vocabulary draft](https://huggingface.co/asherszhang/MiniMax-M2.7-EAGLE3-draft-vocab32k/tree/180d09b2607081bb15acbeef20f72aa3fd72c133)
 with one draft step. Native EAGLE3 maps the draft's token IDs back to
 the same 200,064-token target vocabulary before verification. One step
 also avoids the additional sequential inner draft forwards. The pinned
-target and quality checks are unchanged.
+target and quality checks were unchanged. Both ranks replayed a
+two-token target verify graph, and the tail replayed draft-extend.
+Typical advance was 1.5 to 1.8 verified tokens. Both tested loads
+again scored 8/8 correct and complete.
+
+At C1 the two timed passes ran at 18.88 and 18.96 tok/s. The pooled
+rate beat the faster stock boot by 8.4%, with first-token latency of
+445 ms versus 420 ms. At C4 the pooled rate remained 34.7% below the
+faster stock boot and 30.2% below the other. This is a single-client
+throughput improvement for this run and a multi-client regression,
+not a general engine win.
+
+[Grok](../../docs/reviews/2026-12-10-minimax-pp-narrow-qa-grok.md),
+[Muse](../../docs/reviews/2026-12-10-minimax-pp-narrow-qa-muse.md)
+and [AGY](../../docs/reviews/2026-12-10-minimax-pp-narrow-qa-agy.md)
+all recommended testing the break-even point at C2 before changing
+the pipeline hot path. Their hypothesis is that the wider target
+forward, tail draft work and PP idle time may all matter. The benchmark
+gross throughput cannot distinguish them. The one-step candidate
+measured 24.14 tok/s at C2 over two 64-token passes. This is an
+unpaired screen until the matching stock run finishes. An initial
+isolated profile request was rejected because the lab server had not
+enabled its administrative endpoint. It generated no trace.

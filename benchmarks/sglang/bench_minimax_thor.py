@@ -143,10 +143,11 @@ def run_text(args):
     if len(prompts) != len(PROMPTS) or any(not row or any(type(t) is not int for t in row) for row in prompts):
         raise ValueError("need token IDs for all frozen prompts")
     args.out.mkdir(parents=True)
-    for clients, indices in ((1, [8, 9]), (4, [8, 9, 8, 9])):
+    for clients in args.clients:
+        indices = [8 + i % 2 for i in range(max(2, clients))]
         text_pass(args, prompts, indices, clients)
     passes = []
-    for clients in (1, 4, 4, 1):
+    for clients in (*args.clients, *reversed(args.clients)):
         row = text_pass(args, prompts, range(8), clients)
         passes.append(row)
         write(args.out / "passes.json", passes)
@@ -157,7 +158,7 @@ def run_text(args):
             "pooled_output_tok_s": sum(r["completion_tokens"] for p in passes if p["c"] == c for r in p["requests"])
                                    / sum(p["wall_s"] for p in passes if p["c"] == c),
             "ttft_p50_s": statistics.median(r["ttft_s"] for p in passes if p["c"] == c for r in p["requests"]),
-        } for c in (1, 4)
+        } for c in args.clients
     }
     write(args.out / "summary.json", summary)
 
@@ -290,6 +291,8 @@ def main():
         if name == "text":
             subp.add_argument("--token-ids", type=Path, required=True)
             subp.add_argument("--output-tokens", type=int, default=64)
+            subp.add_argument("--clients", type=int, nargs="+", choices=(1, 2, 4), default=(1, 4),
+                              help="Load levels, swept forwards and then backwards after warm-up.")
             subp.add_argument("--capture-output", action="store_true",
                               help="Keep generated text from the fixed synthetic prompts in the local receipt.")
             subp.add_argument("--quality-after", action="store_true",
@@ -299,7 +302,7 @@ def main():
             subp.add_argument("--short-edge", type=int, default=480)
             subp.add_argument("--smoke", action="store_true")
         else:
-            subp.add_argument("--clients", type=int, choices=(1, 4), default=4)
+            subp.add_argument("--clients", type=int, choices=(1, 2, 4), default=4)
             if name == "quality-open":
                 subp.add_argument("--max-tokens", type=int, default=2048)
     args = parser.parse_args()
@@ -308,9 +311,11 @@ def main():
         tokenizer = AutoTokenizer.from_pretrained(args.model_dir, trust_remote_code=True, local_files_only=True)
         write(args.out, [tokenizer.encode(prompt, add_special_tokens=True) for prompt in PROMPTS])
     elif args.mode == "text":
+        if len(set(args.clients)) != len(args.clients):
+            parser.error("--clients must list distinct load levels")
         run_text(args)
         if args.quality_after:
-            for clients in (1, 4):
+            for clients in args.clients:
                 run_quality(SimpleNamespace(
                     url=args.url, model=args.model, clients=clients,
                     out=args.out.with_name(f"{args.out.name}-quality{clients}"),

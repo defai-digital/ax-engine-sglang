@@ -41,3 +41,24 @@ class MiniMaxQualityTest(unittest.TestCase):
         self.assertEqual((receipt["clients"], receipt["max_tokens"], receipt["complete"]), (4, 2048, 1))
         self.assertEqual([row["answer"] for row in receipt["rows"]], ["好", "", ""])
         self.assertEqual([row["finish_reason"] for row in receipt["rows"]], ["stop", "length", "length"])
+
+    def test_text_sweeps_selected_loads_in_both_orders_after_warmup(self):
+        calls = []
+
+        def fake_pass(args, prompts, indices, clients):
+            calls.append((clients, list(indices)))
+            return {"c": clients, "wall_s": 4, "output_tok_s": 128, "ttft_p50_s": 0.5,
+                    "requests": [{"completion_tokens": 64, "ttft_s": 0.5} for _ in indices]}
+
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(bench, "text_pass", side_effect=fake_pass)):
+            tokens = Path(tmp) / "tokens.json"
+            tokens.write_text(json.dumps([[i] for i in range(len(bench.PROMPTS))]))
+            out = Path(tmp) / "sweep"
+            bench.run_text(SimpleNamespace(out=out, token_ids=tokens, clients=[2, 4]))
+            summary = json.loads((out / "summary.json").read_text())
+
+        self.assertEqual(calls[:2], [(2, [8, 9]), (4, [8, 9, 8, 9])])
+        self.assertEqual([c for c, _ in calls[2:]], [2, 4, 4, 2])
+        self.assertTrue(all(indices == list(range(8)) for _, indices in calls[2:]))
+        self.assertEqual(summary["2"], {"pooled_output_tok_s": 128, "ttft_p50_s": 0.5})
