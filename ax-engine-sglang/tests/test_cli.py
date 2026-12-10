@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
+import shutil
 import sys
+import tempfile
 from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
@@ -37,6 +39,24 @@ class ServeTests(unittest.TestCase):
         self.prepare_server_args.assert_called_once_with(["--model-path", "model", "--port", "30001"])
         self.run_server.assert_called_once_with(self.prepare_server_args.return_value)
         self.kill_process_tree.assert_called_once_with(os.getpid(), include_parent=False)
+
+    def test_serve_finds_jit_tools_beside_the_interpreter_without_activation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "bin"
+            binary.mkdir()
+            ninja = binary / "ninja"
+            ninja.write_text("#!/bin/sh\nexit 0\n")
+            ninja.chmod(0o755)
+
+            def load_plugins():
+                self.assertEqual(shutil.which("ninja"), str(ninja))
+                self.plugin._registered = True
+
+            self.load_plugins.side_effect = load_plugins
+            with patch.dict(os.environ, {}, clear=True), patch.object(sys, "executable", str(binary / "python")):
+                cli.serve(["--model-path", "model"])
+                self.assertEqual(os.environ["PATH"], str(binary) + os.pathsep + os.defpath)
+        self.run_server.assert_called_once()
 
     def test_serve_stops_when_ax_registration_fails(self):
         with patch.dict(os.environ, {}, clear=True):

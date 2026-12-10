@@ -708,10 +708,38 @@ def qwen4_sm120_defaults():
     save_chart(fig, path, title, note)
 
 
+def sglang_v1_datacenter_throughput():
+    series = [("Stock SGLang AR", SGLANG_LIGHT), ("Stock DFlash2 block 8", SGLANG),
+              ("AX GDN replay 8", AX), ("AX tree 32", AX_DARK)]
+    for slug, gpu, c1, c2 in (
+        ("h200", "H200", [106.41, 243.89, 233.27, 255.11], [199.14, 383.77, 397.32, 399.70]),
+        ("rtx-pro-6000", "RTX PRO 6000", [71.21, 141.78, 152.15, 169.50],
+         [131.79, 267.78, 288.48, 299.60]),
+    ):
+        bar_chart(
+            OUT / f"{slug}-sglang-v1-throughput.svg",
+            title=f"{gpu} · SGLang 1.0.0 vs. AX Engine 1.0.0",
+            subtitle="Qwen3.8-27B NVFP4 · ten prompts · 128 greedy output tokens · development single-server measurements",
+            series=series,
+            panels=[
+                {"title": "1 concurrent client · median of three passes", "categories": ["All prompts"],
+                 "values": [[value] for value in c1]},
+                {"title": "2 concurrent clients · one 40-request pass", "categories": ["All prompts"],
+                 "values": [[value] for value in c2]},
+            ],
+            xlabel="End-to-end output tokens per second · same scale in both panels",
+            note="One server per lane. AX comparisons use stock DFlash2 block 8 as the baseline; no exact-output qualification.",
+            fmt=lambda value: f"{value:.2f}", legend_columns=4,
+            description=f"Stock SGLang 1.0.0 and AX Engine 1.0.0 throughput on one {gpu} at one and two clients. "
+                        "C1 is the median of three passes and C2 is one 40-request pass.",
+        )
+
+
 def main():
     tendem_throughput()
     thor_tendem_throughput()
     thor_sglang_v1_throughput()
+    sglang_v1_datacenter_throughput()
     thor_qwen4_engines(thor_qwen4_rates(THOR_HC, THOR_QWEN4_ENGINES))
     thor_qwen4_hc({"Thor-01": THOR_HC / "thor-01-serving.json",
                   "Thor-02": THOR_HC / "thor-02-serving.json"})

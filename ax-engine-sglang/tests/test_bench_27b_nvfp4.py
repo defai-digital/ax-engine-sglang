@@ -4,7 +4,9 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -57,6 +59,31 @@ class ArgumentTests(unittest.TestCase):
         self.assertEqual(self.run_main()[0], 0)
         args = self.lanes[0]
         self.assertEqual((args.concurrent_passes, args.output_tokens, args.kv_tokens), ([(2, 4), (2, 4)], 128, 4096))
+
+    def test_backend_and_kv_dtype_options_reach_every_speed_lane(self):
+        self.base[-1:] = ["ar", "stock8", "replay8", "tree32"]
+        self.assertEqual(self.run_main(
+            "--attention-backend", "fa3", "--fp4-gemm-backend", "marlin",
+            "--kv-cache-dtype", "fp8_e4m3",
+        )[0], 0)
+        for args in self.lanes:
+            for lane in ("ar", "stock8", "replay8", "tree32"):
+                command, _, _ = bench.launch_config(args, lane)
+                self.assertEqual(command[command.index("--attention-backend") + 1], "fa3")
+                self.assertEqual(command[command.index("--fp4-gemm-backend") + 1], "marlin")
+                self.assertEqual(command[command.index("--kv-cache-dtype") + 1], "fp8_e4m3")
+
+    def test_stock4_uses_the_four_token_draft_block(self):
+        self.base[-1:] = ["stock4"]
+        self.assertEqual(self.run_main()[0], 0)
+        command, flags, algorithm = bench.launch_config(self.lanes[0], "stock4")
+        self.assertEqual(command[command.index("--speculative-num-draft-tokens") + 1], "4")
+        self.assertEqual(algorithm, "DFLASH")
+        self.assertEqual(flags["SGLANG_PLUGINS"], "none")
+
+    def test_single_slot_is_supported(self):
+        self.assertEqual(self.run_main("--slots", "1")[0], 0)
+        self.assertEqual(self.lanes[0].concurrent_passes, [(1, 4), (1, 4)])
 
     def test_the_gate_run_needs_a_pool_for_every_concurrent_request(self):
         gate = ("--slots", "8", "--concurrency", "2", "8", "--repeat", "49", "--output-tokens", "1024")
@@ -137,6 +164,42 @@ class ArgumentTests(unittest.TestCase):
 
 
 class HotpathPassTests(unittest.TestCase):
+    def test_popen_finds_jit_tools_beside_the_interpreter_without_activation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            binary = root / "bin"
+            binary.mkdir()
+            ninja = binary / "ninja"
+            ninja.write_text("#!/bin/sh\nexit 0\n")
+            ninja.chmod(0o755)
+            args = SimpleNamespace(out=root / "out", target=Path("target"), port=1234,
+                                   slots=1, concurrent_passes=[], output_tokens=64,
+                                   ax_draft_parity=True)
+            with patch.dict(os.environ, {}, clear=True), \
+                    patch.object(sys, "executable", str(binary / "python")), \
+                    patch.object(bench, "launch_config", return_value=([], {}, None)), \
+                    patch.object(bench.subprocess, "Popen") as process, \
+                    patch.object(bench, "stop_server"), \
+                    patch.object(bench, "wait_for_server", return_value={}), \
+                    patch.object(bench, "run_fixed_pass", return_value={"output_tokens": 2, "wall_s": 1}):
+                bench.run_lane(args, "ar", [[1]])
+            path = process.call_args.kwargs["env"]["PATH"]
+            self.assertEqual(path, str(binary) + os.pathsep + os.defpath)
+            with patch.dict(os.environ, {"PATH": path}):
+                self.assertEqual(shutil.which("ninja"), str(ninja))
+
+    def test_tree_allows_replay_selected_by_launch_defaults(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = SimpleNamespace(out=Path(directory), target=Path("target"), port=1234,
+                                   slots=1, concurrent_passes=[], output_tokens=64,
+                                   ax_draft_parity=False)
+            with patch.object(bench, "launch_config", return_value=([], {}, "FC1_DFLASH_TREE")), \
+                    patch.object(bench.subprocess, "Popen"), patch.object(bench, "stop_server"), \
+                    patch.object(bench, "wait_for_server", return_value={"enable_linear_replayssm_spec": True}), \
+                    patch.object(bench, "run_pass", return_value={"output_tokens": 2, "wall_s": 1}) as measure:
+                bench.run_lane(args, "tree32", [[1]])
+            self.assertTrue(measure.call_count)
+
     def test_lane_warms_full_width_when_the_corpus_is_smaller_than_the_batch(self):
         prompts = [[1], [2]]
         with tempfile.TemporaryDirectory() as directory:

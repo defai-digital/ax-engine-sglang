@@ -68,6 +68,70 @@ is small. Replay has the strongest quality evidence here. These results do
 not qualify `AX_QUALITY_PROFILE=verified` on SGLang 1.0.0.
 [Quality report and judge reviews](../results/sglang_v1_quality_thor_2026-12-10/REPORT.md) · [Quality data](reports/data/2026-12-10-sglang-v1-thor/quality.json)
 
+## SGLang 1.0.0 on H200, RTX PRO 6000 and RTX 5090
+
+The H200 and RTX PRO 6000 comparisons used Qwen3.8-27B NVFP4 with the same
+DFlash2 drafter across AR, stock speculative and AX lanes. Each lane used one
+server with two running slots, `mem_fraction_static=0.8`, 8,192 KV tokens and
+radix cache disabled. Ten published prompts generated exactly 128 greedy
+tokens per request. C1 reports the median of three recorded passes after
+warmup; C2 is one 40-request pass. End-to-end throughput includes prefill,
+decode and local HTTP, but excludes startup and warmup. Deltas are against
+stock DFlash2 block 8. These development measurements do not establish
+statistical significance, exact-output parity or performance at other client
+counts.
+
+### H200
+
+The H200 used FA3 attention, Marlin FP4 GEMMs and FP8-E4M3 KV cache.
+
+| Route | C1 output tok/s | C2 output tok/s | C1 vs. stock8 | C2 vs. stock8 |
+|---|---:|---:|---:|---:|
+| Stock SGLang AR | 106.41 | 199.14 | — | — |
+| Stock DFlash2 block 8 | 243.89 | 383.77 | — | — |
+| AX accepted-prefix replay 8 | 233.27 | 397.32 | −4.35% | +3.53% |
+| AX tree 32 | **255.11** | **399.70** | **+4.60%** | **+4.15%** |
+
+![H200 SGLang 1.0.0 throughput for stock AR, stock DFlash2, AX replay and AX tree at one and two clients.](figures/h200-sglang-v1-throughput.svg)
+
+Replay measured 4.35% below stock at C1 and 3.53% above at C2. Tree 32 led
+stock by 4.60% and 4.15%. These are mixed results, not a blanket replay
+speedup. [Per-pass values, launch configuration and limitations](../results/h200_sglang_v1_speed/REPORT.md)
+
+### RTX PRO 6000
+
+The PRO 6000 Blackwell Server Edition used FlashInfer attention, FlashInfer
+CuteDSL FP4 GEMMs and FP8-E4M3 KV cache.
+
+| Route | C1 output tok/s | C2 output tok/s | C1 vs. stock8 | C2 vs. stock8 |
+|---|---:|---:|---:|---:|
+| Stock SGLang AR | 71.21 | 131.79 | — | — |
+| Stock DFlash2 block 8 | 141.78 | 267.78 | — | — |
+| AX accepted-prefix replay 8 | 152.15 | 288.48 | +7.31% | +7.73% |
+| AX tree 32 | **169.50** | **299.60** | **+19.55%** | **+11.88%** |
+
+![RTX PRO 6000 SGLang 1.0.0 throughput for stock AR, stock DFlash2, AX replay and AX tree at one and two clients.](figures/rtx-pro-6000-sglang-v1-throughput.svg)
+
+Both AX routes led stock DFlash2 at both measured client counts on this pod.
+The tree launch enabled replay for its chain rounds through the launch
+defaults. [Per-pass values, launch configuration and limitations](../results/rtx_pro_6000_sglang_v1_speed/REPORT.md)
+
+### RTX 5090
+
+Only stock AR produced throughput measurements on the 32 GB RTX 5090. C1 is
+the median of three passes (76.20, 76.44 and 76.36 tok/s); C2 has one pass.
+
+| Route | C1 output tok/s | C2 output tok/s | Status |
+|---|---:|---:|---|
+| Stock SGLang AR | 76.36 | 133.35 | Measured |
+| Stock DFlash2 block 4 | — | — | Unmeasured: server could not allocate KV cache |
+| AX speculative routes | — | — | Not measured without a stock speculative baseline |
+
+Stock block-4 launches failed at static memory fractions 0.8 and 0.9, with
+eager prefill, and with one request slot. The final error was `Loaded weights
+leave no GPU memory for the KV cache`. This is a failed measurement, not a
+passed compatibility test or a zero-throughput result. [AR results and launch-attempt record](../results/rtx_5090_sglang_v1_speed/REPORT.md)
+
 ## Earlier serving studies
 
 The per-family NVFP4 comparisons use 128 greedy tokens and report code / math /

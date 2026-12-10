@@ -65,6 +65,11 @@ The regression runner can compare a current checkout with an older checkout
 that still stores its validation scripts under `track_l/`.
 [Regression runner](../../scripts/check_model_regression.py)
 
+Speed lanes default to FlashInfer attention and `flashinfer_cutlass` FP4 GEMMs.
+Use `--attention-backend`, `--fp4-gemm-backend`, and `--kv-cache-dtype` to keep
+all lanes on another compatible backend, for example `fa3`, `marlin`, and
+`fp8_e4m3` on H200. Record the resulting `launch.json` with each measurement.
+
 ### AX Draft greedy parity
 
 This recipe is for the historical SGLang 0.5.23 setup. The 1.0.0 plugin

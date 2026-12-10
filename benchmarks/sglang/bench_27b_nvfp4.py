@@ -34,7 +34,7 @@ REPLAY_LANES = tuple(HOTPATHS)
 # Tree lanes draft a 16-token block and verify a tree of N nodes (FC1_TREE_N); tree32 is the default route.
 # The fused tree kernels (FC1_FUSED=1) take 16, 32 or 64 nodes.
 TREE_LANES = ("tree16", "tree32", "tree64")
-LANES = (*DEFAULT_LANES, *REPLAY_LANES, "stock16", *(lane for lane in TREE_LANES if lane != "tree32"), "chain8")
+LANES = (*DEFAULT_LANES, *REPLAY_LANES, "stock4", "stock16", *(lane for lane in TREE_LANES if lane != "tree32"), "chain8")
 PROMPT_SHA256 = "e2b5edfeb7a18b4b01c2a67501a6659fe06eeb3ff2f98e95ef3cd957e17a7fe0"
 
 
@@ -71,8 +71,8 @@ def launch_config(args, lane):
     prefill_size = "4096" if args.verify_parity or ax_parity else "512"
     command = [
         sys.executable, "-m", "sglang.launch_server", "--model-path", str(args.target.resolve()),
-        "--host", "127.0.0.1", "--port", str(args.port), "--attention-backend", "flashinfer",
-        "--fp4-gemm-backend", "flashinfer_cutlass", "--max-running-requests", str(args.slots),
+        "--host", "127.0.0.1", "--port", str(args.port), "--attention-backend", args.attention_backend,
+        "--fp4-gemm-backend", args.fp4_gemm_backend, "--max-running-requests", str(args.slots),
         "--cuda-graph-max-bs-decode", str(args.slots), "--context-length", str(args.context_length),
         "--max-total-tokens", str(args.kv_tokens), "--mem-fraction-static", str(args.mem_fraction_static),
         "--chunked-prefill-size", prefill_size, "--skip-server-warmup",
@@ -83,6 +83,8 @@ def launch_config(args, lane):
     # (results/rtx_pro_6000_prefill_graph); reports before it ran with the flag.
     if args.verify_parity or ax_parity or os.environ.get("AX_BENCH_EAGER_PREFILL") == "1":
         command.append("--disable-prefill-cuda-graph")
+    if args.kv_cache_dtype and not ax_parity:
+        command += ["--kv-cache-dtype", args.kv_cache_dtype]
     if ax_parity:
         command += ["--mamba-ssm-dtype", "float32", "--kv-cache-dtype", "fp8_e4m3"]
         if not args.overlap:
@@ -97,7 +99,7 @@ def launch_config(args, lane):
     tree = lane in TREE_LANES
     custom_dflash = tree or lane == "chain8"
     algorithm = "FC1_DFLASH_TREE" if custom_dflash else "DFLASH"
-    draft_block = "16" if tree or lane in ("stock16", "replay16") else "8"
+    draft_block = "16" if tree or lane in ("stock16", "replay16") else "4" if lane == "stock4" else "8"
     if lane == "axdraft8":
         draft_block = str(getattr(args, "ax_draft_rows", 8))
     draft = args.ax_draft if lane == "axdraft8" else args.draft
@@ -288,7 +290,8 @@ def run_lane(args, lane, prompts):
     write_json(out / "launch.json", {"command": command, "flags": flags,
                                     "prompt_sha256": getattr(args, "prompt_sha256", PROMPT_SHA256)})
     env = {key: value for key, value in os.environ.items() if not key.startswith(("FC1_", "AX_", "SGLANG_"))}
-    env.update(flags, HF_HUB_OFFLINE="1")
+    env.update(flags, HF_HUB_OFFLINE="1",
+               PATH=str(Path(sys.executable).parent) + os.pathsep + (env.get("PATH") or os.defpath))
     base_url = f"http://127.0.0.1:{args.port}"
     speculative = algorithm is not None
     measure = run_fixed_pass if getattr(args, "ax_draft_parity", False) else run_pass
@@ -297,8 +300,8 @@ def run_lane(args, lane, prompts):
         process = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         try:
             info = wait_for_server(process, base_url, args.target, algorithm)
-            if bool(info.get("enable_linear_replayssm_spec")) != (lane in REPLAY_LANES):
-                raise RuntimeError(f"Unexpected ReplaySSM setting for {lane}")
+            if lane in REPLAY_LANES and not info.get("enable_linear_replayssm_spec"):
+                raise RuntimeError(f"ReplaySSM is required for {lane}")
             measure(base_url, [max(prompts, key=len)], 1, 32, speculative)
             warmup = [prompts[index % len(prompts)] for index in range(args.slots)]
             measure(base_url, warmup, args.slots, 32, speculative)
@@ -339,10 +342,13 @@ def main():
                         help="disable decode CUDA graphs in the AX Draft parity comparison")
     parser.add_argument("--verified-profile", action="store_true",
                         help="launch the ar and chain8 lanes with AX_QUALITY_PROFILE=verified alone")
-    parser.add_argument("--slots", type=int, choices=(2, 4, 8), default=2)
+    parser.add_argument("--slots", type=int, choices=(1, 2, 4, 8), default=2)
     parser.add_argument("--kv-tokens", type=int, default=4096)
     parser.add_argument("--context-length", type=int, default=4096)
     parser.add_argument("--output-tokens", type=int, default=128, help="tokens generated per request")
+    parser.add_argument("--attention-backend", default="flashinfer")
+    parser.add_argument("--fp4-gemm-backend", default="flashinfer_cutlass")
+    parser.add_argument("--kv-cache-dtype")
     parser.add_argument("--concurrency", type=int, nargs="+",
                         help="concurrency of the passes between the two serialized passes (default: --slots twice)")
     parser.add_argument("--repeat", type=int, default=4,

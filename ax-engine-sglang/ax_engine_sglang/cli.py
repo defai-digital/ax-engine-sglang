@@ -2,6 +2,7 @@
 
 import argparse
 import os
+from pathlib import Path
 import sys
 
 from . import __version__
@@ -30,6 +31,9 @@ def main():
 def serve(argv):
     if argv and not argv[0].startswith("-"):
         argv = ["--model-path", argv[0], *argv[1:]]
+
+    os.environ["PATH"] = str(Path(sys.executable).parent) + os.pathsep + (
+        os.environ.get("PATH") or os.defpath)
 
     # SGLang loads all discovered plugins when the allowlist is empty.
     selection = os.environ.get("SGLANG_PLUGINS")

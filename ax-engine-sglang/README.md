@@ -36,6 +36,8 @@ ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
 The command enables the plugin, passes the server flags to SGLang and stops
 startup if AX fails to load. An existing `SGLANG_PLUGINS` allowlist retains
 its entries. To use the upstream launcher directly, set `SGLANG_PLUGINS=ax-engine`.
+Activate the virtual environment first (or prepend its `bin` directory to
+`PATH`) so SGLang's JIT compiler can find tools such as `ninja`.
 On Jetson Thor, the 0.2.1 wheel served a 32-token request with six tree
 rounds and rejected a checkpoint setting mismatch before loading weights.
 That check records startup and serving for the 0.2.1 candidate wheel.

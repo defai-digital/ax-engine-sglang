@@ -35,7 +35,7 @@ schema. Serving paths and checkpoints stay specific to each runtime.
 - [How a round is chosen](#how-a-round-is-chosen)
 - [Supported platforms](#supported-platforms)
 - [GPU memory](#gpu-memory)
-- [Measured throughput](#measured-throughput): [SGLang 1.0.0 on Jetson Thor](#sglang-100-on-jetson-thor) · [B200](#b200) · [Four B200s](#four-b200s) · [H200](#h200) · [RTX PRO 6000](#rtx-pro-6000) · [RTX 5090](#rtx-5090) · [Earlier Jetson Thor runs](#jetson-thor) · [Exact outputs](#exact-outputs)
+- [Measured throughput](#measured-throughput): [SGLang 1.0.0 on Jetson Thor](#sglang-100-on-jetson-thor) · [H200 and RTX PRO 6000](#sglang-100-on-h200-and-rtx-pro-6000) · [B200](#b200) · [Four B200s](#four-b200s) · [RTX 5090](#rtx-5090) · [Earlier Jetson Thor runs](#jetson-thor) · [Exact outputs](#exact-outputs)
 - [Repository](#repository)
 - [Related projects](#related-projects)
 - [Contributing](#contributing)
@@ -247,6 +247,50 @@ on all eight. Tree tied seven and won one. This small test found no
 consistent quality regression. It does not establish token-for-token parity
 or general quality improvement.
 [Throughput and latency report](results/sglang_v1_stock_vs_ax_thor_2026-12-10/REPORT.md) · [Quality report](results/sglang_v1_quality_thor_2026-12-10/REPORT.md)
+
+### SGLang 1.0.0 on H200 and RTX PRO 6000
+
+These development measurements used one server per lane, Qwen3.8-27B NVFP4,
+the same DFlash2 drafter, ten prompts and 128 greedy output tokens per request.
+C1 is the median of three passes; C2 is one 40-request pass. Deltas are against
+stock DFlash2 block 8, not AR. They do not establish statistical significance
+or exact-output parity.
+
+#### H200
+
+| Route | C1 tok/s | C2 tok/s | C1 vs. stock8 | C2 vs. stock8 |
+|---|---:|---:|---:|---:|
+| Stock SGLang AR | 106.41 | 199.14 | — | — |
+| Stock DFlash2 block 8 | 243.89 | 383.77 | — | — |
+| AX GDN replay, block 8 | 233.27 | 397.32 | −4.35% | +3.53% |
+| AX 32-node tree | **255.11** | **399.70** | **+4.60%** | **+4.15%** |
+
+![H200 stock SGLang 1.0.0 and AX Engine 1.0.0 throughput at one and two clients. The AX tree leads stock DFlash2 block 8 at both client counts; replay trails at one client and leads at two.](docs/figures/h200-sglang-v1-throughput.svg)
+
+The H200 used FA3 attention, Marlin FP4 GEMMs and FP8 KV cache. Replay was
+slower than stock at C1 but faster at C2; the tree led at both.
+[Configuration and per-pass results](results/h200_sglang_v1_speed/REPORT.md)
+
+#### RTX PRO 6000
+
+| Route | C1 tok/s | C2 tok/s | C1 vs. stock8 | C2 vs. stock8 |
+|---|---:|---:|---:|---:|
+| Stock SGLang AR | 71.21 | 131.79 | — | — |
+| Stock DFlash2 block 8 | 141.78 | 267.78 | — | — |
+| AX GDN replay, block 8 | 152.15 | 288.48 | +7.31% | +7.73% |
+| AX 32-node tree | **169.50** | **299.60** | **+19.55%** | **+11.88%** |
+
+![RTX PRO 6000 stock SGLang 1.0.0 and AX Engine 1.0.0 throughput at one and two clients. AX replay and the AX tree both lead stock DFlash2 block 8.](docs/figures/rtx-pro-6000-sglang-v1-throughput.svg)
+
+The PRO 6000 used FlashInfer attention, CuteDSL FP4 GEMMs and FP8 KV cache.
+Both AX routes led stock DFlash2 at C1 and C2 on this server.
+[Configuration and per-pass results](results/rtx_pro_6000_sglang_v1_speed/REPORT.md)
+
+On the 32 GB RTX 5090, stock AR reached **76.36 tok/s at C1** and
+**133.35 tok/s at C2**. The stock DFlash2 block-4 lane could not start;
+attempts included four slots, eager prefill and one slot. Loaded weights left
+no memory for the KV cache. No speculative or AX speedup is reported for that card.
+[RTX 5090 result and failed-launch record](results/rtx_5090_sglang_v1_speed/REPORT.md)
 
 ### Earlier serving benchmarks
 
