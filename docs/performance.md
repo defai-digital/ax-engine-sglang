@@ -1295,6 +1295,20 @@ HC results with the same 24 measured tokenized prompts.
 
 ![Qwen4 Thor end-to-end throughput with stock engines and AX paths, separated by host.](figures/jetson-thor-qwen4-cross-engine.svg)
 
+Rates are median end-to-end output tok/s across two passes per client
+count, with 128 greedy output tokens per request.
+
+| Host | Engine and decoding route | 1 client | 2 clients | 4 clients |
+|---|---|---:|---:|---:|
+| Thor-01 | Stock SGLang AR | 37.8 | 66.2 | 112.4 |
+| Thor-01 | Stock vLLM MTP3 | 52.8 | 85.8 | 139.3 |
+| Thor-01 | AX DFlash2 w4 · native HC | 57.6 | 92.7 | 131.1 |
+| Thor-01 | AX DFlash2 w4 · non-atomic HC | 59.9 | 96.0 | 145.3 |
+| Thor-02 | Stock SGLang DFlash2 w4 | 57.8 | 93.6 | 137.2 |
+| Thor-02 | TensorRT Edge-LLM DFlash2 w8 | 56.2 | 90.5 | 137.0 |
+| Thor-02 | AX DFlash2 w4 · native HC | 60.5 | 93.4 | 138.6 |
+| Thor-02 | AX DFlash2 w4 · non-atomic HC | 59.5 | 95.7 | 143.5 |
+
 At four clients the non-atomic AX configuration produced 145.3 tok/s
 on Thor-01 versus 139.3 for vLLM, and 143.5 on Thor-02 versus 137.2
 for stock SGLang and 137.0 for Edge-LLM. Native AX reached 131.1 and
@@ -1326,6 +1340,18 @@ is therefore not evidence that changing load preserves the output.
 
 ![Exact 128-token within-server repeat counts with both HC routes.](figures/jetson-thor-qwen4-hc-repeatability.svg)
 
+Throughput is the median of two passes. Exact repeats compare those passes
+within each server.
+
+| Host | Clients | AX native (tok/s) | AX non-atomic (tok/s) | Change | Exact repeats, native → non-atomic |
+|---|---:|---:|---:|---:|---:|
+| Thor-01 | 1 | 57.6 | 59.9 | +3.9% | 1/24 → 24/24 |
+| Thor-01 | 2 | 92.7 | 96.0 | +3.6% | 1/24 → 24/24 |
+| Thor-01 | 4 | 131.1 | 145.3 | +10.9% | 0/24 → 24/24 |
+| Thor-02 | 1 | 60.5 | 59.5 | −1.5% | 0/24 → 24/24 |
+| Thor-02 | 2 | 93.4 | 95.7 | +2.4% | 1/24 → 24/24 |
+| Thor-02 | 4 | 138.6 | 143.5 | +3.5% | 0/24 → 24/24 |
+
 At four clients, throughput rose from 131.1 to 145.3 tok/s on Thor-01
 and from 138.6 to 143.5 on Thor-02. p95 time to first token went from
 319 to 288 ms and from 292 to 299 ms, respectively. Single-client
@@ -1354,6 +1380,13 @@ that every replay produced a different value.
 
 ![Fixed-input Qwen4 HC replay results from the two Thor hosts.](figures/jetson-thor-qwen4-hc-fixed-replay.svg)
 
+| Input tokens from RTX 5090 trace (CUDA graph replay) | Thor-01 native | Thor-01 separate | Thor-02 native | Thor-02 separate |
+|---|---:|---:|---:|---:|
+| AUTO · 4 rows | 128/128 | 128/128 | 128/128 | 128/128 |
+| AUTO · 16 rows | 127/128 | 128/128 | 1/128 | 128/128 |
+| CUTLASS · 4 rows | 125/128 | 128/128 | 125/128 | 128/128 |
+| CUTLASS · 16 rows | 1/128 | 128/128 | 2/128 | 128/128 |
+
 The result isolates the persistent native mix on SM110 with constant
 inputs. It does not require MoE, GDN, QSA, request batching or serving
 state drift to produce the observed difference. It does not rule out
@@ -1366,7 +1399,27 @@ case. [Thor environment, reproduction and exact replay counts](../results/qwen4_
 
 ### Tendem DFlash2
 
-Thor-01 and Thor-02 each ran the same 24 interleaved Tendem prompts at one and four clients, with 128 greedy output tokens and a common Qwen3.8-27B NVFP4 target. The throughput table reports each host separately. AX used 32 nodes for one request and 16 per grouped request, with width-eight replay. [Results, compatibility checks and launch command](../results/jetson_thor_tendem/REPORT.md)
+Thor-01 and Thor-02 each ran the same 24 interleaved Tendem prompts at
+one and four clients, with 128 greedy output tokens and a common
+Qwen3.8-27B NVFP4 target. The table reports output tok/s over two timed
+passes per client count and host. AX used 32 nodes for one request and 16
+per grouped request, with width-eight replay.
+
+![Tendem DFlash2 throughput at one and four clients on Thor-01 and Thor-02.](figures/jetson-thor-tendem-throughput.svg)
+
+| Engine | Drafter | Thor-01 · 1 client | Thor-01 · 4 clients | Thor-02 · 1 client | Thor-02 · 4 clients |
+|---|---|---:|---:|---:|---:|
+| Stock SGLang | BF16 | 38.12 | 94.63 | 38.68 | 95.47 |
+| TensorRT Edge-LLM | BF16 | 38.36 | 111.47 | 38.25 | 112.25 |
+| TensorRT Edge-LLM | NVFP4 | 41.15 | 120.84 | 40.22 | 114.56 |
+| Stock vLLM | BF16 | 36.65 | 96.66 | 36.30 | 98.71 |
+| AX Engine | BF16 | 52.06 | 140.20 | 52.45 | 139.65 |
+| AX Engine | NVFP4 | 61.50 | 148.30 | 62.06 | 149.43 |
+
+With the BF16 drafter, AX led the fastest stock engine using BF16 on each
+host by 35.6–35.7% at one client and 24.4–25.8% at four. With the NVFP4
+drafter, AX led TensorRT Edge-LLM by 49.5–54.3% at one client and 22.7–30.4%
+at four. [Results, compatibility checks and launch command](../results/jetson_thor_tendem/REPORT.md)
 
 ### Per-family baselines
 

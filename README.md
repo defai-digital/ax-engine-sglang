@@ -125,7 +125,7 @@ together.
 | Shape of the round | Fixed rules. One eligible greedy request gets a tree. With `AX_BTREE=K`, a batch of 2 to K greedy requests gets one tree per request in one target pass. Every other batch gets a chain round | launch default; eligible SM110 and SM120 tree launches with GDN replay enable `AX_BTREE` |
 | Tree size | `FC1_TREE_N`: 16, 32 or 64 nodes, one value for the whole launch | launch default of 32, the size in the serving tables. 16 and 64 are supported and were measured; 32 stayed the default |
 | Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | eligible Qwen3.8-27B NVFP4 launches use `2:32,5:16` on SM110 or `2:32,4:16` on SM120. `AX_BTREE_NODES_BY_BATCH=0` keeps the configured fixed size. See the [eligibility rules](ax-engine-sglang/README.md#launch-defaults) |
-| Tree size from measurements | `AX_BTREE_NODES_BY_BATCH=adaptive`: each batch-size group (2, 3 to 4, 5 to 8 requests) runs its batched trees at 16 or 32 nodes, whichever commits more tokens per second. A 32-node round also counts what a 16-node tree would have committed, and short probes time the other size. The one-request tree keeps `FC1_TREE_N` | experimental, off by default, since 0.6.7. Measured on Jetson Thor only, eight slots, two hosts: +6.5% and +6.4% mean request time at eight clients (the table `2:32,5:16`: +7.3% to +8.3%), +2.1% and +1.8% at four, −0.5% and −1.7% at two, where it keeps 32 nodes and pays for measuring |
+| Tree size from measurements | `AX_BTREE_NODES_BY_BATCH=adaptive`: each batch-size group (2, 3 to 4, 5 to 8 requests) runs its batched trees at 16 or 32 nodes, whichever commits more tokens per second. A 32-node round also counts what a 16-node tree would have committed, and short probes time the other size. The one-request tree keeps `FC1_TREE_N` | experimental, off by default, since 0.6.7. With eight slots on Jetson Thor, it improved mean request time at four and eight clients but slowed it at two. The static table `2:32,5:16` did better at eight clients |
 | Chain width by batch size | `AX_CHAIN_WIDTH_BY_BATCH`: a static table of `requests:width` entries | experimental, off by default. Measured on RTX PRO 6000 |
 | Chain width from measurements | `AX_POLICY_MODE=adaptive`: chooses each chain round's width from the accepted tokens and round time it measures, per batch-size group. It does not choose the tree size, and it cannot run with GDN replay, which the tree servers on SM100, SM110 and SM120 use by default | experimental, off by default |
 | MTP draft length on Flash Next | SGLang's own `--speculative-adaptive`, which picks the draft length from observed acceptance; the add-on supplies the wider QSA ring that longer drafts need | SGLang feature, measured with the add-on on Jetson Thor |
@@ -812,106 +812,16 @@ was 69 / 68 / 44 ms at one request against 41 / 40 / 31 ms.
 
 #### Qwen4-35B-A3B NVFP4 with DFlash2
 
-##### Stock engines and AX on the same workload
-
-Each route served the same 24 measured prompts at 1, 2, and 4 clients,
-with 128 greedy output tokens per request. Compare each stock row with
-AX on the same host. Rates are median end-to-end output tok/s over two
-passes per client count.
-
-![Qwen4 serving throughput by Thor host with stock engines first and AX last.](docs/figures/jetson-thor-qwen4-cross-engine.svg)
-
-| Host | Engine and decoding route | 1 client | 2 clients | 4 clients |
-|---|---|---:|---:|---:|
-| Thor-01 | Stock SGLang AR | 37.8 | 66.2 | 112.4 |
-| Thor-01 | Stock vLLM MTP3 | 52.8 | 85.8 | 139.3 |
-| Thor-01 | AX DFlash2 w4 · native HC | 57.6 | 92.7 | 131.1 |
-| Thor-01 | AX DFlash2 w4 · non-atomic HC | 59.9 | 96.0 | 145.3 |
-| Thor-02 | Stock SGLang DFlash2 w4 | 57.8 | 93.6 | 137.2 |
-| Thor-02 | TensorRT Edge-LLM DFlash2 w8 | 56.2 | 90.5 | 137.0 |
-| Thor-02 | AX DFlash2 w4 · native HC | 60.5 | 93.4 | 138.6 |
-| Thor-02 | AX DFlash2 w4 · non-atomic HC | 59.5 | 95.7 | 143.5 |
-
-At four clients the opt-in AX route led vLLM by 4.3% on Thor-01, and
-stock SGLang and Edge-LLM by about 4.7% on Thor-02. AX native did not
-beat vLLM at that load. Stock SGLang is the closest configuration match.
-Edge-LLM required width eight and used FP16 KV. vLLM used built-in MTP3
-and Marlin W4A16. These are serving comparisons from one launch per
-route on each host, not kernel speed or output parity claims.
-[Builds, settings, and raw-summary receipts](results/qwen4_thor_cross_engine/REPORT.md)
-
-##### Effect of the non-atomic target mixer
-
-With the same AX launch settings and FlashInfer CUTLASS MoE on each Thor,
-the non-atomic HC configuration delivered 10.9% and 3.5% more
-four-client throughput than the native HC configuration. Across the
-two hosts, both non-atomic passes agreed on
-all 48 matched output sequences at each client count. Native HC agreed
-on 0–3 of 48. The two configurations generated different tokens, so
-these are serving rates, not isolated mixer speeds or an autoregressive
-parity claim. No stock engines were tested here.
-
-![Qwen4 DFlash2 end-to-end serving throughput at one, two, and four clients on both Thors.](docs/figures/jetson-thor-qwen4-hc-throughput.svg)
-
-| Host | Clients | AX native (tok/s) | AX non-atomic (tok/s) | Change | Exact repeats, native → non-atomic |
-|---|---:|---:|---:|---:|---:|
-| Thor-01 | 1 | 57.6 | 59.9 | +3.9% | 1/24 → 24/24 |
-| Thor-01 | 2 | 92.7 | 96.0 | +3.6% | 1/24 → 24/24 |
-| Thor-01 | 4 | 131.1 | 145.3 | +10.9% | 0/24 → 24/24 |
-| Thor-02 | 1 | 60.5 | 59.5 | −1.5% | 0/24 → 24/24 |
-| Thor-02 | 2 | 93.4 | 95.7 | +2.4% | 1/24 → 24/24 |
-| Thor-02 | 4 | 138.6 | 143.5 | +3.5% | 0/24 → 24/24 |
-
-Throughput is the median of two passes. The exact-repeat column compares
-those two passes within the same server. [Serving repeatability chart](docs/figures/jetson-thor-qwen4-hc-repeatability.svg)
-
-Changing concurrency still changed outputs. On both Thors, non-atomic HC
-matched 24/24 prompts between one and two clients, but only 1/24 when
-either was compared with four clients. Two prompts changed on the first
-generated token. [Cross-concurrency comparison](results/qwen4_thor_stable_hc/REPORT.md#cross-concurrency-comparison)
-
-##### Fixed-input drift diagnosis
-
-At fixed input, Qwen4's native fused target hyperconnection (HC) mixer
-differed in a BF16 element on both Thors. The 16-row CUTLASS trace
-matched the native reference in 1 of 128 CUDA graph replays on Thor-01
-and 2 of 128 on Thor-02. The separate PyTorch mixer matched its own
-reference 128/128 on both. The scores measure a fixed layer operation,
-not agreement with autoregressive decoding.
-
-![Fixed-input Qwen4 mixer replay on each Thor, with exact counts for native and separate PyTorch mixers.](docs/figures/jetson-thor-qwen4-hc-fixed-replay.svg)
-
-| Input tokens from RTX 5090 trace (CUDA graph replay) | Thor-01 native | Thor-01 separate | Thor-02 native | Thor-02 separate |
-|---|---:|---:|---:|---:|
-| AUTO · 4 rows | 128/128 | 128/128 | 128/128 | 128/128 |
-| AUTO · 16 rows | 127/128 | 128/128 | 1/128 | 128/128 |
-| CUTLASS · 4 rows | 125/128 | 128/128 | 125/128 | 128/128 |
-| CUTLASS · 16 rows | 1/128 | 128/128 | 2/128 | 128/128 |
-
-[Thor Qwen4 settings and evidence](results/qwen4_thor_stable_hc/REPORT.md)
+In the matched stock SGLang comparison, the opt-in non-atomic AX mixer
+increased four-client throughput from 137.2 to 143.5 output tok/s. It also
+improved repeatability at the same load, but did not preserve outputs when
+concurrency changed. [Cross-engine results, repeatability and mixer diagnosis](docs/performance.md#jetson-thor-qwen4-35b-a3b)
 
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
-Each Thor processed the same 24 interleaved code, math, and chat prompts with
-128 greedy output tokens per request. Values are output tok/s over two timed
-passes per client count and host. The target was NVFP4 in every run.
-
-![Tendem DFlash2 throughput at one and four clients on Thor-01 and Thor-02. Stock engines appear above the AX Engine bars.](docs/figures/jetson-thor-tendem-throughput.svg)
-
-| Engine | Drafter | Thor-01 · 1 client | Thor-01 · 4 clients | Thor-02 · 1 client | Thor-02 · 4 clients |
-|---|---|---:|---:|---:|---:|
-| Stock SGLang | BF16 | 38.12 | 94.63 | 38.68 | 95.47 |
-| TensorRT Edge-LLM | BF16 | 38.36 | 111.47 | 38.25 | 112.25 |
-| TensorRT Edge-LLM | NVFP4 | 41.15 | 120.84 | 40.22 | 114.56 |
-| Stock vLLM | BF16 | 36.65 | 96.66 | 36.30 | 98.71 |
-| AX Engine | BF16 | 52.06 | 140.20 | 52.45 | 139.65 |
-| AX Engine | NVFP4 | 61.50 | 148.30 | 62.06 | 149.43 |
-
-With the BF16 drafter, AX led the fastest stock engine on each host by
-35.6–35.7% at one client and 24.4–25.8% at four. With the NVFP4 drafter,
-AX led TensorRT Edge-LLM by 49.5–54.3% at one client and 22.7–30.4% at four.
-
-[Per-host timings, compatibility and launch command](results/jetson_thor_tendem/REPORT.md)
+With the BF16 Tendem drafter, AX led the fastest stock engine using the
+same drafter by about 36% at one client and 24–26% at four.
+[Tendem results and test settings](docs/performance.md#jetson-thor-qwen38-27b)
 
 #### Qwen3.8-27B NVFP4
 
@@ -954,10 +864,9 @@ with Triton attention.
 Since 0.7.0 the same server, with five or more slots, gives
 batches of five or more requests 16-node trees
 (`AX_BTREE_NODES_BY_BATCH=2:32,5:16`). Against the launch with 32 nodes at
-every batch size, two and three servers each on two hosts and 72 prompts per
-workload: +8.3% and +8.0% mean request time at eight clients and +5.0% and
-+4.8% at six. One, two and four clients ran the same rounds and wrote the
-same outputs. From five requests the greedy outputs differ.
+every batch size, the measured request-time speedup was 8.0–8.3% at eight
+clients and 4.8–5.0% at six. One, two and four clients ran the same rounds
+and wrote the same outputs. From five requests the greedy outputs differ.
 `AX_BTREE_NODES_BY_BATCH=0` keeps 32 nodes. The table above was measured
 before this default.
 
