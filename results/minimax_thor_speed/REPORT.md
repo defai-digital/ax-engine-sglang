@@ -145,6 +145,22 @@ not evidence of broad quality parity. The
 recommends temperature 1.0, top-p 0.95 and top-k 40 for a separate
 sampled quality run. This does not change the timed greedy workload.
 
+The matched sampled run used those settings, seed 42, four clients,
+and a 2,048-token cap per answer. Stock completed 3/6 answers and
+one-step AX EAGLE3 completed 4/6. Reviewers received only the prompts
+and visible final answers with balanced anonymous A/B labels. All
+three reviewers judged three pairs substantively tied, credited AX
+with answering the index question that stock truncated, and found
+that neither engine completed the cache or Traditional Chinese
+prompt. They found no major factual errors in the completed answers.
+The AX labels by brief order were B, B, A, A, A, B. This is a
+small, single-seed quality screen and does not establish general
+quality superiority.
+[Blind brief](../../docs/reviews/2026-12-10-minimax-sampled-blind-qa-brief.md),
+[Grok](../../docs/reviews/2026-12-10-minimax-sampled-blind-qa-grok.md),
+[Muse](../../docs/reviews/2026-12-10-minimax-sampled-blind-qa-muse.md),
+and [AGY](../../docs/reviews/2026-12-10-minimax-sampled-blind-qa-agy.md).
+
 ## PP2 EAGLE3 candidate
 
 The SGLang 1.0.0 PP validation admits native EAGLE but not EAGLE3 in the
