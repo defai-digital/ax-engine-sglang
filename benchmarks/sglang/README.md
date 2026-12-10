@@ -24,6 +24,16 @@ model revisions, prompt asset, kernel options, AX launch override and
 pass order.
 [Results and reproduction](../../results/b200_sglang_v1_speed/REPORT.md)
 
+## Qwen4 native MTP3 reference run
+
+`bench_qwen4_mtp3.py` compares native MTP3 on stock SGLang, AX Engine and
+stock vLLM using the same pinned Qwen4 NVFP4 checkpoint and token-ID
+prompts. Give it the two runtimes' Python interpreters. The driver launches
+one local server per lane, excludes startup and warm-up, and records token
+IDs, streamed latency and speculative metrics. `summarize_qwen4_mtp3.py`
+validates the completed passes before generating a chart receipt.
+[B200 settings and results](../../results/qwen4_b200_mtp3/REPORT.md)
+
 ## Stock and plugin baselines
 
 The original baseline sweep used SGLang 0.5.23. These commands show that

@@ -401,6 +401,30 @@ The measurement lanes `axtree<spec>` (venv SGLang) and `axotree<spec>` (0.5.22 o
 The `axtree` lanes use `AXSITE` and the venv. Lattice lanes use DFlash2 scores
 and can run without an n-gram table.
 
+### Qwen4-35B-A3B native MTP3
+
+`AX_QWEN4_MTP3=1` is an opt-in profile for the Qwen4-capable SGLang build
+`0.5.24.dev1+gcd1dc28` (`cd1dc2840977f9a39c731442f09fcee9cabd2225`).
+Use the native MTP head inside the target checkpoint. The profile
+validates three draft steps, top-k one, and four verification positions
+including the bonus slot, then leaves serving to SGLang's native worker.
+It does not install AX optimization patches and makes no speed or
+exact-output claim. The regular SGLang 1.0.0 installation pin is unchanged.
+
+In an environment with the Qwen4 build already installed, install the AX
+checkout without resolving its regular SGLang dependency. From the
+repository root, preflight the launch with `doctor`, then use `serve`
+with the same flags.
+
+```bash
+python -m pip install --no-deps ./ax-engine-sglang
+AX_QWEN4_MTP3=1 ax-engine-sglang doctor /models/Qwen4-35B-A3B-NVFP4 \
+  --speculative-algorithm NEXTN --speculative-num-steps 3 \
+  --speculative-eagle-topk 1 --speculative-num-draft-tokens 4
+```
+
+[B200 results and reproduction](../results/qwen4_b200_mtp3/REPORT.md)
+
 ## Benchmark results
 
 The landing page lists benchmarks by GPU: B200, H200, RTX PRO 6000,
@@ -738,9 +762,10 @@ mamba state cache`. Eight slots became three on a 97 GB GPU at
 Startup parses and validates the tree/chain configuration before installing
 upstream hooks. QSA/RNG fixes can load without constructing a DFlash worker;
 tree hooks load when their flags or the custom algorithm request them.
-The supported SGLang version is 1.0.0. Earlier 0.5.x measurements are
-historical and do not qualify 1.0.0. `AX_ALLOW_UNTESTED_SGLANG=1` permits an
-explicit porting experiment; exact source-anchor checks still apply.
+Regular routes support SGLang 1.0.0. The [Qwen4 native MTP3 profile](#qwen4-35b-a3b-native-mtp3)
+opts into a specific Qwen4 build. Earlier 0.5.x measurements do not
+qualify 1.0.0. `AX_ALLOW_UNTESTED_SGLANG=1` permits an explicit porting
+experiment for regular routes, subject to exact source-anchor checks.
 
 Round policy is pure Python in `policy.py`. `runtime.py` keeps round decisions,
 planning lengths and fused GDN buffers on each worker. Startup patches use

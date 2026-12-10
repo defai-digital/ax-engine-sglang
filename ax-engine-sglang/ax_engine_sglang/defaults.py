@@ -797,6 +797,21 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     when no flag names one, and advises on the measured target and runtime requirements."""
     result = Plan()
     verified = verified_requested(environ)
+    algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
+    if environ.get("AX_QWEN4_MTP3") == "1":
+        if not is_qwen4(target or {}) or algorithm not in ("NEXTN", "EAGLE"):
+            raise LaunchConfigError("AX_QWEN4_MTP3=1 requires Qwen4-35B-A3B with native NEXTN/MTP")
+        draft_path = getattr(args, "speculative_draft_model_path", None)
+        if draft_path and draft_path != getattr(args, "model_path", None):
+            raise LaunchConfigError("AX_QWEN4_MTP3=1 uses the target's MTP head, not an external drafter")
+        if verified:
+            raise LaunchConfigError("AX_QWEN4_MTP3=1 is not an exact-output qualified route")
+        for key, expected in (("speculative_num_steps", 3), ("speculative_eagle_topk", 1),
+                              ("speculative_num_draft_tokens", 4)):
+            if getattr(args, key, None) != expected:
+                raise LaunchConfigError(f"AX_QWEN4_MTP3=1 requires --{key.replace('_', '-')} {expected}")
+        result.notes.append("Qwen4 native MTP3: use SGLang's MTP worker without AX DFlash2 patches")
+        return result
     if (environ.get("AX_AUTO_DEFAULTS", "1") != "0"
             and getattr(args, "enable_deterministic_inference", False)
             and getattr(args, "device", None) in (None, "cuda") and capability == (12, 0)
@@ -824,7 +839,6 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
                                 "(AX_AUTO_DEFAULTS=0 skips the qualification check)")
     if environ.get("AX_QUALITY_PROFILE") == "fast":
         result.notes.append("fast profile: this launch makes no exact-output claim")
-    algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
     if pairing is not None and (not isinstance(pairing, Mapping) or pairing.get("schema") != PAIRING_SCHEMA):
         schema = pairing.get("schema") if isinstance(pairing, Mapping) else type(pairing).__name__
         result.notes.append(f"ignoring the drafter's tendem.json: unknown schema "
@@ -1149,6 +1163,7 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
         return Plan()
     if (environ.get("AX_AUTO_DEFAULTS", "1") == "0" and environ.get("AX_GDN_CHAIN_REPLAY") != "1"
             and environ.get("AX_NVFP4_HUMMING") != "1"
+            and environ.get("AX_QWEN4_MTP3") != "1"
             and not verified_requested(environ)):   # plan() refuses verified without the defaults
         server_args._ax_defaults_resolved = True   # private marker, like SGLang's own _resolved_overrides
         return Plan()

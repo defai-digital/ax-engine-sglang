@@ -105,7 +105,7 @@ SGLang supports them. The add-on adds these routes.
 |---|---|---|
 | Qwen3.5-9B | BF16 | DFlash v1 tree on an eligible request |
 | Qwen3.8-27B dense | BF16 and NVFP4 | DFlash2 tree for one eligible request, with batched trees or chains for grouped requests. Eligible SM110 and SM120 tree launches with GDN replay enable batched trees by default. On SM100, SM110 and SM120, supported tree launches use accepted-prefix replay for chain rounds |
-| Qwen4-35B-A3B | NVFP4 | Native DFlash2 with the RadixArk BF16 drafter. AX derives BF16 draft KV and defaults to a four-token block on eligible single-GPU SM120 launches with four or eight slots when width is unset. [Launch instructions](ax-engine-sglang/README.md#qwen4-35b-a3b-with-dflash2) |
+| Qwen4-35B-A3B | NVFP4 | Native DFlash2 with the RadixArk BF16 drafter. AX derives BF16 draft KV and defaults to a four-token block on eligible single-GPU SM120 launches with four or eight slots when width is unset. The opt-in native MTP3 profile uses the checkpoint's own head. [DFlash2 launch](ax-engine-sglang/README.md#qwen4-35b-a3b-with-dflash2) · [MTP3 profile](ax-engine-sglang/README.md#qwen4-35b-a3b-native-mtp3) |
 | Qwen3.8-Flash-Next (Qwen4-Exp) | BF16 and NVFP4 | SGLang MTP plus a QSA pending-ring fix. This target does not expose the auxiliary states DFlash2 reads, so the tree is unavailable. BF16 needs two GPUs |
 
 A route is faster when the tokens accepted per target pass save more time
@@ -178,7 +178,8 @@ by compute capability:
 | Triton attention for the Qwen3.8-27B NVFP4 tree server as a launch default | SM110 | FlashInfer attention; `--attention-backend triton` opts in |
 | 16-node batched trees from five grouped requests for the Qwen3.8-27B NVFP4 tree server as a launch default (`AX_BTREE_NODES_BY_BATCH=2:32,5:16`, since 0.7.0) | SM110 | 32 nodes at every batch size; `AX_BTREE_NODES_BY_BATCH` opts in where `AX_BTREE` is on |
 
-This checkout targets SGLang 1.0.0. Use `ax-engine-sglang doctor` with your
+The regular AX routes target SGLang 1.0.0. The opt-in Qwen4 MTP3 profile
+uses a pinned Qwen4 build instead. Use `ax-engine-sglang doctor` with your
 launch arguments to see which settings apply to your model and GPU.
 [Platform records](docs/README.md#platforms)
 
@@ -248,10 +249,31 @@ settings on each GPU. The tested vLLM build does not support the external
 DFlash2 drafter for this Qwen4 model.
 [Latency, token checks and compatibility details](results/qwen4_b200_h200_v083/REPORT.md)
 
-##### MTP3 on B200 and H200
+##### Native MTP3 on B200
 
-Median end-to-end output tok/s at **1 / 4 clients**. Only vLLM MTP3 was
-measured, so there is no matched MTP3 comparison yet.
+All three routes used the same Qwen4-35B-A3B NVFP4 checkpoint and its
+native three-step MTP head. AX runs SGLang's native worker in this opt-in
+profile. DFlash2 is reported separately above.
+
+| Native MTP3 route | C1 tok/s | C4 tok/s | C1 p95 TTFT (ms) | C4 p95 TTFT (ms) |
+|---|---:|---:|---:|---:|
+| Stock SGLang MTP3 | 454.76 | 1,110.43 | 61.9 | 109.1 |
+| AX native MTP3 profile (dev) | 461.22 | 1,118.33 | 55.3 | 105.2 |
+| Stock vLLM MTP3 | 567.53 | 1,248.06 | 39.0 | 92.6 |
+
+![Native MTP3 throughput for Qwen4-35B-A3B NVFP4 at one and four clients on B200.](docs/figures/b200-qwen4-mtp3-throughput.svg)
+
+![Native MTP3 p95 time to first token at one and four clients on B200.](docs/figures/b200-qwen4-mtp3-ttft.svg)
+
+vLLM led in both throughput and p95 first-token latency at C1 and C4.
+No result is available for a matched H200 MTP3 run.
+[Settings, per-pass data and reproduction](results/qwen4_b200_mtp3/REPORT.md)
+
+##### Historical MTP3 reference on B200 and H200
+
+Earlier MTP3 reference at **1 / 4 clients**, in median end-to-end output
+tok/s. This study only measured vLLM MTP3. The newer matched B200
+comparison is above.
 
 | Runtime and decoding route | B200 | H200 |
 |---|---:|---:|

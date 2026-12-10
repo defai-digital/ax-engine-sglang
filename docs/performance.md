@@ -828,6 +828,28 @@ stress with cancellations completed with 0 errors.
 
 ## Qwen4-35B-A3B NVFP4 across engines
 
+### B200 · matched native MTP3
+
+Stock SGLang, the AX native MTP3 profile and stock vLLM used the same
+checkpoint and native MTP head, 24 fixed prompts and 128 greedy output
+tokens per request. Rates are medians of the two streamed passes per
+client count. TTFT is measured at the first output-token event.
+
+| Native MTP3 route | C1 tok/s | C4 tok/s | C1 p95 TTFT (ms) | C4 p95 TTFT (ms) |
+|---|---:|---:|---:|---:|
+| Stock SGLang MTP3 | 454.76 | 1,110.43 | 61.9 | 109.1 |
+| AX native MTP3 profile (dev) | 461.22 | 1,118.33 | 55.3 | 105.2 |
+| Stock vLLM MTP3 | 567.53 | 1,248.06 | 39.0 | 92.6 |
+
+![B200 Qwen4-35B-A3B NVFP4 throughput with native MTP3.](figures/b200-qwen4-mtp3-throughput.svg)
+
+![B200 Qwen4-35B-A3B NVFP4 p95 first-token latency with native MTP3.](figures/b200-qwen4-mtp3-ttft.svg)
+
+vLLM had the highest throughput and lowest p95 TTFT at both client counts.
+AX uses SGLang's native MTP worker, so the small AX versus stock difference
+is not evidence of a new acceleration. No matched H200 result is available.
+[Runtime revisions and reproduction](../results/qwen4_b200_mtp3/REPORT.md)
+
 ### B200 and H200 · v0.8.3
 
 #### DFlash2
@@ -847,10 +869,10 @@ overlapped, and AX's C4 p95 time to first token was 159.9 ms compared with
 or a general speed advantage for AX.
 [Tables, token checks, and pinned runtimes](../results/qwen4_b200_h200_v083/REPORT.md)
 
-#### MTP3
+#### Historical MTP3 reference
 
-Only vLLM MTP3 was measured in this study. Stock SGLang and AX Engine have
-no matching MTP3 result. [Separate MTP3 results](../results/qwen4_b200_h200_v083/REPORT.md#mtp3-results)
+Only vLLM MTP3 was measured in the v0.8.3 study. Stock SGLang and AX Engine
+have no MTP3 result for those runs. [Historical MTP3 results](../results/qwen4_b200_h200_v083/REPORT.md#mtp3-results)
 
 ### Earlier RTX 5090 and RTX PRO 6000 comparison
 

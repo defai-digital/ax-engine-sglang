@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from typing import Callable, Mapping
 
 from . import __version__
-from .compat import TESTED_SGLANG
+from .compat import QWEN4_MTP3_SGLANG, TESTED_SGLANG
 from .config import server_args_error, startup_config, unresolved_table_error
 from .tendem import PAIRING_SCHEMA
 from .defaults import (TREE_ALGORITHM, LaunchConfigError, Plan, _plan_gdn_chain_replay, cuda_device_name, device_capability,
@@ -62,6 +62,7 @@ SERVER_FLAGS = (
     ("--speculative-algorithm", "speculative_algorithm", str, None),
     ("--speculative-draft-model-path", "speculative_draft_model_path", str, None),
     ("--speculative-draft-model-revision", "speculative_draft_model_revision", str, None),
+    ("--speculative-num-steps", "speculative_num_steps", int, None),
     ("--speculative-num-draft-tokens", "speculative_num_draft_tokens", int, None),
     ("--speculative-dflash-block-size", "speculative_dflash_block_size", int, None),
     ("--speculative-draft-kv-cache-dtype", "speculative_draft_kv_cache_dtype", str, None),
@@ -210,7 +211,11 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
     if algorithm == "DFLASH" and is_qwen4(target or {}):
         warnings.append("Qwen4 DFlash2 needs the Qwen4 day-0 runtime or a later SGLang build with Qwen4 DFlash capture")
     hooks = sglang is None or sglang.split("+")[0] != "0.5.22"
-    if sglang is None:
+    if environ.get("AX_QWEN4_MTP3") == "1":
+        if sglang != QWEN4_MTP3_SGLANG:
+            errors.append(f"AX_QWEN4_MTP3=1 requires SGLang {QWEN4_MTP3_SGLANG}; "
+                          f"found {sglang or 'no installed SGLang'}")
+    elif sglang is None:
         warnings.append("SGLang is not installed in this environment; assuming 1.0.0")
     elif sglang.split("+")[0] not in TESTED_SGLANG:
         message = f"SGLang {sglang} is untested (tested: {', '.join(TESTED_SGLANG)})"

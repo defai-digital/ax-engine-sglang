@@ -5,6 +5,8 @@ SGLang share the upstream source revision, draft model, and resolved
 server settings on each GPU. MTP3 results and the TensorRT-LLM startup
 check are reported separately. These runs are distinct from the
 [SM120 deterministic reference](../qwen4_sm120_deterministic/REPORT.md).
+For a later comparison where all three engines used native MTP3, see
+the [matched B200 MTP3 benchmark](../qwen4_b200_mtp3/REPORT.md).
 
 ## DFlash2 results
 

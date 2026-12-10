@@ -9,6 +9,7 @@ import textwrap
 
 
 TESTED_SGLANG = ("1.0.0",)
+QWEN4_MTP3_SGLANG = "0.5.24.dev1+gcd1dc28"
 _missing = object()
 _active: ContextVar[object] = ContextVar("ax_engine_sglang_patches", default=None)
 
@@ -93,6 +94,10 @@ def mark_installed(module, flag="_installed"):
 
 def check_sglang(config):
     version = getattr(importlib.import_module("sglang"), "__version__", "?")
+    if config.qwen4_mtp3:
+        if version != QWEN4_MTP3_SGLANG:
+            raise RuntimeError(f"AX_QWEN4_MTP3=1 requires SGLang {QWEN4_MTP3_SGLANG}; found {version}")
+        return version
     if version.split("+")[0] not in TESTED_SGLANG and not config.allow_untested_sglang:
         raise RuntimeError(
             f"ax-engine-sglang: untested SGLang {version}; tested: {', '.join(TESTED_SGLANG)}. "

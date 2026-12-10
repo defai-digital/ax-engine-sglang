@@ -53,6 +53,7 @@ class PluginConfig:
     qsa_stable_topk: bool = False
     qsa_short_context: bool = False
     qwen4_stable_hc: bool = False
+    qwen4_mtp3: bool = False
     eagle_joint_sampling: bool = False
     dflash_joint_sampling: bool = False
     allow_untested_sglang: bool = False
@@ -199,6 +200,7 @@ class PluginConfig:
             dflash_joint_sampling=flag("AX_DFLASH_JOINT_SAMPLING"),
             allow_untested_sglang=flag("AX_ALLOW_UNTESTED_SGLANG"),
             qwen4_stable_hc=flag("AX_QWEN4_STABLE_HC"),
+            qwen4_mtp3=flag("AX_QWEN4_MTP3"),
             gdn_unpacked_decode=flag("AX_GDN_UNPACKED_DECODE"),
             gdn_recurrent_verify=flag("AX_GDN_RECURRENT_VERIFY"),
             gdn_chain_replay=flag("AX_GDN_CHAIN_REPLAY"),

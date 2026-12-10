@@ -65,7 +65,12 @@ def register():
     check_sglang(config)
     with installation():
         from . import defaults   # ax-engine-sglang: model/GPU-derived launch defaults (AX_AUTO_DEFAULTS=0 disables)
-        defaults.install()
+        hooks_installed = defaults.install()
+        if config.qwen4_mtp3:
+            if not hooks_installed:
+                raise RuntimeError("AX_QWEN4_MTP3=1 requires SGLang launch resolution hooks")
+            _registered = True
+            return
         _install_fixes(config)
         # A provisional launcher config still lacks the resolved defaults; TreeSpec.handle_server_args
         # installs the tree after resolution. Scheduler processes inherit the resolved environment.

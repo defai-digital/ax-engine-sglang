@@ -77,8 +77,9 @@ formats. [Shared contracts](../contracts/) · [AX Engine](https://github.com/def
 
 The supported deployment scope is Linux with NVIDIA CUDA on amd64
 (`x86_64`) or arm64 (`aarch64`). SGLang 1.0.0 is the supported runtime for
-this checkout. The benchmark reports apply to their recorded runtime and
-do not qualify the same configurations on SGLang 1.0.0.
+the regular AX routes. The [opt-in Qwen4 MTP3 profile](../ax-engine-sglang/README.md#qwen4-35b-a3b-native-mtp3)
+uses a pinned Qwen4 build. The benchmark reports apply only to their
+recorded runtimes and configurations.
 
 Support follows the CUDA compute capability. The measured board is the
 run recorded here. H100 is the same Hopper SM90 target as H200 and takes
@@ -115,6 +116,7 @@ record applies to its checkpoint, GPU and serving configuration.
 |---|---|---|---|
 | Qwen3.5-9B (Gated DeltaNet) | BF16 | DFlash v1 tree on eligible single requests. The tree launcher takes a matching drafter and n-gram table | [Jetson Thor 9B benchmark](reports/2026-11-19-jetson-thor.md#2-qwen35-9b-bf16-dflash-drafter-z-labqwen35-9b-dflash) |
 | Qwen3.8-27B dense (Gated DeltaNet) | BF16 and NVFP4 | DFlash2 tree for eligible single requests, with chains or batched trees for grouped requests. Eligible tree launches on SM100, SM110 and SM120 use accepted-prefix GDN replay by default for chain rounds. Use `doctor` to check the settings for your launch. | [Dense 27B performance](performance.md) |
+| Qwen4-35B-A3B | NVFP4 | Opt-in native MTP3 on a pinned Qwen4 build. AX delegates to SGLang's MTP worker without its DFlash2 patches. | [B200 MTP3 results](../results/qwen4_b200_mtp3/REPORT.md) |
 | Qwen3.8-Flash-Next (Qwen4-Exp) | BF16 and NVFP4 | SGLang MTP with the QSA pending-ring fix. DFlash2 stays unavailable: this target does not expose the auxiliary hidden states the drafter reads. BF16 needs two GPUs | [NVFP4 serving retest](../results/blackwell_nvfp4_serving_retest/REPORT.md) · [BF16 on two B200s](performance.md#qwen38-flash-next-bf16-mtp) · [Single Thor NVFP4](reports/2026-11-21-flash-next-single-thor.md) |
 
 ### NVFP4 deployment

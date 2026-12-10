@@ -21,6 +21,7 @@ THOR_SGLANG_V1 = OUT.parent / "reports" / "data" / "2026-12-10-sglang-v1-thor"
 THOR_QWEN4_ENGINES = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-engines"
 QWEN4_DETERMINISTIC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-sm120-deterministic"
 QWEN4_DATACENTER = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-b200-h200-v083"
+QWEN4_B200_MTP3 = OUT.parent / "reports" / "data" / "2026-12-10-qwen4-b200-mtp3" / "throughput.json"
 
 SGLANG_LIGHT = "#eea36c"   # stock SGLang AR
 SGLANG = "#e36a12"         # stock SGLang speculative route
@@ -664,6 +665,35 @@ def qwen4_datacenter_dflash2(receipts):
     )
 
 
+def qwen4_b200_mtp3(receipt):
+    data = json.loads(receipt.read_text())
+    route_styles = (("sglang", "SGLang", SGLANG), ("ax", "AX native MTP3 (dev)", AX), ("vllm", "vLLM", VLLM))
+    if data["gpu"] != "B200" or data["concurrency_pass_order"] != [1, 4, 4, 1]:
+        raise ValueError("expected a B200 MTP3 receipt with C1/C4 passes")
+    series, throughput, ttft = [], [], []
+    for route, label, color in route_styles:
+        version = data["runtimes"][route]["version"].split("+")[0]
+        series.append((label if route == "ax" else versioned(label, version), color))
+        clients = data["routes"][route]["by_clients"]
+        throughput.append([clients[str(c)]["median_output_tok_s"] for c in (1, 4)])
+        ttft.append([clients[str(c)]["pooled_ttft_ms_p95"] for c in (1, 4)])
+    for name, measure, values, xlabel in (
+        ("throughput", "Throughput", throughput, "End-to-end output tokens per second · higher is better"),
+        ("ttft", "First-token latency", ttft, "p95 time to first token (ms) · lower is better"),
+    ):
+        bar_chart(
+            OUT / f"b200-qwen4-mtp3-{name}.svg",
+            title=f"B200 · Qwen4-35B-A3B NVFP4 · native MTP3 · {measure}",
+            subtitle="Same checkpoint and 24 prompts · 128 greedy output tokens · two passes per client count",
+            series=series, panels=[{"title": "Single NVIDIA B200", "categories": ["1 client", "4 clients"],
+                                    "values": values}], legend_columns=3,
+            xlabel=xlabel,
+            note="All three use the checkpoint's MTP head. The AX profile delegates to SGLang's native worker.",
+            description=f"{measure} for Qwen4 native MTP3 on one B200 at one and four concurrent clients, "
+                        "with SGLang, vLLM and AX Engine.",
+        )
+
+
 def qwen4_sm120_defaults():
     path = OUT / "sm120-qwen4-dflash2-defaults.svg"
     title = "Qwen4-35B-A3B NVFP4 · DFlash2 on two SM120 GPUs"
@@ -766,6 +796,7 @@ def main():
     qwen4_datacenter_dflash2({
         gpu: QWEN4_DATACENTER / f"{gpu.lower()}.json" for gpu in ("B200", "H200")
     })
+    qwen4_b200_mtp3(QWEN4_B200_MTP3)
     qwen4_sm120_deterministic({
         gpu: [QWEN4_DETERMINISTIC / f"{slug}-rollouts-128{suffix}.json" for suffix in ("", "-graphs")]
         for gpu, slug in (("RTX 5090", "rtx5090"), ("RTX PRO 6000", "pro6000"))

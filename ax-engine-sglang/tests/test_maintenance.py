@@ -204,6 +204,18 @@ class PatchTests(unittest.TestCase):
                 check_sglang(PluginConfig())
             self.assertEqual(check_sglang(PluginConfig(allow_untested_sglang=True)), "0.5.99")
 
+    def test_qwen4_mtp3_accepts_only_the_pinned_snapshot(self):
+        from ax_engine_sglang.compat import QWEN4_MTP3_SGLANG
+
+        config = PluginConfig.from_env({"AX_QWEN4_MTP3": "1"})
+        with patch.dict(sys.modules, {"sglang": SimpleNamespace(__version__=QWEN4_MTP3_SGLANG)}):
+            with self.assertRaisesRegex(RuntimeError, "untested SGLang"):
+                check_sglang(PluginConfig())
+            self.assertEqual(check_sglang(config), QWEN4_MTP3_SGLANG)
+        with patch.dict(sys.modules, {"sglang": SimpleNamespace(__version__="1.0.0")}):
+            with self.assertRaisesRegex(RuntimeError, "AX_QWEN4_MTP3=1 requires"):
+                check_sglang(config)
+
 
 class StartupTests(unittest.TestCase):
     def setUp(self):
@@ -253,6 +265,21 @@ class StartupTests(unittest.TestCase):
         tree.assert_not_called()
         self.assertIn("FC1_DFLASH_TREE", registry)
         self.assertFalse(plugin._tree_installed)
+
+    def test_qwen4_native_mtp3_does_not_install_unrelated_patches(self):
+        from ax_engine_sglang import defaults
+        from ax_engine_sglang.compat import QWEN4_MTP3_SGLANG
+
+        os.environ["AX_QWEN4_MTP3"] = "1"
+        plugin, registry = self.load_plugin()
+        with patch.dict(sys.modules, {"sglang": SimpleNamespace(__version__=QWEN4_MTP3_SGLANG)}), \
+                patch.object(defaults, "install", return_value=True) as hooks, \
+                patch.object(plugin, "_install_fixes") as fixes:
+            plugin.register()
+        hooks.assert_called_once_with()
+        fixes.assert_not_called()
+        self.assertTrue(plugin._registered)
+        self.assertEqual(registry, {})
 
     def test_fa3_tree_warmup_reuses_the_runner_mask(self):
         plugin, _ = self.load_plugin()

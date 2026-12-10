@@ -46,6 +46,26 @@ def env_of(result):
     return {name: value for name, (value, _) in result.env.items()}
 
 
+class Qwen4MTP3Tests(unittest.TestCase):
+    env = {"AX_QWEN4_MTP3": "1"}
+
+    def test_qwen4_mtp3_leaves_native_settings_intact(self):
+        launch = args("NEXTN", speculative_num_steps=3, speculative_eagle_topk=1,
+                      speculative_num_draft_tokens=4)
+        result = plan(launch, self.env, QWEN4_35B, None, capability=(10, 0))
+        self.assertEqual(result.args, {})
+        self.assertEqual(result.env, {})
+        self.assertIn("SGLang's MTP worker", result.notes[0])
+
+    def test_qwen4_mtp3_refuses_mismatched_route(self):
+        with self.assertRaisesRegex(LaunchConfigError, "native NEXTN/MTP"):
+            plan(args("DFLASH"), self.env, QWEN4_35B, DFLASH2)
+        with self.assertRaisesRegex(LaunchConfigError, "speculative-num-steps 3"):
+            plan(args("NEXTN", speculative_num_steps=2), self.env, QWEN4_35B, None)
+        with self.assertRaisesRegex(LaunchConfigError, "not an external drafter"):
+            plan(args("NEXTN", speculative_draft_model_path="external"), self.env, QWEN4_35B, None)
+
+
 class TreeDefaultsTests(unittest.TestCase):
     def test_27b_dflash2_gets_measured_tree_and_target_shape(self):
         result = plan(args(), {}, QWEN38_27B, DFLASH2)
