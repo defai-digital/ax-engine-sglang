@@ -195,11 +195,20 @@ not a general engine win.
 [Grok](../../docs/reviews/2026-12-10-minimax-pp-narrow-qa-grok.md),
 [Muse](../../docs/reviews/2026-12-10-minimax-pp-narrow-qa-muse.md)
 and [AGY](../../docs/reviews/2026-12-10-minimax-pp-narrow-qa-agy.md)
-all recommended testing the break-even point at C2 before changing
-the pipeline hot path. Their hypothesis is that the wider target
-forward, tail draft work and PP idle time may all matter. The benchmark
-gross throughput cannot distinguish them. The one-step candidate
-measured 24.14 tok/s at C2 over two 64-token passes. This is an
-unpaired screen until the matching stock run finishes. An initial
-isolated profile request was rejected because the lab server had not
-enabled its administrative endpoint. It generated no trace.
+all recommended checking C2 before changing the pipeline hot path.
+Wider target forwards, tail draft work and PP idle time may all
+contribute. The end-to-end throughput does not distinguish them.
+
+| C2, two passes per lane | Output tok/s | Median TTFT |
+|---|---:|---:|
+| Stock SGLang, matched graph, CUTLASS and PP flags | 27.14 | 525 ms |
+| AX PP2 EAGLE3, one draft step and 32K draft vocabulary | 24.14 | 494 ms |
+
+The one-step candidate is 11.1% slower by throughput at C2 despite
+lower first-token latency. The throughput benefit measured so far
+is confined to C1. Both lanes used two concurrent warm-up requests,
+then two passes of eight requests, with 64 output tokens per
+request. Both verified the QSFP socket path. The initial profiler
+attempt yielded no candidate trace because admin profiling was
+not enabled. A separate stock C4 trace captured both ranks after
+the timed workload with authenticated profiling enabled.
