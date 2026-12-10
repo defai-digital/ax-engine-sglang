@@ -66,6 +66,7 @@ optimized stock control must have access to both flags too.
 | AX PP2 EAGLE3, one draft step, 32K draft vocabulary | 18.92 | 27.92 | 445 ms | 714 ms |
 | AX PP2 EAGLE3, same one-step setup on a second boot | 18.82 | 27.97 | 443 ms | 649 ms |
 | AX PP2 EAGLE3, one-step 32K with one extra native PP slot | 18.69 | 32.77 | 443 ms | 676 ms |
+| AX PP2 EAGLE3, one-step 32K with relay-only tail and no extra slot | 19.15 | 27.69 | 439 ms | 659 ms |
 
 The stock control completed all timed passes on the same socket path. It
 is close to the AX-enabled native screen and rules out attributing that
@@ -284,3 +285,47 @@ The tail's size-two target step was 48.5 ms versus 47.0 ms before.
 The shorter host wait therefore did not make the target work
 cheaper, and the admitted batch shapes changed. Test that separately
 from any new tail relay code.
+
+### Relay-only prototype
+
+At one draft step, the tail's next proposal consists of the accepted
+root token, the draft head's top-1 proposal mapped into the target
+vocabulary, and fixed chain topology. Native EAGLE3 still builds a
+complete verifier input at the tail to transmit those three fields.
+The tail prototype assembles only the outgoing fields. It leaves
+target verify, acceptance and draft extend untouched. The next
+round still rebuilds the actual verifier input on each rank.
+
+[Muse](../../docs/reviews/2026-12-10-minimax-pp-tail-qa-muse.md)
+and [AGY](../../docs/reviews/2026-12-10-minimax-pp-tail-qa-agy.md)
+flagged the scope of the skipped native block, tensor type and shape
+guards, and the difference between proposal equality and full
+fast-path behavior. The revision anchors the complete skipped block
+and checks the last rank, one-step topology, live batch size, tensor
+types and device. Fast mode is limited to greedy decoding. In the
+pinned synchronous PP scheduler, worker-local batch edits are
+restored and the incoming relay state is carried into the next round.
+The scheduler's own CPU sequence-length copy still happens. This
+prototype only removes redundant work inside the tail proposal.
+
+In the live dual-Thor shadow run, both batch sizes 1 and 2 produced
+three tensors exactly equal to native, including dtype and device.
+The native path remained active and scored 8/8 correct and complete
+at each test load. Shadow includes extra comparisons and uses short
+requests for validation, so its timing is not a speed measurement.
+
+The separate fast build ran the normal timed workload with the
+relay-only branch active at both batch sizes. It scored 8/8 correct
+and complete at each load. C1 rose from 18.82 to 19.15 tok/s, but
+C4 was 27.69 versus 27.97 tok/s on the prior no-extra-slot boot.
+The diagnostic front-rank wait remained large at 96.6 ms versus
+99.5 ms. This removes real redundant tail work without fixing the
+pipeline's multi-client bottleneck. It is not a reason to ship the
+tail patch.
+
+The higher-priority test is microbatch packing with the extra
+native slot. Increase the worker's request limit from four to eight
+while still sending at most four concurrent requests. Keep the
+target, drafter, graph buckets, verify width and work per request
+unchanged. This tests whether admitting a fuller microbatch restores
+throughput without conflating it with the relay-only prototype.
