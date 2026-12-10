@@ -56,6 +56,23 @@ QUALITY_CASES = [
      ("5%", "20%", "80%", "25%"), "D"),
 ]
 
+OPEN_QUALITY_CASES = [
+    ("explanation", "Explain why an index can speed up a database lookup yet slow down inserts. "
+     "Give an example involving a specific column and keep it accessible to a beginner."),
+    ("trace", "A service tries an operation at time 0. A failed attempt takes 2 seconds. "
+     "It then waits 3 seconds after the first failure and 6 seconds after the second failure. "
+     "The third attempt succeeds in 1 second. Give the start and end times of all three attempts."),
+    ("grounding", "Use only this note: The Sunday backup finished at 03:42. Monday's restore drill "
+     "recovered the orders table but did not test attachments. The team will test attachments next Friday. "
+     "Write a three-sentence status update that does not assume what happened to the untested data."),
+    ("instructions", "Draft a short message moving a Wednesday 14:00 review to Thursday 10:30. "
+     "Keep the same meeting link, ask people to flag conflicts, and don't invent a reason for the change."),
+    ("tradeoff", "A small team wants to cache a profile page that can show a newly changed email address. "
+     "Compare a fixed expiration time with invalidation on write. Explain one failure mode for each."),
+    ("traditional-chinese", "請用繁體中文解釋為什麼兩個人同時修改同一筆庫存可能遺失其中一次修改。"
+     "請用一個有數字的小例子，並解釋其中一種預防方法。"),
+]
+
 
 def request(url, payload=None, timeout=120):
     headers = {"Content-Type": "application/json"} if payload is not None else {}
@@ -150,26 +167,33 @@ def read_json(url, payload=None):
         return json.load(response)
 
 
-def final_choice(content):
+def visible_answer(content):
     # Some servers split reasoning out of message.content, while others
-    # return the thought block inline. Only grade the visible answer.
-    visible = content.rpartition("</think>")[2].strip()
-    match = re.fullmatch(r"([A-D])(?:[.)])?", visible, flags=re.IGNORECASE)
+    # return the thought block inline. Never grade the thought block.
+    _, end, visible = content.rpartition("</think>")
+    return "" if not end and visible.lstrip().startswith("<think>") else visible.strip()
+
+
+def final_choice(content):
+    match = re.fullmatch(r"([A-D])(?:[.)])?", visible_answer(content), flags=re.IGNORECASE)
     return match[1].upper() if match else None
+
+
+def chat_answer(url, model, prompt, max_tokens):
+    response = read_json(url + "/v1/chat/completions", {
+        "model": model, "seed": 42, "temperature": 0, "top_p": 1,
+        "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}],
+    })
+    choice = response["choices"][0]
+    return (choice["message"].get("content") or "").strip(), choice.get("finish_reason")
 
 
 def quality_request(url, model, row):
     index, (question, options, correct) = row
     prompt = question + "\n" + "\n".join(f"{letter}. {answer}" for letter, answer in zip("ABCD", options))
-    payload = {
-        "model": model, "seed": 42, "temperature": 0, "top_p": 1, "max_tokens": 256,
-        "messages": [{"role": "user", "content": prompt + "\nReply with only the correct option letter."}],
-    }
-    response = read_json(url + "/v1/chat/completions", payload)
-    choice = response["choices"][0]
-    content = (choice["message"].get("content") or "").strip()
+    content, finish = chat_answer(url, model, prompt + "\nReply with only the correct option letter.", 256)
     answer = final_choice(content)
-    complete = choice.get("finish_reason") == "stop"
+    complete = finish == "stop"
     return {"index": index, "answer": answer, "expected": correct, "content": content,
             "complete": complete, "correct": complete and answer == correct}
 
@@ -182,6 +206,23 @@ def run_quality(args):
               "complete": sum(row["complete"] for row in rows), "total": len(rows), "rows": rows}
     write(args.out / "quality.json", result)
     print(f"C{args.clients}: {result['correct']}/{result['total']} correct, {result['complete']} complete")
+
+
+def run_open_quality(args):
+    args.out.mkdir(parents=True)
+
+    def collect(case):
+        case_id, prompt = case
+        content, finish = chat_answer(args.url, args.model, prompt, 768)
+        answer = visible_answer(content)
+        return {"id": case_id, "prompt": prompt, "answer": answer, "finish_reason": finish,
+                "complete": finish == "stop" and bool(answer)}
+
+    with ThreadPoolExecutor(max_workers=args.clients) as workers:
+        rows = list(workers.map(collect, OPEN_QUALITY_CASES))
+    complete = sum(row["complete"] for row in rows)
+    write(args.out / "open-quality.json", {"clients": args.clients, "complete": complete, "rows": rows})
+    print(f"C{args.clients}: {complete}/{len(rows)} open answers complete")
 
 
 def run_video(args):
@@ -236,7 +277,7 @@ def main():
     encode = sub.add_parser("encode")
     encode.add_argument("model_dir")
     encode.add_argument("out", type=Path)
-    for name in ("text", "video", "quality"):
+    for name in ("text", "video", "quality", "quality-open"):
         subp = sub.add_parser(name)
         subp.add_argument("--model", required=True)
         subp.add_argument("--url", required=True)
@@ -269,6 +310,8 @@ def main():
                 ))
     elif args.mode == "video":
         run_video(args)
+    elif args.mode == "quality-open":
+        run_open_quality(args)
     else:
         run_quality(args)
 
