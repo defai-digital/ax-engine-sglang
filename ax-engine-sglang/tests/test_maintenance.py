@@ -369,6 +369,70 @@ class StartupTests(unittest.TestCase):
         batch.forward_mode.is_target_verify = lambda: False
         self.assertEqual(backend.init_forward_metadata(batch), 32)
 
+    def test_fa3_extend_cache_restores_helper_after_rollback(self):
+        plugin, _ = self.load_plugin()
+
+        class Backend:
+            fa_impl_ver = 3
+
+            def forward_extend(self, layer, forward_batch, kwargs):
+                swa_spec_metadata = kwargs["swa"]
+                cache_seqlens = kwargs["cache_seqlens"]
+                if kwargs:
+                    cu_seqlens_k = swa_spec_metadata.cu_seqlens_k
+                    if kwargs:
+                        o_expand, softmax_lse_expand, *rest_expand = flash_attn_with_kvcache(
+                            kwargs
+                        )
+                return kwargs
+
+        backend = Backend()
+        backend.forward_metadata_spec_decode_expand = SimpleNamespace(
+            cache_seqlens_int32=SimpleNamespace(shape=(2,)))
+        lengths = SimpleNamespace(shape=(3,))
+        k_calls, v_calls = [], []
+
+        def expand(calls, name):
+            def record(shape):
+                calls.append(shape)
+                return name, shape
+            return record
+
+        layer = SimpleNamespace(
+            tp_k_head_num=4,
+            k_scale=SimpleNamespace(expand=expand(k_calls, "key")),
+            v_scale=SimpleNamespace(expand=expand(v_calls, "value")))
+        batch = SimpleNamespace(spec_algorithm=plugin.TreeSpec())
+
+        def inputs():
+            return {
+                "k_descale": ("key", (4,)),
+                "v_descale": ("value", (4,)),
+                "swa": SimpleNamespace(cu_seqlens_k=lengths),
+                "cache_seqlens": lengths,
+            }
+
+        flash = lambda kwargs: ("output", "lse")
+        with patch.dict(vars(sys.modules[__name__]), {"flash_attn_with_kvcache": flash}):
+            with self.assertRaisesRegex(RuntimeError, "abort installation"):
+                with installation():
+                    cached = plugin._fa3_tree_extend(Backend)
+                    raise RuntimeError("abort installation")
+            self.assertNotIn("_ax_expand_tree_fa3_descales", cached.__globals__)
+
+            result = None
+            with self.assertRaisesRegex(RuntimeError, "retry complete"):
+                with installation():
+                    retried = plugin._fa3_tree_extend(Backend)
+                    self.assertIs(retried, cached)
+                    result = retried(backend, layer, batch, inputs())
+                    raise RuntimeError("retry complete")
+            self.assertNotIn("_ax_expand_tree_fa3_descales", cached.__globals__)
+        self.assertEqual(k_calls, [(3, 4), (2, 4)])
+        self.assertEqual(v_calls, [(3, 4), (2, 4)])
+        self.assertEqual(result["k_descale"], ("key", (2, 4)))
+        self.assertEqual(result["v_descale"], ("value", (2, 4)))
+
     def test_fa3_installer_rebuilds_warmup_and_rolls_back_the_registry(self):
         plugin, _ = self.load_plugin()
 

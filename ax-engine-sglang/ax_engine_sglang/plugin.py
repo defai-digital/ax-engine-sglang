@@ -198,7 +198,7 @@ def _use_live_fa3_verify_width(native):
 
 
 @cache
-def _fa3_tree_extend(backend_type):
+def _rebuild_fa3_tree_extend(backend_type):
     suffix = "            o_expand, softmax_lse_expand, *rest_expand = flash_attn_with_kvcache(\n"
     sliding_window = "        cu_seqlens_k = swa_spec_metadata.cu_seqlens_k\n"
     extend = rebuild_function(backend_type, "forward_extend", [
@@ -209,6 +209,11 @@ def _fa3_tree_extend(backend_type):
          sliding_window + "        _ax_expand_tree_fa3_descales(self, layer, forward_batch, kwargs, cache_seqlens)\n",
          1),
     ], feature="FA3 tree descales")
+    return extend
+
+
+def _fa3_tree_extend(backend_type):
+    extend = _rebuild_fa3_tree_extend(backend_type)
     patch_item(extend.__globals__, "_ax_expand_tree_fa3_descales", _expand_tree_fa3_descales)
     return extend
 
