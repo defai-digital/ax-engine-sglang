@@ -830,20 +830,27 @@ stress with cancellations completed with 0 errors.
 
 ### B200 and H200 · v0.8.3
 
+#### DFlash2
+
 The release retest uses 24 matched prompts, 128 greedy output tokens
-per request, and two passes each at C1 and C4. Each AX/stock SGLang
-pair has the same resolved server arguments. vLLM uses its own MTP3
-route, and TensorRT-LLM 1.4.0rc5 fails to load this checkpoint.
+per request, and two passes each at C1 and C4. Each AX/stock SGLang pair
+uses the same width-four DFlash2 drafter and resolved server arguments.
+vLLM has no result on either GPU because the tested Qwen4 build does
+not support the external DFlash2 drafter.
 
-![Qwen4-35B-A3B NVFP4 throughput on B200 and H200 for SGLang v0.5.24.dev1, TensorRT-LLM v1.4.0rc5, vLLM 0.1.dev26393 and AX Engine v0.8.3.](figures/b200-h200-qwen4-v083-cross-engine.svg)
+![Qwen4-35B-A3B NVFP4 DFlash2 throughput on B200 and H200 for stock SGLang and AX Engine, with no result for vLLM.](figures/b200-h200-qwen4-v083-cross-engine.svg)
 
-At C4, B200 output rates were 871.4 for AX, 882.6 for stock SGLang
-and 1,219.0 tok/s for vLLM. H200 rates were 862.9, 849.8 and
-741.2 tok/s, respectively. AX's H200 C4 p95 TTFT was 159.9 ms
-against stock SGLang's 119.9 ms, and their throughput pass ranges
-overlapped. The benchmark does not establish an exact-output or
-general speed advantage for AX.
+At C4, AX and stock SGLang reached 871.4 and 882.6 output tok/s on B200,
+and 862.9 and 849.8 on H200. On H200, their throughput pass ranges
+overlapped, and AX's C4 p95 time to first token was 159.9 ms compared with
+119.9 ms for stock. The benchmark does not establish exact-output parity
+or a general speed advantage for AX.
 [Tables, token checks, and pinned runtimes](../results/qwen4_b200_h200_v083/REPORT.md)
+
+#### MTP3
+
+Only vLLM MTP3 was measured in this study. Stock SGLang and AX Engine have
+no matching MTP3 result. [Separate MTP3 results](../results/qwen4_b200_h200_v083/REPORT.md#mtp3-results)
 
 ### Earlier RTX 5090 and RTX PRO 6000 comparison
 

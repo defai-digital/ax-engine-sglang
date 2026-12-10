@@ -631,33 +631,36 @@ def qwen4_sm120_deterministic_cost(receipts):
     )
 
 
-def qwen4_datacenter_engines(receipts):
-    series = [(versioned("SGLang", "0.5.24.dev1") + " · DFlash2", SGLANG),
-              (versioned("TensorRT-LLM", "1.4.0rc5"), EDGE),
-              ("vLLM 0.1.dev26393 · MTP3", VLLM),
-              (versioned("AX Engine", "0.8.3") + " · DFlash2", AX)]
+def qwen4_datacenter_dflash2(receipts):
+    routes = [("sglang", versioned("SGLang", "0.5.24.dev1") + " · DFlash2", SGLANG),
+              # The pinned build rejects external DFlash2 for Qwen4. No GPU result was captured.
+              (None, "vLLM 0.1.dev26393 · DFlash2", VLLM),
+              ("ax", versioned("AX Engine", "0.8.3") + " · DFlash2", AX)]
+    series = [(label, color) for _, label, color in routes]
     panels = []
     for gpu, receipt in receipts.items():
         data = json.loads(receipt.read_text())
         if data["gpu"] != gpu or data["concurrency_pass_order"] != [1, 4, 4, 1]:
             raise ValueError(f"mismatched engine receipt for {gpu}")
-        panel = {"title": gpu, "categories": ["1 client", "4 clients"], "values": [], "missing": "not measured"}
-        for name in ("sglang", "tensorrt", "vllm", "ax"):
-            lane = data["routes"][name]
-            if lane["status"] == "measured":
+        panel = {"title": gpu, "categories": ["1 client", "4 clients"], "values": [], "missing": "No result"}
+        for name, _, _ in routes:
+            lane = data["routes"][name] if name is not None else None
+            if lane is not None and lane["status"] == "measured":
+                if not lane["decoding"].startswith("DFlash2 width 4"):
+                    raise ValueError(f"expected width-four DFlash2 for {gpu}/{name}")
                 panel["values"].append([lane["by_clients"][str(c)]["median_output_tok_s"] for c in (1, 4)])
             else:
                 panel["values"].append([None, None])
         panels.append(panel)
     bar_chart(
         OUT / "b200-h200-qwen4-v083-cross-engine.svg",
-        title="B200 and H200 · Qwen4-35B-A3B NVFP4",
+        title="B200 and H200 · Qwen4-35B-A3B NVFP4 · DFlash2",
         subtitle="24 prompts · 128 greedy output tokens · median of two passes per client count",
-        series=series, panels=panels, legend_columns=2,
+        series=series, panels=panels, legend_columns=3,
         xlabel="End-to-end output tokens per second · same scale in both panels",
-        note="Engines may use different decoding routes. A missing bar is not a zero-throughput result.",
-        description="Measured serving throughput on B200 and H200. Compare routes within each card. "
-                    "See the report for exact configurations and unmeasured routes.",
+        note="No result for vLLM. The tested build does not support the external Qwen4 DFlash2 drafter.",
+        description="DFlash2 throughput on B200 and H200. Stock SGLang and AX Engine use the same "
+                    "width-four drafter. vLLM DFlash2 has no result on either GPU.",
     )
 
 
@@ -760,7 +763,7 @@ def main():
     qwen4_rtx_5090_prefill()
     qwen4_cross_engine()
     qwen4_sm120_defaults()
-    qwen4_datacenter_engines({
+    qwen4_datacenter_dflash2({
         gpu: QWEN4_DATACENTER / f"{gpu.lower()}.json" for gpu in ("B200", "H200")
     })
     qwen4_sm120_deterministic({

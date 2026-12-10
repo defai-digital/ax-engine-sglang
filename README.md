@@ -222,34 +222,42 @@ Host RAM was not measured.
 
 ## Measured throughput
 
-Serving results are ordered by GPU: B200, H200, RTX PRO 6000, GeForce RTX 5090, then Jetson Thor. Within each GPU the order is Qwen4-35B-A3B with DFlash2, then Qwen3.8-27B, then Qwen3.8-Flash-Next where it was measured.
+Serving results are ordered by GPU: B200, H200, RTX PRO 6000, GeForce RTX 5090, then Jetson Thor. Within each GPU the order is Qwen4-35B-A3B, then Qwen3.8-27B, then Qwen3.8-Flash-Next where it was measured.
 
 Compare numbers inside one study. SGLang 1.0.0 subsections are the current measurements. In the SGLang 0.5.23 subsections, cells are code / math / chat output tokens per second from 128 greedy output tokens. Those rates do not substitute for the SGLang 1.0.0 measurements. Flash Next rows are the matched serving retest. The 27B rows are the later same-pod reruns with the launch defaults used at the time: Humming on H200 with the tested package, FlashInfer GDN prefill and the verify kernels on SM100, GDN replay for the tree server's chain rounds on SM100 and SM120, and batched trees on SM120. Studies with 256, 512, or 1,024 tokens, a different slot count, or a pooled prompt mix do not substitute for these rates. The four-B200 table is one prompt text at concurrency 32 and 64, one server per GPU, and its tok/s do not substitute for the code / math / chat cells. BF16 and FP8 results, the earlier matched corpus, the TensorRT-LLM comparison, and the kernel ablations are in [Serving performance](docs/performance.md).
 
 ### B200
 
-#### Qwen4-35B-A3B with DFlash2
+#### Qwen4-35B-A3B
 
 ##### v0.8.3 on B200 and H200
 
-Each row reports median end-to-end output tok/s at **1 / 4 clients**
-on the same 24 prompts with 128 greedy output tokens per request.
+This DFlash2 comparison reports median end-to-end output tok/s at
+**1 / 4 clients** on 24 prompts with 128 greedy output tokens per request.
 
 | Runtime and decoding route | B200 | H200 |
 |---|---:|---:|
 | Stock SGLang · DFlash2 w4 | 357.0 / 882.6 | 350.6 / 849.8 |
-| Stock TensorRT-LLM 1.4.0rc5 | Model load failed | Model load failed |
-| Stock vLLM · MTP3 | 550.1 / 1,219.0 | 334.8 / 741.2 |
+| Stock vLLM · DFlash2 | No result | No result |
 | AX Engine 0.8.3 · DFlash2 w4 | 360.0 / 871.4 | 365.9 / 862.9 |
 
-![B200 and H200 throughput on Qwen4-35B-A3B NVFP4. SGLang v0.5.24.dev1, TensorRT-LLM v1.4.0rc5, vLLM 0.1.dev26393, then AX Engine v0.8.3.](docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
+![Qwen4-35B-A3B NVFP4 DFlash2 throughput on B200 and H200. Stock SGLang and AX use the same width-four draft. vLLM shows no result on either GPU.](docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
 
-vLLM led at both client counts on B200. AX had the highest measured
-throughput on H200, but its C4 results overlapped stock SGLang and
-its first-token p95 was higher. Both TensorRT-LLM launches rejected
-the checkpoint. These are configuration-specific measurements, not
-an exact-output claim.
+Stock SGLang and AX used the same DFlash2 drafter and resolved server
+settings on each GPU. The tested vLLM build does not support the external
+DFlash2 drafter for this Qwen4 model.
 [Latency, token checks and compatibility details](results/qwen4_b200_h200_v083/REPORT.md)
+
+##### MTP3 on B200 and H200
+
+Median end-to-end output tok/s at **1 / 4 clients**. Only vLLM MTP3 was
+measured, so there is no matched MTP3 comparison yet.
+
+| Runtime and decoding route | B200 | H200 |
+|---|---:|---:|
+| Stock SGLang · MTP3 | No result | No result |
+| Stock vLLM · MTP3 | 550.1 / 1,219.0 | 334.8 / 741.2 |
+| AX Engine · MTP3 | No result | No result |
 
 #### Qwen3.8-27B
 
@@ -414,22 +422,26 @@ cell is not the same kind of average.
 
 ### H200
 
-#### Qwen4-35B-A3B with DFlash2
+#### Qwen4-35B-A3B
 
 ##### v0.8.3
 
-Each cell is median end-to-end output tok/s at **1 / 4 clients** on the same 24 prompts and 128 greedy output tokens. The B200 column is in [v0.8.3 on B200 and H200](#v083-on-b200-and-h200).
+This DFlash2 comparison reports median end-to-end output tok/s at **1 / 4
+clients** on the same 24 prompts and 128 greedy output tokens. See the
+[B200 and H200 DFlash2 table](#v083-on-b200-and-h200) and the separate
+[MTP3 table](#mtp3-on-b200-and-h200).
 
 | Runtime and decoding route | H200 |
 |---|---:|
 | Stock SGLang · DFlash2 w4 | 350.6 / 849.8 |
-| Stock TensorRT-LLM 1.4.0rc5 | Model load failed |
-| Stock vLLM · MTP3 | 334.8 / 741.2 |
+| Stock vLLM · DFlash2 | No result |
 | AX Engine 0.8.3 · DFlash2 w4 | 365.9 / 862.9 |
 
-![B200 and H200 throughput on Qwen4-35B-A3B NVFP4. SGLang v0.5.24.dev1, TensorRT-LLM v1.4.0rc5, vLLM 0.1.dev26393, then AX Engine v0.8.3.](docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
+![Qwen4-35B-A3B NVFP4 DFlash2 throughput on B200 and H200. vLLM shows no result on either GPU.](docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
 
-AX had the highest measured throughput on H200, but its C4 results overlapped stock SGLang and its first-token p95 was higher. TensorRT-LLM rejected the checkpoint.
+At C4, AX's throughput passes overlapped stock SGLang, and AX's
+first-token p95 was higher. The tested vLLM build does not support the
+external DFlash2 drafter for this Qwen4 model.
 [Latency, token checks and compatibility details](results/qwen4_b200_h200_v083/REPORT.md)
 
 #### Qwen3.8-27B

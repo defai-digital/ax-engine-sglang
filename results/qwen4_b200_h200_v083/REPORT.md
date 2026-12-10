@@ -1,27 +1,30 @@
 # Qwen4-35B-A3B NVFP4 on B200 and H200 · AX v0.8.3
 
-This is an end-to-end comparison at low concurrency on one NVIDIA GPU
-per server. Compare rows within each GPU. AX and stock SGLang use the
-same upstream source revision and drafter; vLLM and TensorRT-LLM may
-use distinct decoding or quantized kernel paths. This is separate
-from the [SM120 deterministic reference](../qwen4_sm120_deterministic/REPORT.md).
+The DFlash2 comparison uses one NVIDIA GPU per server. AX and stock
+SGLang share the upstream source revision, draft model, and resolved
+server settings on each GPU. MTP3 results and the TensorRT-LLM startup
+check are reported separately. These runs are distinct from the
+[SM120 deterministic reference](../qwen4_sm120_deterministic/REPORT.md).
 
-## Serving results
+## DFlash2 results
 
 Each cell gives **1 / 4 clients**. TTFT is time to first token.
 
 | GPU | Runtime and route | Output tok/s | p95 TTFT (ms) |
 |---|---|---:|---:|
 | B200 | Stock SGLang · DFlash2 w4 | 357.0 / 882.6 | 117.2 / 157.2 |
-| B200 | Stock TensorRT-LLM · AR | Not measured | Not measured |
-| B200 | Stock vLLM · MTP3 | 550.1 / 1,219.0 | 46.2 / 106.7 |
+| B200 | Stock vLLM · DFlash2 | No result | No result |
 | B200 | AX Engine 0.8.3 · DFlash2 w4 | 360.0 / 871.4 | 113.8 / 164.1 |
 | H200 | Stock SGLang · DFlash2 w4 | 350.6 / 849.8 | 111.9 / 119.9 |
-| H200 | Stock TensorRT-LLM · AR | Not measured | Not measured |
-| H200 | Stock vLLM · MTP3 | 334.8 / 741.2 | 93.4 / 229.1 |
+| H200 | Stock vLLM · DFlash2 | No result | No result |
 | H200 | AX Engine 0.8.3 · DFlash2 w4 | 365.9 / 862.9 | 113.7 / 159.9 |
 
-![Measured B200 and H200 Qwen4 throughput with shared axes. TensorRT-LLM failed to load the model on both.](../../docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
+![Measured B200 and H200 Qwen4 DFlash2 throughput with shared axes. vLLM DFlash2 has no result on either GPU.](../../docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
+
+The same vLLM image and checkpoint rejected the external DFlash2 drafter
+before serving in the RTX PRO 6000 compatibility test. DFlash2 was not
+timed with vLLM on B200 or H200.
+[Compatibility test](../qwen4_35b_dflash2_rtx_pro_6000/REPORT.md)
 
 ## Workload and comparison rules
 
@@ -78,13 +81,10 @@ were outside all timed windows.
 
 At C1, AX was 0.9% ahead of stock SGLang. At C4 it was 1.3% behind.
 The corresponding p95 TTFT was 113.8/164.1 ms on AX and 117.2/157.2 ms
-on stock. vLLM MTP3 led throughput at both client counts in this launch
-set. The two AX passes repeated 24/24 sequences at C1 and 17/24 at
+on stock. The two AX passes repeated 24/24 sequences at C1 and 17/24 at
 C4; stock repeated 24/24 and 16/24. Matched AX/stock passes agreed
 on 48/48 sequences at C1 and 38/48 at C4. These results do not
 establish a repeatable speed win or exact-output parity.
-TensorRT-LLM's worker failed before readiness
-with `KeyError: 'qwen4_moe'` during model loading.
 [B200 receipt](../../docs/reports/data/2026-12-06-qwen4-b200-h200-v083/b200.json)
 
 ## H200 detail
@@ -103,13 +103,27 @@ The first H200 startup began a local build of FlashInfer's top-k
 kernel before the matching SM90a AOT provider was installed. The
 measured stock run was restarted with that provider and retained
 the same server arguments. The cold attempt is not a performance result.
-TensorRT-LLM failed at model load on H200 with the same
-`KeyError: 'qwen4_moe'` as on B200.
 [H200 receipt](../../docs/reports/data/2026-12-06-qwen4-b200-h200-v083/h200.json)
 
-AX throughput in this launch exceeded the measured vLLM MTP3 lane
-by 9.3% at C1 and 16.4% at C4 on H200. vLLM had lower C1 p95 TTFT.
-The vLLM passes repeated 21/24 sequences at C1 and 5/24 at C4,
-compared with 24/24 and 3/24 on B200. Different decoding engines,
-launch orders and numerical repeatability make these serving rates
-unsuitable for a general speed ranking.
+## MTP3 results
+
+Each cell gives **1 / 4 clients**. Only stock vLLM was measured.
+
+| GPU | Runtime and route | Output tok/s | p95 TTFT (ms) |
+|---|---|---:|---:|
+| B200 | Stock SGLang · MTP3 | No result | No result |
+| B200 | Stock vLLM · MTP3 | 550.1 / 1,219.0 | 46.2 / 106.7 |
+| B200 | AX Engine · MTP3 | No result | No result |
+| H200 | Stock SGLang · MTP3 | No result | No result |
+| H200 | Stock vLLM · MTP3 | 334.8 / 741.2 | 93.4 / 229.1 |
+| H200 | AX Engine · MTP3 | No result | No result |
+
+The vLLM passes repeated 24/24 sequences at C1 and 3/24 at C4 on B200,
+and 21/24 and 5/24 on H200. A matched MTP3 comparison would need the same
+target revision, native MTP head and three draft tokens per round, with
+the same prompts, output budget and client counts on each GPU.
+
+## TensorRT-LLM startup check
+
+The autoregressive TensorRT-LLM 1.4.0rc5 route failed at model load on both
+B200 and H200 with `KeyError: 'qwen4_moe'`. It produced no throughput data.
