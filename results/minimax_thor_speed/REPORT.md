@@ -526,3 +526,35 @@ The controlled candidates reserve a ring slot for relay without admitting
 inference into it, or pack the verified-output tensors without changing
 the target or draft computation. Judge both on serving results, not on
 batch size or recv counts by themselves.
+
+### Reserving an asynchronous slot did not improve C4
+
+The [lab patch](../../benchmarks/sglang/sglang-1.0.0-minimax-compact-slots-lab.patch)
+kept the same three slots in the PP ring but disabled request admission
+into its third slot. Both stages still processed relays in all slots.
+It held fixed the AX launch, 34/28 split, graph buckets, one-step
+32K draft and the dedicated link's low-RX setting. The pinned-image
+source was mounted in the test containers only.
+
+| Same-link AX run | C1 output tok/s | C2 output tok/s | C4 output tok/s | C4 median TTFT |
+|---|---:|---:|---:|---:|
+| All three slots may admit requests | 18.79 | 25.68 | 34.75 | 661 ms |
+| One slot reserved for relays | 18.90 | 26.24 | 33.10 | 683 ms |
+
+The compact run's C4 acceptance stayed at 65.4%. It again completed
+8/8 objective answers at C1 and 8/8 at C4. All 16 C1 output
+digests matched the unmodified AX run, but some digests differed at
+C2 and C4. In its separate C4 trace both ranks ran all 24 target verifies
+at scheduler batch size two, and rank zero still made a median of 12
+receive calls per output span. Batches did become denser, but the timed
+C4 rate was 4.7% lower. The tail's traced 24 target steps occupied a
+2,072-ms wall-time window versus 1,470 ms in the older three-slot trace.
+That older trace used the original NIC settings, so the comparison only
+diagnoses where to look, not the effect size of changing slot admission.
+
+[Grok](../../docs/reviews/2026-12-10-minimax-pp-compact-slots-qa-grok.md),
+[Muse](../../docs/reviews/2026-12-10-minimax-pp-compact-slots-qa-muse.md)
+and [AGY](../../docs/reviews/2026-12-10-minimax-pp-compact-slots-qa-agy.md)
+flagged late arrivals, cancellation and keeping the two ranks in lockstep
+as additional qualification for an admission change. The measured C4
+result does not support promoting this policy, so it remains a lab patch.

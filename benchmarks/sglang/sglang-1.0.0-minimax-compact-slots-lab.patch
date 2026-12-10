@@ -1,0 +1,12 @@
+--- pinned-sglang/scheduler_pp_mixin.py
++++ compact-prototype/scheduler_pp_mixin.py
+@@ -191 +191,5 @@
+-                    if self.pause_state.may_launch():
++                    spare_slot = (self._pp_spec_relay and self.pp_loop_size == 3
++                                  and get_parallel().pp_size == 2 and mb_id == 2)
++                    if spare_slot and (self.running_batch.reqs or self.last_batch is not None):
++                        raise RuntimeError("AX compact PP experiment found work in the reserved relay slot")
++                    if self.pause_state.may_launch() and not spare_slot:
+@@ -681,0 +686,2 @@
++        if self._pp_spec_relay and self.pp_loop_size == 3 and get_parallel().pp_size == 2:
++            logger.info("AX MiniMax PP compact prototype reserves slot 2 for relay progress")
