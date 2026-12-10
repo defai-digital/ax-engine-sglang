@@ -491,6 +491,38 @@ recommended checking acceptance by load and treating batched collective
 timings as a screen. Muse also flagged shape-sensitive tactic enumeration.
 In this pinned NVFP4/SwiGLU path the native filter uses stage and device
 occupancy, but the probe result should not be generalized to another
-FlashInfer version or quantization mode. The next serving comparison
-keeps PP2, applies the same RX-only test setting to both engines, and
-records the candidate's actual acceptance counters.
+FlashInfer version or quantization mode.
+
+## PP2 with the same low-RX setting on both engines
+
+Both engines ran on the same dedicated link with RX 16 µs / 1 frame and
+unchanged TX. Both verified native CUDA graph use and the QSFP NCCL
+Socket path. Stock used the pinned graph-enabled 31/31 profile with
+native PP overlap. AX retained the pinned 32K one-step draft, one extra
+native PP slot and the 34/28 split. After warm-up, the client ran
+C1/C2/C4/C4/C2/C1. Each pass used eight fixed prompts with 64 output
+tokens. AX requested the serving engine's exact speculative counters.
+
+| Concurrent clients | Stock output tok/s | AX output tok/s | Stock / AX median TTFT | AX accepted / proposed drafts |
+|---|---:|---:|---:|---:|
+| 1 | 17.49 | 18.79 | 416 / 447 ms | 398 / 614 (64.8%) |
+| 2 | 28.39 | 25.68 | 479 / 497 ms | 397 / 619 (64.1%) |
+| 4 | 40.55 | 34.75 | 634 / 661 ms | 400 / 613 (65.3%) |
+
+Each engine answered 8/8 objective questions correctly and completely
+at C1 and at C4. AX kept its C1 throughput lead (+7.4%) and remained
+behind at C2 (−9.5%) and C4 (−14.3%). The AX C4 passes were 34.38 and
+35.12 tok/s. The stock passes were 43.42 and 38.03. The pass variation
+makes a small cross-boot networking gain hard to isolate. These results
+do show that the C4 loss did not coincide with lower draft acceptance.
+The candidate emitted 1.65–1.67 output tokens per verification call,
+including the first token produced by prefill.
+
+In the earlier C4 captures, the 27 rank-zero output-receive spans issued
+three `c10d::recv_` calls per span on stock and a median of 12 on AX
+(range 6–12). This counts calls rather than wire packets or isolated
+latency. Capacity and payload can be tested separately from acceptance.
+The controlled candidates reserve a ring slot for relay without admitting
+inference into it, or pack the verified-output tensors without changing
+the target or draft computation. Judge both on serving results, not on
+batch size or recv counts by themselves.
