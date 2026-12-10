@@ -558,3 +558,41 @@ and [AGY](../../docs/reviews/2026-12-10-minimax-pp-compact-slots-qa-agy.md)
 flagged late arrivals, cancellation and keeping the two ranks in lockstep
 as additional qualification for an admission change. The measured C4
 result does not support promoting this policy, so it remains a lab patch.
+
+### Packing the PP verify output removed receive calls
+
+The independent [packed relay lab patch](../../benchmarks/sglang/sglang-1.0.0-minimax-packed-output-lab.patch)
+kept all three admission slots and the same low-RX setting, graph sizes,
+split, checkpoint and one-step draft as the unmodified AX run. It omits
+three tail draft-extend buffers that are not read when applying a PP verify
+result. It packs the remaining integer verify fields into a single CUDA
+byte tensor on the native communication stream. The receiver builds
+views with the original shapes and dtypes before the native result
+handler runs. Prefill and target feature proxies stay unchanged.
+
+The [Grok](../../docs/reviews/2026-12-10-minimax-pp-output-pack-qa-grok.md),
+[Muse](../../docs/reviews/2026-12-10-minimax-pp-output-pack-qa-muse.md)
+and [AGY](../../docs/reviews/2026-12-10-minimax-pp-output-pack-qa-agy.md)
+reviews flagged stream ordering and source lifetimes. The tested patch
+waits for the existing ready event before packing and records the source
+tensors on the communication stream so the allocator cannot reuse them
+during the copy. A CPU codec test preserved bits, shapes and dtypes for
+mixed integers, empty fields and strided fields across two hops at batch
+sizes 1, 2 and 4. This check does not replace real GPU relay testing.
+
+| Same-link AX run | C1 output tok/s | C2 output tok/s | C4 output tok/s | C4 median TTFT |
+|---|---:|---:|---:|---:|
+| Native tensor-dict relay | 18.79 | 25.68 | 34.75 | 661 ms |
+| Packed verify output | 19.24 | 26.73 | 35.78 | 673 ms |
+
+The follow-up C4 trace had the same 16 size-one and eight size-two
+verify steps as the earlier three-slot capture. The median in 27
+output-receive scopes was three `c10d::recv_` calls on each rank,
+with a range of three to six, versus a median of 12 in the original AX
+capture. This confirms fewer receive calls, not a fourfold serving
+speedup. The C4 passes rose from 34.38 and 35.12 to 35.32 and 36.25
+tok/s (+3.0% pooled), leaving the route 11.8% behind same-link stock
+at C4. C1 improved 2.4% over the unmodified AX arm and 10.0% over stock.
+Both objective sets again scored 8/8 with complete answers. All C1
+digests matched and 10/16 C4 digests matched. This was one boot per
+variant and does not qualify the codec as a production default.

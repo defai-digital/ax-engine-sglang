@@ -1,0 +1,68 @@
+--- pinned-sglang/scheduler_pp_mixin.py
++++ packed-prototype/scheduler_pp_mixin.py
+@@ -128,0 +129,43 @@
++
++
++
++# Experimental MiniMax PP2 output codec. Sort by element size to keep the
++# byte views aligned without adding padding. Gloo already carries shapes.
++_AX_PP_META = "__ax_minimax_verify_fields__"
++_AX_PP_BYTES = "__ax_minimax_verify_bytes__"
++_AX_PP_FIELDS = (
++    "next_token_ids", "spec_accept_lens", "spec_new_seq_lens",
++    "spec_bonus_tokens", "spec_accept_index", "spec_next_chain",
++    "spec_next_parents", "spec_next_top_scores",
++)
++
++
++def _ax_pack_verify_output(data):
++    if "spec_accept_lens" not in data:
++        return data
++    parts = [(key, data[key]) for key in _AX_PP_FIELDS if key in data]
++    if len(parts) < 2 or not all(
++        isinstance(tensor, torch.Tensor) and tensor.is_cuda
++        and tensor.dtype in (torch.int32, torch.int64)
++        for _, tensor in parts
++    ):
++        return data
++    devices = {tensor.device for _, tensor in parts}
++    if len(devices) != 1:
++        return data
++    parts.sort(key=lambda kv: -kv[1].element_size())
++    meta = [(key, tuple(tensor.shape), tensor.dtype, tensor.numel() * tensor.element_size())
++            for key, tensor in parts]
++    # Native P2PWork holds the packed buffer, not the source tensors.
++    # Protect source storage until the comm-stream copies have completed.
++    stream = torch.cuda.current_stream(parts[0][1].device)
++    for _, tensor in parts:
++        tensor.record_stream(stream)
++    values = [tensor.contiguous().view(-1).view(torch.uint8) for _, tensor in parts]
++    packed = torch.cat(values)
++    replaced = dict(data)
++    for key, _ in parts:
++        del replaced[key]
++    replaced[_AX_PP_META] = meta
++    replaced[_AX_PP_BYTES] = packed
++    return replaced
+@@ -130,0 +174,11 @@
++def _ax_unpack_verify_output(data):
++    if _AX_PP_META not in data:
++        return
++    fields = data.pop(_AX_PP_META)
++    packed = data.pop(_AX_PP_BYTES)
++    offset = 0
++    for key, shape, dtype, size in fields:
++        data[key] = packed[offset:offset + size].view(dtype).view(shape)
++        offset += size
++
++
+@@ -681,0 +736,2 @@
++        if self._pp_spec_relay:
++            logger.info("AX MiniMax packed-verify prototype enabled")
+@@ -1034,0 +1091 @@
++            and not (self._pp_spec_relay and result.accept_lens is not None)
+@@ -1082,0 +1140,2 @@
++            if msg_type == "output" and self._pp_spec_relay:
++                tensor_dict = _ax_pack_verify_output(tensor_dict)
+@@ -1232,0 +1292 @@
++        _ax_unpack_verify_output(pp_outputs.tensors)
