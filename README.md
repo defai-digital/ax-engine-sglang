@@ -867,25 +867,10 @@ was 69 / 68 / 44 ms at one request against 41 / 40 / 31 ms.
 
 #### Qwen4-35B-A3B with DFlash2
 
-Historical stock-versus-AX comparison on two Jetson Thor hosts, using the SGLang 0.5.24 development runtime. Both hosts ran Qwen4-35B-A3B NVFP4 with DFlash2 width four, the same 24 prompts, and 128 greedy output tokens. Thor-01 served stock vLLM MTP3 and SGLang AR. Thor-02 served stock SGLang DFlash2 width four and TensorRT Edge-LLM DFlash2 width eight. Compare routes within one host.
-
-![Qwen4 Thor end-to-end throughput with stock engines and AX paths, separated by host.](docs/figures/jetson-thor-qwen4-cross-engine.svg)
-
-Rates are median end-to-end output tok/s across two passes per client count.
-
-| Host | Engine and decoding route | 1 client | 2 clients | 4 clients |
-|---|---|---:|---:|---:|
-| Thor-01 | Stock SGLang AR | 37.8 | 66.2 | 112.4 |
-| Thor-01 | Stock vLLM MTP3 | 52.8 | 85.8 | 139.3 |
-| Thor-01 | AX DFlash2 w4 · native HC | 57.6 | 92.7 | 131.1 |
-| Thor-01 | AX DFlash2 w4 · non-atomic HC | 59.9 | 96.0 | 145.3 |
-| Thor-02 | Stock SGLang DFlash2 w4 | 57.8 | 93.6 | 137.2 |
-| Thor-02 | TensorRT Edge-LLM DFlash2 w8 | 56.2 | 90.5 | 137.0 |
-| Thor-02 | AX DFlash2 w4 · native HC | 60.5 | 93.4 | 138.6 |
-| Thor-02 | AX DFlash2 w4 · non-atomic HC | 59.5 | 95.7 | 143.5 |
-
-At four clients the non-atomic AX configuration produced 145.3 tok/s on Thor-01 versus 139.3 for vLLM, and 143.5 on Thor-02 versus 137.2 for stock SGLang and 137.0 for Edge-LLM. Native AX reached 131.1 and 138.6. Edge-LLM width four was rejected before any timing.
-[Per-host settings and the HC follow-up](docs/performance.md#jetson-thor-qwen4-35b-a3b)
+The official SGLang 1.0.0 image could not load the historical
+Qwen4-35B-A3B checkpoint. Its earlier 0.5.24 development-runtime
+measurements are kept in the performance docs.
+[Historical Qwen4 per-host tables and charts](docs/performance.md#jetson-thor-qwen4-35b-a3b)
 
 #### Qwen3.8-27B
 
@@ -910,10 +895,10 @@ per request. The unit is output tok/s per host, not combined throughput.
 ![Two-host mean of stock SGLang 1.0.0 and ax-engine-sglang 1.0.0 Tendem DFlash2 throughput, at one and four concurrent clients.](docs/figures/jetson-thor-tendem-v1-throughput.svg)
 
 Stock could not load the NVFP4 drafter, so the AX NVFP4 lane has no
-matched stock comparison. The official 1.0.0 image also could not load
-the historical Qwen4 checkpoint. The Qwen4-35B-A3B DFlash2 table for
-these hosts is earlier in this Jetson Thor section.
-[Per-host receipts, settings, and QSFP tests](results/thor_v1_refresh/REPORT.md)
+matched stock comparison. In a separate stock PP2 test, the active
+QSFP lane transferred data faster than the management link, but the
+short 27B AR workload did not show a repeatable inference speedup.
+[Detailed results and QSFP tests](results/thor_v1_refresh/REPORT.md)
 
 ##### GDN replay and tree on one Thor
 
