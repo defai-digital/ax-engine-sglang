@@ -7,7 +7,10 @@ from types import MethodType
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 from sglang.srt.speculative.spec_registry import CustomSpecAlgo
 from .config import fa3_tree_error, get_config, server_args_error, startup_config
-from .compat import check_sglang, installation, patch_attribute, patch_item, rebuild_function
+from .compat import (
+    already_installed, check_sglang, installation, mark_installed, patch_attribute, patch_item,
+    rebuild_function,
+)
 from .runtime import current_runtime
 _registered = False
 _tree_installed = False
@@ -135,14 +138,14 @@ def _install_fixes(config):
 
 
 def _install_tree():
-    global _tree_installed
-    if _tree_installed:
+    module = __import__("sys").modules[__name__]
+    if already_installed(module, "_tree_installed"):
         return
     config = get_config()
     check_sglang(config)
     with installation():
         _install_tree_hooks(config)
-        patch_attribute(__import__('sys').modules[__name__], '_tree_installed', True)
+        mark_installed(module, "_tree_installed")
 
 
 def _verify_attention_backend(runner, spec):

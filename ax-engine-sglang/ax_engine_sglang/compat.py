@@ -74,6 +74,23 @@ def patch_item(target, name, value):
         patches.item(target, name, value)
 
 
+def already_installed(module, flag="_installed"):
+    """Whether this patch module finished install() and kept that flag."""
+    return bool(getattr(module, flag, False))
+
+
+def mark_installed(module, flag="_installed"):
+    """Record a finished install on the active patch set.
+
+    When ``installation()`` is active, rollback clears the flag with the other
+    patches, so a failed startup can retry. Without that scope,
+    ``patch_attribute`` writes the flag directly and leaves earlier patches in
+    place. Call this only after the install body has succeeded. A return that
+    means "not applicable" must happen before this call.
+    """
+    patch_attribute(module, flag, True)
+
+
 def check_sglang(config):
     version = getattr(importlib.import_module("sglang"), "__version__", "?")
     if version.split("+")[0] not in TESTED_SGLANG and not config.allow_untested_sglang:

@@ -1,7 +1,11 @@
 """Select per-node-count GDN tree metadata during graph capture and replay."""
-from ax_engine_sglang.compat import patch_attribute
+import sys
+
+from ax_engine_sglang.compat import already_installed, installation, mark_installed, patch_attribute
 from ax_engine_sglang.config import get_config
 from ax_engine_sglang.runtime import current_runtime
+
+_installed = False
 
 
 def select_metadata_buffers(backend, spec_info):
@@ -40,6 +44,8 @@ def select_metadata_buffers(backend, spec_info):
 
 
 def install():
+    if already_installed(sys.modules[__name__]):
+        return
     from sglang.srt.layers.attention.linear.gdn_backend import GDNAttnBackend
 
     original = GDNAttnBackend.init_forward_metadata_out_graph
@@ -49,4 +55,6 @@ def install():
             select_metadata_buffers(self, forward_batch.spec_info)
         return original(self, forward_batch, in_capture=in_capture)
 
-    patch_attribute(GDNAttnBackend, "init_forward_metadata_out_graph", metadata)
+    with installation():
+        patch_attribute(GDNAttnBackend, "init_forward_metadata_out_graph", metadata)
+        mark_installed(sys.modules[__name__])

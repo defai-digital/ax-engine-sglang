@@ -13,7 +13,9 @@ tree has candidates. A tree round verifies one request, and snapshots live only 
 that round commits, so the round uses the whole buffer as one long row (`one_row`).
 """
 
-from .compat import patch_attribute, patch_item
+import sys
+
+from .compat import already_installed, installation, mark_installed, patch_attribute, patch_item
 
 
 # Value columns per program in SGLang's recurrent GDN kernel under the parity profile.
@@ -21,6 +23,8 @@ from .compat import patch_attribute, patch_item
 # the programs. Tiles of 8, 16 and 32 gave the same bits in FP32 and BF16 state, so
 # AR outputs do not change; 4 changed bits.
 PARITY_VALUE_TILE = 8
+_installed = False
+_value_tile_installed = False
 
 
 def install_value_tile():
@@ -30,6 +34,8 @@ def install_value_tile():
     verification window keep one tile shape. Other GPUs, KDA and other head sizes
     keep SGLang's choice.
     """
+    if already_installed(sys.modules[__name__], "_value_tile_installed"):
+        return
     from sglang.kernels.ops.attention.linear import fused_sigmoid_gating_recurrent as kernels
 
     native = kernels._select_recurrent_launch_config
@@ -44,7 +50,9 @@ def install_value_tile():
             return PARITY_VALUE_TILE, 1
         return native(n, h, hv, k, v, is_kda, target_verify, cache_steps=cache_steps)
 
-    patch_item(vars(kernels), "_select_recurrent_launch_config", select)
+    with installation():
+        patch_item(vars(kernels), "_select_recurrent_launch_config", select)
+        mark_installed(sys.modules[__name__], "_value_tile_installed")
 
 
 def one_row(snapshots, layers=0):
@@ -123,6 +131,8 @@ def replay(decode, scatter, A_log, dt_bias, q, k, v, a, b, *,
 
 
 def install():
+    if already_installed(sys.modules[__name__]):
+        return
     from functools import partial
 
     from sglang.srt.layers.attention.linear.kernels.gdn_triton import TritonGDNKernel
@@ -132,19 +142,21 @@ def install():
     def target_verify(self, A_log, dt_bias, q, k, v, a, b, **kwargs):
         return verify(partial(native, self), A_log, dt_bias, q, k, v, a, b, **kwargs)
 
-    patch_attribute(TritonGDNKernel, "target_verify", target_verify)
+    with installation():
+        patch_attribute(TritonGDNKernel, "target_verify", target_verify)
 
-    # The commit after a one-request round reads the accepted snapshot through the same one-row view.
-    import dataclasses
+        # The commit after a one-request round reads the accepted snapshot through the same one-row view.
+        import dataclasses
 
-    from sglang.srt.layers.attention import hybrid_linear_attn_backend as backend
+        from sglang.srt.layers.attention import hybrid_linear_attn_backend as backend
 
-    scatter = backend.scatter_mamba_states_after_mtp_verify
+        scatter = backend.scatter_mamba_states_after_mtp_verify
 
-    def scatter_accepted(mamba_caches, state_indices, last_correct_step_indices, *args, **kwargs):
-        snapshots = mamba_caches.intermediate_ssm
-        if last_correct_step_indices.shape[0] == 1 and snapshots is not None and kwargs.get("src_indices_raw") is None:
-            mamba_caches = dataclasses.replace(mamba_caches, intermediate_ssm=one_row(snapshots, layers=1))
-        return scatter(mamba_caches, state_indices, last_correct_step_indices, *args, **kwargs)
+        def scatter_accepted(mamba_caches, state_indices, last_correct_step_indices, *args, **kwargs):
+            snapshots = mamba_caches.intermediate_ssm
+            if last_correct_step_indices.shape[0] == 1 and snapshots is not None and kwargs.get("src_indices_raw") is None:
+                mamba_caches = dataclasses.replace(mamba_caches, intermediate_ssm=one_row(snapshots, layers=1))
+            return scatter(mamba_caches, state_indices, last_correct_step_indices, *args, **kwargs)
 
-    patch_item(vars(backend), "scatter_mamba_states_after_mtp_verify", scatter_accepted)
+        patch_item(vars(backend), "scatter_mamba_states_after_mtp_verify", scatter_accepted)
+        mark_installed(sys.modules[__name__])

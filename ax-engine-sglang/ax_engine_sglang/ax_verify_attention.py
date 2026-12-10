@@ -1,7 +1,10 @@
 """Run FlashInfer target verification as one paged decode per proposed history."""
 from functools import wraps
+import sys
 
-from .compat import patch_attribute
+from .compat import already_installed, installation, mark_installed, patch_attribute
+
+_installed = False
 
 
 def branch_pages(indices, kv_bounds, width, mask):
@@ -31,6 +34,8 @@ def branch_pages(indices, kv_bounds, width, mask):
 
 
 def install():
+    if already_installed(sys.modules[__name__]):
+        return
     import torch
     from flashinfer import BatchDecodeWithPagedKVCacheWrapper
     from sglang.srt.layers.attention.flashinfer_backend import FlashInferAttnBackend, KVWriteLoc
@@ -132,7 +137,9 @@ def install():
         )
         return output.view(-1, layer.tp_q_head_num * layer.head_dim)
 
-    patch_attribute(cls, "__init__", init)
-    patch_attribute(cls, "init_forward_metadata", eager)
-    patch_attribute(cls, "init_forward_metadata_out_graph", graph_plan)
-    patch_attribute(cls, "forward_extend", extend)
+    with installation():
+        patch_attribute(cls, "__init__", init)
+        patch_attribute(cls, "init_forward_metadata", eager)
+        patch_attribute(cls, "init_forward_metadata_out_graph", graph_plan)
+        patch_attribute(cls, "forward_extend", extend)
+        mark_installed(sys.modules[__name__])

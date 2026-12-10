@@ -3,11 +3,17 @@
 import inspect
 import json
 from pathlib import Path
+import sys
 import textwrap
 
-from .compat import check_sglang, patch_attribute, rebuild_function
+from .compat import (
+    already_installed, check_sglang, installation, mark_installed, patch_attribute, rebuild_function,
+)
 from .config import get_config
 from .defaults import AX_DRAFT_VERIFY_WIDTHS
+
+_installed = False
+_installed_directory = None
 
 
 class ProposalModel:
@@ -109,6 +115,12 @@ def _forward(native):
 
 
 def install(directory):
+    module = sys.modules[__name__]
+    if already_installed(module):
+        recorded = getattr(module, "_installed_directory", None)
+        if recorded != directory:
+            raise RuntimeError(f"AX Draft is already installed from {recorded}; refusing {directory}")
+        return
     if check_sglang(get_config()).split("+")[0] != "0.5.23":
         raise RuntimeError("AX Draft requires SGLang 0.5.23")
     import torch
@@ -197,5 +209,8 @@ def install(directory):
             self._ax_hidden.index_copy_(0, batch.req_pool_indices, last.to(self._ax_hidden.dtype))
 
     AutoConfig.register("ax_draft", AxDraftConfig, exist_ok=True)
-    patch_attribute(spec_aux_hidden_state, "_resolve_dflash_aux_hidden_state", resolve_aux)
-    patch_attribute(native, "DFlashWorkerV2", AxDraftWorker)
+    with installation():
+        patch_attribute(spec_aux_hidden_state, "_resolve_dflash_aux_hidden_state", resolve_aux)
+        patch_attribute(native, "DFlashWorkerV2", AxDraftWorker)
+        patch_attribute(module, "_installed_directory", directory)
+        mark_installed(module)

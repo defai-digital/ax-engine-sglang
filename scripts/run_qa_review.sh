@@ -6,14 +6,14 @@
 #   TOPIC  short slug used in the output names, e.g. hotpath
 #   DATE   output date prefix, default: today (YYYY-MM-DD)
 #
-# Panel: codex, grok, claude, agy (override with QA_TOOLS="codex grok").
-# QA_TOOLS also accepts muse, MiniMax-M4, glm-5.4 and qwen4-max (the last three use ax-code).
+# Panel: codex, grok, claude, agy, MiniMax-M4 and glm-5.4 (override with QA_TOOLS="codex grok").
+# QA_TOOLS also accepts muse and qwen4-max; MiniMax-M4, glm-5.4 and qwen4-max use ax-code.
 # Each tool reviews the brief and its answer is written to
 # docs/reviews/DATE-TOPIC-TOOL.md. Existing files are kept unless FORCE=1.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-QA_TOOLS="${QA_TOOLS:-codex grok claude agy}"
+QA_TOOLS="${QA_TOOLS:-codex grok claude agy MiniMax-M4 glm-5.4}"
 
 if [[ $# -lt 2 ]]; then
   sed -n '2,12p' "${BASH_SOURCE[0]}"

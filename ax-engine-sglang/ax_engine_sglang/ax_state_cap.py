@@ -18,7 +18,7 @@ from __future__ import annotations
 from functools import partial
 import sys
 from ax_engine_sglang.config import get_config
-from ax_engine_sglang.compat import installation, patch_attribute, patch_item, rebuild_function
+from ax_engine_sglang.compat import already_installed, installation, mark_installed, patch_attribute, patch_item, rebuild_function
 
 _rebuild = partial(rebuild_function, feature="AX_SSM_POSITIONS")
 
@@ -86,7 +86,7 @@ def guard_verify(native):
 
 
 def install():
-    if _installed or not POS:
+    if already_installed(sys.modules[__name__]) or not POS:
         return
     from sglang.srt.mem_cache.kv_cache_configurator import KVCacheConfigurator
     from sglang.srt.mem_cache.memory_pool import MambaPool
@@ -115,7 +115,7 @@ def install():
             patch_attribute(KVCacheConfigurator, "_handle_max_mamba_cache", budget)
         patch_attribute(TritonGDNKernel, "target_verify", guard_verify(TritonGDNKernel.target_verify))
         patch_attribute(BaseRunner, "_dummy_run", mark_dummy_run(BaseRunner._dummy_run))
-        patch_attribute(sys.modules[__name__], "_installed", True)
+        mark_installed(sys.modules[__name__])
     print(f"[ax_state_cap] intermediate SSM cache capped at {POS} draft positions per slot", flush=True)
 
 

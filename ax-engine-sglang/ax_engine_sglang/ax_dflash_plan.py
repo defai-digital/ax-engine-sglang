@@ -4,7 +4,7 @@ import logging
 import sys
 
 from .ax_dflash_activity import activity
-from .compat import installation, patch_attribute, rebuild_function
+from .compat import already_installed, installation, mark_installed, patch_attribute, rebuild_function
 
 
 FEATURE = "AX_DFLASH_PLAN_REUSE"
@@ -37,7 +37,7 @@ def _graph_inputs(wrapper, spec, rows, total_prefix, device):
 
 
 def install():
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
 
     from sglang.srt.layers.attention import flashinfer_backend as fi
@@ -112,4 +112,4 @@ def install():
         patch_attribute(fi.FlashInferIndicesUpdaterPrefill, "call_begin_forward", updater)
         patch_attribute(DFlashVerifyInput, "generate_attn_arg_prefill", generate)
         patch_attribute(DFlashWorkerV2, "forward_batch_generation", worker)
-        patch_attribute(sys.modules[__name__], "_installed", True)
+        mark_installed(sys.modules[__name__])

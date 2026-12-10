@@ -18,7 +18,7 @@ from functools import wraps
 import json
 import sys
 
-from .compat import check_sglang, patch_attribute
+from .compat import already_installed, check_sglang, mark_installed, patch_attribute
 from .config import get_config
 
 FEATURE = "AX_NVFP4_HUMMING"
@@ -125,8 +125,7 @@ def _cached(factory):
 
 
 def install():
-    global _installed
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
     if check_sglang(get_config()).split("+")[0] != "0.5.23":
         raise RuntimeError(f"{FEATURE} requires SGLang 0.5.23")
@@ -145,5 +144,5 @@ def install():
     patch_attribute(ModelOptFp4LinearMethod, "process_weights_after_loading",
                     _process(ModelOptFp4LinearMethod.process_weights_after_loading, get_fp4_gemm_runner_backend, ops))
     patch_attribute(ModelOptFp4LinearMethod, "apply", _apply(ModelOptFp4LinearMethod.apply, ops))
-    patch_attribute(sys.modules[__name__], "_installed", True)
+    mark_installed(sys.modules[__name__])
     print("ax-engine-sglang: Humming runs the NVFP4 linears in place of Marlin (AX_NVFP4_HUMMING=1)", flush=True)

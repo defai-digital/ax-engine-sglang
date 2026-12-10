@@ -6,7 +6,7 @@ import logging
 import sys
 
 from .ax_dflash_activity import activity
-from .compat import installation, patch_attribute
+from .compat import already_installed, installation, mark_installed, patch_attribute
 
 
 MAX_BATCH_SIZE = 16
@@ -140,7 +140,7 @@ def _try_replay(worker, inputs, cache_loc, torch, pool_type, draft_tp_context):
 
 
 def install():
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
 
     import torch
@@ -152,4 +152,4 @@ def install():
     original = getattr(DFlashWorkerV2, name)
     with installation():
         patch_attribute(DFlashWorkerV2, name, _wrap_append(original, torch, MHATokenToKVPool, draft_tp_context))
-        patch_attribute(sys.modules[__name__], "_installed", True)
+        mark_installed(sys.modules[__name__])

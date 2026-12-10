@@ -4,7 +4,7 @@ from functools import wraps
 import sys
 
 from .ax_dflash_activity import activity
-from .compat import check_sglang, installation, patch_attribute, rebuild_function
+from .compat import already_installed, check_sglang, installation, mark_installed, patch_attribute, rebuild_function
 from .config import get_config
 from .runtime import current_runtime
 
@@ -107,8 +107,7 @@ def _tree_round_verify(original, nodes):
 def install_tree(worker, nodes):
     """Chain rounds of the tree worker (FC1_DFLASH_TREE) commit by the replay fold; tree rounds keep the
     fused tree verify. `worker` is the generated DFlashTreeWorkerV2."""
-    global _tree_installed
-    if _tree_installed:
+    if already_installed(sys.modules[__name__], "_tree_installed"):
         return
     from sglang.kernels.ops.attention.linear.gdn_replayssm_spec_fold import (
         commit_gdn_replayssm_fold_after_verify,
@@ -119,12 +118,12 @@ def install_tree(worker, nodes):
         patch_attribute(worker, COMMIT, _replay_commit(getattr(worker, COMMIT), commit_gdn_replayssm_fold_after_verify))
         patch_attribute(GDNAttnBackend, "_replayssm_fold_target_verify",
                         _tree_round_verify(GDNAttnBackend._replayssm_fold_target_verify, nodes))
-        patch_attribute(sys.modules[__name__], "_tree_installed", True)
+        mark_installed(sys.modules[__name__], "_tree_installed")
     print(f"ax-engine-sglang: tree worker chain rounds commit by GDN replay ({FEATURE}=1)", flush=True)
 
 
 def install():
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
     if check_sglang(get_config()).split("+")[0] != "0.5.23":
         raise RuntimeError(f"{FEATURE} requires SGLang 0.5.23")
@@ -158,4 +157,4 @@ def install():
         patch_attribute(MambaPool, "__init__", pool_init)
         patch_attribute(KVCacheConfigurator, "_build_hybrid_req_pool", build_pool)
         patch_attribute(DFlashWorkerV2, COMMIT, commit)
-        patch_attribute(sys.modules[__name__], "_installed", True)
+        mark_installed(sys.modules[__name__])

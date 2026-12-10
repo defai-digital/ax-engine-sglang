@@ -18,7 +18,7 @@ GDN ReplaySSM fold with an fp32 state (the CuTe DSL fold, bf16, assumes packed i
 
 import sys
 
-from .compat import patch_attribute, rebuild_function
+from .compat import already_installed, mark_installed, patch_attribute, rebuild_function
 
 FEATURE = "AX_GDN_VERIFY_VIEWS"
 _installed = False
@@ -58,8 +58,7 @@ def _verify_views(get_attn_backend, torch):
 
 
 def install():
-    global _installed
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
     import torch
     from sglang.srt.layers.attention.linear import gdn_backend
@@ -71,5 +70,5 @@ def install():
     patch_attribute(qwen3_5, "_ax_gdn_verify_views", _verify_views(get_attn_backend, torch))
     patch_attribute(qwen3_5.Qwen3_5GatedDeltaNet, "forward", forward)
     patch_attribute(gdn_backend.GDNAttnBackend, "forward_extend", forward_extend)
-    patch_attribute(sys.modules[__name__], "_installed", True)
+    mark_installed(sys.modules[__name__])
     print(f"ax-engine-sglang: fp32 GDN ReplaySSM verify reads projection views ({FEATURE}=1)", flush=True)

@@ -18,7 +18,7 @@ Used only for the fp32 state pool without state checkpoints and with a caller ou
 import sys
 from functools import wraps
 
-from .compat import patch_attribute
+from .compat import already_installed, mark_installed, patch_attribute
 
 FEATURE = "AX_GDN_PREFILL_POOL"
 _installed = False
@@ -58,8 +58,7 @@ def _wrap_extend(original, prepare, torch):
 
 
 def install():
-    global _installed
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
     import torch
     from sglang.kernels.ops.attention.fla.l2norm import gdn_prefill_qkv_prepare_fwd
@@ -71,5 +70,5 @@ def install():
     from .ax_gdn_qkv_prepare import make_prepare
 
     patch_attribute(cls, "extend", _wrap_extend(cls.extend, make_prepare(gdn_prefill_qkv_prepare_fwd), torch))
-    patch_attribute(sys.modules[__name__], "_installed", True)
+    mark_installed(sys.modules[__name__])
     print(f"ax-engine-sglang: FlashInfer GDN prefill in place on the fp32 state pool ({FEATURE}=1)", flush=True)

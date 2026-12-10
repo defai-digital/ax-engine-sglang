@@ -14,7 +14,7 @@ when it is handed that very tensor, and otherwise quantizes as before.
 from functools import wraps
 import sys
 
-from .compat import patch_attribute
+from .compat import already_installed, mark_installed, patch_attribute
 
 FEATURE = "AX_NORM_FP4"
 STASH = "_ax_norm_fp4"
@@ -163,8 +163,7 @@ def _layer_init(original, fp4_method, counter):
 
 
 def install():
-    global _installed
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
     from sglang.srt.layers.quantization.fp4_utils import get_fp4_gemm_runner_backend
     from sglang.srt.layers.quantization.modelopt_quant import ModelOptFp4LinearMethod
@@ -175,6 +174,6 @@ def install():
     for cls in (qwen3_5.Qwen3_5LinearDecoderLayer, qwen3_5.Qwen3_5AttentionDecoderLayer):
         patch_attribute(cls, "__init__", _layer_init(cls.__init__, ModelOptFp4LinearMethod, counter))
     patch_attribute(ModelOptFp4LinearMethod, "apply", _apply(ModelOptFp4LinearMethod.apply, is_marlin))
-    patch_attribute(sys.modules[__name__], "_installed", True)
+    mark_installed(sys.modules[__name__])
     print(f"ax-engine-sglang: post-attention norm fused with the NVFP4 gate_up quantization ({FEATURE}=1)",
           flush=True)

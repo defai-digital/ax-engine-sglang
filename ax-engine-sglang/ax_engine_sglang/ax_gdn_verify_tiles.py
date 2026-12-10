@@ -22,7 +22,7 @@ from contextvars import ContextVar
 from functools import wraps
 import sys
 
-from .compat import patch_attribute
+from .compat import already_installed, mark_installed, patch_attribute
 
 FEATURE = "AX_GDN_VERIFY_TILES"
 RING_BLOCK_V = 16
@@ -83,8 +83,7 @@ class ConvUpdateKernel:
 
 
 def install():
-    global _installed
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
     import torch
     from sglang.kernels.ops.attention.linear import fused_sigmoid_gating_recurrent as recurrent
@@ -97,6 +96,6 @@ def install():
     patch_attribute(recurrent, "fused_sigmoid_gating_delta_rule_update",
                     _wrap_ring(recurrent.fused_sigmoid_gating_delta_rule_update, torch))
     patch_attribute(conv, "_causal_conv1d_update_kernel", ConvUpdateKernel(conv._causal_conv1d_update_kernel))
-    patch_attribute(sys.modules[__name__], "_installed", True)
+    mark_installed(sys.modules[__name__])
     print(f"ax-engine-sglang: GDN verify on a {RING_BLOCK_V}-wide ring tile and a {CONV_TILE['BLOCK_N']}-channel "
           f"conv tile ({FEATURE}=1)", flush=True)

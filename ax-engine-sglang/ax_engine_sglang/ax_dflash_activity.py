@@ -3,8 +3,9 @@
 from collections import Counter, defaultdict
 from functools import wraps
 import os
+import sys
 
-from .compat import patch_attribute
+from .compat import already_installed, installation, mark_installed, patch_attribute
 
 
 class Activity:
@@ -104,17 +105,20 @@ class Activity:
 
 
 activity = Activity() if os.environ.get("AX_DFLASH_BENCH_ACTIVITY") == "1" else None
+_installed = False
 
 
 def install():
-    if activity is None:
+    if activity is None or already_installed(sys.modules[__name__]):
         return
     from sglang.srt.managers.scheduler_components.internal_state import SchedulerInternalStateController
     from sglang.srt.model_executor.runner.decode_cuda_graph_runner import DecodeCudaGraphRunner
     from sglang.srt.speculative.dflash_worker_v2 import DFlashWorkerV2
 
-    patch_attribute(DFlashWorkerV2, "forward_batch_generation",
-                    activity.wrap_round(DFlashWorkerV2.forward_batch_generation))
-    patch_attribute(SchedulerInternalStateController, "get_internal_state",
-                    activity.wrap_state(SchedulerInternalStateController.get_internal_state))
-    patch_attribute(DecodeCudaGraphRunner, "execute", activity.wrap_graph(DecodeCudaGraphRunner.execute))
+    with installation():
+        patch_attribute(DFlashWorkerV2, "forward_batch_generation",
+                        activity.wrap_round(DFlashWorkerV2.forward_batch_generation))
+        patch_attribute(SchedulerInternalStateController, "get_internal_state",
+                        activity.wrap_state(SchedulerInternalStateController.get_internal_state))
+        patch_attribute(DecodeCudaGraphRunner, "execute", activity.wrap_graph(DecodeCudaGraphRunner.execute))
+        mark_installed(sys.modules[__name__])

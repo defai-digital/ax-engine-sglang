@@ -13,7 +13,7 @@ import collections
 import sys
 import traceback
 
-from ax_engine_sglang.compat import installation, patch_attribute
+from ax_engine_sglang.compat import already_installed, installation, mark_installed, patch_attribute
 
 _LOG = collections.deque(maxlen=64)
 _installed = False
@@ -30,11 +30,11 @@ def _f(x):
 
 
 def install(worker_cls):
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
     with installation():
         _install(worker_cls)
-        patch_attribute(sys.modules[__name__], "_installed", True)
+        mark_installed(sys.modules[__name__])
 
 
 def _install(worker_cls):

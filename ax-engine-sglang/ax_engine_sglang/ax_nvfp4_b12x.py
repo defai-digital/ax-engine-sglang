@@ -3,7 +3,7 @@
 from functools import wraps
 import sys
 
-from .compat import check_sglang, patch_attribute
+from .compat import already_installed, check_sglang, mark_installed, patch_attribute
 from .config import get_config
 
 FEATURE = "AX_NVFP4_B12X_DOWN128"
@@ -28,8 +28,7 @@ def _route(original, direct, backend):
 
 
 def install():
-    global _installed
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
     if check_sglang(get_config()).split("+")[0] != "0.5.23":
         raise RuntimeError(f"{FEATURE} requires SGLang 0.5.23")
@@ -38,5 +37,5 @@ def install():
 
     patch_attribute(modelopt_quant, "fp4_gemm", _route(
         modelopt_quant.fp4_gemm, modelopt_quant.flashinfer_fp4_gemm, get_fp4_gemm_runner_backend))
-    patch_attribute(sys.modules[__name__], "_installed", True)
+    mark_installed(sys.modules[__name__])
     print("ax-engine-sglang: b12x enabled only for the 27B NVFP4 down projection at 128 rows", flush=True)

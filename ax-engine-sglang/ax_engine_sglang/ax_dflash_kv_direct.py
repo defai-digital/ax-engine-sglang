@@ -10,7 +10,7 @@ import triton
 import triton.language as tl
 
 from .ax_dflash_activity import activity
-from .compat import installation, patch_attribute, rebuild_function
+from .compat import already_installed, installation, mark_installed, patch_attribute, rebuild_function
 
 
 FEATURE = "AX_DFLASH_KV_DIRECT"
@@ -125,7 +125,7 @@ def _wrap_append(original, pool_type):
 
 
 def install():
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
     from sglang.kernels.ops.speculative.fused_kv_materialize import FusedKVMaterializeHelper
     from sglang.srt.mem_cache.memory_pool import MHATokenToKVPool
@@ -146,4 +146,4 @@ def install():
     with installation():
         patch_attribute(FusedKVMaterializeHelper, "materialize", materialize)
         patch_attribute(DFlashWorkerV2, name, _wrap_append(getattr(DFlashWorkerV2, name), MHATokenToKVPool))
-        patch_attribute(sys.modules[__name__], "_installed", True)
+        mark_installed(sys.modules[__name__])

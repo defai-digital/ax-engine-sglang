@@ -3,14 +3,16 @@
 from contextvars import ContextVar
 from functools import wraps
 import logging
+import sys
 import time
 from types import SimpleNamespace
 
 from .ax_dflash_activity import activity
-from .compat import patch_attribute
+from .compat import already_installed, installation, mark_installed, patch_attribute
 
 
 FEATURE = "AX_DFLASH_DRAFT_VOCAB"
+_installed = False
 PATH = "draft_vocab"
 GRAPH_VARIANT = "ax-dflash-draft-vocab"
 # Round the Qwen leading and special-token ranges outward to NVFP4 scale tiles.
@@ -118,6 +120,8 @@ def pack_nvfp4_head(head):
 
 
 def install():
+    if already_installed(sys.modules[__name__]):
+        return
     import torch
     from sglang.srt.layers.attention.flashinfer_backend import FlashInferAttnBackend
     from sglang.srt.layers.quantization.fp4_utils import get_fp4_gemm_runner_backend
@@ -250,10 +254,12 @@ def install():
             activity.paths.add(PATH)
         return result
 
-    patch_attribute(DFlashWorkerV2, "_maybe_build_draft_sampler", build)
-    patch_attribute(DFlashWorkerV2, "forward_batch_generation", forward)
-    patch_attribute(dflash.DFlash2DraftModel, "compute_candidates", candidates)
-    patch_attribute(FlashInferAttnBackend, "_create_prefill_wrappers", prefill_wrappers)
-    patch_attribute(DecodeCudaGraphRunner, "capture_one_shape", capture)
-    patch_attribute(DecodeCudaGraphRunner, "_make_graph_key", key)
-    patch_attribute(DecodeCudaGraphRunner, "execute", replay)
+    with installation():
+        patch_attribute(DFlashWorkerV2, "_maybe_build_draft_sampler", build)
+        patch_attribute(DFlashWorkerV2, "forward_batch_generation", forward)
+        patch_attribute(dflash.DFlash2DraftModel, "compute_candidates", candidates)
+        patch_attribute(FlashInferAttnBackend, "_create_prefill_wrappers", prefill_wrappers)
+        patch_attribute(DecodeCudaGraphRunner, "capture_one_shape", capture)
+        patch_attribute(DecodeCudaGraphRunner, "_make_graph_key", key)
+        patch_attribute(DecodeCudaGraphRunner, "execute", replay)
+        mark_installed(sys.modules[__name__])

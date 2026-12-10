@@ -28,7 +28,7 @@ launch alone measures no slower. At eight clients it lowered the mean request ti
 
 import sys
 
-from .compat import patch_attribute
+from .compat import already_installed, mark_installed, patch_attribute
 
 FEATURE = "AX_GDN_VERIFY_CONV"
 TILE = {"BLOCK_N": 128, "num_warps": 4}
@@ -176,8 +176,7 @@ class ChainVerifyConv:
 
 
 def install():
-    global _installed
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
     import torch
     from sglang.kernels.ops.mamba import causal_conv1d_triton as conv
@@ -189,5 +188,5 @@ def install():
     if missing:
         raise RuntimeError(f"{FEATURE}: SGLang's _causal_conv1d_update_kernel has no argument {missing}")
     patch_attribute(conv, "_causal_conv1d_update_kernel", ChainVerifyConv(kernel, kernel.arg_names, build_kernel()))
-    patch_attribute(sys.modules[__name__], "_installed", True)
+    mark_installed(sys.modules[__name__])
     print(f"ax-engine-sglang: DFlash chain verify conv stores each window column once ({FEATURE}=1)", flush=True)

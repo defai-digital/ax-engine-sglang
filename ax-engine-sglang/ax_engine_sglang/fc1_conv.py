@@ -1,9 +1,13 @@
-from ax_engine_sglang.compat import patch_attribute
 # SPDX-License-Identifier: Apache-2.0
 # See NOTICE for upstream attribution.
+import sys
+
 import torch, triton
 import triton.language as tl
 import fc1_fused as F
+from ax_engine_sglang.compat import already_installed, installation, mark_installed, patch_attribute
+
+_installed = False
 
 @triton.jit
 def conv(CS, X, W, B, CI, Slot, ISlot, IW, Y, C: tl.constexpr, CS0: tl.constexpr, CS1: tl.constexpr, CS2: tl.constexpr, X1: tl.constexpr, X2: tl.constexpr, I0: tl.constexpr, I1: tl.constexpr, I2: tl.constexpr, I3: tl.constexpr, BIAS: tl.constexpr, BC: tl.constexpr):
@@ -28,6 +32,8 @@ def conv(CS, X, W, B, CI, Slot, ISlot, IW, Y, C: tl.constexpr, CS0: tl.constexpr
     tl.store(Y + n * C + c, acc / (1 + tl.exp(-acc)), mask=m)
 
 def install():
+    if already_installed(sys.modules[__name__]):
+        return
     from sglang.srt.layers.attention.linear import gdn_backend as backend
     original = backend.causal_conv1d_update
 
@@ -55,4 +61,6 @@ def install():
         conv[F.NN, triton.cdiv(x.shape[1], 256)](conv_state, x, weight, bias if bias is not None else x, F.context().cidx, kw['conv_state_indices'], kw['intermediate_state_indices'], iw, out, x.shape[1], *conv_state.stride(), x.stride(1), x.stride(2), *iw.stride(), BIAS=bias is not None, BC=256, num_warps=4)
         F.context().current_mixed = out[0]
         return out.transpose(1, 2)
-    patch_attribute(backend, 'causal_conv1d_update', call)
+    with installation():
+        patch_attribute(backend, 'causal_conv1d_update', call)
+        mark_installed(sys.modules[__name__])

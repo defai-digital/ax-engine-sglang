@@ -2,11 +2,13 @@
 
 from functools import wraps
 import logging
+import sys
 
-from .compat import installation, patch_attribute, rebuild_function
+from .compat import already_installed, installation, mark_installed, patch_attribute, rebuild_function
 
 FEATURE = "AX_QWEN4_STABLE_HC"
 MARK = "_ax_qwen4_stable_hc"
+_installed = False
 logger = logging.getLogger(__name__)
 
 
@@ -52,6 +54,8 @@ def mark_target(model, model_type, hc_type):
 
 
 def install():
+    if already_installed(sys.modules[__name__]):
+        return
     try:
         import torch
         from sglang.srt.layers.hyperconnection import GatedResidual
@@ -101,3 +105,4 @@ def install():
         patch_attribute(GatedResidual, "mix", mix)
         patch_attribute(ModelRunner, "load_model", load)
         patch_attribute(ModelRunner, "update_model_fields", update)
+        mark_installed(sys.modules[__name__])

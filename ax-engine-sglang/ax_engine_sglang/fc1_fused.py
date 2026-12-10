@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # See NOTICE for upstream attribution.
 import os
+import sys
 from ax_engine_sglang.runtime import current_runtime
-from ax_engine_sglang.compat import patch_attribute
+from ax_engine_sglang.compat import already_installed, installation, mark_installed, patch_attribute
 from ax_engine_sglang.config import get_config
 
 NN = get_config().tree_nodes
+_installed = False
 BS = int(os.environ.get('FC1_DRAFT_BLOCK', '24'))
 GL = int(os.environ.get('AX_GDN_LAYERS', '24'))   # ax-engine-sglang: GDN layers of the target
 GH = int(os.environ.get('AX_GDN_HEADS', '32'))    # ax-engine-sglang: GDN value heads
@@ -118,6 +120,8 @@ def snapshots(S, K, V, G, A, Path, Ends, Slot, InterSlot, Out, NN: tl.constexpr,
     tl.store(Out + l * OS0 + dst * OS1 + tl.maximum(u, 0) * OS2 + h * OS3 + iv[None, :] * OS4 + ik[:, None] * OS5, new, mask=u >= 0)
 
 def install():
+    if already_installed(sys.modules[__name__]):
+        return
 
     from sglang.srt.layers.attention.linear.kernels.gdn_triton import TritonGDNKernel
     from sglang.srt.speculative import eagle_worker_common as common
@@ -309,21 +313,23 @@ def install():
         if not NATIVE_REFERENCE and kwargs['draft_token_num'] == nodes and (_tree_round() or _batched_round()):
             return True
         return routing(self, **kwargs)
-    patch_attribute(GDNAttnBackend, '_target_verify_supports_strided_qkv', direct_routing)
-    if AX_DBG:   # diagnostics: finite flags of every full-attention layer in tree verify
-        from sglang.srt.layers.radix_attention import RadixAttention
-        ax_fwd = RadixAttention.forward
-        def ax_dbg_fwd(self, q, k, v, forward_batch, *args, **kwargs):
-            o = ax_fwd(self, q, k, v, forward_batch, *args, **kwargs)
-            if (q.shape[0] == NN and forward_batch.forward_mode.is_target_verify() and k is not None and v is not None
-                    and context() is not None):
-                context().ax_att[self.layer_id, 0] = (~torch.isfinite(q)).any().float() + 2 * (~torch.isfinite(k)).any().float() + 4 * (~torch.isfinite(v)).any().float()
-                context().ax_att[self.layer_id, 1] = (~torch.isfinite(o)).any().float()
-            return o
-        patch_attribute(RadixAttention, 'forward', ax_dbg_fwd)
-    patch_attribute(TritonGDNKernel, 'target_verify', fused)
-    patch_attribute(common, 'commit_mamba_states_after_verify', fused_commit)
-    if get_config().btree_nodes_table:
-        from ax_engine_sglang.ax_btree_graph import install as install_btree_graph
-        install_btree_graph()
+    with installation():
+        patch_attribute(GDNAttnBackend, '_target_verify_supports_strided_qkv', direct_routing)
+        if AX_DBG:   # diagnostics: finite flags of every full-attention layer in tree verify
+            from sglang.srt.layers.radix_attention import RadixAttention
+            ax_fwd = RadixAttention.forward
+            def ax_dbg_fwd(self, q, k, v, forward_batch, *args, **kwargs):
+                o = ax_fwd(self, q, k, v, forward_batch, *args, **kwargs)
+                if (q.shape[0] == NN and forward_batch.forward_mode.is_target_verify() and k is not None and v is not None
+                        and context() is not None):
+                    context().ax_att[self.layer_id, 0] = (~torch.isfinite(q)).any().float() + 2 * (~torch.isfinite(k)).any().float() + 4 * (~torch.isfinite(v)).any().float()
+                    context().ax_att[self.layer_id, 1] = (~torch.isfinite(o)).any().float()
+                return o
+            patch_attribute(RadixAttention, 'forward', ax_dbg_fwd)
+        patch_attribute(TritonGDNKernel, 'target_verify', fused)
+        patch_attribute(common, 'commit_mamba_states_after_verify', fused_commit)
+        if get_config().btree_nodes_table:
+            from ax_engine_sglang.ax_btree_graph import install as install_btree_graph
+            install_btree_graph()
+        mark_installed(sys.modules[__name__])
 

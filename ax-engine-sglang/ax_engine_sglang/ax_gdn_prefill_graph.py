@@ -31,7 +31,7 @@ negative slot and reads but does not change an empty sequence's state; slot 0 ne
 import sys
 from functools import wraps
 
-from .compat import patch_attribute
+from .compat import already_installed, mark_installed, patch_attribute
 
 FEATURE = "AX_GDN_PREFILL_GRAPH"
 _installed = False
@@ -170,8 +170,7 @@ def extend_in_graph(backend, layer, meta, mixed_qkv, a, b, output, deps):
 
 
 def install():
-    global _installed
-    if _installed:
+    if already_installed(sys.modules[__name__]):
         return
     import numpy as np
     import torch
@@ -263,7 +262,7 @@ def install():
                         ("init_forward_metadata", init_forward_metadata),
                         ("forward_extend", forward_extend)):
         patch_attribute(cls, name, value)
-    patch_attribute(sys.modules[__name__], "_installed", True)
+    mark_installed(sys.modules[__name__])
     where = "FlashInfer launched between segments" if kernel_mode == "break" else "FlashInfer captured"
     print(f"ax-engine-sglang: Gated-DeltaNet prefill captured in the breakable prefill graph, up to {max_seqs} "
           f"sequences per bucket, {where} ({FEATURE}=1)", flush=True)

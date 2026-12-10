@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # See NOTICE for upstream attribution.
 """Our-only, single-request tree plan using known host lengths, no GPU readback."""
-from ax_engine_sglang.compat import patch_attribute
+from ax_engine_sglang.compat import already_installed, installation, mark_installed, patch_attribute
 import inspect
+import sys
 import torch
 from ax_engine_sglang.runtime import current_runtime
 
+_installed = False
+
 def install():
+    if already_installed(sys.modules[__name__]):
+        return
     import flashinfer
     from sglang.srt.layers.attention.flashinfer_backend import fast_prefill_plan
     cls = flashinfer.BatchPrefillWithPagedKVCacheWrapper
@@ -40,5 +45,7 @@ def install():
             mask_end = torch.tensor([0, packed.numel()], dtype=self._mask_indptr_buf.dtype, device=qo.device)
             self._mask_indptr_buf.copy_(mask_end, non_blocking=True)
         return fast_prefill_plan(self, **vals)
-    patch_attribute(cls, 'plan', plan)
-    patch_attribute(cls, 'begin_forward', plan)
+    with installation():
+        patch_attribute(cls, 'plan', plan)
+        patch_attribute(cls, 'begin_forward', plan)
+        mark_installed(sys.modules[__name__])
