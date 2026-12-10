@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "sglang"))
-from trace_kernels import pipeline_steps
+from trace_kernels import pipeline_steps, receive_counts
 
 
 def span(name, start, duration, stream=7, category="gpu_user_annotation"):
@@ -36,6 +36,18 @@ class PipelineStepsTest(unittest.TestCase):
         ])
         self.assertEqual(result["between_target_spans_p50_ms"], -0.3)
         self.assertEqual(result["elapsed_ms"], 0.9)
+
+    def test_receive_counts_follow_the_host_thread_and_half_open_scope(self):
+        result = receive_counts([
+            span("recv_res_dict_from_prev_stage", 100, 100, category="user_annotation"),
+            span("recv_res_dict_from_prev_stage", 300, 100, category="user_annotation"),
+            span("c10d::recv_", 199, 1, category="cpu_op"),
+            span("c10d::recv_", 200, 1, category="cpu_op"),
+            span("c10d::recv_", 100, 1, category="cpu_op"),
+            span("c10d::recv_", 140, 1, stream=8, category="cpu_op"),
+            span("c10d::recv_", 310, 1, category="cpu_op"),
+        ])
+        self.assertEqual(result, {"scopes": 2, "calls_per_scope": [2, 1], "median_calls": 1.5})
 
 
 if __name__ == "__main__":

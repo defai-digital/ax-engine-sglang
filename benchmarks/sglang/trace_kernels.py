@@ -11,6 +11,7 @@ per-step difference. Kernel time excludes gaps between kernels (launch latency, 
 shows up as the difference between this total and the measured round time.
 """
 import argparse
+from bisect import bisect_left
 import gzip
 import json
 import re
@@ -83,6 +84,34 @@ def pipeline_steps(events):
     return out
 
 
+def receive_counts(events):
+    """Count distributed receive call starts within PP output-receive scopes."""
+    calls = defaultdict(list)
+    scopes = []
+    for e in events:
+        if e.get("ph") != "X":
+            continue
+        if e.get("name") == "c10d::recv_":
+            calls[e.get("pid"), e.get("tid")].append(e["ts"])
+        elif (e.get("cat") == "user_annotation" and
+              e.get("name") == "recv_res_dict_from_prev_stage" and e.get("dur", 0) > 0):
+            scopes.append(e)
+    for timestamps in calls.values():
+        timestamps.sort()
+    counts = []
+    for e in scopes:
+        timestamps = calls.get((e.get("pid"), e.get("tid")), ())
+        start, end = e["ts"], e["ts"] + e["dur"]
+        counts.append(bisect_left(timestamps, end) - bisect_left(timestamps, start))
+    return {"scopes": len(counts), "calls_per_scope": counts,
+            "median_calls": statistics.median(counts) if counts else None}
+
+
+def pipeline_report(file):
+    events = trace_events(file)
+    return {"file": str(file), "streams": pipeline_steps(events), "output_receives": receive_counts(events)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("a")
@@ -90,11 +119,11 @@ def main():
     ap.add_argument("--top", type=int, default=40)
     ap.add_argument("--steps", type=int, default=0, help="override the step count of both traces")
     ap.add_argument("--pipeline-steps", action="store_true",
-                    help="list GPU target steps and time between them separately for each trace")
+                    help="list target steps, time between them and PP output receive counts per trace")
     args = ap.parse_args()
     if args.pipeline_steps:
-        print(json.dumps([{"file": str(file), "streams": pipeline_steps(trace_events(file))}
-                          for path in (args.a, args.b) if path for file in trace_files(path)], indent=2))
+        print(json.dumps([pipeline_report(file) for path in (args.a, args.b) if path
+                          for file in trace_files(path)], indent=2))
         return
     if args.b is None:
         ap.error("the kernel comparison needs two trace paths")
