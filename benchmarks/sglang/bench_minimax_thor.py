@@ -212,13 +212,21 @@ def final_choice(content):
     return match[1].upper() if match else None
 
 
-def chat_answer(url, model, prompt, max_tokens, *, sampling="greedy"):
+def chat_reply(url, model, prompt, max_tokens, *, sampling="greedy", seed=42):
     response = read_json(url + "/v1/chat/completions", {
-        "model": model, "seed": 42, **OPEN_SAMPLING[sampling],
+        "model": model, "seed": seed, **OPEN_SAMPLING[sampling],
         "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}],
     }, timeout=360 if max_tokens > 256 else 120)
     choice = response["choices"][0]
-    return (choice["message"].get("content") or "").strip(), choice.get("finish_reason")
+    return (
+        (choice["message"].get("content") or "").strip(),
+        choice.get("finish_reason"),
+        (response.get("usage") or {}).get("completion_tokens"),
+    )
+
+
+def chat_answer(url, model, prompt, max_tokens, *, sampling="greedy"):
+    return chat_reply(url, model, prompt, max_tokens, sampling=sampling)[:2]
 
 
 def quality_request(url, model, row):
@@ -243,23 +251,29 @@ def run_quality(args):
 
 def run_open_quality(args):
     args.out.mkdir(parents=True)
+    cases = [(case_id, prompt) for case_id, prompt in OPEN_QUALITY_CASES if case_id in args.cases]
+    jobs = [(case_id, prompt, seed) for seed in args.seeds for case_id, prompt in cases]
 
-    def collect(case):
-        case_id, prompt = case
-        content, finish = chat_answer(args.url, args.model, prompt, args.max_tokens, sampling=args.sampling)
+    def collect(job):
+        case_id, prompt, seed = job
+        content, finish, completion_tokens = chat_reply(
+            args.url, args.model, prompt, args.max_tokens, sampling=args.sampling, seed=seed,
+        )
         # The MiniMax template may emit <think> in the prompt, leaving no
         # opening marker in the returned text. Don't give a truncated response
         # to judges as a final answer, even if its prefix is nonempty.
         answer = visible_answer(content) if finish == "stop" else ""
         return {"id": case_id, "prompt": prompt, "answer": answer, "finish_reason": finish,
-                "complete": finish == "stop" and bool(answer)}
+                "complete": finish == "stop" and bool(answer), "seed": seed,
+                "completion_tokens": completion_tokens}
 
     with ThreadPoolExecutor(max_workers=args.clients) as workers:
-        rows = list(workers.map(collect, OPEN_QUALITY_CASES))
+        rows = list(workers.map(collect, jobs))
     complete = sum(row["complete"] for row in rows)
+    seeds = {"seed": args.seeds[0]} if len(args.seeds) == 1 else {"seeds": list(args.seeds)}
     write(args.out / "open-quality.json", {
         "clients": args.clients, "max_tokens": args.max_tokens,
-        "sampling": {"seed": 42, **OPEN_SAMPLING[args.sampling]}, "complete": complete, "rows": rows,
+        "sampling": {**seeds, **OPEN_SAMPLING[args.sampling]}, "complete": complete, "rows": rows,
     })
     print(f"C{args.clients}: {complete}/{len(rows)} open answers complete")
 
@@ -341,6 +355,11 @@ def main():
             if name == "quality-open":
                 subp.add_argument("--max-tokens", type=int, default=2048)
                 subp.add_argument("--sampling", choices=tuple(OPEN_SAMPLING), default="greedy")
+                case_ids = tuple(case_id for case_id, _ in OPEN_QUALITY_CASES)
+                subp.add_argument("--cases", nargs="+", choices=case_ids, default=case_ids,
+                                  help="Only run these prompt IDs. Defaults to every open prompt.")
+                subp.add_argument("--seeds", type=int, nargs="+", default=(42,),
+                                  help="Repeat the selected prompts for every listed request seed.")
     args = parser.parse_args()
     if args.mode == "encode":
         from transformers import AutoTokenizer
@@ -361,6 +380,10 @@ def main():
     elif args.mode == "quality-open":
         if args.max_tokens < 1:
             parser.error("--max-tokens must be positive")
+        if len(set(args.cases)) != len(args.cases):
+            parser.error("--cases must list distinct prompt IDs")
+        if len(set(args.seeds)) != len(args.seeds) or any(not 0 <= seed < 2**63 for seed in args.seeds):
+            parser.error("--seeds must list distinct nonnegative signed 64-bit integers")
         run_open_quality(args)
     else:
         run_quality(args)

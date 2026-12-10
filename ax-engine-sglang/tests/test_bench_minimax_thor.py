@@ -56,15 +56,16 @@ class MiniMaxQualityTest(unittest.TestCase):
             self.assertTrue(bench.quality_request("url", "m27", case)["correct"])
 
     def test_open_answers_keep_incomplete_results_without_inline_thoughts(self):
-        results = {"q1": ("<think>draft</think> 好", "stop"),
-                   "q2": ("<think>unfinished", "length"),
-                   "q3": ("Partial answer", "length")}
+        results = {"q1": ("<think>draft</think> 好", "stop", 10),
+                   "q2": ("<think>unfinished", "length", 2048),
+                   "q3": ("Partial answer", "length", 2048)}
         with (tempfile.TemporaryDirectory() as tmp,
               patch.object(bench, "OPEN_QUALITY_CASES", [("x", "q1"), ("y", "q2"), ("z", "q3")]),
-              patch.object(bench, "chat_answer", side_effect=lambda _, __, prompt, ___, **kw: results[prompt])):
+              patch.object(bench, "chat_reply", side_effect=lambda _, __, prompt, ___, **kw: results[prompt])):
             out = Path(tmp) / "open"
             bench.run_open_quality(SimpleNamespace(
                 out=out, url="url", model="m27", clients=4, max_tokens=2048, sampling="greedy",
+                cases=("x", "y", "z"), seeds=(42,),
             ))
             receipt = json.loads((out / "open-quality.json").read_text())
 
@@ -72,6 +73,23 @@ class MiniMaxQualityTest(unittest.TestCase):
         self.assertEqual(receipt["sampling"], {"seed": 42, "temperature": 0, "top_p": 1})
         self.assertEqual([row["answer"] for row in receipt["rows"]], ["好", "", ""])
         self.assertEqual([row["finish_reason"] for row in receipt["rows"]], ["stop", "length", "length"])
+        self.assertEqual([row["completion_tokens"] for row in receipt["rows"]], [10, 2048, 2048])
+
+    def test_open_quality_can_repeat_one_prompt_with_distinct_request_seeds(self):
+        reply = {"choices": [{"message": {"content": "Answer"}, "finish_reason": "stop"}],
+                 "usage": {"completion_tokens": 23}}
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(bench, "read_json", return_value=reply) as call):
+            out = Path(tmp) / "repeat"
+            bench.run_open_quality(SimpleNamespace(
+                out=out, url="url", model="m27", clients=4, max_tokens=3072, sampling="minimax-m27",
+                cases=("tradeoff",), seeds=(42, 43, 44, 45),
+            ))
+            receipt = json.loads((out / "open-quality.json").read_text())
+        self.assertEqual(receipt["sampling"], {"seeds": [42, 43, 44, 45], **bench.OPEN_SAMPLING["minimax-m27"]})
+        self.assertEqual([(r["id"], r["seed"], r["completion_tokens"]) for r in receipt["rows"]],
+                         [("tradeoff", seed, 23) for seed in (42, 43, 44, 45)])
+        self.assertEqual({entry.args[1]["seed"] for entry in call.call_args_list}, {42, 43, 44, 45})
 
     def test_open_sampling_preset_uses_declared_minimax_parameters(self):
         reply = {"choices": [{"message": {"content": "Answer"}, "finish_reason": "stop"}]}
