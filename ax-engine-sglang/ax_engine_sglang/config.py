@@ -68,6 +68,7 @@ class PluginConfig:
     nvfp4_b12x_down128: bool = False
     nvfp4_humming: bool = False
     norm_fp4: bool = False
+    minimax_pp_eagle3: bool = False
     gdn_verify_tiles: bool = False
     gdn_verify_views: bool = False
     gdn_verify_conv: bool = False
@@ -212,6 +213,7 @@ class PluginConfig:
             nvfp4_b12x_down128=flag("AX_NVFP4_B12X_DOWN128"),
             nvfp4_humming=flag("AX_NVFP4_HUMMING"),
             norm_fp4=flag("AX_NORM_FP4"),
+            minimax_pp_eagle3=flag("AX_MINIMAX_PP_EAGLE3"),
             gdn_verify_tiles=flag("AX_GDN_VERIFY_TILES"),
             gdn_verify_views=flag("AX_GDN_VERIFY_VIEWS"),
             gdn_verify_conv=flag("AX_GDN_VERIFY_CONV"),

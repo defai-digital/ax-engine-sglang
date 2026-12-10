@@ -67,6 +67,7 @@ optimized stock control must have access to both flags too.
 | AX PP2 EAGLE3, same one-step setup on a second boot | 18.82 | 27.97 | 443 ms | 649 ms |
 | AX PP2 EAGLE3, one-step 32K with one extra native PP slot | 18.69 | 32.77 | 443 ms | 676 ms |
 | AX PP2 EAGLE3, one-step 32K with relay-only tail and no extra slot | 19.15 | 27.69 | 439 ms | 659 ms |
+| AX PP2 EAGLE3, one extra native PP slot and request limit eight | 18.71 | 32.47 | 445 ms | 695 ms |
 
 The stock control completed all timed passes on the same socket path. It
 is close to the AX-enabled native screen and rules out attributing that
@@ -323,9 +324,16 @@ The diagnostic front-rank wait remained large at 96.6 ms versus
 pipeline's multi-client bottleneck. It is not a reason to ship the
 tail patch.
 
-The higher-priority test is microbatch packing with the extra
-native slot. Increase the worker's request limit from four to eight
-while still sending at most four concurrent requests. Keep the
-target, drafter, graph buckets, verify width and work per request
-unchanged. This tests whether admitting a fuller microbatch restores
-throughput without conflating it with the relay-only prototype.
+The microbatch-packing control raised the worker's request limit
+from four to eight while still sending at most four concurrent
+requests. The target, drafter, graph buckets and verify width were
+unchanged. C4 fell from 32.77 to 32.47 tok/s, within the observed
+spread, and both loads again scored 8/8. The trace still contained
+sixteen size-one and eight size-two verify steps. The capacity
+setting did not change the realized batch distribution in this
+workload. The next comparison varies the draft width at the
+original request limit.
+
+The supported [opt-in profile](../../docs/minimax-thor.md) is for
+single-client throughput. Neither the relay-only prototype nor the
+larger worker request limit is part of that profile.
