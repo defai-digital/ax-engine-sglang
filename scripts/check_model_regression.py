@@ -143,10 +143,12 @@ def launch_command(args, name):
         "--max-running-requests", str(args.slots),
         "--cuda-graph-max-bs-decode", str(args.slots), "--context-length", str(args.context_limit),
         "--max-total-tokens", "8192", "--mem-fraction-static", str(args.mem_fraction),
-        "--disable-radix-cache", "--disable-flashinfer-autotune", "--disable-prefill-cuda-graph",
+        "--disable-flashinfer-autotune", "--disable-prefill-cuda-graph",
         "--random-seed", str(server_seed),
         "--port", str(args.port),
     ]
+    if not getattr(args, "radix_cache", False):
+        command.append("--disable-radix-cache")
     if route in DFLASH_ROUTES:
         command += ["--speculative-algorithm", "FC1_DFLASH_TREE",
                     "--speculative-draft-model-path", str(args.draft), "--speculative-num-draft-tokens", "16"]
@@ -236,7 +238,8 @@ def run_lane(args, name, repo, encoded):
             "FC1_TREE_N": "16", "FC1_DRAFT_BLOCK": "16",
             "FC1_FUSED": "0" if args.gdn_recurrent_verify else "1",
             "FC1_BRANCH_PILOT": "1", "FC1_OURS": "1", "AX_CHAIN_WIDTH": str(args.chain_width),
-            "AX_CHAIN_GRAPH_WIDTHS": f"16 {narrower_width}".strip(), "AX_CHAIN_DRAFT_WIDTHS": narrower_width,
+            "AX_CHAIN_GRAPH_WIDTHS": "8" if args.gdn_chain_replay else f"16 {narrower_width}".strip(),
+            "AX_CHAIN_DRAFT_WIDTHS": "8" if args.gdn_chain_replay else narrower_width,
         })
         if route == "chain":
             env["AX_TREE"] = "0"
@@ -244,6 +247,10 @@ def run_lane(args, name, repo, encoded):
             env["AX_DFLASH_JOINT_SAMPLING"] = "1"
         if args.gdn_recurrent_verify:
             env["AX_GDN_RECURRENT_VERIFY"] = "1"
+        if args.gdn_chain_replay:
+            env["AX_GDN_CHAIN_REPLAY"] = "1"
+        if args.ssm_positions:
+            env["AX_SSM_POSITIONS"] = str(args.ssm_positions)
     if args.qsa_ring:
         env["AX_QSA_RING"] = str(args.qsa_ring)
     if args.qsa_check:
@@ -374,6 +381,12 @@ def main():
     parser.add_argument("--qsa-stable-topk", action="store_true")
     parser.add_argument("--dflash-joint-sampling", action="store_true")
     parser.add_argument("--gdn-unpacked-decode", action="store_true")
+    parser.add_argument("--gdn-chain-replay", action="store_true",
+                        help="enable AX raw-input accepted-prefix GDN replay on DFlash lanes")
+    parser.add_argument("--radix-cache", action="store_true",
+                        help="keep SGLang's radix cache enabled instead of passing --disable-radix-cache")
+    parser.add_argument("--ssm-positions", type=int, default=0,
+                        help="cap intermediate GDN snapshots at this many chain positions")
     parser.add_argument("--gdn-recurrent-verify", action="store_true",
                         help="run the unpacked GDN decode kernel on each verification step")
     parser.add_argument("--eager", action="store_true")
@@ -402,6 +415,8 @@ def main():
         parser.error("port must be in 1..65535 and startup timeout must be positive")
     if min(args.slots, args.context_limit, args.max_tokens) <= 0 or min(args.stress_requests, args.sampling_n, args.long_context) < 0:
         parser.error("slots/context/output limits must be positive; test counts must be non-negative")
+    if args.ssm_positions < 0:
+        parser.error("--ssm-positions must be non-negative")
     if not 0 < args.mem_fraction < 1:
         parser.error("--mem-fraction must be finite and between 0 and 1")
     if args.sampling_n and args.sampling_seed >= 0 and not args.enable_deterministic_inference:
@@ -444,6 +459,12 @@ def main():
         parser.error("--dflash-joint-sampling requires a DFlash2 lane")
     if args.gdn_recurrent_verify and not uses_dflash:
         parser.error("--gdn-recurrent-verify requires a DFlash2 lane")
+    if args.gdn_chain_replay and not uses_dflash:
+        parser.error("--gdn-chain-replay requires a DFlash2 lane")
+    if args.gdn_chain_replay and (args.gdn_recurrent_verify or args.nvfp4_verify_parity):
+        parser.error("--gdn-chain-replay does not combine with recurrent verify or the NVFP4 parity profile")
+    if args.gdn_chain_replay and args.chain_width != 8:
+        parser.error("--gdn-chain-replay requires --chain-width 8")
     if args.input_ids and args.long_context:
         parser.error("--input-ids and --long-context are mutually exclusive")
     if args.long_context + args.max_tokens + 128 > args.context_limit:
@@ -488,7 +509,9 @@ def main():
                              "qsa_ring": args.qsa_ring,
                              "server_seed": args.server_seed,
                              "enable_deterministic_inference": args.enable_deterministic_inference,
-                             "qsa_check": args.qsa_check, "eager": args.eager},
+                             "qsa_check": args.qsa_check, "eager": args.eager,
+                             "gdn_chain_replay": args.gdn_chain_replay,
+                             "radix_cache": args.radix_cache, "ssm_positions": args.ssm_positions},
                    evidence="development correctness; not a performance qualification")
     (args.out / "result.json").write_text(json.dumps(results, indent=2) + "\n")
     print(f"PASS: {len(encoded)} prompts on {', '.join(lanes)}; mixed-request/state checks completed")

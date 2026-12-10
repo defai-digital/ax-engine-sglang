@@ -1,16 +1,11 @@
-"""AX Draft proposals with the SGLang 0.5.23 chain verifier."""
+"""AX Draft proposal model and its SGLang compatibility gate."""
 
-import inspect
 import json
 from pathlib import Path
 import sys
-import textwrap
 
-from .compat import (
-    already_installed, check_sglang, installation, mark_installed, patch_attribute, rebuild_function,
-)
+from .compat import already_installed, check_sglang
 from .config import get_config
-from .defaults import AX_DRAFT_VERIFY_WIDTHS
 
 _installed = False
 _installed_directory = None
@@ -86,34 +81,6 @@ class ProposalModel:
         return self.vocabulary[selected]
 
 
-def _forward(native):
-    cls = native.DFlashWorkerV2
-    name = "forward_batch_generation"
-    source = textwrap.dedent(inspect.getsource(getattr(cls, name)))
-
-    def section(start, end, inserted):
-        start, end = "\n" + start, "\n" + end
-        if source.count(start) != 1 or source.count(end) != 1:
-            raise RuntimeError("AX Draft could not identify the SGLang 0.5.23 verifier boundaries")
-        begin = source.index(start) + 1
-        finish = source.index(end, begin) + 1
-        return source[begin:finish], inserted, 1
-
-    edits = (
-        section("        # Materialize prompt tokens", "        # Avoid copying large",
-                "        self._remember_prefill(batch, logits_output.hidden_states)\n\n"),
-        section("    # --- 1) Draft a fixed block", "    block_size = int(self.block_size)", ""),
-        section("    if self._full_embed_gpu is not None:", "    positions = positions_2d.reshape", ""),
-        section("    seq_lens_cpu = self._draft_seq_lens_cpu_buf[:bs]",
-                "    draft_tokens = self._draft_block_tokens_buf[:bs]",
-                "    draft_next = self._ax_model(self._ax_hidden[batch.req_pool_indices], "
-                "block_ids[:, 0], block_size - 1)\n\n"),
-        section("    # Consume in this step:", "    # Avoid copying large",
-                "    self._remember_verify(batch, hidden, commit_lens)\n\n"),
-    )
-    return rebuild_function(cls, name, edits, feature="AX_DRAFT_MODEL")
-
-
 def install(directory):
     module = sys.modules[__name__]
     if already_installed(module):
@@ -121,96 +88,8 @@ def install(directory):
         if recorded != directory:
             raise RuntimeError(f"AX Draft is already installed from {recorded}; refusing {directory}")
         return
-    if check_sglang(get_config()).split("+")[0] != "0.5.23":
-        raise RuntimeError("AX Draft requires SGLang 0.5.23")
-    import torch
-    from transformers import AutoConfig, PretrainedConfig
-    from sglang.srt.model_executor.model_runner_components import spec_aux_hidden_state
-    from sglang.srt.speculative import dflash_worker_v2 as native
-
-    original_aux = spec_aux_hidden_state._resolve_dflash_aux_hidden_state
-
-    def resolve_aux(**args):
-        # With no auxiliary taps the native logits processor exposes final post-norm.
-        if not args["spec_algorithm"].is_dflash():
-            return original_aux(**args)
-        return None
-
-    forward = _forward(native)
-
-    class AxDraftConfig(PretrainedConfig):
-        model_type = "ax_draft"
-
-    class AxDraftWorker(native.DFlashWorkerV2):
-        forward_batch_generation = forward
-
-        def __init__(self, server_args, gpu_id, nccl_port, target_worker):
-            native.BaseSpecWorker.__init__(self)
-            self.server_args = server_args
-            self.gpu_id = gpu_id
-            self.nccl_port = nccl_port
-            self._target_worker = target_worker
-            self.model_runner = target_worker.model_runner
-            self.device = target_worker.device
-            self._draft_worker = None
-            self._need_mamba_verify_commit = False
-            self._warned_sampling_fallback = False
-            self._selector_sample = None
-            self.selector = self.lilicorr = None
-            self._lilicorr_sampling_enabled = False
-            self.block_size = self.speculative_num_draft_tokens = int(
-                native.get_spec().speculative_num_draft_tokens
-            )
-            if self.block_size not in AX_DRAFT_VERIFY_WIDTHS:
-                raise ValueError("AX Draft requires 2, 4 or 8 verify rows")
-            self._ax_model = ProposalModel(directory, self.model_runner.model_config, self.device)
-            self._tp_sync = native.SpecTpSync(native.get_dp_tp_group())
-            native.check_simulate_acc_token_mode()
-            self._block_pos_offsets = native.build_block_pos_offsets(length=self.block_size, device=self.device)
-            self._draft_block_ids_buf = None
-            self._mask_token_id = 0  # overwritten by the draft before verify
-            self._use_triton_prepare_block = self._use_triton_accept_bonus = True
-            self._accept_bonus_buffer_cap = self._accept_bonus_buffer_slot = 0
-            self._accept_len_buf = None
-            self._commit_lens_bufs, self._bonus_id_bufs = [], []
-            self._out_tokens_bufs, self._new_seq_lens_bufs = [], []
-            self._target_logits_processor = self._defer_target_verify_gather()
-            native.logger.info("Using independent AX Draft checkpoint (%s); verifier width %d", directory,
-                               self.block_size)
-
-        def weight_update_runners(self):
-            return []
-
-        @property
-        def spec_v2_attn_backends(self):
-            return (self.model_runner.attn_backend,)
-
-        def alloc_memory_pool(self, memory_pool_config=None, req_to_token_pool=None,
-                              token_to_kv_pool_allocator=None):
-            self._ax_hidden = torch.empty((req_to_token_pool.req_to_token.shape[0], self._ax_model.hidden_size),
-                                          dtype=torch.bfloat16, device=self.device)
-
-        def init_attention_backends(self):
-            self._need_mamba_verify_commit = native.mambaish_config(
-                self.model_runner.model_config
-            ) is not None and hasattr(self.model_runner.attn_backend, "update_mamba_state_after_mtp_verify")
-
-        def init_cuda_graphs(self):
-            pass  # The target owns its verify graphs. Proposal scoring is eager.
-
-        def _remember_prefill(self, batch, hidden):
-            lengths = native.async_h2d(batch.extend_lens, dtype=torch.int64, device=hidden.device)
-            last = lengths.cumsum(0) - 1
-            self._ax_hidden.index_copy_(0, batch.req_pool_indices, hidden[last].to(self._ax_hidden.dtype))
-
-        def _remember_verify(self, batch, hidden, commit_lens):
-            lanes = torch.arange(commit_lens.numel(), device=hidden.device)
-            last = hidden[lanes, commit_lens.to(torch.long) - 1]
-            self._ax_hidden.index_copy_(0, batch.req_pool_indices, last.to(self._ax_hidden.dtype))
-
-    AutoConfig.register("ax_draft", AxDraftConfig, exist_ok=True)
-    with installation():
-        patch_attribute(spec_aux_hidden_state, "_resolve_dflash_aux_hidden_state", resolve_aux)
-        patch_attribute(native, "DFlashWorkerV2", AxDraftWorker)
-        patch_attribute(module, "_installed_directory", directory)
-        mark_installed(module)
+    check_sglang(get_config())
+    raise RuntimeError(
+        "AX_DRAFT_MODEL is not supported on SGLang 1.0.0; its worker integration still targets "
+        "SGLang 0.5.23. Use a DFlash2 drafter instead."
+    )

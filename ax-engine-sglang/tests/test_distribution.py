@@ -29,7 +29,7 @@ class DistributionTests(unittest.TestCase):
                         self.assertIn(f"ax_engine_sglang/{name}", files)
                     metadata_name = next(name for name in files if name.endswith(".dist-info/METADATA"))
                     metadata = archive.read(metadata_name).decode()
-                    self.assertIn("Requires-Dist: sglang==0.5.23\n", metadata)
+                    self.assertIn("Requires-Dist: sglang==1.0.0\n", metadata)
                     self.assertIn("Requires-Dist: numpy\n", metadata)
                     # SGLang 0.5.23 pins FlashInfer 0.7.2, which ignores a cubin package of another version.
                     self.assertNotIn("flashinfer-cubin", metadata)

@@ -2,7 +2,7 @@
 
 `ax-engine-sglang` is the SGLang add-on for AX Engine's Linux CUDA edition.
 Deploy it on Linux amd64 (x86_64) or arm64 (aarch64) with a CUDA-enabled
-SGLang environment and NVIDIA GPU. SGLang 0.5.23 is the reference release.
+SGLang environment and NVIDIA GPU. SGLang 1.0.0 is the reference release.
 [Platform and model support](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/README.md) · [Side-by-side throughput](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/performance.md)
 
 The Python distribution is `ax-engine-sglang`, the import is
@@ -15,17 +15,18 @@ SGLang code and validates the expected upstream integration points.
 ## Install and run
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
-fresh virtual environment, install the [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl)
-to install the add-on and SGLang 0.5.23.
+fresh virtual environment, install this source checkout to install add-on
+version 1.0.0 and SGLang 1.0.0:
 
 ```bash
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl
+python -m pip install ./ax-engine-sglang
 ```
 
-Use `python -m pip install ./ax-engine-sglang` from a source checkout. Add
-`--no-deps` when you already have the pinned SGLang environment. An earlier
-installed-wheel check on Jetson Thor used the 0.2.1 wheel in
-`lmsysorg/sglang:v0.5.23-cu130`. The current package is 0.8.3.
+Add `--no-deps` when you already have the pinned SGLang environment. The older
+v0.8.3 release wheel pins SGLang 0.5.23 and must not be used for this v1
+integration. An earlier installed-wheel check on Jetson Thor used the 0.2.1
+wheel in `lmsysorg/sglang:v0.5.23-cu130`; that is historical evidence, not a
+v1 installation recipe.
 
 ```bash
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
@@ -125,8 +126,10 @@ is separate from these uninstrumented timings.
 
 ## Experimental AX Draft checkpoint
 
-SGLang 0.5.23 can run a seven-token AX Draft checkpoint with the native
-chain verifier and accepted-prefix GDN replay. In this mode the
+SGLang 0.5.23 could run a seven-token AX Draft checkpoint with the native
+chain verifier and accepted-prefix GDN replay. **SGLang 1.0.0 currently rejects
+`AX_DRAFT_MODEL` at startup; use a DFlash2 drafter instead.** The following
+historical recipe is not a supported v1 launch. In this mode the
 proposal model uses the target's last committed normalized hidden row. It
 loads AX Draft weights and keeps one feature row per request without a
 separate draft KV cache.
@@ -167,7 +170,10 @@ AX_GDN_CHAIN_REPLAY=1 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
 
 AX selects FP32 GDN state, Triton verify, and fold-after-accept replay for
 this standalone chain. The option is experimental and currently covers
-the dense Qwen3.8-27B target with static, width-eight verification.
+the dense Qwen3.8-27B target with static, width-eight verification. On
+SGLang 1.0.0 it rejects unified memory; the TreeSpec route also rejects
+`--speculative-dflash-draft-kv-ring` and non-static
+`SGLANG_RAGGED_VERIFY_MODE` until those layouts are ported.
 [RTX 5090 validation](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/rtx_5090_gdn_chain_replay/REPORT.md)
 
 On RTX PRO 6000, replay raised warmed NVFP4 chat throughput by 16–18%
@@ -671,7 +677,7 @@ reports as unsupported makes no claim. It does not estimate GPU memory.
 
 | Variable | Meaning |
 |---|---|
-| `AX_QUALITY_PROFILE=verified` | run the parity path (`AX_NVFP4_VERIFY_PARITY=1` and its defaults) and refuse to start unless `qualification.py` lists an exact-output measurement for the GPU, target and route. Needs SGLang 0.5.23 launch defaults. It sets the measured lane and refuses other values. Speculative serving needs the chain route: `AX_TREE=0` with `--speculative-num-draft-tokens 8` (the launcher sets `FC1_TREE_N=8` and `AX_CHAIN_WIDTH=8`); the tree route is refused. Every route: `--chunked-prefill-size 4096` (larger is accepted) and `--disable-prefill-cuda-graph`; `AX_TREE_SAMPLING=1` is refused. The launcher prints how many sequences were measured and the conditions of the measurement |
+| `AX_QUALITY_PROFILE=verified` | run the parity path (`AX_NVFP4_VERIFY_PARITY=1` and its defaults) and refuse to start unless `qualification.py` lists an exact-output measurement for the SGLang runtime, GPU, target and route. The existing measurements cover SGLang 0.5.23 only, so this profile currently refuses SGLang 1.0.0. For the historical 0.5.23 lane it sets the measured configuration and refuses other values. Speculative serving needs the chain route: `AX_TREE=0` with `--speculative-num-draft-tokens 8` (the launcher sets `FC1_TREE_N=8` and `AX_CHAIN_WIDTH=8`); the tree route is refused. Every route: `--chunked-prefill-size 4096` (larger is accepted) and `--disable-prefill-cuda-graph`; `AX_TREE_SAMPLING=1` is refused. The launcher prints how many sequences were measured and the conditions of the measurement |
 | `AX_QUALITY_PROFILE=fast` | the launcher prints that the launch makes no exact-output claim; refuses `AX_NVFP4_VERIFY_PARITY=1` |
 | `AX_CHAIN_WIDTH_BY_BATCH` | chain width by the number of requests in the round, as `requests:width` entries from 1 request upwards: `1:16,4:8` verifies 16 tokens with up to three requests and 8 with four or more. Every width needs a graph in `AX_CHAIN_GRAPH_WIDTHS`. Replaces `AX_CHAIN_WIDTH`; refuses `AX_CHAIN_SCHEDULE`, `AX_POLICY_MODE=adaptive`, `AX_NVFP4_VERIFY_PARITY=1`, the verified profile, `--dp-size` above 1 and `--disable-decode-cuda-graph`. Needs `--max-running-requests` above 1 to have an effect. The doctor reports it as experimental. `1:16,4:8` and `1:16,5:8` were measured on RTX PRO 6000 (below) |
 | `AX_POLICY_MODE=adaptive` | experimental: choose each chain round's width among `AX_CHAIN_GRAPH_WIDTHS` (at least two) from measured accepted tokens and round time, per batch-size group. `AX_CHAIN_WIDTH`, else the widest graph width, serves until every width is measured. One GPU (TP1, PP1, DP1). Refuses `AX_CHAIN_SCHEDULE`, `AX_NVFP4_VERIFY_PARITY=1`, `AX_GDN_CHAIN_REPLAY=1`, `--speculative-adaptive` and a graph width above the draft block |
@@ -725,7 +731,7 @@ mamba state cache`. Eight slots became three on a 97 GB GPU at
 Startup parses and validates the tree/chain configuration before installing
 upstream hooks. QSA/RNG fixes can load without constructing a DFlash worker;
 tree hooks load when their flags or the custom algorithm request them. Supported
-SGLang versions are 0.5.22 and 0.5.23. `AX_ALLOW_UNTESTED_SGLANG=1` permits an
+The supported SGLang version is 1.0.0. Earlier 0.5.x measurements are historical, not v1.0.0 qualification. `AX_ALLOW_UNTESTED_SGLANG=1` permits an
 explicit porting experiment; exact source-anchor checks still apply.
 
 Round policy is pure Python in `policy.py`. `runtime.py` keeps round decisions,

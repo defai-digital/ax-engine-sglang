@@ -27,11 +27,15 @@ class VerifyStateTests(unittest.TestCase):
             "sglang.srt.speculative.eagle_worker_common",
             "sglang.srt.model_executor.forward_batch_info",
             "sglang.kernels.ops.speculative.cache_locs",
+            "sglang.srt.mem_cache.kv.alloc.id_space",
             "ax_btree", "ax_chain", "ax_lattice", "fc1_builder", "fc1_fused", "fc1_plan", "ax_fast",
         )}
         self.modules["sglang.srt.speculative.eagle_info"].EagleVerifyInput = VerifyInput
         self.modules["sglang.srt.speculative.eagle_worker_common"].run_eagle_verify = Mock()
+        self.modules["sglang.srt.speculative.eagle_worker_common"].STOCK_SPECULATIVE_RUNTIME_HOOKS = "stock-hooks"
         self.modules["sglang.srt.model_executor.forward_batch_info"].CaptureHiddenMode = SimpleNamespace(FULL="full")
+        self.modules["sglang.srt.mem_cache.kv.alloc.id_space"].IdSpaceKind = SimpleNamespace(
+            FULL="full", SLIDING_WINDOW="sliding")
         self.modules["sglang.kernels.ops.speculative.cache_locs"].assign_extend_cache_locs_func = (
             lambda **values: torch.arange(values["batch_size"] * values["draft_token_num"]))
         self.modules["ax_btree"].mask_buffer = lambda *args: torch.zeros(1, dtype=torch.bool)
@@ -73,7 +77,7 @@ class VerifyStateTests(unittest.TestCase):
         builder.side_effect = build
         translator = SimpleNamespace(plan=Mock(return_value="plan"))
         runner = SimpleNamespace(req_to_token_pool=SimpleNamespace(req_to_token="tokens"),
-                                 kv_index_translator=translator)
+                                 runner_ids=translator)
         runner.token_to_kv_pool_allocator = "allocator"
         target = SimpleNamespace(model_runner=runner)
         sampler = object()
@@ -92,6 +96,9 @@ class VerifyStateTests(unittest.TestCase):
             self.branch._verify_batched(worker, batch, torch.zeros((2, 1), dtype=torch.long),
                                         torch.tensor([10, 11]), 4, None)
         self.assertIs(batch.seq_lens_cpu, original)
+        self.assertEqual(batch.spec_info.iteration_ids, "plan")
+        call = self.branch.run_eagle_verify.call_args.kwargs
+        self.assertEqual(call["speculative_runtime_hooks"], "stock-hooks")
 
     def test_single_verify_restores_temporary_host_state_after_an_error(self):
         worker = self.worker(1)
@@ -101,6 +108,27 @@ class VerifyStateTests(unittest.TestCase):
                                       torch.tensor([10]), None, None, None, None)
         self.assertIsNone(batch.seq_lens_cpu)
         self.assertIsNone(self.runtime.host_kv_len)
+
+    def test_draft_append_includes_matching_sliding_window_writes(self):
+        worker = SimpleNamespace(
+            block_size=4,
+            _draft_write_ids=Mock(side_effect=lambda plan, kind="full": torch.arange(4) + (100 if kind == "sliding" else 0)),
+            _append_target_hidden_to_draft_kv_by_loc=Mock(),
+            _make_next_draft_input_decode=Mock(return_value="next"),
+        )
+        result = SimpleNamespace(
+            accept_lens=torch.tensor([3], dtype=torch.int32),
+            next_draft_input=SimpleNamespace(bonus_tokens=torch.tensor([9])),
+            logits_output=SimpleNamespace(hidden_states=torch.arange(8).reshape(4, 2)),
+            new_seq_lens=torch.tensor([13]),
+        )
+        self.branch._append_draft_kv(worker, result, "plan", torch.tensor([10]), 1, 4, torch.device("cpu"))
+        call = worker._append_target_hidden_to_draft_kv_by_loc.call_args.kwargs
+        self.assertEqual(call["cache_loc"].tolist(), [0, 1, 2, 3])
+        self.assertEqual(call["swa_cache_loc"].tolist(), [100, 101, 102, 103])
+        self.assertEqual(call["positions"].tolist(), [10, 11, 12, 13])
+        self.assertIsNone(result.logits_output.hidden_states)
+        self.assertEqual(result.next_draft_input, "next")
 
 
 if __name__ == "__main__":

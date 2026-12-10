@@ -577,7 +577,7 @@ def startup_config(environ=None, hooks_available=None):
             if hooks_available is None:
                 hooks_available = resolution_hooks_available()
             if not hooks_available or environ.get("AX_AUTO_DEFAULTS", "1") == "0":
-                raise LookupError("AX_QUALITY_PROFILE=verified needs SGLang 0.5.23 launch defaults "
+                raise LookupError("AX_QUALITY_PROFILE=verified needs SGLang 1.0.0 launch defaults "
                                   "(resolution hooks, AX_AUTO_DEFAULTS on) to check the qualification")
         return config, False
     except LookupError as error:

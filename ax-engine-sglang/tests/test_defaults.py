@@ -559,6 +559,7 @@ class StockRouteDefaultsTests(unittest.TestCase):
             ({"pp_size": 2}, "TP1, PP1 and DP1"),
             ({"mamba_ssm_dtype": "bfloat16"}, "mamba-ssm-dtype float32"),
             ({"linear_attn_verify_backend": "flashinfer"}, "linear-attn-verify-backend triton"),
+            ({"enable_unified_memory": True}, "does not support unified memory"),
         )
         for overrides, message in cases:
             with self.subTest(overrides=overrides), self.assertRaisesRegex(LaunchConfigError, message):

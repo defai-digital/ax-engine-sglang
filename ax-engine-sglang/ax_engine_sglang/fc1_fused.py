@@ -125,6 +125,7 @@ def install():
 
     from sglang.srt.layers.attention.linear.kernels.gdn_triton import TritonGDNKernel
     from sglang.srt.speculative import eagle_worker_common as common
+    from sglang.srt.speculative import spec_utils
     from sglang.srt.speculative.spec_utils import _verify_commit_step_indices
     original = TritonGDNKernel.target_verify
     commit = common.commit_mamba_states_after_verify
@@ -196,10 +197,11 @@ def install():
         prefix, current_runtime().verify_prefix = current_runtime().verify_prefix, None
         if prefix is None or prefix.shape[0] != bs:
             raise RuntimeError("ax-engine: the tree round's committed lengths are missing at the state commit")
-        pool = target_worker.model_runner.req_to_token_pool
         _, endpoints = fused_commit_track_indices(accept_index, accept_lens, prefix.contiguous(), nodes,
                                                   mamba_track_grid(batch.tree_cache.page_size))
-        track_slots = pool.translate_mamba_indices(batch.mamba_track_indices[:bs]).contiguous()
+        state_slots = target_worker.model_runner.attn_backend.forward_state_slots(bs, batch.mamba_track_indices)
+        slots = state_slots.working
+        track_slots = state_slots.track.contiguous()
         t = state.temporal
         TKB.snapshots(t, keys, values, gains, anc, accept_index, endpoints, slots, track_slots,
                       t.unsqueeze(2).expand(t.shape[0], t.shape[1], nodes, *t.shape[2:]), GH, nodes)
@@ -207,8 +209,12 @@ def install():
             if conv.numel() > 0:
                 fused_conv_window_scatter_with_mask(conv, window, track_slots, endpoints, None)
 
-    def fused_commit(target_worker, batch, accept_lens, accept_index, draft_token_num, prepared_step_indices=None):
+    def fused_commit(target_worker, batch, accept_lens, accept_index, draft_token_num, prepared_step_indices=None, state_slots=None):
         ctx = batched_context(draft_token_num) if _batched_round() else None
+        ax_round = ((ctx is not None and accept_index.numel())
+                    or (context() is not None and draft_token_num == NN and accept_index.numel() and _tree_round()))
+        if ax_round and state_slots is not None:
+            raise RuntimeError("ax-engine: v1 ForwardStateSlots are not supported by the fused tree commit")
         if ctx is not None and accept_index.numel():
             import ax_btree_kernels as TKB
             last, track = _verify_commit_step_indices(batch=batch, accept_index=accept_index, accept_lens=accept_lens, draft_token_num=draft_token_num)
@@ -218,8 +224,9 @@ def install():
                 ends = torch.cat((last, track if track is not None else torch.full_like(last, -1))).contiguous()
             bs = accept_index.shape[0]
             pool = target_worker.model_runner.req_to_token_pool
-            state = pool.get_speculative_mamba2_params_all_layers()
-            slots = pool.translate_mamba_indices(pool.get_mamba_indices(batch.req_pool_indices))
+            state = pool.mamba_pool.get_speculative_mamba2_params_all_layers()
+            slots = target_worker.model_runner.attn_backend.forward_state_slots(
+                accept_index.shape[0], batch.mamba_track_indices).working
             import ax_state_cap
             if ax_state_cap.POS:
                 # The intermediate SSM cache has fewer positions than a tree has nodes (ax_state_cap.py),
@@ -241,7 +248,7 @@ def install():
                 return None
             TKB.snapshots(state.temporal, ctx.keys, ctx.values, ctx.gains, ctx.anc,
                           accept_index, ends, slots, ctx.inter_indices[:bs], state.intermediate_ssm, GH, draft_token_num)
-            return commit(target_worker, batch, accept_lens, accept_index, draft_token_num, prepared_step_indices)
+            return commit(target_worker, batch, accept_lens, accept_index, draft_token_num, prepared_step_indices, state_slots)
         if context() is not None and draft_token_num == NN and accept_index.numel() and _tree_round():
             last, track = _verify_commit_step_indices(batch=batch, accept_index=accept_index, accept_lens=accept_lens, draft_token_num=draft_token_num)
             import ax_state_cap
@@ -251,8 +258,9 @@ def install():
                 # state (same values the commit would copy from the intermediate), then roll back only
                 # the conv windows, which keep one position per node
                 pool = target_worker.model_runner.req_to_token_pool
-                state = pool.get_speculative_mamba2_params_all_layers()
-                slots = pool.translate_mamba_indices(pool.get_mamba_indices(batch.req_pool_indices))
+                state = pool.mamba_pool.get_speculative_mamba2_params_all_layers()
+                slots = target_worker.model_runner.attn_backend.forward_state_slots(
+                    accept_index.shape[0], batch.mamba_track_indices).working
                 if batch.mamba_track_indices is not None:
                     track_checkpoint(target_worker, batch, state, slots, accept_lens, accept_index,
                                      context().keys.unsqueeze(1), context().values.unsqueeze(1),
@@ -273,14 +281,16 @@ def install():
                     track = torch.full_like(last, -1)
                 ends = torch.cat((last, track)).contiguous()
             pool = target_worker.model_runner.req_to_token_pool
-            state = pool.get_speculative_mamba2_params_all_layers()
-            slots = pool.translate_mamba_indices(pool.get_mamba_indices(batch.req_pool_indices))
+            state = pool.mamba_pool.get_speculative_mamba2_params_all_layers()
+            slots = target_worker.model_runner.attn_backend.forward_state_slots(
+                accept_index.shape[0], batch.mamba_track_indices).working
             snapshots[GL * GH, 4, ax_q](state.temporal, context().keys, context().values, context().gains, context().anc, accept_index, ends, slots, context().inter_indices, state.intermediate_ssm, NN, accept_index.shape[1], *state.temporal.stride(), *state.intermediate_ssm.stride(), GH=GH, num_warps=4)
-        ax_r = commit(target_worker, batch, accept_lens, accept_index, draft_token_num, prepared_step_indices)
+        ax_r = commit(target_worker, batch, accept_lens, accept_index, draft_token_num, prepared_step_indices, state_slots)
         if AX_DBG and context() is not None and draft_token_num == NN:
             context().ax_dbg += 1
-            st = target_worker.model_runner.req_to_token_pool.get_speculative_mamba2_params_all_layers()
-            sl = target_worker.model_runner.req_to_token_pool.get_mamba_indices(batch.req_pool_indices)
+            st = target_worker.model_runner.req_to_token_pool.mamba_pool.get_speculative_mamba2_params_all_layers()
+            sl = target_worker.model_runner.attn_backend.forward_state_slots(
+                accept_index.shape[0], batch.mamba_track_indices).working
             tbad = (~torch.isfinite(st.temporal[:, sl])).flatten(1).any(-1)
             e = context().ax_bad.cpu()
             if e.any() or tbad.any() or context().ax_att.any() or context().ax_dbg <= 2:
@@ -328,6 +338,7 @@ def install():
             patch_attribute(RadixAttention, 'forward', ax_dbg_fwd)
         patch_attribute(TritonGDNKernel, 'target_verify', fused)
         patch_attribute(common, 'commit_mamba_states_after_verify', fused_commit)
+        patch_attribute(spec_utils, 'commit_mamba_states_after_verify', fused_commit)
         if get_config().btree_nodes_table:
             from ax_engine_sglang.ax_btree_graph import install as install_btree_graph
             install_btree_graph()

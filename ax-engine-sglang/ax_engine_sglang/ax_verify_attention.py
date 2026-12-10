@@ -39,6 +39,7 @@ def install():
     import torch
     from flashinfer import BatchDecodeWithPagedKVCacheWrapper
     from sglang.srt.layers.attention.flashinfer_backend import FlashInferAttnBackend, KVWriteLoc
+    from sglang.srt.mem_cache.memory_pool import window_write_locs
 
     cls = FlashInferAttnBackend
     original_init = cls.__init__
@@ -75,8 +76,8 @@ def install():
             raise ValueError("NVFP4 verify requires a uniform draft window")
         indices, bounds, _, mask = spec.generate_attn_arg_prefill(
             req_pool_indices=batch.req_pool_indices, paged_kernel_lens=batch.seq_lens,
-            paged_kernel_lens_sum=batch.seq_lens_sum, translator=self.kv_index_translator,
-            plan=batch.kv_loc_plan,
+            paged_kernel_lens_sum=batch.seq_lens_sum, runner_ids=self.runner_ids,
+            plan=batch.iteration_ids,
         )
         # Capture builds a valid dummy causal layout. Replay supplies the live tree mask.
         indptr, pages = branch_pages(indices, bounds.tolist(), spec.draft_token_num, None if capture else mask)
@@ -127,7 +128,10 @@ def install():
             return original_extend(self, q, k, v, layer, forward_batch, save_kv_cache)
         if k is not None and save_kv_cache:
             self.token_to_kv_pool.set_kv_buffer(
-                layer, KVWriteLoc.for_layer(forward_batch, layer, swa_loc=self.forward_metadata.swa_out_cache_loc),
+                layer, KVWriteLoc.for_layer(
+                    forward_batch, layer,
+                    window_locs=window_write_locs(self.runner_ids, self.forward_metadata.swa_out_cache_loc),
+                ),
                 k, v, *self._kv_write_scales(layer),
             )
         output = self._ax_decode_wrapper.forward(

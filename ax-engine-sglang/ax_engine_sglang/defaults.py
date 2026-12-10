@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
+import importlib
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,7 @@ import re
 import sys
 from typing import Callable, Mapping
 
+from .compat import patch_item
 from .config import SILU_FP4_FUSION_ENV, _decode_graph_bounds
 from .tendem import PAIRING_REASON, PAIRING_SCHEMA, pairing_block_size, pairing_notes
 
@@ -311,6 +313,8 @@ def _plan_gdn_chain_replay(result, args, environ, target, drafter, capability):
         raise LaunchConfigError(f"{feature} requires a single CUDA GPU with TP1, PP1 and DP1")
     if getattr(args, "disaggregation_mode", "null") not in (None, "null"):
         raise LaunchConfigError(f"{feature} requires a non-disaggregated server")
+    if getattr(args, "enable_unified_memory", False):
+        raise LaunchConfigError(f"{feature} does not support unified memory on SGLang 1.0.0")
     if (environ.get("SGLANG_RAGGED_VERIFY_MODE", "static") != "static"
             or getattr(args, "enable_page_major_kv_layout", False)
             or getattr(args, "speculative_adaptive", False)):
@@ -785,7 +789,8 @@ def _plan_gdn_prefill_sm100(result: Plan, args, environ: Mapping[str, str], targ
 
 def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapping | None,
          target_quant: Mapping | None = None, capability: tuple[int, int] | None = None,
-         device_name: str | None = None, pairing: Mapping | None = None) -> Plan:
+         device_name: str | None = None, pairing: Mapping | None = None,
+         runtime: str = "1.0.0") -> Plan:
     """Decide defaults for one launch. `args` is the raw (unresolved) ServerArgs.
 
     `pairing` is the drafter's optional tendem.json record: it supplies the trained draft block
@@ -926,7 +931,7 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
             from .qualification import lookup, target_key
 
             route = route_of(algorithm, environ)
-            row = lookup(capability, target_key(target, target_quant), route)
+            row = lookup(capability, target_key(target, target_quant), route, runtime)
             if not row.admits_verified:
                 raise LaunchConfigError(f"ax-engine-sglang: AX_QUALITY_PROFILE=verified refused: {row.reason}. "
                                         f"Unset it (or use fast) to run without an exact-output claim")
@@ -1261,22 +1266,26 @@ def algorithm_uses_plugin(server_args) -> bool:
 
 
 def resolution_hooks_available() -> bool:
-    """SGLang 0.5.23 resolves server arguments through hooks; 0.5.22 has none."""
+    """Whether the installed SGLang exposes server-argument resolution hooks."""
     try:
-        from sglang.srt.arg_groups.resolution_hooks import register_resolution_hook  # noqa: F401
-    except ImportError:
+        importlib.import_module("sglang.srt.arg_groups.resolution_hooks")
+    except (ImportError, AttributeError):
         return False
     return True
 
 
 def install():
-    """Run `resolve()` inside SGLang's resolution pipeline (SGLang 0.5.23 resolution hooks)."""
+    """Run `resolve()` inside SGLang's resolution pipeline."""
     try:
         from sglang.srt.arg_groups.overrides import declare_resolution
         from sglang.srt.arg_groups.resolution_hooks import register_resolution_hook
-    except ImportError:   # SGLang 0.5.22: no resolution hooks; explicit settings only
+    except (ImportError, AttributeError):   # No resolution hooks; explicit settings only
         return False
     from .config import get_config, unresolved_table_error
+    resolution_registry = importlib.import_module("sglang.srt.arg_groups.resolution_hooks")
+
+    patch_item(vars(resolution_registry), "_HOOKS",
+               {name: list(hooks) for name, hooks in getattr(resolution_registry, "_HOOKS", {}).items()})
 
     def declare(server_args, source, **fields):
         # SGLang builds cuda_graph_config from the graph flags before these hooks run, so a flag

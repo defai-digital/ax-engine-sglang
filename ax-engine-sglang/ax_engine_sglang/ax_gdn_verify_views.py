@@ -1,6 +1,6 @@
 """Feed SGLang's fp32 ReplaySSM DFlash verify from the GDN projection itself (AX_GDN_VERIFY_VIEWS).
 
-Two per-layer launches on SGLang 0.5.23's Qwen3.5 Gated-DeltaNet target verify do no useful work:
+Two per-layer launches on SGLang 1.0.0's Qwen3.5 Gated-DeltaNet target verify do no useful work:
 
 - fused_qkvzba_split_reshape_cat_contiguous copies in_proj_qkvz / in_proj_ba into packed mixed_qkv, z, b
   and a. Ordinary prefill already takes strided views of the projection (qwen3_5_gdn_prefill_projection_views),
@@ -25,21 +25,21 @@ _installed = False
 
 # rebuild_function edits the dedented method source (four spaces less than the file).
 VIEW_EDIT = (
-    "            and forward_batch.logical_forward_mode.is_extend_without_speculative()\n        )\n",
-    "            and (forward_batch.logical_forward_mode.is_extend_without_speculative()\n"
-    "                 or _ax_gdn_verify_views(forward_batch))\n        )\n",
+    "        ) and forward_batch.logical_forward_mode.is_extend_without_speculative()\n",
+    "        ) and (forward_batch.logical_forward_mode.is_extend_without_speculative()\n"
+    "             or _ax_gdn_verify_views(forward_batch))\n",
     1,
 )
 MASK_EDIT = (
-    "            cache_indices[: query_start_loc.shape[0] - 1] >= 0,\n",
-    "            (cache_indices[: query_start_loc.shape[0] - 1] >= 0) if pp_spec_stable_rows_enabled() else None,\n",
+    "            lambda: cache_indices[: query_start_loc.shape[0] - 1] >= 0,\n",
+    "            (lambda: cache_indices[: query_start_loc.shape[0] - 1] >= 0) if pp_spec_stable_rows_enabled() else None,\n",
     1,
 )
 
 
 def views_supported(backend, torch) -> bool:
     """Whether this linear-attention backend verifies through the fp32-state GDN ReplaySSM fold."""
-    pool = getattr(getattr(backend, "req_to_token_pool", None), "mamba_pool", None)
+    pool = getattr(backend, "state_pool", None)
     cache = getattr(pool, "mamba_cache", None)
     temporal = getattr(cache, "temporal", None)
     return bool(cache is not None and getattr(cache, "replayssm_rawv", None) is not None

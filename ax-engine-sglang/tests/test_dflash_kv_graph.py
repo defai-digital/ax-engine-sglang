@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang import ax_dflash_kv_graph as kv_graph
@@ -64,11 +64,16 @@ class DraftKVGraphTests(unittest.TestCase):
 
     def test_prefill_and_unsupported_inputs_keep_native_append(self):
         self.append_batch(cache_loc_2d=None, commit_lens=None, extend_lens=Tensor(8))
+        self.append_batch(swa_cache_loc=Tensor(64), projected=True)
+        self.original.assert_called_with(
+            self.worker, target_hidden=ANY, cache_loc=ANY,
+            positions=ANY, cache_loc_2d=ANY, commit_lens=ANY,
+            extend_lens=None, swa_cache_loc=ANY, projected=True)
         self.append_batch(target_hidden=Tensor(65, 128))
         self.append_batch(bs=17)
         self.cuda.is_current_stream_capturing.return_value = True
         self.append_batch()
-        self.assertEqual(self.original.call_count, 4)
+        self.assertEqual(self.original.call_count, 5)
         self.builder.assert_not_called()
 
     def test_replaced_cache_and_other_stream_use_eager(self):

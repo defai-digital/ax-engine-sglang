@@ -51,26 +51,26 @@ def install():
     ), feature=FEATURE)
     updater = rebuild_function(fi.FlashInferIndicesUpdaterPrefill, "call_begin_forward", (
         ("bs = len(seq_lens)", "bs = len(seq_lens)\n    graph_inputs = None", 1),
-        ("if spec_info.spec_input_type == SpecInputType.DFLASH_VERIFY:\n",
-         """if spec_info.spec_input_type == SpecInputType.DFLASH_VERIFY:
-            if (
-                seq_lens_cpu is not None
-                and not use_ragged
-                and window_left < 0
-                and not use_sliding_window_kv_pool
-                and self.attn_backend.dispatch_reason is None
-                and getattr(wrapper_paged.begin_forward, "func", None) is fast_prefill_plan
-            ):
-                graph_inputs = _ax_dflash_graph_inputs(
-                    wrapper_paged, spec_info, bs, paged_kernel_lens_sum, req_pool_indices.device
-                )
-            dflash_buffers = (
-                {"qo_indptr_buf": graph_inputs[1], "kv_indices_buf": graph_inputs[2]}
-                if graph_inputs is not None else {}
+        ("assert isinstance(spec_info, SpecInput)\n",
+         """assert isinstance(spec_info, SpecInput)
+        if (
+            spec_info.spec_input_type == SpecInputType.DFLASH_VERIFY
+            and seq_lens_cpu is not None
+            and not use_ragged
+            and window is None
+            and not use_sliding_window_kv_pool
+            and self.attn_backend.dispatch_reason is None
+            and getattr(wrapper_paged.begin_forward, "func", None) is fast_prefill_plan
+        ):
+            graph_inputs = _ax_dflash_graph_inputs(
+                wrapper_paged, spec_info, bs, paged_kernel_lens_sum, req_pool_indices.device
             )
+        dflash_buffers = (
+            {"qo_indptr_buf": graph_inputs[1], "kv_indices_buf": graph_inputs[2]}
+            if graph_inputs is not None else {}
+        )
 """, 1),
-        ("kv_start_idx=kv_start_idx,\n                )\n            )\n        else:",
-         "kv_start_idx=kv_start_idx,\n                    **dflash_buffers,\n                )\n            )\n        else:", 1),
+        ("window=window,\n            )", "window=window,\n                    **dflash_buffers,\n            )", 1),
         ("qo_indptr_host = torch.arange(", "qo_indptr_host = graph_inputs[0] if graph_inputs is not None else torch.arange(", 1),
         ("if eagle_verify:\n            paged_plan_kwargs[\"uniform_verify_width\"] = num_tokens_per_req",
          'if graph_inputs is not None:\n            paged_plan_kwargs["ax_packed_page_ids"] = True\n'
@@ -94,15 +94,15 @@ def install():
     ), feature=FEATURE)
     worker = rebuild_function(DFlashWorkerV2, "forward_batch_generation", (
         ("""verify_host_seq_lens = seq_lens_cpu_backup + block_size
-        batch.seq_lens_cpu = verify_host_seq_lens
-        batch.seq_lens_sum = int(verify_host_seq_lens.sum())""",
-         """if not self.use_compact_draft_cache and seq_lens_cpu.dtype == seq_lens_cpu_backup.dtype:
-            batch.seq_lens_cpu = seq_lens_cpu
-            batch.seq_lens_sum = draft_seq_lens_sum
-        else:
-            verify_host_seq_lens = seq_lens_cpu_backup + block_size
             batch.seq_lens_cpu = verify_host_seq_lens
-            batch.seq_lens_sum = int(verify_host_seq_lens.sum())""", 1),
+            batch.seq_lens_sum = int(verify_host_seq_lens.sum())""",
+         """if not self.use_compact_draft_cache and seq_lens_cpu.dtype == seq_lens_cpu_backup.dtype:
+                batch.seq_lens_cpu = seq_lens_cpu
+                batch.seq_lens_sum = draft_seq_lens_sum
+            else:
+                verify_host_seq_lens = seq_lens_cpu_backup + block_size
+                batch.seq_lens_cpu = verify_host_seq_lens
+                batch.seq_lens_sum = int(verify_host_seq_lens.sum())""", 1),
     ), feature=FEATURE)
 
     with installation():

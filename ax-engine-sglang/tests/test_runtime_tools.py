@@ -74,7 +74,8 @@ class RuntimeToolTests(unittest.TestCase):
             (root / "python").symlink_to(sys.executable)
             paths = {name: Path(os.path.relpath(root / name)) for name in
                      ("python", "baseline", "candidate", "model", "draft", "out")}
-            argv = ["regression", "--candidate-only", "--route", "ar"]
+            argv = ["regression", "--candidate-only", "--route", "tree", "--gdn-chain-replay",
+                    "--radix-cache", "--ssm-positions", "8"]
             for name, path in paths.items():
                 argv.extend((f"--{name}", str(path)))
 
@@ -102,6 +103,9 @@ class RuntimeToolTests(unittest.TestCase):
             report = json.loads((root / "out/result.json").read_text())
             self.assertTrue(report["passed"])
             self.assertEqual(report["greedy_comparison"], "not_run_single_lane")
+            self.assertTrue(report["controls"]["gdn_chain_replay"])
+            self.assertTrue(report["controls"]["radix_cache"])
+            self.assertEqual(report["controls"]["ssm_positions"], 8)
 
     def test_saved_greedy_comparison_retains_first_shared_prefixes_and_endings(self):
         script = ROOT / "scripts/check_model_regression.py"

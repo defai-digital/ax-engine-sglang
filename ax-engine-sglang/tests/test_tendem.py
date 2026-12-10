@@ -89,7 +89,7 @@ class PairingRecordTest(unittest.TestCase):
         self.assertNotIn("speculative_num_draft_tokens", parity.args)
         self.assertEqual(parity.env["FC1_DRAFT_BLOCK"][0], "8")
         verified = plan(args(speculative_num_draft_tokens=8), {"AX_QUALITY_PROFILE": "verified", "AX_TREE": "0"},
-                        QWEN38_27B_NVFP4, DFLASH2, capability=RTX, pairing=PAIRING)
+                        QWEN38_27B_NVFP4, DFLASH2, capability=RTX, pairing=PAIRING, runtime="0.5.23")
         self.assertNotIn("speculative_num_draft_tokens", verified.args)
         self.assertEqual(verified.env["FC1_DRAFT_BLOCK"][0], "8")
 
@@ -123,7 +123,7 @@ class PairingRecordTest(unittest.TestCase):
                  ("draft", "tendem.json"): PAIRING}
         report = doctor.diagnose(doctor.parse(argv), {},
                                  load=lambda path, name, revision=None: files.get((path, name)),
-                                 capability=RTX, sglang="0.5.23")
+                                 capability=RTX, sglang="1.0.0")
         self.assertEqual(report["errors"], [], report)
         self.assertEqual(report["drafter"]["pairing"], "tendem-pairing-v1")
         self.assertEqual(report["derived"]["args"]["speculative_num_draft_tokens"]["value"], 16)
@@ -198,7 +198,7 @@ class PairingRecordTest(unittest.TestCase):
     def test_verified_without_a_flag_is_refused_as_before(self):
         with self.assertRaisesRegex(LaunchConfigError, "draft-tokens 8, got None"):
             plan(args(), {"AX_QUALITY_PROFILE": "verified", "AX_TREE": "0"}, QWEN38_27B_NVFP4, DFLASH2,
-                 capability=RTX, pairing=PAIRING)
+                 capability=RTX, pairing=PAIRING, runtime="0.5.23")
 
     def test_malformed_records_never_crash_the_launch(self):
         for record in (["not", "a", "dict"], "text", 7,
@@ -227,7 +227,7 @@ class PairingRecordTest(unittest.TestCase):
                  ("draft", "tendem.json"): {"schema": "other-v9"}}
         report = doctor.diagnose(doctor.parse(argv), {},
                                  load=lambda path, name, revision=None: files.get((path, name)),
-                                 capability=RTX, sglang="0.5.23")
+                                 capability=RTX, sglang="1.0.0")
         self.assertIsNone(report["drafter"]["pairing"])
         self.assertTrue(any("unknown schema" in note for note in report["derived"]["notes"]))
 
@@ -279,9 +279,9 @@ class PairingRecordTest(unittest.TestCase):
                 files = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2,
                          ("draft", "tendem.json"): PAIRING}
                 load = lambda path, name, revision=None: files.get((path, name))
-                record = doctor.diagnose(doctor.parse(argv), {}, load=load, capability=RTX, sglang="0.5.23")
+                record = doctor.diagnose(doctor.parse(argv), {}, load=load, capability=RTX, sglang="1.0.0")
                 flag = doctor.diagnose(doctor.parse(argv + ["--speculative-num-draft-tokens", "16"]), {},
-                                       load=load, capability=RTX, sglang="0.5.23")
+                                       load=load, capability=RTX, sglang="1.0.0")
                 self.assertTrue(record["gdn_chain_replay"]["eligible"], record["gdn_chain_replay"])
                 self.assertEqual(record["gdn_chain_replay"]["eligible"], flag["gdn_chain_replay"]["eligible"])
                 self.assertEqual(record["errors"], flag["errors"])

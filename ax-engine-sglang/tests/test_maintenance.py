@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ax_engine_sglang import ax_state_cap
 from ax_engine_sglang.compat import installation, patch_attribute, patch_item, check_sglang
 from ax_engine_sglang.config import PluginConfig, get_config
 from ax_engine_sglang.policy import RoundFeatures, chain_width, use_tree
@@ -222,9 +223,11 @@ class StartupTests(unittest.TestCase):
                     return factory
                 return decorate
         modules = {
-            "sglang": SimpleNamespace(__version__="0.5.23"),
+            "sglang": SimpleNamespace(__version__="1.0.0"),
             "sglang.srt.speculative.spec_info": SimpleNamespace(SpeculativeAlgorithm=Algorithm),
             "sglang.srt.speculative.spec_registry": SimpleNamespace(CustomSpecAlgo=object),
+            "sglang.srt.arg_groups.overrides": SimpleNamespace(
+                resolving_view=lambda args: args, declare_resolution=lambda *args, **kwargs: None),
         }
         context = patch.dict(sys.modules, modules)
         context.start()
@@ -287,30 +290,6 @@ class StartupTests(unittest.TestCase):
                     plugin._supply_tree_warmup_mask(current, mode, info, mask)
                     self.assertIs(info.custom_mask, expected)
 
-    def test_fa3_tree_suffix_descales_follow_node_rows(self):
-        plugin, _ = self.load_plugin()
-        backend = SimpleNamespace(fa_impl_ver=3)
-        lengths = SimpleNamespace(shape=(128,))
-        layer = SimpleNamespace(tp_k_head_num=4,
-                                k_scale=SimpleNamespace(expand=lambda shape: ("key", shape)),
-                                v_scale=SimpleNamespace(expand=lambda shape: ("value", shape)))
-        batch = SimpleNamespace(spec_algorithm=plugin.TreeSpec())
-        prefix = {"k_descale": ("key", (4, 4)), "v_descale": ("value", (4, 4))}
-        kwargs = prefix.copy()
-        plugin._expand_tree_fa3_descales(backend, layer, batch, kwargs, lengths)
-        self.assertEqual(kwargs, {"k_descale": ("key", (128, 4)), "v_descale": ("value", (128, 4))})
-
-        kwargs = prefix.copy()
-        plugin._expand_tree_fa3_descales(backend, layer, SimpleNamespace(spec_algorithm=object()), kwargs, lengths)
-        self.assertEqual(kwargs, prefix)
-        backend.fa_impl_ver = 4
-        plugin._expand_tree_fa3_descales(backend, layer, batch, kwargs, lengths)
-        self.assertEqual(kwargs, prefix)
-        backend.fa_impl_ver = 3
-        kwargs = {}
-        plugin._expand_tree_fa3_descales(backend, layer, batch, kwargs, lengths)
-        self.assertEqual(kwargs, {})
-
     def test_fa3_factory_keeps_the_draft_graph_linear(self):
         plugin, _ = self.load_plugin()
 
@@ -341,6 +320,9 @@ class StartupTests(unittest.TestCase):
                     raise ValueError(self.speculative_num_draft_tokens)
                 return self.speculative_num_draft_tokens
 
+            def forward_extend(self):
+                return None
+
         spec = SimpleNamespace(speculative_attention_mode="prefill")
         runner = SimpleNamespace(is_draft_worker=False, spec_algorithm=plugin.TreeSpec(),
                                  prefill_attention_backend_str="fa3", server_args=SimpleNamespace())
@@ -348,11 +330,10 @@ class StartupTests(unittest.TestCase):
                                 forward_mode=SimpleNamespace(is_target_verify=lambda: True),
                                 spec_info=SimpleNamespace(draft_token_num=8))
         runtime = SimpleNamespace(get_spec=lambda: spec)
-        extend = lambda self: None
+        extend = Backend.forward_extend
         build = plugin._build_tree_fa3_backend(lambda runner: Backend())
         with (patch.dict(sys.modules, {"sglang.srt.runtime_context": runtime}),
               patch.object(plugin, "get_config", return_value=PluginConfig(branch_pilot=True)),
-              patch.object(plugin, "_fa3_tree_extend", return_value=extend),
               patch.object(plugin, "_install_fa3_warmup") as warmup):
             backend = build(runner)
             stock = build(SimpleNamespace(spec_algorithm=object()))
@@ -368,70 +349,6 @@ class StartupTests(unittest.TestCase):
         batch.fail = False
         batch.forward_mode.is_target_verify = lambda: False
         self.assertEqual(backend.init_forward_metadata(batch), 32)
-
-    def test_fa3_extend_cache_restores_helper_after_rollback(self):
-        plugin, _ = self.load_plugin()
-
-        class Backend:
-            fa_impl_ver = 3
-
-            def forward_extend(self, layer, forward_batch, kwargs):
-                swa_spec_metadata = kwargs["swa"]
-                cache_seqlens = kwargs["cache_seqlens"]
-                if kwargs:
-                    cu_seqlens_k = swa_spec_metadata.cu_seqlens_k
-                    if kwargs:
-                        o_expand, softmax_lse_expand, *rest_expand = flash_attn_with_kvcache(
-                            kwargs
-                        )
-                return kwargs
-
-        backend = Backend()
-        backend.forward_metadata_spec_decode_expand = SimpleNamespace(
-            cache_seqlens_int32=SimpleNamespace(shape=(2,)))
-        lengths = SimpleNamespace(shape=(3,))
-        k_calls, v_calls = [], []
-
-        def expand(calls, name):
-            def record(shape):
-                calls.append(shape)
-                return name, shape
-            return record
-
-        layer = SimpleNamespace(
-            tp_k_head_num=4,
-            k_scale=SimpleNamespace(expand=expand(k_calls, "key")),
-            v_scale=SimpleNamespace(expand=expand(v_calls, "value")))
-        batch = SimpleNamespace(spec_algorithm=plugin.TreeSpec())
-
-        def inputs():
-            return {
-                "k_descale": ("key", (4,)),
-                "v_descale": ("value", (4,)),
-                "swa": SimpleNamespace(cu_seqlens_k=lengths),
-                "cache_seqlens": lengths,
-            }
-
-        flash = lambda kwargs: ("output", "lse")
-        with patch.dict(vars(sys.modules[__name__]), {"flash_attn_with_kvcache": flash}):
-            with self.assertRaisesRegex(RuntimeError, "abort installation"):
-                with installation():
-                    cached = plugin._fa3_tree_extend(Backend)
-                    raise RuntimeError("abort installation")
-            self.assertNotIn("_ax_expand_tree_fa3_descales", cached.__globals__)
-
-            result = None
-            with self.assertRaisesRegex(RuntimeError, "retry complete"):
-                with installation():
-                    retried = plugin._fa3_tree_extend(Backend)
-                    self.assertIs(retried, cached)
-                    result = retried(backend, layer, batch, inputs())
-                    raise RuntimeError("retry complete")
-            self.assertNotIn("_ax_expand_tree_fa3_descales", cached.__globals__)
-        self.assertEqual(k_calls, [(3, 4), (2, 4)])
-        self.assertEqual(v_calls, [(3, 4), (2, 4)])
-        self.assertEqual(result["k_descale"], ("key", (2, 4)))
-        self.assertEqual(result["v_descale"], ("value", (2, 4)))
 
     def test_fa3_installer_rebuilds_warmup_and_rolls_back_the_registry(self):
         plugin, _ = self.load_plugin()
@@ -471,6 +388,11 @@ class StartupTests(unittest.TestCase):
                 rebuilt = BaseRunner._dummy_run
                 plugin._install_fa3_warmup()
                 self.assertIs(BaseRunner._dummy_run, rebuilt)
+                capped = ax_state_cap.mark_dummy_run(BaseRunner._dummy_run)
+                patch_attribute(BaseRunner, "_dummy_run", capped)
+                plugin._install_fa3_warmup()
+                self.assertIs(BaseRunner._dummy_run, capped)
+                self.assertIs(runner._dummy_run(buffers), buffers.custom_mask)
                 raise RuntimeError("abort installation")
         self.assertIs(registry["fa3"], native)
         self.assertIsNone(runner._dummy_run(buffers))
@@ -491,6 +413,29 @@ class StartupTests(unittest.TestCase):
         with patch.object(plugin, "_install_fixes"), patch.object(plugin, "_install_tree_hooks"):
             plugin.register()
         self.assertTrue(plugin._tree_installed)
+
+    def test_tree_spec_reserves_the_largest_verify_width(self):
+        plugin, _ = self.load_plugin()
+        args = SimpleNamespace(speculative_num_draft_tokens=8)
+        self.assertEqual(plugin.TreeSpec().resolve_max_speculative_num_draft_tokens(args), 8)
+        os.environ.update({"FC1_TREE64": "1", "FC1_TREE_N": "32", "FC1_DRAFT_BLOCK": "16"})
+        get_config.cache_clear()
+        self.assertEqual(plugin.TreeSpec().resolve_max_speculative_num_draft_tokens(args), 32)
+        args.speculative_num_draft_tokens = None
+        self.assertIsNone(plugin.TreeSpec().resolve_max_speculative_num_draft_tokens(args))
+
+    def test_tree_rejects_unported_v1_verify_layouts(self):
+        plugin, _ = self.load_plugin()
+        plugin.SpeculativeAlgorithm.DFLASH = SimpleNamespace(handle_server_args=lambda args: None)
+        args = SimpleNamespace(speculative_dflash_draft_kv_ring=True)
+        with patch.object(plugin, "_install_tree") as tree:
+            with self.assertRaisesRegex(ValueError, "draft-kv-ring"):
+                plugin.TreeSpec().handle_server_args(args)
+            os.environ["SGLANG_RAGGED_VERIFY_MODE"] = "compact"
+            args.speculative_dflash_draft_kv_ring = False
+            with self.assertRaisesRegex(ValueError, "RAGGED_VERIFY_MODE=static"):
+                plugin.TreeSpec().handle_server_args(args)
+        tree.assert_not_called()
 
     def test_invalid_configuration_precedes_any_upstream_changes(self):
         os.environ["AX_SSM_POSITIONS"] = "8"
@@ -517,6 +462,16 @@ class StartupTests(unittest.TestCase):
             plugin.register()
         self.assertEqual(target.value, "patched")
 
+    @unittest.skipIf(importlib.util.find_spec("sglang") is None, "needs SGLang")
+    def test_generated_worker_uses_the_iteration_plan(self):
+        from ax_engine_sglang import worker_gen
+
+        source = worker_gen.generate()
+        self.assertNotIn("kv_loc_plan", source)
+        self.assertIn("iteration_ids", source)
+        self.assertIn("positions_2d = positions_2d[:, :block_size].contiguous()", source)
+        compile(source, "<generated-tree-worker>", "exec")
+
     def test_capture_routes_only_tree_runners_to_tree_metadata(self):
         os.environ["FC1_BRANCH_PILOT"] = "1"
         plugin, _ = self.load_plugin()
@@ -533,7 +488,7 @@ class StartupTests(unittest.TestCase):
             def capture(self):
                 return chain.is_tree(), self.get_spec_info(16), self.capture_bs
 
-            def get_spec_info(self, num_tokens):
+            def get_spec_info(self, num_tokens, ragged_verify_layout=None):
                 return "stock"
 
             def can_run_graph(self, forward_batch):
@@ -552,7 +507,7 @@ class StartupTests(unittest.TestCase):
         with patch.dict(sys.modules, modules):
             from ax_engine_sglang import ax_chain as chain
             with patch.dict(sys.modules, {"ax_chain": chain}), patch.object(chain, "install", chain._install_main_only), \
-                    patch.object(plugin, "_install_tree_fa3"):
+                    patch.object(plugin, "_install_tree_fa3"), patch.object(plugin, "_install_fa3_warmup"):
                 runtime.activate_worker(SimpleNamespace())
                 plugin._install_tree_hooks(get_config())
                 self.assertEqual(Runner("EAGLE").capture(), (False, "stock", [1, 2]))
@@ -560,7 +515,7 @@ class StartupTests(unittest.TestCase):
                 current_runtime().kind = "tree"
                 chain_runner = Runner("FC1_DFLASH_TREE")
                 chain_runner._ax_chain_width = 8
-                self.assertEqual(chain_runner.get_spec_info(8), "stock")
+                self.assertEqual(chain_runner.get_spec_info(8, ragged_verify_layout="layout"), "stock")
                 self.assertEqual(Runner("FC1_DFLASH_TREE", draft=True).capture(), (False, "stock", [1, 2]))
                 self.assertEqual(current_runtime().kind, "tree")
                 current_runtime().kind = "chain"

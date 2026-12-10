@@ -44,10 +44,11 @@ EDITS = [
      "            draft_features_ready = self._draft_sampler is not None and draft_out.can_run_graph\n"
      "            if ax_chain.choose(self, batch, draft_features_ready=draft_features_ready) in ('tree', 'btree'):\n"
      "                from fc1_branch64 import verify_branch\n"
-     "                return verify_branch(self, batch, draft_tokens, prefix_lens, positions, kv_loc_plan, "
+     "                return verify_branch(self, batch, draft_tokens, prefix_lens, positions, iteration_ids, "
      "verify_out_cache_loc_2d, on_publish)\n"
-     "            draft_tokens, positions, verify_out_cache_loc, verify_out_cache_loc_2d, kv_loc_plan, block_size = "
-     "ax_chain.narrow(self, batch, draft_tokens, positions, verify_out_cache_loc_2d, prefix_lens, kv_loc_plan, block_size)\n"
+     "            draft_tokens, positions, verify_out_cache_loc, verify_out_cache_loc_2d, iteration_ids, block_size = "
+     "ax_chain.narrow(self, batch, draft_tokens, positions, verify_out_cache_loc_2d, prefix_lens, iteration_ids, block_size)\n"
+     "            positions_2d = positions_2d[:, :block_size].contiguous()\n"
      "            grammar_tree = GrammarTree.from_linear_chain(draft_tokens) if batch.has_grammar else None\n"),
     ("restore the drafter block at the start of a call (ax_chain)",
      "        self._validate_phase1_sampling_support(batch)\n",

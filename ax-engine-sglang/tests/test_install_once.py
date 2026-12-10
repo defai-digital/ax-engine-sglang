@@ -99,6 +99,14 @@ class InstallOnceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "refusing /checkpoints/b"):
                 ax_draft.install("/checkpoints/b")
 
+    def test_ax_draft_is_explicitly_unsupported_on_v1(self):
+        from ax_engine_sglang import ax_draft
+
+        with patch.object(ax_draft, "_installed", False), patch.object(ax_draft, "check_sglang", return_value="1.0.0"):
+            with self.assertRaisesRegex(RuntimeError, "not supported on SGLang 1.0.0"):
+                ax_draft.install("/checkpoints/a")
+        self.assertFalse(ax_draft._installed)
+
     def test_btree_graph_failure_after_the_wrap_rolls_the_patch_back(self):
         from ax_engine_sglang import ax_btree_graph
 

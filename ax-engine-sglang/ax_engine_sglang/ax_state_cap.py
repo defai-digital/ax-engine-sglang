@@ -58,6 +58,7 @@ def mark_dummy_run(native):
             return native(self, *args, **kwargs)
         finally:
             _dummy_runs[0] -= 1
+    _dummy_run._ax_fa3_tree = getattr(native, "_ax_fa3_tree", False)
     return _dummy_run
 
 

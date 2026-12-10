@@ -16,7 +16,7 @@ class CublasFp8GemmRunner:
 
 class FP8RuntimeTests(unittest.TestCase):
     def test_runtime_accepts_the_two_supported_gpu_models(self):
-        runtime = {"sglang": "0.5.23", "flashinfer": "0.7.2", "capability": [12, 0]}
+        runtime = {"sglang": "1.0.0", "flashinfer": "0.7.4", "capability": [12, 0]}
         for name in ("NVIDIA RTX PRO 6000 Blackwell Server Edition", "NVIDIA GeForce RTX 5090"):
             with self.subTest(gpu=name), patch.object(fp8, "runtime_id", return_value={**runtime, "gpu": name}):
                 self.assertEqual(fp8.require_runtime(None)["gpu"], name)

@@ -1,4 +1,4 @@
-"""Check native and in-place DFlash replay indices on SGLang 0.5.23."""
+"""Check native and in-place DFlash replay indices on SGLang 1.0.0."""
 
 from pathlib import Path
 import sys
@@ -47,7 +47,7 @@ def main():
         args = dict(
             req_pool_indices=torch.tensor(requests, device=device, dtype=torch.int32),
             paged_kernel_lens=torch.tensor(lengths, device=device, dtype=torch.int32),
-            paged_kernel_lens_sum=sum(lengths), translator=Translator(), plan=None,
+            paged_kernel_lens_sum=sum(lengths), runner_ids=Translator(), plan=None,
         )
         expected = native(spec, **args)
         backing.fill_(-1)

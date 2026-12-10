@@ -30,8 +30,8 @@ def _route(original, direct, backend):
 def install():
     if already_installed(sys.modules[__name__]):
         return
-    if check_sglang(get_config()).split("+")[0] != "0.5.23":
-        raise RuntimeError(f"{FEATURE} requires SGLang 0.5.23")
+    if check_sglang(get_config()).split("+")[0] != "1.0.0":
+        raise RuntimeError(f"{FEATURE} requires SGLang 1.0.0")
     from sglang.srt.layers.quantization import modelopt_quant
     from sglang.srt.layers.quantization.fp4_utils import get_fp4_gemm_runner_backend
 

@@ -58,9 +58,10 @@ _SM120_27B_TREE = Qualification(
     "Use the chain route: AX_TREE=0 with --speculative-num-draft-tokens 8",
     _EVIDENCE, _CONDITIONS)
 
-# (CUDA compute capability, target, route) -> measured qualification.
-ROWS: Mapping[tuple[tuple[int, int], str, str], Qualification] = {
-    ((12, 0), QWEN38_27B_NVFP4, route): _SM120_27B_TREE if route == "tree" else _SM120_27B for route in ROUTES
+# (SGLang runtime, CUDA compute capability, target, route) -> measured qualification.
+ROWS: Mapping[tuple[str, tuple[int, int], str, str], Qualification] = {
+    ("0.5.23", (12, 0), QWEN38_27B_NVFP4, route):
+        _SM120_27B_TREE if route == "tree" else _SM120_27B for route in ROUTES
 }
 
 
@@ -75,14 +76,15 @@ def target_key(target: Mapping | None, quant: Mapping | None = None) -> str | No
     return None
 
 
-def lookup(capability: tuple[int, int] | None, target: str | None, route: str) -> Qualification:
+def lookup(capability: tuple[int, int] | None, target: str | None, route: str,
+           runtime: str = "1.0.0") -> Qualification:
     if capability is None:
         return Qualification(UNSUPPORTED, "no CUDA GPU was detected")
     if target is None:
         return Qualification(UNSUPPORTED, "the target is not a measured checkpoint "
                                           "(measured: Qwen3.8-27B NVFP4), or its config.json could not be read")
-    row = ROWS.get((tuple(capability), target, route))
+    row = ROWS.get((runtime.split("+")[0], tuple(capability), target, route))
     if row is None:
-        return Qualification(UNSUPPORTED, f"no exact-output measurement for {target} on "
+        return Qualification(UNSUPPORTED, f"no exact-output measurement for {target} on SGLang {runtime}, "
                                           f"SM{capability[0]}{capability[1]} ({route})")
     return row

@@ -1,0 +1,25 @@
+### Verdict
+
+CHANGES
+
+### Findings
+
+1. **Blocker — GDN replay allocates the ring in one ID space and indexes it in another.** `ax_gdn_chain_replay.py:139–151` enables the raw GDN fold but retains v1’s request-row allocation in `memory_pool.py:808–817`. Both the verify writer (`gdn_backend.py:1899–1920`) and the fold (`gdn_replayssm_spec_fold.py:98–121`) index that ring by **physical Mamba state slot**, not request row. With radix caching, a valid state slot can exceed the ring’s row count, causing out-of-bounds accesses or corrupting another layer’s records. Size and budget the raw GDN fold ring by Mamba slot capacity, leaving native compact replay and KDA unchanged. Test a physical slot above the request-row limit.
+
+2. **Blocker — FA3 TreeSpec startup still fails with `AX_SSM_POSITIONS`.** `ax_state_cap.py:53–61,117` replaces `BaseRunner._dummy_run` with a wrapper that has no `__wrapped__` link. `plugin.py:226–240` then tries to rewrite that wrapper and fails because the warmup anchor occurs zero times. Rewrite the native method before applying the cap wrapper, and test both hooks together so the warmup receives its mask and retains the cap guard.
+
+3. **Blocker — NVFP4 verify still calls a removed v1 write API.** `ax_verify_attention.py:128–132` passes `swa_loc=` to `KVWriteLoc.for_layer()`. v1 accepts `window_locs=`, so the first verify with a KV write raises `TypeError`, even if the SWA location is `None`. Mirror v1 FlashInfer’s `window_write_locs(self.runner_ids, ...)` call and exercise the actual write path in the test.
+
+4. **Blocker — `AX_DRAFT_MODEL` is version-gated to v1 but still cannot install.** `ax_draft.py:105–113` expects `_full_embed_gpu` at its old indentation. I checked the pinned v1 method and the exact anchor has zero matches. Moving the anchor alone is insufficient because the reused forward now reads `_hosts_draft` before any of the edits, and the custom constructor does not initialize it. Port the forward and its initialization together, or reject the option explicitly on v1.
+
+5. **Major — Narrowing is consistent for the ordinary static path, but not for the new ring and ragged paths.** `worker_gen.py:47–52` and `ax_chain.py:898–929` now align ordinary target positions, proposal rows and plan columns. `fc1_branch64.py:135–153` also pairs compacted tree hidden states with consecutive draft positions and the plan’s write IDs on the ordinary pool. But v1 creates `ring_block_locs` before narrowing and later reshapes the original full-width tensor using the narrowed shape (`dflash_worker_v2.py:4106–4111,4541–4557`). Tree writeback also bypasses the ring and omits the draft SWA write IDs. Separately, the compact executor retains its initialization-time stride (`dspark_verify.py:491–511`). Reject these TreeSpec combinations at startup until their write IDs and strides are explicitly supported.
+
+6. **Major — The fused commit hook catches the actual tree call, but rejects unrelated stock calls.** `fc1_fused.py:211–213,333–334` patches the alias used by `run_eagle_verify` and the canonical function. The actual TreeSpec call supplies no `state_slots`, and stock DFlash uses its own commit method, so neither needs the new rejection. But stock EAGLE post-verify graphs and PP relay pass explicit slots and now raise before the wrapper checks whether it owns the round. Forward `state_slots` unchanged for non-AX rounds and reject it only when the AX fused commit would handle the round.
+
+7. **Major — The CUDA plan-reuse parity check cannot reach its assertions.** `tests/gpu_dflash_plan_check.py:50` still passes `translator=` to the v1 method, which requires `runner_ids=`. The production overlay’s uniform, unmasked, non-windowed routing looks consistent with v1’s planner, but installation does not validate replay. Fix the fixture and test the actual updater-to-fast-plan path with changing lengths and padded rows.
+
+8. **Major — The version pin moved, but the install and qualification claims did not.** `README.md:17–22` still directs users to the published `v0.8.3` wheel, whose tagged metadata pins `sglang==0.5.23`. Also, `defaults.py:926–933` still admits `AX_QUALITY_PROFILE=verified` using `qualification.py` rows backed by 0.5.23 measurements. Point v1 users to a source install or a new wheel, and make the qualification rows runtime-specific. Keep the old measurements as historical evidence.
+
+### Missed risks
+
+The failures above are source-confirmed, not observed H200 results. The in-progress H200 run can continue as a diagnostic if it avoids the affected lanes, but it has not passed and should not qualify the final commit. Native FA3 descale expansion covers suffix and SWA calls by inspection, the GDN mask edit preserves upstream laziness, and the resolution registry copy is rollback-safe. Before committing, verify FA3 FP8-KV warmup, graph replay and eager fallback, then check token and state parity across tree → narrow chain → tree with noncontiguous acceptance and slot reuse. Qualify replay and the verified profile separately after their blockers are fixed.

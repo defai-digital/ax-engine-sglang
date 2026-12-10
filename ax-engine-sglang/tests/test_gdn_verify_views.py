@@ -15,7 +15,7 @@ torch = SimpleNamespace(float32="fp32", bfloat16="bf16")
 def backend(dtype="fp32", fold=True, kda=False, rawv=object()):
     cache = SimpleNamespace(replayssm_rawv=rawv, temporal=SimpleNamespace(dtype=dtype))
     pool = SimpleNamespace(mamba_cache=cache, replayssm_spec_fold=fold, replayssm_is_kda=kda)
-    return SimpleNamespace(req_to_token_pool=SimpleNamespace(mamba_pool=pool))
+    return SimpleNamespace(state_pool=pool)
 
 
 def batch(verify):
@@ -26,10 +26,9 @@ class Source:
     def forward(self, forward_batch, cache_indices, query_start_loc):
         use_strided_prefill_z = (
                 True
-                and forward_batch.logical_forward_mode.is_extend_without_speculative()
-            )
+            ) and forward_batch.logical_forward_mode.is_extend_without_speculative()
         valid = select(
-                cache_indices[: query_start_loc.shape[0] - 1] >= 0,
+                lambda: cache_indices[: query_start_loc.shape[0] - 1] >= 0,
         )
         return use_strided_prefill_z, valid
 

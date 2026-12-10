@@ -7,7 +7,9 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang import ax_gdn_chain_replay
-from ax_engine_sglang.ax_gdn_chain_replay import _replay_commit, _tree_round_verify, track_steps
+from ax_engine_sglang.ax_gdn_chain_replay import (
+    _replay_commit, _tree_round_verify, fold_record_len, raw_gdn_ring_bytes, track_steps,
+)
 from ax_engine_sglang.runtime import current_runtime
 
 try:
@@ -31,15 +33,41 @@ class IndexVector(tuple):
 
 
 class GdnChainReplayTests(unittest.TestCase):
+    def test_fold_window_is_the_tree_servers_widest_chain_not_its_tree(self):
+        config = SimpleNamespace(configured_chain_widths=(8,), graph_widths=(16, 8), draft_widths=(4,))
+        spec = SimpleNamespace(speculative_algorithm="FC1_DFLASH_TREE")
+        runtime = SimpleNamespace(get_spec=lambda: spec)
+        with patch.dict(sys.modules, {"sglang.srt.runtime_context": runtime}), \
+                patch.object(ax_gdn_chain_replay, "get_config", return_value=config):
+            self.assertEqual(fold_record_len(32), 16)
+            config.graph_widths = config.draft_widths = ()
+            self.assertEqual(fold_record_len(32), 8)
+            spec.speculative_algorithm = "DFLASH"
+            self.assertEqual(fold_record_len(8), 8)
+        self.assertIsNone(fold_record_len(None))
+
+    def test_raw_fold_budget_counts_v_k_gate_and_beta_per_physical_slot(self):
+        params = SimpleNamespace(
+            layers=[0, 1], shape=SimpleNamespace(temporal=(4, 8, 2), num_k_heads_per_tp=2),
+            dtype=SimpleNamespace(conv=SimpleNamespace(itemsize=2)),
+        )
+        self.assertEqual(raw_gdn_ring_bytes(params, 16), 2 * (4 * 16 * 8 * 2 + 2 * 16 * 2 * 2 + 2 * 4 * 16 * 4))
+
     def setUp(self):
         self.pool = SimpleNamespace(
-            mamba_pool=SimpleNamespace(replayssm_spec_fold=True, replayssm_is_kda=False),
+            mamba_pool=SimpleNamespace(
+                replayssm_spec_fold=True, replayssm_is_kda=False,
+                get_speculative_mamba2_params_all_layers=Mock(return_value=object()),
+            ),
             get_mamba_indices=Mock(return_value=IndexVector((18, 7))),
             translate_mamba_indices=Mock(return_value=IndexVector((4, 1))),
-            get_speculative_mamba2_params_all_layers=Mock(return_value=object()),
         )
         self.metadata = SimpleNamespace(mamba_cache_indices=IndexVector((4, 1, -1, -1)))
-        backend = SimpleNamespace(linear_attn_backend=SimpleNamespace(forward_metadata=self.metadata))
+        backend = SimpleNamespace(
+            linear_attn_backend=SimpleNamespace(forward_metadata=self.metadata),
+            forward_state_slots=Mock(side_effect=lambda bs, track: SimpleNamespace(
+                working=self.metadata.mamba_cache_indices[:bs], track="slots")),
+        )
         runner = SimpleNamespace(req_to_token_pool=self.pool, attn_backend=backend)
         self.worker = SimpleNamespace(target_worker=SimpleNamespace(model_runner=runner))
         self.batch = SimpleNamespace(

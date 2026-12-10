@@ -11,7 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang import cli, doctor
 from ax_engine_sglang.config import PluginConfig, startup_config
-from ax_engine_sglang.defaults import ATTENTION_FLAGS, LaunchConfigError, plan
+from ax_engine_sglang.defaults import ATTENTION_FLAGS, LaunchConfigError, plan as upstream_plan
 from ax_engine_sglang.qualification import EXACT_MEASURED, EXPERIMENTAL, UNSUPPORTED, lookup, target_key
 
 QWEN38_27B = {"architectures": ["Qwen3_5ForConditionalGeneration"],
@@ -38,6 +38,10 @@ def args(algorithm=TREE, **values):
     return SimpleNamespace(**base)
 
 
+def plan(*args, **kwargs):
+    return upstream_plan(*args, runtime="0.5.23", **kwargs)
+
+
 class QualificationTests(unittest.TestCase):
     def test_only_the_nvfp4_27b_has_rows(self):
         self.assertEqual(target_key(QWEN38_27B_NVFP4), "qwen3.8-27b-nvfp4")
@@ -47,12 +51,20 @@ class QualificationTests(unittest.TestCase):
 
     def test_rows_are_measured_not_gate_verified(self):
         for route in ("ar", "tree", "chain"):
-            row = lookup(RTX, "qwen3.8-27b-nvfp4", route)
+            row = lookup(RTX, "qwen3.8-27b-nvfp4", route, "0.5.23")
             # Tree rounds differed from AR in 1,024-token outputs (RTX PRO 6000, 2026-11-21).
             self.assertEqual(row.status, EXPERIMENTAL if route == "tree" else EXACT_MEASURED)
             self.assertEqual(row.admits_verified, route != "tree")
             self.assertTrue(all((Path(__file__).resolve().parents[2] / path.split("#")[0]).is_file()
                                 for path in row.evidence))
+
+    def test_v1_does_not_inherit_the_v0_qualification(self):
+        for route in ("ar", "tree", "chain"):
+            row = lookup(RTX, "qwen3.8-27b-nvfp4", route, "1.0.0")
+            self.assertEqual(row.status, UNSUPPORTED)
+            self.assertIn("SGLang 1.0.0", row.reason)
+        with self.assertRaisesRegex(LaunchConfigError, "SGLang 1.0.0"):
+            upstream_plan(chain_args(), CHAIN, QWEN38_27B_NVFP4, DFLASH2, capability=RTX)
 
     def test_unmeasured_combinations_are_unsupported(self):
         for capability, target in ((B200, "qwen3.8-27b-nvfp4"), ((11, 0), "qwen3.8-27b-nvfp4"),
@@ -351,6 +363,9 @@ class VerifiedProfileTests(unittest.TestCase):
 
 
 class DoctorTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(doctor, "TESTED_SGLANG", ("0.5.23", "1.0.0")))
+
     def report(self, argv, environ=None, capability=RTX, sglang="0.5.23", target=QWEN38_27B_NVFP4):
         files = {("target", "config.json"): target, ("draft", "config.json"): DFLASH2}
         options = doctor.parse(argv)
@@ -578,7 +593,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual((explicit["status"], explicit["errors"]), ("supported", []))
 
     def test_adaptive_launch_rules_match_the_plugin(self):
-        environ = {"AX_POLICY_MODE": "adaptive", "AX_CHAIN_GRAPH_WIDTHS": "16 8"}
+        environ = {"AX_POLICY_MODE": "adaptive", "AX_CHAIN_GRAPH_WIDTHS": "16 8", "AX_ALLOW_UNTESTED_SGLANG": "1"}
         head = ["target", "--speculative-algorithm", TREE, "--speculative-draft-model-path", "draft"]
         block16 = ["--speculative-num-draft-tokens", "16"]
         # SGLang 0.5.22 derives no FC1_DRAFT_BLOCK: the worker drafts --speculative-num-draft-tokens.
@@ -681,10 +696,10 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(doctor.parse(["target", "--sm", "12.0"]).sm, (12, 0))
 
     def test_sglang_0_5_22_derives_nothing(self):
-        report = self.report(self.TREE_ARGV, VERIFIED, sglang="0.5.22")
+        report = self.report(self.TREE_ARGV, {**VERIFIED, "AX_ALLOW_UNTESTED_SGLANG": "1"}, sglang="0.5.22")
         self.assertEqual(report["status"], "unsupported")
         self.assertIn("needs the launch defaults", report["errors"][0])
-        plain = self.report(self.TREE_ARGV, sglang="0.5.22")
+        plain = self.report(self.TREE_ARGV, {"AX_ALLOW_UNTESTED_SGLANG": "1"}, sglang="0.5.22")
         self.assertEqual((plain["errors"], plain["derived"]["env"]), ([], {}))
 
     def test_a_launch_needs_a_target(self):

@@ -109,6 +109,7 @@ SERVER_FLAGS = (
     ("--dp-size", "dp_size", int, 1),
     ("--disaggregation-mode", "disaggregation_mode", str, "null"),
     ("--enable-page-major-kv-layout", "enable_page_major_kv_layout", None, False),
+    ("--enable-unified-memory", "enable_unified_memory", None, False),
     ("--device", "device", str, None),
     ("--base-gpu-id", "base_gpu_id", int, None),
 )
@@ -208,10 +209,9 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
                 errors.append("DFLASH --speculative-num-draft-tokens and --speculative-dflash-block-size must match")
     if algorithm == "DFLASH" and is_qwen4(target or {}):
         warnings.append("Qwen4 DFlash2 needs the Qwen4 day-0 runtime or a later SGLang build with Qwen4 DFlash capture")
-    # SGLang 0.5.22 has no resolution hooks: the launcher derives nothing and settings must be explicit.
     hooks = sglang is None or sglang.split("+")[0] != "0.5.22"
     if sglang is None:
-        warnings.append("SGLang is not installed in this environment; assuming 0.5.23")
+        warnings.append("SGLang is not installed in this environment; assuming 1.0.0")
     elif sglang.split("+")[0] not in TESTED_SGLANG:
         message = f"SGLang {sglang} is untested (tested: {', '.join(TESTED_SGLANG)})"
         if environ.get("AX_ALLOW_UNTESTED_SGLANG") == "1":
@@ -231,7 +231,7 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         try:
             settings = plan(args, environ, target, drafter, quant, capability,
                             device_name=cuda_device_name(args) if capability and capability[0] == 9 else None,
-                            pairing=pairing)
+                            pairing=pairing, runtime=sglang or "1.0.0")
         except LaunchConfigError as error:
             errors.append(str(error))
     resolved = {**environ, **{name: value for name, (value, _) in settings.env.items()}}
@@ -308,7 +308,7 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         "quality": {
             "profile": environ.get("AX_QUALITY_PROFILE") or None,
             "claims_exact_output": bool(config and config.quality_profile == "verified" and not errors),
-            "exact_output": lookup(capability, target_key(target, quant), route).as_dict(),
+            "exact_output": lookup(capability, target_key(target, quant), route, sglang or "1.0.0").as_dict(),
         },
         "gdn_chain_replay": replay,
         "policy_mode": config.policy_mode if config else environ.get("AX_POLICY_MODE") or "static",

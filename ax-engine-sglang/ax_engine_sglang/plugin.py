@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # See NOTICE for upstream attribution.
 # ax-engine-sglang (`SGLANG_PLUGINS=ax-engine`); adapted from DForkTree v0.1.0 fc1_plugin.py.
-from functools import cache, wraps
+from functools import wraps
+import os
 from types import MethodType
 
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
@@ -23,14 +24,31 @@ class TreeSpec(CustomSpecAlgo):
         config = get_config()
         # The native handler can resolve the block size from the drafter checkpoint.
         SpeculativeAlgorithm.DFLASH.handle_server_args(server_args)
-        error = server_args_error(config, resolving_view(server_args))
+        resolved = resolving_view(server_args)
+        error = server_args_error(config, resolved)
         if error:
             raise ValueError(error)
+        if getattr(resolved, "speculative_dflash_draft_kv_ring", False):
+            raise ValueError("FC1_DFLASH_TREE does not support --speculative-dflash-draft-kv-ring on SGLang 1.0.0")
+        ragged = os.environ.get("SGLANG_RAGGED_VERIFY_MODE", "static")
+        if ragged != "static":
+            raise ValueError("FC1_DFLASH_TREE requires SGLANG_RAGGED_VERIFY_MODE=static on SGLang 1.0.0")
         _install_tree()
         # A chain-only server captures its main graph with the same backend mode it uses at replay.
         declare_resolution(server_args, 'fc1_chain_tree', speculative_eagle_topk=2 if config.tree else 1)
         if config.tree64:
             declare_resolution(server_args, 'fc1_tree64', speculative_num_draft_tokens=config.tree_nodes, speculative_num_steps=config.draft_block - 1)
+
+    def resolve_max_speculative_num_draft_tokens(self, server_args):
+        from sglang.srt.arg_groups.overrides import resolving_view
+
+        resolved = resolving_view(server_args).speculative_num_draft_tokens
+        config = get_config()
+        if resolved is None or not config.tree_requested:
+            return resolved
+        return max(resolved, config.tree_nodes, config.draft_block,
+                   *config.configured_chain_widths, *config.graph_widths, *config.draft_widths)
+
 for name, value in vars(SpeculativeAlgorithm).items():
     if name.startswith(('is_', 'supports_')) or name in ('need_topk', 'has_draft_kv', 'carries_draft_hidden_states', 'create_future_map', 'build_disagg_draft_input', 'get_num_tokens_per_req_for_target_verify'):
 
@@ -168,16 +186,6 @@ def _supply_tree_warmup_mask(runner, mode, spec_info, custom_mask):
         spec_info.custom_mask = custom_mask
 
 
-def _expand_tree_fa3_descales(backend, layer, forward_batch, kwargs, cache_seqlens):
-    if (backend.fa_impl_ver == 3 and isinstance(forward_batch.spec_algorithm, TreeSpec)
-            and kwargs.get("k_descale") is not None):
-        # FA3 accepts strided views and uses the shared KV head count for both
-        # descales. A suffix or sliding-window tree has one row per tree node.
-        shape = (cache_seqlens.shape[0], layer.tp_k_head_num)
-        kwargs["k_descale"] = layer.k_scale.expand(shape)
-        kwargs["v_descale"] = layer.v_scale.expand(shape)
-
-
 def _use_live_fa3_verify_width(native):
     @wraps(native)
     def init_forward_metadata(backend, forward_batch):
@@ -195,27 +203,6 @@ def _use_live_fa3_verify_width(native):
         finally:
             backend.speculative_num_draft_tokens = captured
     return init_forward_metadata
-
-
-@cache
-def _rebuild_fa3_tree_extend(backend_type):
-    suffix = "            o_expand, softmax_lse_expand, *rest_expand = flash_attn_with_kvcache(\n"
-    sliding_window = "        cu_seqlens_k = swa_spec_metadata.cu_seqlens_k\n"
-    extend = rebuild_function(backend_type, "forward_extend", [
-        (suffix,
-         "            _ax_expand_tree_fa3_descales(self, layer, forward_batch, kwargs,\n"
-         "                self.forward_metadata_spec_decode_expand.cache_seqlens_int32)\n" + suffix, 1),
-        (sliding_window,
-         sliding_window + "        _ax_expand_tree_fa3_descales(self, layer, forward_batch, kwargs, cache_seqlens)\n",
-         1),
-    ], feature="FA3 tree descales")
-    return extend
-
-
-def _fa3_tree_extend(backend_type):
-    extend = _rebuild_fa3_tree_extend(backend_type)
-    patch_item(extend.__globals__, "_ax_expand_tree_fa3_descales", _expand_tree_fa3_descales)
-    return extend
 
 
 def _build_tree_fa3_backend(native):
@@ -236,7 +223,6 @@ def _build_tree_fa3_backend(native):
                 error = fa3_tree_error(config, runner.server_args)
                 if error:
                     raise ValueError(error)
-                backend.forward_extend = MethodType(_fa3_tree_extend(type(backend)), backend)
                 _install_fa3_warmup()
             backend.init_forward_metadata = MethodType(
                 _use_live_fa3_verify_width(type(backend).init_forward_metadata), backend)
@@ -276,6 +262,7 @@ def _install_tree_hooks(config):
         from . import ax_dflash_sampling
         ax_dflash_sampling.install()
     if config.tree:
+        _install_fa3_warmup()
         _install_tree_fa3()
     import ax_state_cap   # ax-engine-sglang: AX_SSM_POSITIONS caps the intermediate SSM cache (64 slots)
     ax_state_cap.install()
@@ -309,11 +296,11 @@ def _install_tree_hooks(config):
         from sglang.srt.model_executor.forward_batch_info import CaptureHiddenMode
         original = DecodeCudaGraphRunner.get_spec_info
 
-        def tree_capture_info(self, num_tokens):
+        def tree_capture_info(self, num_tokens, ragged_verify_layout=None):
             if (not ax_chain.is_tree_runner(self) or self.model_runner.is_draft_worker
                     or not config.tree or getattr(self, '_ax_chain_width', None) is not None
                     or current_runtime().kind == 'chain'):
-                return original(self, num_tokens)   # ax-engine-sglang: chain runners capture the stock input
+                return original(self, num_tokens, ragged_verify_layout=ragged_verify_layout)   # ax-engine-sglang: chain runners capture the stock input
             nodes = current_runtime().tree_nodes or self.speculative_num_draft_tokens
             return EagleVerifyInput(draft_token=None, custom_mask=self.buffers.custom_mask, positions=None, retrieve_index=None, retrieve_next_token=None, retrieve_next_sibling=None, retrieve_cum_len=None, spec_steps=config.draft_block - 1, topk=2, draft_token_num=nodes, capture_hidden_mode=CaptureHiddenMode.FULL, seq_lens_sum=None, seq_lens_cpu=None)
         patch_attribute(DecodeCudaGraphRunner, 'get_spec_info', tree_capture_info)

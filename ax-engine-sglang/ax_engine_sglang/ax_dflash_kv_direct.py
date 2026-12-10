@@ -82,18 +82,20 @@ def _compatible_pool(worker, helper, pool):
 
 def _wrap_append(original, pool_type):
     @wraps(original)
-    def append(self, ctx_hidden, ctx_positions, ctx_cache_loc, ctx_cache_loc_2d=None, commit_lens=None):
+    def append(self, ctx_hidden, ctx_positions, ctx_cache_loc, ctx_cache_loc_2d=None, commit_lens=None,
+               ctx_swa_cache_loc=None):
         helper = self._fused_kv_helper
         slots, lengths = ctx_cache_loc_2d, commit_lens
         pool = self.draft_model_runner.token_to_kv_pool
         if (helper is None or slots is None or lengths is None or type(pool) is not pool_type
+                or ctx_swa_cache_loc is not None
                 or self.block_size != 8 or ctx_hidden.device.type != "cuda"
                 or slots.ndim != 2 or slots.shape[1] != self.block_size or slots.shape[0] == 0
                 or ctx_hidden.shape[0] != slots.numel() or ctx_positions.shape != (slots.numel(),)
                 or lengths.shape != (slots.shape[0],)
                 or ctx_positions.dtype != torch.int64 or slots.dtype != torch.int64 or lengths.dtype != torch.int32
                 or not all(t.is_contiguous() and t.device == ctx_hidden.device for t in (ctx_positions, slots, lengths))):
-            return original(self, ctx_hidden, ctx_positions, ctx_cache_loc, slots, lengths)
+            return original(self, ctx_hidden, ctx_positions, ctx_cache_loc, slots, lengths, ctx_swa_cache_loc)
 
         state = getattr(self, "_ax_direct_kv_binding", None)
         if (state is None or state[0] is not pool or state[1] is not helper
@@ -101,7 +103,7 @@ def _wrap_append(original, pool_type):
             state = (pool, helper, pool.k_data_ptrs, pool.v_data_ptrs, _compatible_pool(self, helper, pool))
             self._ax_direct_kv_binding = state
         if not state[-1]:
-            return original(self, ctx_hidden, ctx_positions, ctx_cache_loc, slots, lengths)
+            return original(self, ctx_hidden, ctx_positions, ctx_cache_loc, slots, lengths, ctx_swa_cache_loc)
 
         def write(projected, rope, positions):
             _write_prefix_kv[(slots.numel(), helper.num_kv_heads, helper.n_layers)](

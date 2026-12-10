@@ -127,8 +127,8 @@ def _cached(factory):
 def install():
     if already_installed(sys.modules[__name__]):
         return
-    if check_sglang(get_config()).split("+")[0] != "0.5.23":
-        raise RuntimeError(f"{FEATURE} requires SGLang 0.5.23")
+    if check_sglang(get_config()).split("+")[0] != "1.0.0":
+        raise RuntimeError(f"{FEATURE} requires SGLang 1.0.0")
     import torch
 
     if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] != 9:

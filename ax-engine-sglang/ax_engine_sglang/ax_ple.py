@@ -20,6 +20,7 @@ server. Separate servers must not share a PLE directory (SGLang's own rule: the 
 to one checkpoint, by default $SGLANG_CACHE_DIR/ple/<model path>); a second server booting on the
 same directory would unlink the file the first one maps.
 """
+import importlib
 import os
 import sys
 
@@ -53,8 +54,8 @@ def install():
     if os.environ.get("AX_PLE_FRESH_FILE", "1") == "0":
         return
     try:
-        import sglang.srt.models.qwen4_exp_ple_table as table_module
-    except ImportError:
+        table_module = importlib.import_module("sglang.srt.models.qwen4_exp_ple_table")
+    except (ImportError, AttributeError):
         return   # an SGLang without the Qwen4-Exp PLE file backend
     allocate = table_module.allocate_ple_host_table
     if getattr(allocate, "_ax_fresh", False):

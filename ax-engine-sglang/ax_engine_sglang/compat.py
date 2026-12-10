@@ -8,7 +8,7 @@ import sys
 import textwrap
 
 
-TESTED_SGLANG = ("0.5.22", "0.5.23")
+TESTED_SGLANG = ("1.0.0",)
 _missing = object()
 _active: ContextVar[object] = ContextVar("ax_engine_sglang_patches", default=None)
 

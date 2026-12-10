@@ -4,6 +4,7 @@
     FC1_TREE_N=16 FC1_DRAFT_BLOCK=16 AX_CHAIN_WIDTH=8 AX_SSM_POSITIONS=8 \
     python ax-engine-sglang/tests/gpu_runtime_check.py
 """
+import os
 from types import SimpleNamespace
 import sys
 import unittest
@@ -44,6 +45,37 @@ class GpuRuntimeTests(unittest.TestCase):
         register()
         if plugin.get_config().gdn_unpacked_decode:
             assert TritonGDNKernel.supports_packed_decode is False
+
+    @unittest.skipUnless(os.environ.get("AX_GDN_CHAIN_REPLAY") == "1", "needs AX_GDN_CHAIN_REPLAY=1")
+    def test_raw_gdn_fold_ring_uses_physical_slot_capacity(self):
+        from sglang.srt.configs.mamba_utils import Mamba2CacheParams, Mamba2StateShape
+        from sglang.srt.mem_cache.memory_pool import MambaPool
+
+        params = Mamba2CacheParams(layers=[0], shape=Mamba2StateShape.create(
+            tp_world_size=1, intermediate_size=1, n_groups=1, num_heads=1,
+            head_dim=1, state_size=1, conv_kernel=2,
+        ))
+        runtime = SimpleNamespace(get_spec=lambda: SimpleNamespace(speculative_algorithm="FC1_DFLASH_TREE"))
+        with patch.dict(sys.modules, {"sglang.srt.runtime_context": runtime}):
+            pool = MambaPool(
+                size=2, spec_state_size=1, cache_params=params, mamba_layer_ids=[0], device="cuda",
+                speculative_num_draft_tokens=8, speculative_eagle_topk=1,
+                enable_linear_replayssm_spec=True, linear_replayssm_cache_len=16,
+                allocate_intermediate_ssm=False,
+            )
+        self.assertTrue(pool.replayssm_spec_fold)
+        self.assertFalse(pool.replayssm_request_ring)
+        self.assertEqual(pool.mamba_cache.replayssm_rawv.shape[1], 3)
+        self.assertEqual(pool.mamba_cache.replayssm_rawv.shape[-2], 8)
+        self.assertEqual(pool.mamba_cache.replayssm_rawk.shape[1], 3)
+        self.assertEqual(pool.mamba_cache.replayssm_beta.shape[1], 3)
+        pool.mamba_cache.replayssm_rawv[0, 2].fill_(0.25)
+        pool.mamba_cache.replayssm_rawk[0, 2].fill_(0.5)
+        pool.mamba_cache.replayssm_beta[0, 2].fill_(0.75)
+        torch.cuda.synchronize()
+        self.assertEqual(float(pool.mamba_cache.replayssm_rawv[0, 2, 0, 0, 0]), 0.25)
+        self.assertEqual(float(pool.mamba_cache.replayssm_rawk[0, 2, 0, 0, 0]), 0.5)
+        self.assertEqual(float(pool.mamba_cache.replayssm_beta[0, 2, 0, 0]), 0.75)
 
     def test_real_hooks_are_idempotent(self):
         from sglang.srt.layers.attention.linear.kernels.gdn_triton import TritonGDNKernel
@@ -99,7 +131,7 @@ class GpuRuntimeTests(unittest.TestCase):
 
         translator = SimpleNamespace(plan=lambda **kwargs: kwargs)
         worker = SimpleNamespace(block_size=16, target_worker=SimpleNamespace(
-            model_runner=SimpleNamespace(kv_index_translator=translator)))
+            model_runner=SimpleNamespace(runner_ids=translator)))
         ax_chain.begin_round(worker)
         worker._ax_round_width = 8
         tokens = torch.arange(32, device="cuda").view(2, 16)

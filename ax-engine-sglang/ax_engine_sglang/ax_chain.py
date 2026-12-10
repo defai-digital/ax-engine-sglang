@@ -463,7 +463,7 @@ def _install_shape_kind(R):
         return     # without AX_BTREE every main-runner shape is a tree round (the capture sets it)
     original = getattr(R, "capture_one_shape", None)
     if original is None:
-        raise RuntimeError("ax-engine: AX_BTREE needs DecodeCudaGraphRunner.capture_one_shape (SGLang 0.5.23); "
+        raise RuntimeError("ax-engine: AX_BTREE needs DecodeCudaGraphRunner.capture_one_shape (SGLang 1.0.0); "
                            "this SGLang version needs a port")
 
     def capture_one_shape(self, size, *args, **kwargs):
@@ -895,7 +895,7 @@ def _swap_accept_buffers(w, wid):
     w._ax_accept_width = wid
 
 
-def narrow(w, batch, draft_tokens, positions, cache_loc_2d, prefix_lens, kv_loc_plan, block):
+def narrow(w, batch, draft_tokens, positions, cache_loc_2d, prefix_lens, iteration_ids, block):
     """Cut the round to its chain width. Returns the stock locals the verify uses next."""
     bs = draft_tokens.shape[0]
     wid = w._ax_round_width or width(block, bs)   # decided in begin_round when the round drafted at its width
@@ -908,7 +908,7 @@ def narrow(w, batch, draft_tokens, positions, cache_loc_2d, prefix_lens, kv_loc_
         raise RuntimeError(f"ax-engine: chain round of width {wid} would run on the main backend, not {_CHAIN_ATTN}")
     if wid == block:
         w.block_size = block
-        return draft_tokens, positions, cache_loc_2d.reshape(-1), cache_loc_2d, kv_loc_plan, block
+        return draft_tokens, positions, cache_loc_2d.reshape(-1), cache_loc_2d, iteration_ids, block
     tokens = draft_tokens[:, :wid].contiguous()
     if w._selector_sample is not None:
         candidate_ids, proposal_probs = w._selector_sample
@@ -918,7 +918,7 @@ def narrow(w, batch, draft_tokens, positions, cache_loc_2d, prefix_lens, kv_loc_
     loc2d = cache_loc_2d[:, :wid].contiguous()
     loc = loc2d.reshape(-1)
     draft_input = batch.spec_info
-    plan = w.target_worker.model_runner.kv_index_translator.plan(
+    plan = w.target_worker.model_runner.runner_ids.plan(
         req_pool_indices=batch.req_pool_indices,
         seq_lens=prefix_lens,
         seq_lens_cpu=batch.seq_lens_cpu if batch.seq_lens_cpu is not None else draft_input.nxt_kv_lens_cpu,

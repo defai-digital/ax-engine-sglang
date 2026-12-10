@@ -160,7 +160,7 @@ class StartupConfigTests(unittest.TestCase):
             (["--speculative-num-draft-tokens", "4", "--speculative-dflash-block-size", "4"], None),
         ):
             with self.subTest(flags=flags):
-                report = diagnose(parse(command + flags), {}, load=load, capability=(12, 0), sglang="0.5.23")
+                report = diagnose(parse(command + flags), {}, load=load, capability=(12, 0), sglang="1.0.0")
                 if expected:
                     self.assertEqual(report["status"], "unsupported")
                     self.assertTrue(any(expected in error for error in report["errors"]), report["errors"])
@@ -177,13 +177,13 @@ class StartupConfigTests(unittest.TestCase):
             return target if path == "target" and filename == "config.json" else None
 
         command = parse(["target", "--enable-deterministic-inference"])
-        report = diagnose(command, {}, load=load, capability=(12, 0), sglang="0.5.23")
+        report = diagnose(command, {}, load=load, capability=(12, 0), sglang="1.0.0")
         self.assertEqual(report["status"], "experimental")
         self.assertEqual(report["derived"]["env"]["AX_QSA_STABLE_TOPK"]["value"], "1")
         self.assertIn("AX_QSA_STABLE_TOPK=1", report["experimental_features"])
         self.assertFalse(report["quality"]["claims_exact_output"])
         disabled = diagnose(command, {"AX_QSA_STABLE_TOPK": "0"}, load=load,
-                            capability=(12, 0), sglang="0.5.23")
+                            capability=(12, 0), sglang="1.0.0")
         self.assertNotIn("AX_QSA_STABLE_TOPK", disabled["derived"]["env"])
         self.assertNotIn("AX_QSA_STABLE_TOPK=1", disabled["experimental_features"])
 
@@ -212,7 +212,7 @@ class StartupConfigTests(unittest.TestCase):
                 def load(path, filename, _revision):
                     return draft if path == "draft" and filename == "config.json" else {}
 
-                report = diagnose(parse(command + arguments), env, load=load, capability=(11, 0), sglang="0.5.23")
+                report = diagnose(parse(command + arguments), env, load=load, capability=(11, 0), sglang="1.0.0")
                 self.assertIn("chain width 16 exceeds the 8 SSM positions allocated per slot by DFlash", report["errors"])
 
 
