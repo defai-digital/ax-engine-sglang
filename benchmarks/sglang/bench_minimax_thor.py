@@ -162,8 +162,8 @@ def run_text(args):
     write(args.out / "summary.json", summary)
 
 
-def read_json(url, payload=None):
-    with request(url, payload) as response:
+def read_json(url, payload=None, timeout=120):
+    with request(url, payload, timeout=timeout) as response:
         return json.load(response)
 
 
@@ -183,7 +183,7 @@ def chat_answer(url, model, prompt, max_tokens):
     response = read_json(url + "/v1/chat/completions", {
         "model": model, "seed": 42, "temperature": 0, "top_p": 1,
         "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}],
-    })
+    }, timeout=360 if max_tokens > 256 else 120)
     choice = response["choices"][0]
     return (choice["message"].get("content") or "").strip(), choice.get("finish_reason")
 
@@ -213,15 +213,20 @@ def run_open_quality(args):
 
     def collect(case):
         case_id, prompt = case
-        content, finish = chat_answer(args.url, args.model, prompt, 768)
-        answer = visible_answer(content)
+        content, finish = chat_answer(args.url, args.model, prompt, args.max_tokens)
+        # The MiniMax template may emit <think> in the prompt, leaving no
+        # opening marker in the returned text. Don't give a truncated response
+        # to judges as a final answer, even if its prefix is nonempty.
+        answer = visible_answer(content) if finish == "stop" else ""
         return {"id": case_id, "prompt": prompt, "answer": answer, "finish_reason": finish,
                 "complete": finish == "stop" and bool(answer)}
 
     with ThreadPoolExecutor(max_workers=args.clients) as workers:
         rows = list(workers.map(collect, OPEN_QUALITY_CASES))
     complete = sum(row["complete"] for row in rows)
-    write(args.out / "open-quality.json", {"clients": args.clients, "complete": complete, "rows": rows})
+    write(args.out / "open-quality.json", {
+        "clients": args.clients, "max_tokens": args.max_tokens, "complete": complete, "rows": rows,
+    })
     print(f"C{args.clients}: {complete}/{len(rows)} open answers complete")
 
 
@@ -295,6 +300,8 @@ def main():
             subp.add_argument("--smoke", action="store_true")
         else:
             subp.add_argument("--clients", type=int, choices=(1, 4), default=4)
+            if name == "quality-open":
+                subp.add_argument("--max-tokens", type=int, default=2048)
     args = parser.parse_args()
     if args.mode == "encode":
         from transformers import AutoTokenizer
@@ -311,6 +318,8 @@ def main():
     elif args.mode == "video":
         run_video(args)
     elif args.mode == "quality-open":
+        if args.max_tokens < 1:
+            parser.error("--max-tokens must be positive")
         run_open_quality(args)
     else:
         run_quality(args)

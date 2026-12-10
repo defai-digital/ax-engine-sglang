@@ -35,9 +35,9 @@ class MiniMaxQualityTest(unittest.TestCase):
               patch.object(bench, "OPEN_QUALITY_CASES", [("x", "q1"), ("y", "q2"), ("z", "q3")]),
               patch.object(bench, "chat_answer", side_effect=lambda _, __, prompt, ___: results[prompt])):
             out = Path(tmp) / "open"
-            bench.run_open_quality(SimpleNamespace(out=out, url="url", model="m27", clients=4))
+            bench.run_open_quality(SimpleNamespace(out=out, url="url", model="m27", clients=4, max_tokens=2048))
             receipt = json.loads((out / "open-quality.json").read_text())
 
-        self.assertEqual((receipt["clients"], receipt["complete"]), (4, 1))
-        self.assertEqual([row["answer"] for row in receipt["rows"]], ["好", "", "Partial answer"])
+        self.assertEqual((receipt["clients"], receipt["max_tokens"], receipt["complete"]), (4, 2048, 1))
+        self.assertEqual([row["answer"] for row in receipt["rows"]], ["好", "", ""])
         self.assertEqual([row["finish_reason"] for row in receipt["rows"]], ["stop", "length", "length"])
