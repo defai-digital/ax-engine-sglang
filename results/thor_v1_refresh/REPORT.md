@@ -128,12 +128,18 @@ matching pass medians, not time to first token.
 | QSFP lane 0 | 5.94 | 36.19 | 10.78 | 7.06 |
 
 Moving from management Ethernet to QSFP changed throughput by
-**-4.0% at C1** and **+8.3% at C4**,
-a workload-specific difference that should be replicated with the launch order reversed. On both ranks the NCCL bootstrap and socket
-transport logs and the established peer sockets confirmed the selected
-path. The receiver and sender byte counters also moved on that interface
-during serving. This comparison does not test AX speculative decoding
-over PP2 or establish a speedup over an equivalent one-host server.
+**−4.0% at C1** and **+8.3% at C4** in this pair of launches. The
+management C4 passes were 30.23 and 37.34 tok/s, while the QSFP passes
+were 36.74 and 35.64 tok/s. The fastest management pass beat both QSFP
+passes, so the pooled C4 gain does not establish a repeatable speedup.
+
+Both ranks' NCCL bootstrap and socket transport logs, live TCP peers and
+receiver byte counters confirmed the selected path. About 126 MB was
+received by rank 1 over each path across warm-up and timed serving. The
+QSFP driver TX figures were inconsistent with peer RX and are omitted
+from the published counters. This comparison does not test AX
+speculative decoding over PP2 or establish a speedup over an equivalent
+one-host server.
 
 ## QSFP interpretation
 
@@ -148,8 +154,11 @@ not reflash either Thor, change the management path, or tune MTU. [NVIDIA Jetson
 
 Keep two use cases separate. Independent AX replicas can serve different
 requests in parallel. This can increase aggregate capacity without
-splitting any one request, and does not need a fast inter-GPU link.
-PP2 instead lets the hosts share the weights of a single model across
+splitting any one request, and does not need a fast inter-GPU link. This
+is the next comparison to run if the model fits on one Thor. Use the
+same global load, and compare total throughput and p95 time to first token
+for one versus two replicas. If the model cannot fit on one Thor,
+PP2 instead lets the hosts split the weights of a single model across
 two stages. Stock SGLang 1.0.0's integrated DFlash does not support
 ordinary PP2, and AX's TreeSpec delegates to that constraint. AX GDN
 Replay also requires PP1. The PP2 comparison uses stock autoregressive

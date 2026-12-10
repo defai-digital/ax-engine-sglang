@@ -116,9 +116,10 @@ architecture on either host. Neither refusal has a throughput value.
 
 [Dedicated QSFP and stock PP2](../results/thor_v1_refresh/REPORT.md#stock-sglang-100-pp2-results)
 measured one 10GbE lane separately from inference. TCP goodput was
-6.01–6.05 Gb/s compared with 2.35 Gb/s on management Ethernet. On the
-same two-rank 27B AR workload, changing just that path measured
--4.0% at C1 and +8.3% at C4. No AX speculative PP2 was tested.
+6.01–6.05 Gb/s compared with 2.35 Gb/s on management Ethernet. Stock
+two-node 27B AR measured −4.0% at C1 and +8.3% at C4 after switching to
+QSFP, but one management C4 pass beat both QSFP passes. A repeatable
+inference speedup was not established. No AX speculative PP2 was tested.
 
 ### GDN replay and tree on one Thor
 

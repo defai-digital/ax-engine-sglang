@@ -2032,7 +2032,8 @@
           },
           "mgbe0_0": {
             "rx": 3708649,
-            "tx": 22896592930380
+            "tx": null,
+            "tx_excluded": "inconsistent_with_peer_rx"
           }
         },
         {
@@ -2042,7 +2043,8 @@
           },
           "mgbe0_0": {
             "rx": 125833365,
-            "tx": 4299296906
+            "tx": null,
+            "tx_excluded": "inconsistent_with_peer_rx"
           }
         }
       ],

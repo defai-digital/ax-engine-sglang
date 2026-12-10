@@ -7,7 +7,7 @@ import unittest
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "sglang"))
-from summarize_thor_refresh import paired_lanes, VERSIONS
+from summarize_thor_refresh import paired_lanes, portable_interface_bytes, VERSIONS
 
 
 class ThorSummaryTests(unittest.TestCase):
@@ -53,6 +53,17 @@ class ThorSummaryTests(unittest.TestCase):
         b = self.write_run("second", [50, 10, 10, 50], prompt="different")
         with self.assertRaisesRegex(ValueError, "unmatched workload"):
             paired_lanes([[a], [b]])
+
+    def test_discontinuous_tx_counter_not_published_as_traffic(self):
+        raw = {"interface": "mgbe0_0", "interface_bytes": [
+            {"mgbe0_0": {"rx": 3_700_000, "tx": 22_896_592_930_380}},
+            {"mgbe0_0": {"rx": 125_833_365, "tx": 4_300_000}},
+        ]}
+        a, b = portable_interface_bytes(raw)
+        self.assertIsNone(a["mgbe0_0"]["tx"])
+        self.assertEqual(a["mgbe0_0"]["rx"], 3_700_000)
+        self.assertEqual(b["mgbe0_0"]["tx"], 4_300_000)
+        self.assertEqual(raw["interface_bytes"][0]["mgbe0_0"]["tx"], 22_896_592_930_380)
 
 
 if __name__ == "__main__":

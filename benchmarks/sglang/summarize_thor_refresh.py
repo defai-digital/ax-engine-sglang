@@ -94,6 +94,21 @@ def paired_lanes(host_runs):
     return runtime, result
 
 
+def portable_interface_bytes(raw):
+    # On a direct pair, TX far above peer RX on the selected NIC indicates
+    # a discontinuous offload/driver counter, not extra inference traffic.
+    counters = raw["interface_bytes"]
+    selected = raw["interface"]
+    cleaned = [{name: stats.copy() for name, stats in host.items()} for host in counters]
+    for i, host in enumerate(cleaned):
+        tx = host[selected]["tx"]
+        peer_rx = counters[1-i][selected]["rx"]
+        if tx < 0 or tx > max(1_000_000, peer_rx) * 4:
+            host[selected]["tx"] = None
+            host[selected]["tx_excluded"] = "inconsistent_with_peer_rx"
+    return cleaned
+
+
 def pp_portable(raw):
     if "error" in raw:
         return {"status": "failed"}
@@ -101,7 +116,7 @@ def pp_portable(raw):
     return {
         "status": "complete",
         "interface": raw["interface"],
-        "interface_bytes": raw["interface_bytes"],
+        "interface_bytes": portable_interface_bytes(raw),
         "path_evidence": raw["path_evidence"],
         "prompt_sha256": raw["prompt_sha256"],
         "prompt_indices": raw["prompt_indices"],
