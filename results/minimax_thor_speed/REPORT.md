@@ -64,6 +64,7 @@ optimized stock control must have access to both flags too.
 | vLLM 0.34.0 with full decode-only CUDA graphs | 17.01 | 38.67 | 503 ms | 828 ms |
 | AX PP2 EAGLE3, three draft steps, 200K draft vocabulary | 17.42 | 25.66 | 447 ms | 793 ms |
 | AX PP2 EAGLE3, one draft step, 32K draft vocabulary | 18.92 | 27.92 | 445 ms | 714 ms |
+| AX PP2 EAGLE3, same one-step setup on a second boot | 18.82 | 27.97 | 443 ms | 649 ms |
 
 The stock control completed all timed passes on the same socket path. It
 is close to the AX-enabled native screen and rules out attributing that
@@ -204,9 +205,11 @@ again scored 8/8 correct and complete.
 At C1 the two timed passes ran at 18.88 and 18.96 tok/s. The pooled
 rate beat the faster stock boot by 8.4%, with first-token latency of
 445 ms versus 420 ms. At C4 the pooled rate remained 34.7% below the
-faster stock boot and 30.2% below the other. This is a single-client
-throughput improvement for this run and a multi-client regression,
-not a general engine win.
+faster stock boot and 30.2% below the other. The second boot
+reproduced the split at 18.82 and 27.97 tok/s. Its objective answers
+were again all correct and complete at both loads. This is a
+repeatable single-client throughput improvement and a multi-client
+regression, not a general engine win.
 
 [Grok](../../docs/reviews/2026-12-10-minimax-pp-narrow-qa-grok.md),
 [Muse](../../docs/reviews/2026-12-10-minimax-pp-narrow-qa-muse.md)
@@ -227,4 +230,20 @@ then two passes of eight requests, with 64 output tokens per
 request. Both verified the QSFP socket path. The initial profiler
 attempt yielded no candidate trace because admin profiling was
 not enabled. A separate stock C4 trace captured both ranks after
-the timed workload with authenticated profiling enabled.
+the timed workload with authenticated profiling enabled. A matched
+untimed C4 trace captured the candidate on its second boot.
+
+| Post-timing C4 trace, median span | Stock SGLang | One-step AX EAGLE3 |
+|---|---:|---:|
+| Rank 0 target GPU step, batch size 2 | 30.7 ms | 43.9 ms |
+| Rank 1 target GPU step, batch size 2 | 37.7 ms | 47.0 ms |
+| Rank 0 host waiting for the pipeline output | 9.1 ms | 99.5 ms |
+| Rank 1 draft extend GPU span | Not applicable | 3.3 ms |
+
+The CPU wait span includes work the other rank must finish before it
+can return the output. It is neither the physical QSFP transfer time
+nor an unprofiled request latency. The larger discrepancy is at the
+pipeline output wait, not the draft extend GPU span. Test native
+`--pp-async-batch-depth 1` against the same one-step candidate to
+see whether scheduling one extra slot reduces that wait without
+changing the verifier, model, or test workload.
