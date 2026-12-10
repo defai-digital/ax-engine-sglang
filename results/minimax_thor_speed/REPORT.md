@@ -378,11 +378,51 @@ The supported [opt-in profile](../../docs/minimax-thor.md) is for
 single-client throughput. Neither the relay-only prototype nor the
 larger worker request limit is part of that profile.
 
-The next useful engine-level experiment is to isolate small-batch
-grouped NVFP4 MoE kernel time on Thor. In the stock C4 trace,
-grouped CUTLASS kernels accounted for about 375 ms of 726 ms of
-summed GPU kernel durations on rank 0, and 383 ms of 862 ms on
-rank 1, within 24 decode steps. These are sums rather than wall
-times, and kernel executions can overlap. They point to an
-experiment on the target's grouped compute rather than another
-change to the pipeline socket, draft width, or admission limit.
+## Where target verification spends its GPU time
+
+In 24 stock C4 decode steps, grouped CUTLASS GEMMs accounted for about
+375 ms of 726 ms of summed GPU kernel times on rank 0 and 383 ms of 862 ms
+on rank 1. These are sums, not wall times. At scheduler batch size two,
+one-step EAGLE3 verifies four token rows instead of two. The median per-step
+grouped GEMM sum on rank 0 rose from 15.13 to 26.68 ms. The stages had
+31 and 34 target layers respectively, so the corresponding per-layer
+sums were 0.488 and 0.785 ms. This identifies a cost of extra verification
+rows. It does not establish that the physical link is fast enough for TP2.
+
+The [one-layer probe](../../benchmarks/sglang/probe_minimax_nvfp4_moe.py)
+used the real expert and router weights of layer 1 on Thor-01 and layer 32
+on Thor-02, in the same pinned SGLang container with FlashInfer 0.7.4 and
+PyTorch 2.14.1+cu130. Each layer has 256 experts, 3,072 hidden channels,
+1,536 intermediate channels and eight experts per token. The probe uses
+synthetic activations with either independent or correlated adjacent rows.
+It does not reproduce live routing. Each graph calls the kernel on 16
+different input batches. After at least 700 ms of GPU-active warm-up per
+case, each variant was timed over 16 replays per round in four shuffled,
+paired forward and reverse rounds with seed 2718.
+
+| Rows and routing | Layer 1 stock / fastest tested (µs) | Layer 32 stock / fastest tested (µs) |
+|---|---:|---:|
+| 1, independent | 291.6 / 291.3 | 292.4 / 291.3 |
+| 2, paired | 422.2 / 417.6 | 414.0 / 413.0 |
+| 2, independent | 529.5 / 529.5 | 538.7 / 529.6 |
+| 4, paired | 758.2 / 753.5 | 774.5 / 771.8 |
+| 4, independent | 967.9 / 945.3 | 994.3 / 971.7 |
+
+The screen covered 1, 2, 4, 6 and 8 rows, 24 occupancy-qualified
+single-stage profile overrides, two combined overrides, and four
+controls including the stock setting and fused-finalize on/off. All 600
+shape/layer/variant cases were finite and bitwise equal to stock, with
+bitwise eager/graph and changed-input replay checks. The fastest tested
+variant in each case is selected after measurement and can differ by
+layer or routing case. At four paired rows the best measured reduction
+was 0.6% and 0.4%, too small to close the serving gap. Before sustained
+warm-up, an apparent 13% two-row gain disappeared on repetition because
+the initial stock sample was slow. No tactic override was enabled in AX.
+
+Counting each active expert once, its three packed weight matrices plus
+per-block scales contain about 7.96 MB. Dividing those logical bytes by
+the stock latency gives roughly 218–245 GB/s across the probe, versus
+the T5000's published peak of 273 GB/s. This is a working-set estimate,
+not a DRAM counter or a proof of peak memory use. It favors reducing
+bytes or verifying fewer rows over a wider search of the same kernel
+tiles. [NVIDIA Jetson Thor specifications](https://www.nvidia.com/en-us/autonomous-machines/embedded-systems/jetson-thor/)
