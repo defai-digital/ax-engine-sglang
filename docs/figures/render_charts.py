@@ -167,6 +167,33 @@ def thor_sglang_v1_throughput():
     )
 
 
+def thor_minimax_m27_throughput():
+    # See results/minimax_thor_speed/REPORT.md. These are whole-replica rates,
+    # not averages of independent Thor measurements.
+    routes = [
+        ("SGLang v1.0.0 · tuned stock AR", SGLANG, 17.46, 42.72),
+        ("vLLM v0.34.0 · stock decode graph", VLLM, 17.01, 38.67),
+        ("AX Engine v1.0.0 · one-step EAGLE3", AX, 18.92, 27.92),
+        ("AX Engine v1.0.0 · one step + PP slot", AX_DARK, 18.69, 32.77),
+    ]
+    bar_chart(
+        OUT / "dual-thor-minimax-m27-nvfp4.svg",
+        title="Two Jetson Thor hosts · MiniMax M2.7 NVFP4",
+        subtitle="One PP2 replica over 10GbE QSFP · 64 greedy output tokens per request",
+        series=[(label, color) for label, color, _, _ in routes],
+        panels=[
+            {"title": label, "categories": ["All prompts"], "values": [[row[index]] for row in routes]}
+            for label, index in (("1 concurrent client", 2), ("4 concurrent clients", 3))
+        ],
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        fmt=lambda value: f"{value:.2f}", legend_columns=2,
+        note="Selected measured configurations. AX EAGLE3 improves C1 but trails tuned stock at C4.",
+        description="MiniMax M2.7 NVFP4 throughput on two Thor hosts. AX one-step EAGLE3 reaches "
+                    "18.92 tokens/s at one client. At four clients, its extra-slot variant reaches "
+                    "32.77 tokens/s, below stock SGLang at 42.72 and stock vLLM at 38.67.",
+    )
+
+
 def thor_qwen4_hc(receipts):
     clients = ("1", "2", "4")
     categories = ["1 client", "2 clients", "4 clients"]
@@ -775,6 +802,7 @@ def main():
     tendem_throughput()
     thor_tendem_throughput()
     thor_sglang_v1_throughput()
+    thor_minimax_m27_throughput()
     sglang_v1_datacenter_throughput()
     thor_qwen4_engines(thor_qwen4_rates(THOR_HC, THOR_QWEN4_ENGINES))
     thor_qwen4_hc({"Thor-01": THOR_HC / "thor-01-serving.json",
