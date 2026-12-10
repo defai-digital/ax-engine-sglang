@@ -54,7 +54,8 @@ class MiniMaxPPEagle3Test(unittest.TestCase):
         for explicit in (None, [1, 30, 58]):
             self.assertEqual(patch._capture_plan(62, 0, 31, explicit), ([2], 0))
             self.assertEqual(patch._capture_plan(62, 31, 62, explicit), ([31, 59], 1))
-        self.assertEqual(patch._capture_plan(62, 33, 62, None), ([59], 2))
+            self.assertEqual(patch._capture_plan(62, 0, 34, explicit), ([2, 31], 0))
+            self.assertEqual(patch._capture_plan(62, 34, 62, explicit), ([59], 2))
         with self.assertRaisesRegex(ValueError, "ascending"):
             patch._capture_plan(62, 31, 62, [30, 1, 58])
 

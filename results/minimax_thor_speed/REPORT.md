@@ -69,6 +69,7 @@ optimized stock control must have access to both flags too.
 | AX PP2 EAGLE3, one-step 32K with relay-only tail and no extra slot | 19.15 | 27.69 | 439 ms | 659 ms |
 | AX PP2 EAGLE3, one extra native PP slot and request limit eight | 18.71 | 32.47 | 445 ms | 695 ms |
 | AX PP2 EAGLE3, two draft steps and one extra native PP slot | 18.96 | 31.81 | 442 ms | 648 ms |
+| AX PP2 EAGLE3, one step, extra native PP slot and 34/28 layers | 18.53 | 33.45 | 453 ms | 665 ms |
 
 ![On two Jetson Thor hosts, AX Engine v1.0.0 with one-step EAGLE3 leads the selected stock SGLang v1.0.0 and vLLM v0.34.0 controls at one client, but trails them at four.](../../docs/figures/dual-thor-minimax-m27-nvfp4.svg)
 
@@ -344,6 +345,15 @@ size two from 48.5 to 57.7 ms. The front-rank host wait stayed
 near 11 ms and the batch-size distribution did not change. The
 second draft step did not improve four-client throughput. A
 separate test keeps the one-step setup and varies the layer split.
+
+Moving three target layers from the tail to the first stage
+changed the split from 31/31 to 34/28. The median size-two
+target-verify steps shifted from 41.7/48.5 ms to 45.8/43.8 ms,
+with the same batch-size distribution. C4 reached 33.45 tok/s,
+2.1% above the equal-split trial but still 21.7% behind the
+faster stock control. Both test loads scored 8/8 correct and
+complete. The smaller difference is not by itself evidence of
+a repeatable speedup from moving layers.
 
 The supported [opt-in profile](../../docs/minimax-thor.md) is for
 single-client throughput. Neither the relay-only prototype nor the
