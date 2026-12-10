@@ -426,3 +426,53 @@ the T5000's published peak of 273 GB/s. This is a working-set estimate,
 not a DRAM counter or a proof of peak memory use. It favors reducing
 bytes or verifying fewer rows over a wider search of the same kernel
 tiles. [NVIDIA Jetson Thor specifications](https://www.nvidia.com/en-us/autonomous-machines/embedded-systems/jetson-thor/)
+
+## Does tensor parallelism fit this QSFP lane?
+
+The [TP2 preflight](../../benchmarks/sglang/probe_thor_allreduce.py)
+ran NCCL 2.30.7 on both Thor GPUs with the pinned image, `NCCL_NET=Socket`,
+`NCCL_IB_DISABLE=1`, and `NCCL_SOCKET_IFNAME==mgbe0_0`. The bootstrap,
+Socket transport and live peer sockets all matched the dedicated lane in
+the completed runs. Each size used 60 samples of 16 consecutive
+all-reduces on a CUDA graph. Both ranks checked the eager and captured
+reduction result. Values below are the higher of the two rank medians,
+not ICMP RTT or individual-call tail latency.
+
+| Dedicated NIC settings | 8 B | 6 KiB | 32 B | 24 KiB |
+|---|---:|---:|---:|---:|
+| Original RX 512 µs / 64 frames, TX 256 µs / 16 frames | 599.8 µs | 1,168.8 µs | 599.4 µs | 1,133.7 µs |
+| RX 16 µs / 1 frame, original TX, run A | 197.9 µs | 471.1 µs | 345.3 µs | 514.1 µs |
+| RX 16 µs / 1 frame, original TX, run B | 199.7 µs | 426.8 µs | 238.2 µs | 459.8 µs |
+| Original setting restored and rerun | 307.1 µs | 894.9 µs | 440.5 µs | 920.6 µs |
+| RX 16 µs / 1 frame and TX 32 µs / 1 frame, completed run | 121.2 µs | 224.8 µs | 136.8 µs | 253.2 µs |
+
+The first original-state measurement finished on both ranks, but the
+process cleanup timed out after the socket evidence was collected. The
+restored run closed cleanly after releasing the captured graphs and
+removing an extra final barrier. The RX-only improvement reproduced.
+The RX/TX condition had one successful run and one that timed out before
+recording a result, so it is not a qualified configuration. The driver
+required the dedicated interface to be down before changing interrupt
+moderation and rejected TX values below 32 µs. After each experiment
+the original settings and management routes were verified and the
+temporary QSFP IPv4 addresses were removed. [NVIDIA interrupt moderation overview](https://enterprise-support.nvidia.com/s/article/understanding-interrupt-moderation)
+
+For a conservative topology screen, count one Q/K statistics reduction
+and two hidden-state reductions per layer. Even the successful RX/TX
+run gives about 35 ms per one-row step and 40 ms per four-row step in
+collectives alone (62 layers), before any model compute. The RX-only
+measurements give about 65–71 ms at one row. The probe runs in isolation
+with back-to-back operations and can understate an inference step's
+critical path. This is a reason to retain PP2 on this socket link, not
+a measurement of TP2 serving throughput.
+
+[Grok](../../docs/reviews/2026-12-10-minimax-thor-topology-qa-grok.md),
+[Muse](../../docs/reviews/2026-12-10-minimax-thor-topology-qa-muse.md)
+and [AGY](../../docs/reviews/2026-12-10-minimax-thor-topology-qa-agy.md)
+recommended checking acceptance by load and treating batched collective
+timings as a screen. Muse also flagged shape-sensitive tactic enumeration.
+In this pinned NVFP4/SwiGLU path the native filter uses stage and device
+occupancy, but the probe result should not be generalized to another
+FlashInfer version or quantization mode. The next serving comparison
+keeps PP2, applies the same RX-only test setting to both engines, and
+records the candidate's actual acceptance counters.

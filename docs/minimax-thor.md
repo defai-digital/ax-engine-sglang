@@ -18,6 +18,12 @@ same draft was slower than tuned stock. Use the native,
 non-speculative configuration for concurrent throughput on this
 hardware.
 
+On this two-host lab link, the NCCL Socket preflight favored PP2 over
+TP2. Lowering RX interrupt moderation on the dedicated interface reduced
+small-message collective latency, but did not remove the cost of three
+reductions per layer. The temporary settings were restored. This is a
+deployment observation, not a required AX launch setting. [QSFP preflight and controls](../results/minimax_thor_speed/REPORT.md#does-tensor-parallelism-fit-this-qsfp-lane)
+
 ## Enable the optional profile
 
 Set `AX_MINIMAX_PP_EAGLE3=1` and `SGLANG_ENABLE_PP_SPEC=1` on
