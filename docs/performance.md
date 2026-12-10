@@ -21,6 +21,55 @@ scales, use the printed values. Startup failures and missing runs have no
 measured rate. The tables and linked reports give the underlying values.
 [Model routes and precision support](README.md#model-routes)
 
+## SGLang 1.0.0 on Jetson Thor
+
+The comparison used one Jetson Thor (SM110), Qwen3.8-27B NVFP4, the same
+DFlash2 drafter for all speculative routes, BF16 KV cache, Triton attention,
+and FlashInfer CUTLASS FP4 GEMMs. The stock lanes disabled plugins and the
+AX lanes used AX Engine 1.0.0. The table pools two timed passes per client
+count over ten fixed prompts at 128 greedy output tokens per request.
+End-to-end throughput includes prefill, decode and local HTTP. Model load,
+startup graph capture and warm-up are excluded.
+
+| Route | C1 tok/s | C2 tok/s | C4 tok/s | C8 tok/s | C8 request p50 / p95 (s) |
+|---|---:|---:|---:|---:|---:|
+| Stock SGLang AR | 13.68 | 26.53 | 42.63 | 61.43 | 11.34 / 11.34 |
+| Stock DFlash2 block 8 | 30.61 | 51.89 | 81.24 | 114.76 | 7.07 / 10.99 |
+| Stock DFlash2 block 16 | 31.81 | 51.04 | 68.41 | 86.75 | 9.02 / 12.31 |
+| AX GDN replay, block 8 | 32.37 | 56.49 | 91.48 | 139.96 | 5.44 / 8.86 |
+| AX 32-node tree, draft block 16 | 41.89 | 67.25 | 108.26 | 150.51 | 5.49 / 8.48 |
+
+![Jetson Thor throughput at one, two, four and eight clients for stock SGLang 1.0.0 and AX Engine 1.0.0. AX GDN replay reaches 139.96 tokens per second at eight clients and AX Tree reaches 150.51.](figures/jetson-thor-sglang-v1-throughput.svg)
+
+At C8, Replay was **22.0% faster** than stock with the same draft block 8.
+Tree was **31.1% faster** than the fastest stock lane at C8, which used
+block 8. Compared with stock at the same block 16, Tree was 73.5% faster.
+Stock block 8 logged 10.12 GB of intermediate SSM snapshots and AX Replay
+logged none, allocating about 0.055 GB of replay buffers instead. These are
+allocator-reported startup buffers, not peak server memory. [Throughput report](../results/sglang_v1_stock_vs_ax_thor_2026-12-10/REPORT.md) · [Measurement data](reports/data/2026-12-10-sglang-v1-thor/throughput.json)
+
+### Answer quality on SGLang 1.0.0
+
+The targeted rerun covered 25 earlier disagreements and eight controls.
+Each route answered the same 32 of 33 questions correctly when asked to
+solve the problem before stating its answer. Grok, Muse and AGY CLIs also
+graded fresh open-ended responses with the routes blinded. They judged
+correctness and task completion without requiring identical wording.
+
+| Route | Math correct | Python traces correct | Combined | Open-ended vs. stock block 8 |
+|---|---:|---:|---:|---|
+| Stock DFlash2 block 8 | 23/24 | 9/9 | 32/33 | Reference |
+| AX GDN replay, block 8 | 23/24 | 9/9 | 32/33 | 8 ties |
+| AX 32-node tree, draft block 16 | 23/24 | 9/9 | 32/33 | 7 ties, 1 AX win |
+
+This test found no consistent quality regression on the sampled tasks. The
+targeted sample does not establish general accuracy, and the open-ended set
+is small. Replay has the strongest quality evidence here. These results do
+not qualify `AX_QUALITY_PROFILE=verified` on SGLang 1.0.0.
+[Quality report and judge reviews](../results/sglang_v1_quality_thor_2026-12-10/REPORT.md) · [Quality data](reports/data/2026-12-10-sglang-v1-thor/quality.json)
+
+## Earlier serving studies
+
 The per-family NVFP4 comparisons use 128 greedy tokens and report code / math /
 chat separately. The Tendem comparison pools an interleaved stream of all three families. For 27B they are the later same-pod reruns with the
 launch defaults used at the time: Humming on H200 with the tested package, FlashInfer GDN

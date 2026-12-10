@@ -35,7 +35,7 @@ schema. Serving paths and checkpoints stay specific to each runtime.
 - [How a round is chosen](#how-a-round-is-chosen)
 - [Supported platforms](#supported-platforms)
 - [GPU memory](#gpu-memory)
-- [Measured throughput](#measured-throughput): [B200](#b200) · [Four B200s](#four-b200s) · [H200](#h200) · [RTX PRO 6000](#rtx-pro-6000) · [RTX 5090](#rtx-5090) · [Jetson Thor](#jetson-thor) · [Exact outputs](#exact-outputs)
+- [Measured throughput](#measured-throughput): [SGLang 1.0.0 on Jetson Thor](#sglang-100-on-jetson-thor) · [B200](#b200) · [Four B200s](#four-b200s) · [H200](#h200) · [RTX PRO 6000](#rtx-pro-6000) · [RTX 5090](#rtx-5090) · [Earlier Jetson Thor runs](#jetson-thor) · [Exact outputs](#exact-outputs)
 - [Repository](#repository)
 - [Related projects](#related-projects)
 - [Contributing](#contributing)
@@ -221,6 +221,34 @@ Host RAM was not measured.
 [Replay memory on the RTX 5090](results/rtx_5090_gdn_chain_replay/REPORT.md) · [RTX PRO 6000 retest](results/rtx_pro_6000_retest/REPORT.md) · [Tree server with replay](results/rtx_pro_6000_tree_replay/REPORT.md#memory) · [B200 tree server](results/b200_tree_replay/REPORT.md)
 
 ## Measured throughput
+
+### SGLang 1.0.0 on Jetson Thor
+
+At eight concurrent clients, AX Engine 1.0.0 raised DFlash2 block-8
+throughput from **114.76 to 139.96 output tok/s (+22.0%)** with GDN replay.
+The AX tree reached **150.51 tok/s**, **31.1%** above the fastest stock lane
+at that client count. Both used SGLang 1.0.0 and the same Qwen3.8-27B NVFP4
+target and DFlash2 drafter on one Jetson Thor.
+
+| Route | C1 | C2 | C4 | C8 |
+|---|---:|---:|---:|---:|
+| Stock SGLang AR | 13.68 | 26.53 | 42.63 | 61.43 |
+| Stock DFlash2 block 8 | 30.61 | 51.89 | 81.24 | 114.76 |
+| Stock DFlash2 block 16 | 31.81 | 51.04 | 68.41 | 86.75 |
+| AX GDN replay, block 8 | 32.37 | 56.49 | 91.48 | 139.96 |
+| AX 32-node tree, draft block 16 | 41.89 | 67.25 | 108.26 | 150.51 |
+
+![On Jetson Thor, AX GDN replay reaches 139.96 output tokens per second at eight clients and the AX tree reaches 150.51, compared with 114.76 for the fastest stock SGLang lane.](docs/figures/jetson-thor-sglang-v1-throughput.svg)
+
+**Answer quality.** Stock block 8, AX replay and AX tree answered the same
+**32 of 33** questions correctly in a targeted solve-first rerun. In blinded
+Grok, Muse and AGY CLI reviews of eight open-ended tasks, Replay tied stock
+on all eight. Tree tied seven and won one. This small test found no
+consistent quality regression. It does not establish token-for-token parity
+or general quality improvement.
+[Throughput and latency report](results/sglang_v1_stock_vs_ax_thor_2026-12-10/REPORT.md) · [Quality report](results/sglang_v1_quality_thor_2026-12-10/REPORT.md)
+
+### Earlier serving benchmarks
 
 Compare numbers inside one study. Cells are code / math / chat output tokens
 per second from SGLang 0.5.23 and 128 greedy output tokens. These are

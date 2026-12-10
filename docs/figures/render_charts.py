@@ -16,6 +16,7 @@ from chart_style import AXIS, BACKGROUND, GRID, INK, MUTED, WIDTH, bar_chart, pe
 
 OUT = Path(__file__).resolve().parent
 THOR_HC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-hc"
+THOR_SGLANG_V1 = OUT.parent / "reports" / "data" / "2026-12-10-sglang-v1-thor"
 THOR_QWEN4_ENGINES = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-engines"
 QWEN4_DETERMINISTIC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-sm120-deterministic"
 QWEN4_DATACENTER = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-b200-h200-v083"
@@ -94,6 +95,44 @@ def thor_tendem_throughput():
         note="Each pass interleaves code, math, and chat. Precision labels refer to the drafter.",
         fmt=lambda v: f"{v:.2f}", legend_columns=3,
         description="Tendem DFlash2 throughputs at one and four concurrent clients on two Jetson Thor hosts.",
+    )
+
+
+def thor_sglang_v1_throughput():
+    data = json.loads((THOR_SGLANG_V1 / "throughput.json").read_text())
+    routes = [
+        ("ar", "Stock SGLang AR", SGLANG_LIGHT),
+        ("stock8", "Stock DFlash2 · block 8", SGLANG),
+        ("stock16", "Stock DFlash2 · block 16", SGLANG_DARK),
+        ("replay8", "AX GDN replay · block 8", AX),
+        ("tree32", "AX Tree 32 · block 16", AX_DARK),
+    ]
+    clients = data["clients"]
+
+    def panel(group):
+        return {
+            "title": f"{group[0]}–{group[-1]} concurrent clients",
+            "categories": [f"C{n}" for n in group],
+            "values": [[data["lanes"][route][str(n)]["pooled_output_tokens_per_second"]
+                        for n in group] for route, _, _ in routes],
+        }
+
+    replay_gain, tree_gain = (
+        percent((data["lanes"][route]["8"]["pooled_output_tokens_per_second"] /
+                 data["lanes"]["stock8"]["8"]["pooled_output_tokens_per_second"] - 1) * 100, 1)
+        for route in ("replay8", "tree32")
+    )
+    bar_chart(
+        OUT / "jetson-thor-sglang-v1-throughput.svg",
+        title="Jetson Thor · Stock SGLang 1.0.0 vs. AX Engine 1.0.0",
+        subtitle="Qwen3.8-27B NVFP4 · 128 greedy output tokens per request · two timed passes per client count",
+        series=[(label, color) for _, label, color in routes],
+        panels=[panel(clients[:2]), panel(clients[2:])],
+        xlabel="End-to-end output tokens per second · same scale in both panels",
+        fmt=lambda value: f"{value:.2f}", legend_columns=3,
+        note=f"At C8 vs. fastest stock: AX replay {replay_gain}, AX Tree {tree_gain}.",
+        description="Throughput at one, two, four and eight clients on one Jetson Thor. At eight clients, stock "
+                    "DFlash2 block 8 reaches 114.76 tokens/s, AX replay 139.96 and AX Tree 150.51.",
     )
 
 
@@ -627,6 +666,7 @@ def qwen4_sm120_defaults():
 def main():
     tendem_throughput()
     thor_tendem_throughput()
+    thor_sglang_v1_throughput()
     thor_qwen4_engines(thor_qwen4_rates(THOR_HC, THOR_QWEN4_ENGINES))
     thor_qwen4_hc({"Thor-01": THOR_HC / "thor-01-serving.json",
                   "Thor-02": THOR_HC / "thor-02-serving.json"})

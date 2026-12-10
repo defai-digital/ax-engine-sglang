@@ -1,0 +1,281 @@
+{
+  "date": "2026-12-10",
+  "runtime": "SGLang 1.0.0, AX Engine 1.0.0",
+  "platform": "Jetson Thor (SM110)",
+  "model": "RadixArk/Qwen3.8-27B-NVFP4",
+  "concurrent_clients": 8,
+  "answer_first_stress_test": {
+    "lanes": {
+      "stock8": {
+        "gsm8k": {
+          "n": 64,
+          "correct": 28,
+          "wrong": 36,
+          "unparsed": 0,
+          "strict_correct": 28,
+          "last_marked_correct": 36,
+          "contradictory_marked_answers": 8,
+          "cutoff": 2
+        },
+        "python-trace": {
+          "n": 24,
+          "correct": 1,
+          "wrong": 20,
+          "unparsed": 3,
+          "strict_correct": 1,
+          "last_marked_correct": 6,
+          "contradictory_marked_answers": 5,
+          "cutoff": 13
+        },
+        "combined": {
+          "n": 88,
+          "correct": 29,
+          "wrong": 56,
+          "unparsed": 3,
+          "strict_correct": 29,
+          "last_marked_correct": 42,
+          "contradictory_marked_answers": 13,
+          "cutoff": 15
+        }
+      },
+      "replay8": {
+        "gsm8k": {
+          "n": 64,
+          "correct": 28,
+          "wrong": 36,
+          "unparsed": 0,
+          "strict_correct": 28,
+          "last_marked_correct": 36,
+          "contradictory_marked_answers": 8,
+          "cutoff": 3
+        },
+        "python-trace": {
+          "n": 24,
+          "correct": 1,
+          "wrong": 21,
+          "unparsed": 2,
+          "strict_correct": 1,
+          "last_marked_correct": 5,
+          "contradictory_marked_answers": 4,
+          "cutoff": 14
+        },
+        "combined": {
+          "n": 88,
+          "correct": 29,
+          "wrong": 57,
+          "unparsed": 2,
+          "strict_correct": 29,
+          "last_marked_correct": 41,
+          "contradictory_marked_answers": 12,
+          "cutoff": 17
+        }
+      },
+      "tree32": {
+        "gsm8k": {
+          "n": 64,
+          "correct": 26,
+          "wrong": 38,
+          "unparsed": 0,
+          "strict_correct": 26,
+          "last_marked_correct": 36,
+          "contradictory_marked_answers": 10,
+          "cutoff": 2
+        },
+        "python-trace": {
+          "n": 24,
+          "correct": 2,
+          "wrong": 21,
+          "unparsed": 1,
+          "strict_correct": 2,
+          "last_marked_correct": 6,
+          "contradictory_marked_answers": 5,
+          "cutoff": 14
+        },
+        "combined": {
+          "n": 88,
+          "correct": 28,
+          "wrong": 59,
+          "unparsed": 1,
+          "strict_correct": 28,
+          "last_marked_correct": 42,
+          "contradictory_marked_answers": 15,
+          "cutoff": 16
+        }
+      }
+    }
+  },
+  "solve_first_targeted_rerun": {
+    "selected_disagreements": 25,
+    "seeded_controls": 8,
+    "output_token_limit": 768,
+    "lanes": {
+      "stock8": {
+        "gsm8k": {
+          "n": 24,
+          "correct": 23,
+          "wrong": 1,
+          "unparsed": 0,
+          "strict_correct": 23,
+          "last_marked_correct": 23,
+          "contradictory_marked_answers": 0,
+          "cutoff": 0
+        },
+        "python-trace": {
+          "n": 9,
+          "correct": 9,
+          "wrong": 0,
+          "unparsed": 0,
+          "strict_correct": 9,
+          "last_marked_correct": 9,
+          "contradictory_marked_answers": 0,
+          "cutoff": 0
+        },
+        "combined": {
+          "n": 33,
+          "correct": 32,
+          "wrong": 1,
+          "unparsed": 0,
+          "strict_correct": 32,
+          "last_marked_correct": 32,
+          "contradictory_marked_answers": 0,
+          "cutoff": 0
+        }
+      },
+      "replay8": {
+        "gsm8k": {
+          "n": 24,
+          "correct": 23,
+          "wrong": 1,
+          "unparsed": 0,
+          "strict_correct": 23,
+          "last_marked_correct": 23,
+          "contradictory_marked_answers": 0,
+          "cutoff": 0
+        },
+        "python-trace": {
+          "n": 9,
+          "correct": 9,
+          "wrong": 0,
+          "unparsed": 0,
+          "strict_correct": 9,
+          "last_marked_correct": 9,
+          "contradictory_marked_answers": 0,
+          "cutoff": 0
+        },
+        "combined": {
+          "n": 33,
+          "correct": 32,
+          "wrong": 1,
+          "unparsed": 0,
+          "strict_correct": 32,
+          "last_marked_correct": 32,
+          "contradictory_marked_answers": 0,
+          "cutoff": 0
+        }
+      },
+      "tree32": {
+        "gsm8k": {
+          "n": 24,
+          "correct": 23,
+          "wrong": 0,
+          "unparsed": 1,
+          "strict_correct": 23,
+          "last_marked_correct": 23,
+          "contradictory_marked_answers": 0,
+          "cutoff": 1
+        },
+        "python-trace": {
+          "n": 9,
+          "correct": 9,
+          "wrong": 0,
+          "unparsed": 0,
+          "strict_correct": 9,
+          "last_marked_correct": 9,
+          "contradictory_marked_answers": 0,
+          "cutoff": 0
+        },
+        "combined": {
+          "n": 33,
+          "correct": 32,
+          "wrong": 0,
+          "unparsed": 1,
+          "strict_correct": 32,
+          "last_marked_correct": 32,
+          "contradictory_marked_answers": 0,
+          "cutoff": 1
+        }
+      }
+    },
+    "shared_correct_items": [
+      "math-0012",
+      "math-0071",
+      "math-0129",
+      "math-0217",
+      "math-0266",
+      "math-0301",
+      "math-0458",
+      "math-0508",
+      "math-0568",
+      "math-0583",
+      "math-0689",
+      "math-0709",
+      "math-0740",
+      "math-0771",
+      "math-0806",
+      "math-0879",
+      "math-0887",
+      "math-0963",
+      "math-0967",
+      "math-1112",
+      "math-1138",
+      "math-1162",
+      "math-1297",
+      "python-1-1",
+      "python-1-2",
+      "python-1-4",
+      "python-1-8",
+      "python-2-7",
+      "python-2-8",
+      "python-3-1",
+      "python-3-5",
+      "python-3-7"
+    ]
+  },
+  "blinded_reviews": {
+    "reviewers": [
+      "grok",
+      "muse",
+      "agy"
+    ],
+    "agreed_on_all_fresh_cases": true,
+    "fresh_consensus": {
+      "replay8/objective": {
+        "TIE": 3,
+        "STOCK_BETTER": 3,
+        "AX_BETTER": 1
+      },
+      "replay8/open": {
+        "TIE": 8
+      },
+      "tree32/open": {
+        "TIE": 7,
+        "AX_BETTER": 1
+      },
+      "tree32/objective": {
+        "AX_BETTER": 4,
+        "STOCK_BETTER": 7,
+        "TIE": 1
+      }
+    },
+    "pilot_consensus": {
+      "replay8/pilot": {
+        "TIE": 6,
+        "INCONCLUSIVE": 4
+      },
+      "tree32/pilot": {
+        "INCONCLUSIVE": 3,
+        "TIE": 7
+      }
+    }
+  }
+}

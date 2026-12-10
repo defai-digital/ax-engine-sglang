@@ -137,6 +137,11 @@ at 1,024 tokens, so the profile refuses it.
 
 ## Validate a deployment
 
+- [SGLang 1.0.0 measurements on Jetson Thor](performance.md#sglang-100-on-jetson-thor)
+  compare stock AR and DFlash2 with AX replay and tree. At eight clients,
+  replay improved matched block-8 throughput by 22.0%. Stock block 8, Replay
+  and Tree answered the same 32 of 33 targeted questions correctly. These
+  answer-quality checks are separate from exact-output qualification.
 - `ax-engine-sglang doctor <model> <speculative flags>` applies the launch
   rules to a planned launch without loading weights. It reports whether the
   launch is supported, which settings it would derive, and whether that GPU,
@@ -146,9 +151,9 @@ at 1,024 tokens, so the profile refuses it.
   AR and width-eight DFlash2 chain routes matched serialized AR at 128 and
   1,024 tokens. The profile refuses the tree route.
   [Gate report](reports/2026-11-21-verified-profile-gate.md)
-- [Serving performance](performance.md) is the current comparison of stock
-  AR, stock speculation, and the add-on. The serving retests are the tables
-  to read first. Older campaigns are labeled by output length and slot count.
+- [Serving performance](performance.md) records stock AR, stock speculation
+  and the add-on. Older campaigns are labeled by runtime, output length and
+  slot count.
 - [SGLang benchmark guide](../benchmarks/sglang/) covers baseline launches,
   mixed requests, cancellation, greedy token identity, and sampled distributions.
 - [Regression runner](../scripts/check_model_regression.py) compares
