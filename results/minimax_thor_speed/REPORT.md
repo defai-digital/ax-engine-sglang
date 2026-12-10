@@ -65,6 +65,7 @@ optimized stock control must have access to both flags too.
 | AX PP2 EAGLE3, three draft steps, 200K draft vocabulary | 17.42 | 25.66 | 447 ms | 793 ms |
 | AX PP2 EAGLE3, one draft step, 32K draft vocabulary | 18.92 | 27.92 | 445 ms | 714 ms |
 | AX PP2 EAGLE3, same one-step setup on a second boot | 18.82 | 27.97 | 443 ms | 649 ms |
+| AX PP2 EAGLE3, one-step 32K with one extra native PP slot | 18.69 | 32.77 | 443 ms | 676 ms |
 
 The stock control completed all timed passes on the same socket path. It
 is close to the AX-enabled native screen and rules out attributing that
@@ -267,3 +268,19 @@ pipeline output wait, not the draft extend GPU span. Test native
 `--pp-async-batch-depth 1` against the same one-step candidate to
 see whether scheduling one extra slot reduces that wait without
 changing the verifier, model, or test workload.
+
+The extra native slot cut the median front-rank output wait from
+99.5 ms to 11.2 ms on the diagnostic C4 trace. C4 throughput rose
+17.2% over the preceding one-step run, to 32.77 tok/s, while C1
+remained at 18.69 tok/s. Both loads again completed all eight
+objective answers correctly. C4 remains 23.3% behind the faster
+stock boot, so the scheduling change improves the candidate but
+does not close the gap.
+
+The new timeline also changed the batch mix. The prior candidate
+trace had 24 size-two verify steps. At depth 1, only eight of the
+24 verify steps had size two, and the other sixteen had size one.
+The tail's size-two target step was 48.5 ms versus 47.0 ms before.
+The shorter host wait therefore did not make the target work
+cheaper, and the admitted batch shapes changed. Test that separately
+from any new tail relay code.
