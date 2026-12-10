@@ -135,8 +135,12 @@ completed two of six. The MiniMax chat template emits its opening thought
 marker in the prompt. An unfinished thought can therefore arrive as
 unmarked response text. Exclude truncated answers from judging, report
 their counts, and keep the same token cap and sampling policy for both
-lanes. These pilots are completion results, not evidence of an
-engine-specific quality difference. The
+lanes. At 2,048 tokens, the repeated one-step candidate also completed
+two of six. Both lanes finished the same two prompts, correctly giving
+the three retry intervals and sticking to the supplied backup facts.
+The same other four prompts hit the limit in both lanes. These results
+do not show an AX-specific failure, but four matched truncations are
+not evidence of broad quality parity. The
 [publisher's inference guidance](https://huggingface.co/MiniMaxAI/MiniMax-M2.7#inference-parameters)
 recommends temperature 1.0, top-p 0.95 and top-k 40 for a separate
 sampled quality run. This does not change the timed greedy workload.
