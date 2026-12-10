@@ -158,6 +158,10 @@ Published benchmarks are ordered by GPU: B200, H200, RTX PRO 6000, GeForce RTX 5
   AR and width-eight DFlash2 chain routes matched serialized AR at 128 and
   1,024 tokens. The profile refuses the tree route.
   [Gate report](reports/2026-11-21-verified-profile-gate.md)
+- [SGLang 1.0.0 measurements on B200](performance.md#sglang-100-on-b200)
+  compare stock AR and DFlash2 blocks 8 and 16 with AX Engine 1.0.0 replay
+  and tree at 1, 2, 4 and 8 clients. Both AX routes needed
+  `AX_GDN_PREFILL_GRAPH=0` to start on this B200.
 - [Serving performance](performance.md) records stock AR, stock speculation
   and the add-on. Older campaigns are labeled by runtime, output length and
   slot count.

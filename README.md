@@ -253,6 +253,26 @@ an exact-output claim.
 
 #### Qwen3.8-27B
 
+##### SGLang 1.0.0
+
+One NVIDIA B200 ran Qwen3.8-27B NVFP4 on stock SGLang 1.0.0 and on
+SGLang 1.0.0 with AX Engine 1.0.0. The table gives end-to-end output tok/s
+with two timed passes at each client count. Both AX routes needed
+`AX_GDN_PREFILL_GRAPH=0` to start.
+
+| Route | C1 | C2 | C4 | C8 |
+|---|---:|---:|---:|---:|
+| Stock SGLang AR | 139.65 | 260.50 | 519.48 | 926.10 |
+| Stock DFlash2 block 8 | 299.24 | 501.93 | 752.21 | 1,131.65 |
+| Stock DFlash2 block 16 | 284.85 | 475.91 | 757.15 | 1,016.70 |
+| AX GDN replay, block 8 | 311.16 | 550.56 | 888.31 | 1,367.87 |
+| AX 32-node tree, draft block 16 | 350.58 | 534.06 | 924.69 | 1,376.28 |
+
+At C8, replay delivered **+20.87%** over stock DFlash2 block 8. The
+32-node tree delivered **+21.62%** over block 8, the fastest stock route,
+and **+35.37%** over stock at the same draft block size of 16.
+[Configuration, latency and per-pass data](results/b200_sglang_v1_speed/REPORT.md)
+
 ##### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
 One B200 served the same 24 code, math, and chat prompts with a common

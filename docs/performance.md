@@ -23,6 +23,32 @@ scales, use the printed values. Startup failures and missing runs have no
 measured rate. The tables and linked reports give the underlying values.
 [Model routes and precision support](README.md#model-routes)
 
+## SGLang 1.0.0 on B200
+
+The same single B200 (SM100) ran all five Qwen3.8-27B NVFP4 routes. AX
+lanes used the published AX Engine 1.0.0 wheel with `AX_GDN_PREFILL_GRAPH=0`.
+Both AX routes failed at startup with the default AX prefill graph. All
+measured lanes used the same target, FP8-E4M3 KV cache, FlashInfer dense
+attention and FlashInfer CUTLASS FP4 GEMMs. All speculative lanes used the
+same BF16 DFlash2 drafter. The table pools two timed passes per concurrency
+over ten frozen prompts at 128 greedy output tokens per request. Throughput
+includes prefill, decode and loopback HTTP. Startup and warm-up are excluded.
+
+| Route | C1 | C2 | C4 | C8 | C8 p50 / p95 (s) |
+|---|---:|---:|---:|---:|---:|
+| Stock SGLang AR | 139.65 | 260.50 | 519.48 | 926.10 | 1.117 / 1.236 |
+| Stock DFlash2 block 8 | 299.24 | 501.93 | 752.21 | 1,131.65 | 0.788 / 1.369 |
+| Stock DFlash2 block 16 | 284.85 | 475.91 | 757.15 | 1,016.70 | 0.934 / 1.484 |
+| AX GDN replay, block 8 | 311.16 | 550.56 | 888.31 | 1,367.87 | 0.687 / 1.123 |
+| AX 32-node tree, draft block 16 | 350.58 | 534.06 | 924.69 | 1,376.28 | 0.669 / 1.057 |
+
+At C8, replay measured +20.87% against the stock block-8 lane. The tree
+measured +35.37% against stock with the same 16 draft positions and
++21.62% against stock block 8. This compares complete routes using each
+engine’s launch policy. It does not isolate individual kernels or establish
+exact-output parity.
+[Run configuration and reproduction](../results/b200_sglang_v1_speed/REPORT.md) · [Measurement data](reports/data/2026-12-10-b200-sglang-v1/throughput.json)
+
 ## SGLang 1.0.0 on H200, RTX PRO 6000 and RTX 5090
 
 The H200 and RTX PRO 6000 comparisons used Qwen3.8-27B NVFP4 with the same

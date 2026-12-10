@@ -16,6 +16,14 @@ directory. Rates from different boards or checkpoints stay in separate tables.
 The shared prompt sets, speed harness and quality evaluator live in
 the baseline suite. [Shared baselines](../baselines/)
 
+## SGLang 1.0.0 B200 reference run
+
+Use `bench_27b_nvfp4.py` at the `v1.0.0` tag for the matched single-B200
+Qwen3.8-27B NVFP4 comparison. The report pins the released plugin wheel,
+model revisions, prompt asset, kernel options, AX launch override and
+pass order.
+[Results and reproduction](../../results/b200_sglang_v1_speed/REPORT.md)
+
 ## Stock and plugin baselines
 
 The original baseline sweep used SGLang 0.5.23. These commands show that
