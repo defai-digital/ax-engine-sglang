@@ -33,14 +33,26 @@ class MiniMaxQualityTest(unittest.TestCase):
                    "q3": ("Partial answer", "length")}
         with (tempfile.TemporaryDirectory() as tmp,
               patch.object(bench, "OPEN_QUALITY_CASES", [("x", "q1"), ("y", "q2"), ("z", "q3")]),
-              patch.object(bench, "chat_answer", side_effect=lambda _, __, prompt, ___: results[prompt])):
+              patch.object(bench, "chat_answer", side_effect=lambda _, __, prompt, ___, **kw: results[prompt])):
             out = Path(tmp) / "open"
-            bench.run_open_quality(SimpleNamespace(out=out, url="url", model="m27", clients=4, max_tokens=2048))
+            bench.run_open_quality(SimpleNamespace(
+                out=out, url="url", model="m27", clients=4, max_tokens=2048, sampling="greedy",
+            ))
             receipt = json.loads((out / "open-quality.json").read_text())
 
         self.assertEqual((receipt["clients"], receipt["max_tokens"], receipt["complete"]), (4, 2048, 1))
+        self.assertEqual(receipt["sampling"], {"seed": 42, "temperature": 0, "top_p": 1})
         self.assertEqual([row["answer"] for row in receipt["rows"]], ["好", "", ""])
         self.assertEqual([row["finish_reason"] for row in receipt["rows"]], ["stop", "length", "length"])
+
+    def test_open_sampling_preset_uses_declared_minimax_parameters(self):
+        reply = {"choices": [{"message": {"content": "Answer"}, "finish_reason": "stop"}]}
+        with patch.object(bench, "read_json", return_value=reply) as call:
+            self.assertEqual(bench.chat_answer("url", "m27", "prompt", 2048, sampling="minimax-m27"),
+                             ("Answer", "stop"))
+        payload = call.call_args.args[1]
+        self.assertEqual((payload["seed"], payload["temperature"], payload["top_p"], payload["top_k"]),
+                         (42, 1.0, 0.95, 40))
 
     def test_text_sweeps_selected_loads_in_both_orders_after_warmup(self):
         calls = []

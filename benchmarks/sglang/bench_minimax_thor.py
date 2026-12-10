@@ -73,6 +73,11 @@ OPEN_QUALITY_CASES = [
      "請用一個有數字的小例子，並解釋其中一種預防方法。"),
 ]
 
+OPEN_SAMPLING = {
+    "greedy": {"temperature": 0, "top_p": 1},
+    "minimax-m27": {"temperature": 1.0, "top_p": 0.95, "top_k": 40},
+}
+
 
 def request(url, payload=None, timeout=120):
     headers = {"Content-Type": "application/json"} if payload is not None else {}
@@ -180,9 +185,9 @@ def final_choice(content):
     return match[1].upper() if match else None
 
 
-def chat_answer(url, model, prompt, max_tokens):
+def chat_answer(url, model, prompt, max_tokens, *, sampling="greedy"):
     response = read_json(url + "/v1/chat/completions", {
-        "model": model, "seed": 42, "temperature": 0, "top_p": 1,
+        "model": model, "seed": 42, **OPEN_SAMPLING[sampling],
         "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}],
     }, timeout=360 if max_tokens > 256 else 120)
     choice = response["choices"][0]
@@ -214,7 +219,7 @@ def run_open_quality(args):
 
     def collect(case):
         case_id, prompt = case
-        content, finish = chat_answer(args.url, args.model, prompt, args.max_tokens)
+        content, finish = chat_answer(args.url, args.model, prompt, args.max_tokens, sampling=args.sampling)
         # The MiniMax template may emit <think> in the prompt, leaving no
         # opening marker in the returned text. Don't give a truncated response
         # to judges as a final answer, even if its prefix is nonempty.
@@ -226,7 +231,8 @@ def run_open_quality(args):
         rows = list(workers.map(collect, OPEN_QUALITY_CASES))
     complete = sum(row["complete"] for row in rows)
     write(args.out / "open-quality.json", {
-        "clients": args.clients, "max_tokens": args.max_tokens, "complete": complete, "rows": rows,
+        "clients": args.clients, "max_tokens": args.max_tokens,
+        "sampling": {"seed": 42, **OPEN_SAMPLING[args.sampling]}, "complete": complete, "rows": rows,
     })
     print(f"C{args.clients}: {complete}/{len(rows)} open answers complete")
 
@@ -305,6 +311,7 @@ def main():
             subp.add_argument("--clients", type=int, choices=(1, 2, 4), default=4)
             if name == "quality-open":
                 subp.add_argument("--max-tokens", type=int, default=2048)
+                subp.add_argument("--sampling", choices=tuple(OPEN_SAMPLING), default="greedy")
     args = parser.parse_args()
     if args.mode == "encode":
         from transformers import AutoTokenizer

@@ -15,6 +15,18 @@ Compare both C1 and C4 and report first-token latency alongside throughput. A wi
 previous eager numbers is directional, not a win over tuned vLLM or
 stock SGLang using the same available optimizations.
 
+The target, image digests and host setup are pinned in the
+[baseline report](../minimax_thor_nvfp4/REPORT.md#pinned-inputs). In
+the SGLang CUTLASS controls, use Triton attention, 512-token prefill
+chunks, an 8,192-token total KV budget, a 4,096-token context limit
+and at most four running requests. Disable radix caching, scheduler
+overlap, prefill CUDA graphs and FlashInfer autotuning. Enable
+decode CUDA graph capture at batch sizes 1, 2 and 4. The native
+PP communication overlap flags below are separate from scheduler
+overlap. In the vLLM graph control, use `FULL_DECODE_ONLY`
+capture at the same batch sizes, a 4,096-token batch budget and
+a 2 GiB BF16 KV cache per worker.
+
 ## Measured screen
 
 | Configuration | C1 output tok/s | C4 output tok/s | C1 median TTFT | C4 median TTFT |
@@ -116,13 +128,17 @@ The fused and stock routes also matched all 16 timed C1 text digests.
 At C4 the two routes matched 6/16, while repeat agreement within each
 route was only 4/8. Those prefix differences are not a quality score.
 
-The initial 768-token open-answer pilot completed just one of six
-stock answers. The MiniMax chat template emits its opening thought
+The 768-token open-answer pilot completed just one of six stock
+answers. With the same greedy settings at 2,048 tokens, stock
+completed two of six. The MiniMax chat template emits its opening thought
 marker in the prompt. An unfinished thought can therefore arrive as
 unmarked response text. Exclude truncated answers from judging, report
-their counts, and use the same higher token cap for both lanes in a
-separate open-answer run. Do not interpret the 768-token pilot as a
-quality comparison.
+their counts, and keep the same token cap and sampling policy for both
+lanes. These pilots are completion results, not evidence of an
+engine-specific quality difference. The
+[publisher's inference guidance](https://huggingface.co/MiniMaxAI/MiniMax-M2.7#inference-parameters)
+recommends temperature 1.0, top-p 0.95 and top-k 40 for a separate
+sampled quality run. This does not change the timed greedy workload.
 
 ## PP2 EAGLE3 candidate
 
