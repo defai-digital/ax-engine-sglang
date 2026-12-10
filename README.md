@@ -812,16 +812,42 @@ was 69 / 68 / 44 ms at one request against 41 / 40 / 31 ms.
 
 #### Qwen4-35B-A3B NVFP4 with DFlash2
 
-In the matched stock SGLang comparison, the opt-in non-atomic AX mixer
-increased four-client throughput from 137.2 to 143.5 output tok/s. It also
-improved repeatability at the same load, but did not preserve outputs when
-concurrency changed. [Cross-engine results, repeatability and mixer diagnosis](docs/performance.md#jetson-thor-qwen4-35b-a3b)
+Each cell averages the output tok/s from two Thor hosts running the same
+AX DFlash2 block-4 configuration. The stock routes differed between hosts
+and are not averaged.
+
+| AX target mixer | 1 client | 2 clients | 4 clients |
+|---|---:|---:|---:|
+| Native HC | 59.05 | 93.07 | 134.86 |
+| Non-atomic HC | 59.72 | 95.83 | 144.43 |
+
+![Mean output throughput per Jetson Thor for AX DFlash2 with native and non-atomic hyperconnection mixers. At four clients the mean rises from 134.86 to 144.43 tokens per second.](docs/figures/jetson-thor-qwen4-hc-mean-throughput.svg)
+
+The opt-in non-atomic mixer improved the four-client mean by 7.1%. It
+also improved repeatability at the same load, but did not preserve outputs
+when concurrency changed. [Per-host stock comparisons and mixer diagnosis](docs/performance.md#jetson-thor-qwen4-35b-a3b)
 
 #### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
+Each cell is the equal-weight mean of two single-host output tok/s rates
+for the same engine, drafter and client count. Both hosts ran the same 24
+prompts with 128 greedy output tokens per request. This is throughput per
+host, not two hosts serving together.
+
+| Engine | Drafter | 1 client | 4 clients |
+|---|---|---:|---:|
+| Stock SGLang 0.5.23 | BF16 | 38.40 | 95.05 |
+| TensorRT Edge-LLM 0.12.0 | BF16 | 38.31 | 111.86 |
+| TensorRT Edge-LLM 0.12.0 | NVFP4 | 40.69 | 117.70 |
+| Stock vLLM 0.34.0 | BF16 | 36.48 | 97.69 |
+| ax-engine-sglang 0.7.0 | BF16 | 52.26 | 139.93 |
+| ax-engine-sglang 0.7.0 | NVFP4 | 61.78 | 148.87 |
+
+![Mean Tendem DFlash2 throughput per Jetson Thor at one and four clients. With the BF16 drafter, AX Engine leads the fastest stock BF16 route at both client counts.](docs/figures/jetson-thor-tendem-mean-throughput.svg)
+
 With the BF16 Tendem drafter, AX led the fastest stock engine using the
-same drafter by about 36% at one client and 24–26% at four.
-[Tendem results and test settings](docs/performance.md#jetson-thor-qwen38-27b)
+same drafter by about 36% at one client and 25% at four.
+[Per-host Tendem results and test settings](docs/performance.md#jetson-thor-qwen38-27b)
 
 #### Qwen3.8-27B NVFP4
 

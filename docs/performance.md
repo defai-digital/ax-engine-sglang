@@ -1352,6 +1352,10 @@ within each server.
 | Thor-02 | 2 | 93.4 | 95.7 | +2.4% | 1/24 → 24/24 |
 | Thor-02 | 4 | 138.6 | 143.5 | +3.5% | 0/24 → 24/24 |
 
+The README shows the equal-weight mean of the two recorded host rates for
+each AX configuration and client count. It does not average the stock
+engine routes, which differ between the hosts.
+
 At four clients, throughput rose from 131.1 to 145.3 tok/s on Thor-01
 and from 138.6 to 143.5 on Thor-02. p95 time to first token went from
 319 to 288 ms and from 292 to 299 ms, respectively. Single-client
@@ -1415,6 +1419,9 @@ per grouped request, with width-eight replay.
 | Stock vLLM | BF16 | 36.65 | 96.66 | 36.30 | 98.71 |
 | AX Engine | BF16 | 52.06 | 140.20 | 52.45 | 139.65 |
 | AX Engine | NVFP4 | 61.50 | 148.30 | 62.06 | 149.43 |
+
+The README averages the two published rates in each matching row at each
+client count. It reports output tok/s per host, not combined throughput.
 
 With the BF16 drafter, AX led the fastest stock engine using BF16 on each
 host by 35.6–35.7% at one client and 24.4–25.8% at four. With the NVFP4

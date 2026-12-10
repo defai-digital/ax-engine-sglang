@@ -9,6 +9,7 @@ stock SGLang is orange, TensorRT is grey, vLLM is blue, and AX Engine is green.
 The standard green matches the README banner.
 """
 import json
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from statistics import median
 
@@ -77,8 +78,17 @@ def tendem_throughput():
     )
 
 
+def thor_host_mean(values):
+    rates = [Decimal(str(value)) for value in values]
+    return float((sum(rates) / len(rates)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def thor_tendem_throughput():
     path = OUT / "jetson-thor-tendem-throughput.svg"
+    host_rates = [
+        [[38.12, 94.63], [38.36, 111.47], [41.15, 120.84], [36.65, 96.66], [52.06, 140.2], [61.5, 148.3]],
+        [[38.68, 95.47], [38.25, 112.25], [40.22, 114.56], [36.3, 98.71], [52.45, 139.65], [62.06, 149.43]],
+    ]
     bar_chart(
         path,
         title="Jetson Thor · Qwen3.8-27B NVFP4 · Tendem DFlash2",
@@ -86,15 +96,32 @@ def thor_tendem_throughput():
         series=[("Stock SGLang", SGLANG), ("Edge-LLM BF16", EDGE), ("Edge-LLM NVFP4", EDGE_DARK),
                 ("Stock vLLM", VLLM), ("AX BF16 drafter", AX), ("AX NVFP4 drafter", AX_DARK)],
         panels=[
-            {"title": "Thor-01", "categories": ["1 client", "4 clients"],
-             "values": [[38.12, 94.63], [38.36, 111.47], [41.15, 120.84], [36.65, 96.66], [52.06, 140.2], [61.5, 148.3]], "missing": "unmeasured"},
-            {"title": "Thor-02", "categories": ["1 client", "4 clients"],
-             "values": [[38.68, 95.47], [38.25, 112.25], [40.22, 114.56], [36.3, 98.71], [52.45, 139.65], [62.06, 149.43]], "missing": "unmeasured"},
+            {"title": host, "categories": ["1 client", "4 clients"], "values": values, "missing": "unmeasured"}
+            for host, values in zip(("Thor-01", "Thor-02"), host_rates, strict=True)
         ],
         xlabel="End-to-end output tokens per second · same scale in both panels",
         note="Each pass interleaves code, math, and chat. Precision labels refer to the drafter.",
         fmt=lambda v: f"{v:.2f}", legend_columns=3,
         description="Tendem DFlash2 throughputs at one and four concurrent clients on two Jetson Thor hosts.",
+    )
+    means = [[thor_host_mean(pair) for pair in zip(*rows, strict=True)]
+             for rows in zip(*host_rates, strict=True)]
+    bar_chart(
+        OUT / "jetson-thor-tendem-mean-throughput.svg",
+        title="Jetson Thor · Qwen3.8-27B NVFP4 · Tendem DFlash2",
+        subtitle="Two-host mean · 24 matched prompts · 128 greedy output tokens per request",
+        series=[("Stock SGLang 0.5.23 · BF16", SGLANG),
+                ("TensorRT Edge-LLM 0.12.0 · BF16", EDGE),
+                ("TensorRT Edge-LLM 0.12.0 · NVFP4", EDGE_DARK),
+                ("Stock vLLM 0.34.0 · BF16", VLLM),
+                ("ax-engine-sglang 0.7.0 · BF16", AX),
+                ("ax-engine-sglang 0.7.0 · NVFP4", AX_DARK)],
+        panels=[{"title": title, "categories": ["All prompts"], "values": [[rate[i]] for rate in means]}
+                for i, title in enumerate(("1 concurrent client", "4 concurrent clients"))],
+        xlabel="Mean end-to-end output tokens per second per host · same scale in both panels",
+        note="Equal weight per host. Precision labels refer to the drafter.",
+        fmt=lambda v: f"{v:.2f}", legend_columns=3,
+        description="Mean Tendem DFlash2 throughput per Jetson Thor for each engine and drafter tested on both hosts.",
     )
 
 
@@ -144,10 +171,8 @@ def thor_qwen4_hc(receipts):
     categories = ["1 client", "2 clients", "4 clients"]
     series = [("AX native HC", AX_LIGHT), ("AX non-atomic HC", AX_DARK)]
     routes = ("reference", "candidate")
-    hosts = {
-        label: json.loads(receipt.read_text())["by_clients"]
-        for label, receipt in receipts.items()
-    }
+    records = {label: json.loads(receipt.read_text()) for label, receipt in receipts.items()}
+    hosts = {label: record["by_clients"] for label, record in records.items()}
     totals = {data[c][route]["repeat_total"] for data in hosts.values() for c in clients for route in routes}
     if len(totals) != 1:
         raise ValueError("inconsistent Thor repeat workloads")
@@ -179,6 +204,23 @@ def thor_qwen4_hc(receipts):
         note="Within a launch only. This does not compare output with AR or certify repeatability after restart.",
         fmt=lambda value: f"{value}/{total}", legend_columns=2,
         description="Number of exact output matches across two passes of each client count, by launch and host.",
+    )
+    first, second = records.values()
+    config = first["matched_configuration"]
+    if (config != second["matched_configuration"] or
+            first["study"]["prompt_sha256"] != second["study"]["prompt_sha256"]):
+        raise ValueError("cannot average Qwen4 Thor results with different configurations or prompts")
+    means = [[thor_host_mean(data[c][route]["output_tok_s"] for data in hosts.values())
+              for c in clients] for route in routes]
+    bar_chart(
+        OUT / "jetson-thor-qwen4-hc-mean-throughput.svg",
+        title="Jetson Thor · Qwen4-35B-A3B NVFP4 · AX DFlash2 block 4",
+        subtitle=f"Two-host mean · SGLang {config['version']} · 128 greedy output tokens per request",
+        series=series, panels=[{"categories": categories, "values": means}],
+        xlabel="Mean end-to-end output tokens per second per host",
+        note="Equal weight per host. Only the AX target HC mixer changed. No stock engines are averaged here.",
+        fmt=lambda v: f"{v:.2f}", legend_columns=2,
+        description="Mean native and non-atomic AX mixer throughput per Jetson Thor at one, two and four clients.",
     )
 
 
