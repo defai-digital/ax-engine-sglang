@@ -22,11 +22,9 @@ version 1.0.0 and SGLang 1.0.0:
 python -m pip install ./ax-engine-sglang
 ```
 
-Add `--no-deps` when you already have the pinned SGLang environment. The older
-v0.8.3 release wheel pins SGLang 0.5.23 and must not be used for this v1
-integration. An earlier installed-wheel check on Jetson Thor used the 0.2.1
-wheel in `lmsysorg/sglang:v0.5.23-cu130`; that is historical evidence, not a
-v1 installation recipe.
+Add `--no-deps` only when SGLang 1.0.0 and the other dependencies are
+already installed. The separate v0.8.3 release wheel pins SGLang 0.5.23.
+[Upgrade from 0.8.x](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/README.md#upgrade-from-08x)
 
 ```bash
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
@@ -48,7 +46,9 @@ That check records startup and serving for the 0.2.1 candidate wheel.
 Use a Qwen4-capable SGLang runtime with DFlash hidden-state capture, such
 as `lmsysorg/sglang:qwen4`. In that environment, install the plugin from
 the checkout with `python -m pip install --no-deps ./ax-engine-sglang`.
-The general-purpose SGLang 0.5.23 dependency pin predates this model.
+If this build uses a different version than the default SGLang 1.0.0 pin,
+the recipe below is an explicit compatibility override. It still requires
+Qwen4 DFlash hidden-state capture.
 
 ```bash
 AX_ALLOW_UNTESTED_SGLANG=1 ax-engine-sglang serve RadixArk/Qwen4-35B-A3B-NVFP4 \
@@ -153,12 +153,12 @@ end-to-end throughput number.
 
 ## Experimental GDN replay for DFlash2 chains
 
-On SGLang 0.5.23, AX can keep the recurrent GDN verifier and replay just the
-accepted prefix into the FP32 state. The width-eight DFlash2 worker allocates
-compact replay buffers in place of full speculative SSM snapshots. Use a
-single CUDA GPU. The measured lanes below disable the radix cache. On one
-GPU the replay fold writes that cache's state checkpoints, so
-`--disable-radix-cache` is no longer required for this route.
+AX can keep the recurrent GDN verifier and replay just the accepted prefix
+into the FP32 state. The width-eight DFlash2 worker allocates compact replay
+buffers in place of full speculative SSM snapshots. Use a single CUDA GPU.
+The historical SGLang 0.5.23 measurements below used the radix cache off.
+The replay fold can also write the radix cache's state checkpoints, so
+`--disable-radix-cache` is not required for this route.
 
 ```bash
 AX_GDN_CHAIN_REPLAY=1 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
@@ -176,20 +176,20 @@ SGLang 1.0.0 it rejects unified memory; the TreeSpec route also rejects
 `SGLANG_RAGGED_VERIFY_MODE` until those layouts are ported.
 [RTX 5090 validation](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/rtx_5090_gdn_chain_replay/REPORT.md)
 
-On RTX PRO 6000, replay raised warmed NVFP4 chat throughput by 16–18%
-at C8 and 26–27% at C16 across both launch orders. Timed replay batches
+On SGLang 0.5.23 with an RTX PRO 6000, replay raised warmed NVFP4 chat
+throughput by 16–18% at C8 and 26–27% at C16 across both launch orders. Timed replay batches
 recorded zero fallbacks. A 96-request stress run confirmed 12 cancellations,
-zero errors, and identical reference outputs before and after. Use
-`AX_QUALITY_PROFILE=verified` with the width-eight chain for the measured
-exact-output configuration. [RTX PRO 6000 hot-path validation](../results/rtx_pro_6000_hotpath_validation/REPORT.md)
+zero errors, and identical reference outputs before and after. The
+width-eight chain's `AX_QUALITY_PROFILE=verified` qualification applies
+only to that runtime. [RTX PRO 6000 hot-path validation](../results/rtx_pro_6000_hotpath_validation/REPORT.md)
 
 Add `AX_NVFP4_B12X_DOWN128=1` to this launch to try FlashInfer's b12x kernel
 only for the 27B NVFP4 down projection at 128 rows. It requires an SM12x GPU,
-a dense ModelOpt NVFP4 target, SGLang 0.5.23 and
+a dense ModelOpt NVFP4 target, SGLang 1.0.0 and
 `--fp4-gemm-backend flashinfer_cutedsl` (derived by the launcher), and is not
 available with the parity or verified profiles. Other projections and row
-counts stay on cute-dsl, so C1 is unchanged. Early RTX PRO 6000 A/B runs
-at 512 tokens per request measured +2.3–3.9% at C16; later runs remained
+counts stay on cute-dsl, so C1 is unchanged. On the earlier runtime, RTX PRO 6000 A/B
+runs at 512 tokens per request measured +2.3–3.9% at C16. Later runs remained
 workload-dependent, and C16 outputs can diverge on near-ties.
 
 Add `AX_DFLASH_KV_GRAPH=1` to this launch to try CUDA graph replay for
@@ -324,12 +324,12 @@ in the measured configuration above.
 
 ## Launch defaults
 
-On SGLang 0.5.23 the plugin fills in the settings below while SGLang resolves the server arguments,
-so the command above runs the measured configuration. The launcher prints every value with its
-origin (`auto` or `env`). Explicit values take priority. A mismatch with the
-checkpoint stops the launch and reports the reason. `AX_AUTO_DEFAULTS=0` turns
-off these defaults. For an existing SGLang 0.5.22 environment, use `--no-deps`
-and supply the settings in the table below explicitly.
+On SGLang 1.0.0 the plugin fills in launch defaults while SGLang resolves
+the server arguments. The launcher prints each derived value and its origin
+(`auto` or `env`). Explicit values take priority. A mismatch with the
+checkpoint stops the launch and reports the reason. `AX_AUTO_DEFAULTS=0`
+turns off these defaults. The measurements used to motivate the defaults
+below apply to the runtimes recorded in the reports.
 
 | Applies to | Default | Derived from |
 |---|---|---|
@@ -532,9 +532,10 @@ Packed AR reached **388.29**. Tree 64 matched packed AR on one of ten
 complete outputs per pass.
 [Pooled sweep](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/rtx_27b_nvfp4_speed/REPORT.md)
 
-For a recorded token-for-token match, use `AX_QUALITY_PROFILE=verified`
-with `AX_TREE=0` and a draft block of 8. That route matched serialized AR
-on RTX PRO 6000 at 128 and 1,024 tokens. The tree route is refused.
+On SGLang 0.5.23, `AX_QUALITY_PROFILE=verified` with `AX_TREE=0` and a draft
+block of 8 matched serialized AR on RTX PRO 6000 at 128 and 1,024 tokens.
+The profile rejects the tree route on that runtime and rejects all routes
+on SGLang 1.0.0 pending new qualification.
 
 **Batched lattice trees.** `AX_BTREE=K` gives each of two to K greedy requests its own tree in one
 target pass, in place of a chain round. With replay chain rounds it is the SM120 default
@@ -663,10 +664,10 @@ prints the report for scripts. Flags outside the launch rules, such as
 would be refused.
 
 ```bash
-AX_QUALITY_PROFILE=verified AX_TREE=0 ax-engine-sglang doctor RadixArk/Qwen3.8-27B-NVFP4 \
+ax-engine-sglang doctor RadixArk/Qwen3.8-27B-NVFP4 \
   --speculative-algorithm FC1_DFLASH_TREE \
   --speculative-draft-model-path incoai/Qwen3.8-27B-DFlash2 \
-  --speculative-num-draft-tokens 8
+  --speculative-num-draft-tokens 16
 ```
 
 The report gives `supported`, `experimental` or `unsupported`, the derived
@@ -683,9 +684,10 @@ reports as unsupported makes no claim. It does not estimate GPU memory.
 | `AX_POLICY_MODE=adaptive` | experimental: choose each chain round's width among `AX_CHAIN_GRAPH_WIDTHS` (at least two) from measured accepted tokens and round time, per batch-size group. `AX_CHAIN_WIDTH`, else the widest graph width, serves until every width is measured. One GPU (TP1, PP1, DP1). Refuses `AX_CHAIN_SCHEDULE`, `AX_NVFP4_VERIFY_PARITY=1`, `AX_GDN_CHAIN_REPLAY=1`, `--speculative-adaptive` and a graph width above the draft block |
 | `AX_ADAPTIVE_MIN_SAMPLES`, `AX_ADAPTIVE_MARGIN`, `AX_ADAPTIVE_COOLDOWN`, `AX_ADAPTIVE_EXPLORE` | adaptive policy: samples per width before a decision (32), gain needed to switch (0.08), rounds between switches (50), rounds between samples of the other widths (32) |
 
-The qualification rows cover Qwen3.8-27B NVFP4 on SM120 (RTX 5090 and RTX PRO
-6000). AR and chain 8 are `exact_measured`: on an RTX PRO 6000 every sequence
-equalled the AR reference at concurrency 1, 2 and 8 (1,000 of 128 tokens, 120
+The historical SGLang 0.5.23 qualification rows cover Qwen3.8-27B NVFP4 on
+SM120 (RTX 5090 and RTX PRO 6000). AR and chain 8 are `exact_measured`.
+On an RTX PRO 6000 every sequence equalled the AR reference at concurrency
+1, 2 and 8 (1,000 of 128 tokens, 120
 of 1,024 tokens, ten distinct prompts). The tree route is `experimental`: it
 matched for 128 tokens, and two of ten prompts differed in 1,024-token outputs.
 See `docs/reports/2026-11-21-verified-profile-gate.md`.
@@ -730,8 +732,9 @@ mamba state cache`. Eight slots became three on a 97 GB GPU at
 
 Startup parses and validates the tree/chain configuration before installing
 upstream hooks. QSA/RNG fixes can load without constructing a DFlash worker;
-tree hooks load when their flags or the custom algorithm request them. Supported
-The supported SGLang version is 1.0.0. Earlier 0.5.x measurements are historical, not v1.0.0 qualification. `AX_ALLOW_UNTESTED_SGLANG=1` permits an
+tree hooks load when their flags or the custom algorithm request them.
+The supported SGLang version is 1.0.0. Earlier 0.5.x measurements are
+historical and do not qualify 1.0.0. `AX_ALLOW_UNTESTED_SGLANG=1` permits an
 explicit porting experiment; exact source-anchor checks still apply.
 
 Round policy is pure Python in `policy.py`. `runtime.py` keeps round decisions,

@@ -2,14 +2,21 @@
 
 Run these tools from the repository root on a Linux NVIDIA CUDA host.
 Install the plugin and SGLang version specified by the benchmark.
-[Platform and model support](../../docs/README.md)
+This checkout pins SGLang 1.0.0. To reproduce a 0.5.x study, use the
+checkout and environment recorded in its report. Treat a 1.0.0 rerun as
+a new measurement.
+[Platform and model support](../../docs/README.md) · [Upgrade from 0.8.x](../../docs/README.md#upgrade-from-08x)
 
 The shared prompt sets, speed harness and quality evaluator live in
 the baseline suite. [Shared baselines](../baselines/)
 
 ## Stock and plugin baselines
+
+The original baseline sweep used SGLang 0.5.23. These commands show that
+historical setup.
+
 ```bash
-source /root/venv-sgl/bin/activate          # uv pip install "sglang[all]"  (0.5.23)
+source /root/venv-sgl/bin/activate          # uv pip install "sglang[all]==0.5.23"
 GPU=0 PORT=30000 MODES="ar mtp3 mtp7" bash benchmarks/sglang/run_baselines.sh
 GPU=1 PORT=30001 MODES="dflash dspark mtp5 mtp2" bash benchmarks/sglang/run_baselines.sh
 python benchmarks/baselines/summarize.py results/track_a_baselines > results/track_a_baselines/REPORT.md
@@ -39,7 +46,7 @@ baseline that enters a comparison on one version.
 
 | Entry point | Purpose |
 |---|---|
-| `bench_27b_nvfp4.py` | Fixed-output Qwen3.8-27B NVFP4 benchmark. Use `--verify-parity` to compare AX AR, tree 16 and chain 8 bit for bit, or `--verified-profile` to launch AR and chain 8 with `AX_QUALITY_PROFILE=verified` alone. Use `--lanes stock8 replay8 tree16 tree32` for the GDN replay and tree-width comparison. Compare `replay8` with `replay8-kv-graph`, `replay8-kv-direct`, or `replay8-plan-reuse` to measure the experimental KV append and planning paths. Each timed replay pass saves optimized and fallback counts by live batch size in `passes.json`. |
+| `bench_27b_nvfp4.py` | Fixed-output Qwen3.8-27B NVFP4 benchmark. Use `--verify-parity` to compare AX AR, tree 16 and chain 8 bit for bit. The historical `--verified-profile` launches AR and chain 8 with `AX_QUALITY_PROFILE=verified` and requires the qualified 0.5.23 stack. Use `--lanes stock8 replay8 tree16 tree32` for the GDN replay and tree-width comparison. Compare `replay8` with `replay8-kv-graph`, `replay8-kv-direct`, or `replay8-plan-reuse` to measure the experimental KV append and planning paths. Each timed replay pass saves optimized and fallback counts by live batch size in `passes.json`. |
 | `ab_adaptive_width.py` | Throughput of chain-width policies on the same captured graphs, one server per lane: `w<W>` (fixed width), `table` (`AX_CHAIN_WIDTH_BY_BATCH`, `--table`, default `1:16,4:8`), `schedule` (`AX_CHAIN_SCHEDULE`, `--schedule`, default `16x31,8x1`) and `adaptive` (`--adaptive-env` for its settings). `--mixed-concurrency 1 2 4 8` repeats those request waves in one pass. `--env NAME=VALUE` applies to every lane. Without the verified profile the generated text differs between lanes, so use many distinct prompts (`--input-ids`, about 200) and `--repeat 1`. Check the server log for `max_running_requests is capped` when the GDN state cache lowers the limit. |
 | `simulate_lattice_tree.py` | Offline pricing of chain widths and draft-tree shapes from an `AX_LATTICE=1 AX_LATTICE_TRACE=<file>` recording: `chain:W`, `tree:N[:C][:notail][:spine]` (the `tree_ops.beam_tree` rule without options, ax-engine's Metal rule with `4:notail`) and `oracle[:N]`, scored at each recorded anchor against the request's own greedy continuation. It first replays the logged route (chain drafts and accept lengths, tree accept lengths). `--cost POLICY=MS` projects tokens per second from measured round times |
 | `tree_width_study.py` | Driver of the 2026-11-25 RTX PRO 6000 study: `trace` records per-family lattice traces for the tree (C1) and the width-16 chain (C1, C4); `replay` runs `bench_27b_nvfp4.py` lanes (`replay8`, `replay16`, `stock16`) per family at C1-C8; `lanes` serves AR, the one-request tree (`tree16`) and batched trees (`btreeK` fused, `btreeKn` native GDN; a trailing `s` adds `--shape-env`), saving outputs for exact-match checks. [Results](../../results/rtx_pro_6000_tree_width/REPORT.md) |
@@ -59,6 +66,9 @@ that still stores its validation scripts under `track_l/`.
 [Regression runner](../../scripts/check_model_regression.py)
 
 ### AX Draft greedy parity
+
+This recipe is for the historical SGLang 0.5.23 setup. The 1.0.0 plugin
+rejects `AX_DRAFT_MODEL`.
 
 ```sh
 python benchmarks/sglang/bench_27b_nvfp4.py --ax-draft-parity --eager-decode \
@@ -277,10 +287,11 @@ take throughput from a separate run without the flag.
 
 ## DFlash2 FP8 verification tactics
 
-`ab_fp8_verify.py` runs on one RTX PRO 6000 or RTX 5090 with SGLang 0.5.23,
-FlashInfer 0.7.2, and the AX plugin installed. Use local Qwen3.8-27B NVFP4
+`ab_fp8_verify.py` requires one RTX PRO 6000 or RTX 5090 with SGLang 1.0.0,
+FlashInfer 0.7.4, and the AX plugin installed. Use local Qwen3.8-27B NVFP4
 and DFlash2 checkpoints. Capture and qualify profiles separately for each
-GPU model. Set `TUNE_IDS` and `EVAL_IDS` to JSON files
+GPU model and runtime. Profiles from SGLang 0.5.23 and FlashInfer 0.7.2 are
+not accepted by the 1.0.0 benchmark. Set `TUNE_IDS` and `EVAL_IDS` to JSON files
 containing arrays of token-ID lists. Use distinct held-out evaluation prompts
 and keep both files fixed across comparable runs.
 
@@ -297,7 +308,7 @@ python benchmarks/sglang/ab_fp8_verify.py compare \
   --concurrency "$c" --profile "$run/probe/profile.json" --out "$run/compare"
 ```
 
-The RTX 5090 C8 run used `--context-length 2048 --kv-tokens 8192
+The historical RTX 5090 C8 run used `--context-length 2048 --kv-tokens 8192
 --mem-fraction-static 0.94` for both server commands. The four supported
 concurrencies are C6, C8, C12, and C16, which use 48, 64, 96, and 128 rows
 when all clients are live. Capture defaults to four distinct layers per

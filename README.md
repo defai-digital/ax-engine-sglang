@@ -59,24 +59,27 @@ batched trees, or chains according to the batch and configuration.
 
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
-13-compatible driver. SGLang 0.5.23 is the reference runtime. Install the
-v0.8.3 wheel in a fresh virtual environment:
+13-compatible driver. This source checkout is `ax-engine-sglang` 1.0.0
+and pins SGLang 1.0.0. From the repository root, install it in a fresh
+virtual environment:
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl
+python -m pip install ./ax-engine-sglang
+ax-engine-sglang --version
 ```
 
-From a source checkout, use `python -m pip install ./ax-engine-sglang`.
-If SGLang 0.5.23 is already installed, add `--no-deps`.
-[Install matrix](docs/README.md#installation-and-release-status) · [Release notes](https://github.com/defai-digital/ax-engine-sglang/releases)
+Use `--no-deps` only if SGLang 1.0.0 and the other dependencies are
+already installed. Keep SGLang 0.5.23 deployments on the separate
+[v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl).
+[Install matrix](docs/README.md#installation-and-release-status) · [Upgrade from 0.8.x](docs/README.md#upgrade-from-08x)
 
 `serve` loads the AX plugin and forwards SGLang server flags. The target
-and drafter below are the measured dense NVFP4 route on B200, RTX PRO
-6000, RTX 5090, and Jetson Thor. The GPU needs memory for both checkpoints:
-at eight slots about 27 GB with replay and 39 GB with the tree, or 10 GB
-less for the tree on SM100 and SM120.
+and drafter below were measured on B200, RTX PRO 6000, RTX 5090, and
+Jetson Thor with the earlier SGLang 0.5.23 stack. At eight slots those runs
+needed about 27 GB with replay and 39 GB with the tree, or 10 GB less for
+the tree on SM100 and SM120.
 [GPU memory](#gpu-memory)
 
 ```bash
@@ -86,9 +89,9 @@ ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
   --speculative-num-draft-tokens 16
 ```
 
-On SGLang 0.5.23 the launcher fills the measured tree settings: 32 nodes,
-a DFlash2 lattice, and fused verification. One eligible greedy request
-uses that tree. Grouped requests use a DFlash2 chain.
+In those SGLang 0.5.23 runs the launcher used a 32-node DFlash2 lattice
+with fused verification. One eligible greedy request used the tree, and
+grouped requests used a DFlash2 chain.
 `ax-engine-sglang doctor` checks a planned launch against the same rules
 and does not load weights.
 [Launch defaults](ax-engine-sglang/README.md#launch-defaults)
@@ -175,15 +178,14 @@ by compute capability:
 | Triton attention for the Qwen3.8-27B NVFP4 tree server as a launch default | SM110 | FlashInfer attention; `--attention-backend triton` opts in |
 | 16-node batched trees from five grouped requests for the Qwen3.8-27B NVFP4 tree server as a launch default (`AX_BTREE_NODES_BY_BATCH=2:32,5:16`, since 0.7.0) | SM110 | 32 nodes at every batch size; `AX_BTREE_NODES_BY_BATCH` opts in where `AX_BTREE` is on |
 
-The plugin also accepts SGLang 0.5.22 when its source anchors match. On
-0.5.22, supply the launch settings yourself. `AX_AUTO_DEFAULTS` fills them
-on 0.5.23.
+This checkout targets SGLang 1.0.0. Use `ax-engine-sglang doctor` with your
+launch arguments to see which settings apply to your model and GPU.
 [Platform records](docs/README.md#platforms)
 
 ## GPU memory
 
-Measured GPU memory for Qwen3.8-27B with the DFlash2 drafter, eight request
-slots and 16,384 KV-cache tokens, after the server finished start-up.
+Measured GPU memory on SGLang 0.5.23 for Qwen3.8-27B with the DFlash2
+drafter, eight request slots and 16,384 KV-cache tokens, after startup.
 
 | Route | NVFP4 | BF16 |
 |---|---:|---:|
@@ -221,9 +223,10 @@ Host RAM was not measured.
 ## Measured throughput
 
 Compare numbers inside one study. Cells are code / math / chat output tokens
-per second from SGLang 0.5.23 and 128 greedy output tokens. Flash Next rows
-are the matched serving retest. The 27B rows are the later same-pod reruns
-with the current launch defaults: Humming on H200 with the tested package,
+per second from SGLang 0.5.23 and 128 greedy output tokens. These are
+historical results, not SGLang 1.0.0 performance measurements. Flash Next
+rows are the matched serving retest. The 27B rows are the later same-pod
+reruns with the launch defaults used at the time: Humming on H200 with the tested package,
 FlashInfer GDN prefill and the verify kernels on SM100, GDN replay for
 the tree server's chain rounds on SM100 and SM120, and batched trees on
 SM120. Studies with 256, 512, or 1,024
@@ -936,11 +939,12 @@ before this default.
 
 ### Exact outputs
 
-`AX_QUALITY_PROFILE=verified` admits autoregressive decoding and the
-width-eight DFlash2 chain on a qualified GPU. On RTX PRO 6000 those routes
+`AX_QUALITY_PROFILE=verified` refuses SGLang 1.0.0 because the existing
+exact-output measurements cover SGLang 0.5.23 only. In those runs on
+RTX PRO 6000, autoregressive decoding and the width-eight DFlash2 chain
 matched serialized AR at 128 and 1,024 tokens. The 16-node tree diverged
-on two of ten prompts at 1,024 tokens, so the profile refuses the tree.
-The speed tables above do not carry that match.
+on two of ten prompts at 1,024 tokens. The speed tables above do not
+carry that match.
 [Verified profile](docs/reports/2026-11-21-verified-profile-gate.md)
 
 The tree launches in the speed tables make no exact-output claim, on any

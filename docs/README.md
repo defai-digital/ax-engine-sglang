@@ -7,20 +7,47 @@ hosts with NVIDIA GPUs. Install the `ax-engine-sglang` Python package and run
 
 ## Installation and release status
 
-AX Engine for SGLang 0.8.3 supports Python 3.11 and 3.12 and pins SGLang
-0.5.23. For a fresh install from wheels, use glibc 2.34 or later and a CUDA
-13-compatible NVIDIA driver. [SGLang 0.5.23 wheel files](https://pypi.org/project/sglang/0.5.23/#files)
+The 1.0.0 source checkout supports Python 3.11 and 3.12 and pins SGLang
+1.0.0. Use a CUDA 13-compatible NVIDIA driver. The v0.8.3 release wheel
+is a separate legacy install that pins SGLang 0.5.23.
 
 | Environment | Install command |
 |---|---|
-| Fresh virtual environment | `python -m pip install ./ax_engine_sglang-0.8.3-py3-none-any.whl` after downloading the [release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl) |
 | Fresh virtual environment, from the repository root | `python -m pip install ./ax-engine-sglang` |
-| Existing SGLang 0.5.23 stack, including the pinned container | `python -m pip install --no-deps ./ax-engine-sglang` |
-| Existing SGLang 0.5.23 stack with the 0.8.3 wheel | `python -m pip install --no-deps ./ax_engine_sglang-0.8.3-py3-none-any.whl` |
+| Existing SGLang 1.0.0 stack, from the repository root | `python -m pip install --no-deps ./ax-engine-sglang` |
+| Legacy SGLang 0.5.23 deployment | `python -m pip install ./ax_engine_sglang-0.8.3-py3-none-any.whl` after downloading the [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl). Add `--no-deps` if SGLang 0.5.23 is already installed. |
 
 Run `ax-engine-sglang --version` to verify the install. `serve` forwards
 SGLang server flags, enables AX and reports a startup error if AX fails to load.
 [Launch defaults and checkpoint validation](../ax-engine-sglang/README.md#launch-defaults)
+
+### Upgrade from 0.8.x
+
+Keep your old virtual environment for rollback and install 1.0.0 in a
+new one. `--no-deps` does not upgrade an existing SGLang 0.5.23 stack.
+Check both installed versions and the dependency set before starting a
+server:
+
+```bash
+ax-engine-sglang --version
+python -c 'from importlib.metadata import version; print(version("sglang"))'
+python -m pip check
+```
+
+Both version commands should report `1.0.0`. Before reusing a launch,
+run `ax-engine-sglang doctor` with the same model and speculative flags.
+Some options from the older runtime do not carry over:
+
+| Previous launch option | On SGLang 1.0.0 |
+|---|---|
+| `AX_DRAFT_MODEL` | Not supported. Use a compatible DFlash2 drafter, or keep the old environment for AX Draft. |
+| `AX_QUALITY_PROFILE=verified` | Refused because exact-output qualification is specific to SGLang 0.5.23. Use the old environment if that qualification is required. |
+| `FC1_DFLASH_TREE` with `--speculative-dflash-draft-kv-ring` or non-static `SGLANG_RAGGED_VERIFY_MODE` | Remove the draft KV ring flag and leave verify mode unset or set it to `static`. |
+| `AX_GDN_CHAIN_REPLAY=1` with `--enable-unified-memory` | Disable unified memory or use a route without GDN chain replay. Replay also requires static verify windows and the default KV layout. |
+
+Re-measure performance and output parity on the new runtime if either is
+part of your deployment criteria. Use the earlier reports as references
+for their recorded versions.
 
 ### Publishing a release
 
@@ -49,10 +76,9 @@ formats. [Shared contracts](../contracts/) · [AX Engine](https://github.com/def
 ## Platforms
 
 The supported deployment scope is Linux with NVIDIA CUDA on amd64
-(`x86_64`) or arm64 (`aarch64`). The package depends on SGLang 0.5.23.
-The plugin also accepts 0.5.22 when its source anchors match. On 0.5.22,
-supply the launch settings explicitly. `AX_AUTO_DEFAULTS` fills them on
-0.5.23.
+(`x86_64`) or arm64 (`aarch64`). SGLang 1.0.0 is the supported runtime for
+this checkout. The benchmark reports apply to their recorded runtime and
+do not qualify the same configurations on SGLang 1.0.0.
 
 Support follows the CUDA compute capability. The measured board is the
 run recorded here. H100 is the same Hopper SM90 target as H200 and takes
@@ -88,7 +114,7 @@ record applies to its checkpoint, GPU and serving configuration.
 | Model family | Measured target precision | Add-on route | Evidence |
 |---|---|---|---|
 | Qwen3.5-9B (Gated DeltaNet) | BF16 | DFlash v1 tree on eligible single requests. The tree launcher takes a matching drafter and n-gram table | [Jetson Thor 9B benchmark](reports/2026-11-19-jetson-thor.md#2-qwen35-9b-bf16-dflash-drafter-z-labqwen35-9b-dflash) |
-| Qwen3.8-27B dense (Gated DeltaNet) | BF16 and NVFP4 | DFlash2 tree for eligible single requests and chain verification for grouped requests. The current default tree has 32 nodes. On SM120 the tree server's chain rounds use accepted-prefix GDN replay by default. On other GPUs that replay path is opt-in | [Dense 27B performance](performance.md) |
+| Qwen3.8-27B dense (Gated DeltaNet) | BF16 and NVFP4 | DFlash2 tree for eligible single requests, with chains or batched trees for grouped requests. Eligible tree launches on SM100, SM110 and SM120 use accepted-prefix GDN replay by default for chain rounds. Use `doctor` to check the settings for your launch. | [Dense 27B performance](performance.md) |
 | Qwen3.8-Flash-Next (Qwen4-Exp) | BF16 and NVFP4 | SGLang MTP with the QSA pending-ring fix. DFlash2 stays unavailable: this target does not expose the auxiliary hidden states the drafter reads. BF16 needs two GPUs | [NVFP4 serving retest](../results/blackwell_nvfp4_serving_retest/REPORT.md) · [BF16 on two B200s](performance.md#qwen38-flash-next-bf16-mtp) · [Single Thor NVFP4](reports/2026-11-21-flash-next-single-thor.md) |
 
 ### NVFP4 deployment
@@ -101,9 +127,10 @@ report for your GPU. Flash Next uses its own NVFP4 MoE and PLE settings.
 [Current serving retest](../results/blackwell_nvfp4_serving_retest/REPORT.md) · [Earlier RTX sweep commands](../results/rtx_27b_nvfp4_speed/REPORT.md) · [Flash Next launch details](../ax-engine-sglang/README.md#maintenance-and-validation)
 
 The target verifies each proposal on the configured numerical path. The
-default speed profile uses batched verification. `AX_QUALITY_PROFILE=verified`
-uses matched AR and verification settings. On RTX PRO 6000, AR and the
-width-eight chain matched serialized AR at 128 tokens and at 1,024 tokens.
+default speed profile uses batched verification. On SGLang 0.5.23,
+`AX_QUALITY_PROFILE=verified` used matched AR and verification settings.
+On RTX PRO 6000, AR and the width-eight chain matched serialized AR at
+128 tokens and at 1,024 tokens.
 The 16-node tree matched at 128 tokens and diverged on two of ten prompts
 at 1,024 tokens, so the profile refuses it.
 [Verified profile](../ax-engine-sglang/README.md#launch-check-quality-profile-and-adaptive-chain-width) · [Hot-path validation](../results/rtx_pro_6000_hotpath_validation/REPORT.md)
@@ -114,9 +141,10 @@ at 1,024 tokens, so the profile refuses it.
   rules to a planned launch without loading weights. It reports whether the
   launch is supported, which settings it would derive, and whether that GPU,
   target, and route have an exact-output measurement.
-- `AX_QUALITY_PROFILE=verified` starts only AR, or the width-eight DFlash2
-  chain, on a qualified GPU. On RTX PRO 6000 those routes matched serialized
-  AR at 128 and 1,024 tokens. The profile refuses the tree route.
+- `AX_QUALITY_PROFILE=verified` refuses SGLang 1.0.0 because the exact-output
+  qualification only covers SGLang 0.5.23. On RTX PRO 6000, the historical
+  AR and width-eight DFlash2 chain routes matched serialized AR at 128 and
+  1,024 tokens. The profile refuses the tree route.
   [Gate report](reports/2026-11-21-verified-profile-gate.md)
 - [Serving performance](performance.md) is the current comparison of stock
   AR, stock speculation, and the add-on. The serving retests are the tables
@@ -132,10 +160,9 @@ at 1,024 tokens, so the profile refuses it.
 
 ### Installed-wheel smoke on Jetson Thor (v0.2.1)
 
-The current release is 0.8.3. The check below used the 0.2.1 candidate
-wheel. It is the recorded proof that an installed wheel, with no source
-checkout on the import path, can serve the dense 27B tree inside the pinned
-container.
+The check below used the 0.2.1 candidate wheel. It shows that the installed
+wheel, with no source checkout on the import path, could serve the dense
+27B tree inside the pinned container. It does not validate the 1.0.0 checkout.
 
 On 2026-11-20, the 0.2.1 candidate wheel was installed with `--no-deps` in
 `lmsysorg/sglang:v0.5.23-cu130` on one Jetson Thor (Linux arm64, SM110).

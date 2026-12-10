@@ -13,24 +13,25 @@
   eight-position block.
 
 Each row compares output tokens per second within one workload and platform.
-The reports record checkpoint revisions, request limits and kernel settings.
+The reports record runtime versions, checkpoint revisions, request limits and
+kernel settings. Results collected on SGLang 0.5.x do not establish SGLang
+1.0.0 throughput, memory use or exact-output parity.
 Compare bar lengths across panels that share a scale. In panels with separate
 scales, use the printed values. Startup failures and missing runs have no
 measured rate. The tables and linked reports give the underlying values.
 [Model routes and precision support](README.md#model-routes)
 
 The per-family NVFP4 comparisons use 128 greedy tokens and report code / math /
-chat separately. The Tendem comparison pools an interleaved stream of all three families. For 27B they are the later same-pod reruns with the current
-launch defaults: Humming on H200 with the tested package, FlashInfer GDN
+chat separately. The Tendem comparison pools an interleaved stream of all three families. For 27B they are the later same-pod reruns with the
+launch defaults used at the time: Humming on H200 with the tested package, FlashInfer GDN
 prefill and the verify kernels on SM100, and GDN replay for the tree server's
 chain rounds on SM120. The landing [README](../README.md#measured-throughput)
 shows those tables. The "Serving retest" subsections below are the earlier
 matched corpus (package 0.5.1 on B200, 0.4.0 on RTX PRO 6000). The 1,024-token
 studies and the pooled ten-prompt sweeps use different budgets, so their
 tok/s do not substitute for either set. Batched lattice trees (`AX_BTREE`)
-are a separate 256-token study and are off by default. The verified profile
-is the current exact-output gate. The parity tables under it are the
-measurements that produced that gate.
+are a separate 256-token study. The verified-profile parity tables are
+historical SGLang 0.5.23 evidence, not qualification for 1.0.0.
 
 ## B200 · Qwen3.8-27B
 
@@ -362,8 +363,8 @@ about 1%. [Full RTX sweep, per-pass rates and launch commands](../results/rtx_27
 
 ### RTX speed and parity profiles
 
-The tables in this subsection record the steps that produced the current
-verified profile. The profile itself is under
+The tables in this subsection record the steps that produced the
+SGLang 0.5.23 verified profile. The profile itself is under
 [Verified profile gate](#verified-profile-gate). The speed sweep ran with
 verification parity disabled. Tree 64 matched
 packed AR on one of ten complete 128-token sequences in each pass. A
@@ -444,9 +445,9 @@ chain 8 115.43 and tree 64 114.10; AR stayed at 51.82 with the same outputs.
 
 ### Verified profile gate
 
-`AX_QUALITY_PROFILE=verified` was then launched by itself on an RTX PRO 6000
-with eight slots, so the launcher derived the parity settings (prefill chunk
-4,096, no prefill graphs, radix cache and autotune off). Each lane sent the ten
+On SGLang 0.5.23, `AX_QUALITY_PROFILE=verified` was launched by itself on an
+RTX PRO 6000 with eight slots, so the launcher derived the parity settings
+(prefill chunk 4,096, no prefill graphs, radix cache and autotune off). Each lane sent the ten
 frozen prompts repeatedly; every sequence was compared with AR alone.
 
 | RTX PRO 6000, verified profile, eight slots | Equal to AR, 128 tokens | Equal to AR, 1,024 tokens | C1 tok/s | C8 tok/s, 128 / 1,024 tokens |
