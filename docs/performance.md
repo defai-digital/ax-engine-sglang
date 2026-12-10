@@ -12,6 +12,8 @@
   joins. Its DFlash2 lanes use `num_speculative_tokens: 7`, the drafter's
   eight-position block.
 
+New comparisons follow GPU order: B200, H200, RTX PRO 6000, GeForce RTX 5090, then Jetson Thor. Within a GPU, read Qwen4-35B-A3B with DFlash2 before Qwen3.8-27B. The landing [README](../README.md#measured-throughput) uses that order. The current SGLang 1.0.0 sections below follow it for the boards measured on that runtime. Older campaigns stay grouped by the study that produced them.
+
 Each row compares output tokens per second within one workload and platform.
 The reports record runtime versions, checkpoint revisions, request limits and
 kernel settings. Results collected on SGLang 0.5.x do not establish SGLang
@@ -20,53 +22,6 @@ Compare bar lengths across panels that share a scale. In panels with separate
 scales, use the printed values. Startup failures and missing runs have no
 measured rate. The tables and linked reports give the underlying values.
 [Model routes and precision support](README.md#model-routes)
-
-## SGLang 1.0.0 on Jetson Thor
-
-The comparison used one Jetson Thor (SM110), Qwen3.8-27B NVFP4, the same
-DFlash2 drafter for all speculative routes, BF16 KV cache, Triton attention,
-and FlashInfer CUTLASS FP4 GEMMs. The stock lanes disabled plugins and the
-AX lanes used AX Engine 1.0.0. The table pools two timed passes per client
-count over ten fixed prompts at 128 greedy output tokens per request.
-End-to-end throughput includes prefill, decode and local HTTP. Model load,
-startup graph capture and warm-up are excluded.
-
-| Route | C1 tok/s | C2 tok/s | C4 tok/s | C8 tok/s | C8 request p50 / p95 (s) |
-|---|---:|---:|---:|---:|---:|
-| Stock SGLang AR | 13.68 | 26.53 | 42.63 | 61.43 | 11.34 / 11.34 |
-| Stock DFlash2 block 8 | 30.61 | 51.89 | 81.24 | 114.76 | 7.07 / 10.99 |
-| Stock DFlash2 block 16 | 31.81 | 51.04 | 68.41 | 86.75 | 9.02 / 12.31 |
-| AX GDN replay, block 8 | 32.37 | 56.49 | 91.48 | 139.96 | 5.44 / 8.86 |
-| AX 32-node tree, draft block 16 | 41.89 | 67.25 | 108.26 | 150.51 | 5.49 / 8.48 |
-
-![Jetson Thor throughput at one, two, four and eight clients for stock SGLang 1.0.0 and ax-engine-sglang 1.0.0. At eight clients, AX GDN replay reaches 139.96 tokens per second and AX Tree reaches 150.51.](figures/jetson-thor-sglang-v1-throughput.svg)
-
-At C8, Replay was **22.0% faster** than stock with the same draft block 8.
-Tree was **31.1% faster** than the fastest stock lane at C8, which used
-block 8. Compared with stock at the same block 16, Tree was 73.5% faster.
-Stock block 8 logged 10.12 GB of intermediate SSM snapshots and AX Replay
-logged none, allocating about 0.055 GB of replay buffers instead. These are
-allocator-reported startup buffers, not peak server memory. [Throughput report](../results/sglang_v1_stock_vs_ax_thor_2026-12-10/REPORT.md) · [Measurement data](reports/data/2026-12-10-sglang-v1-thor/throughput.json)
-
-### Answer quality on SGLang 1.0.0
-
-The targeted rerun covered 25 earlier disagreements and eight controls.
-Each route answered the same 32 of 33 questions correctly when asked to
-solve the problem before stating its answer. Grok, Muse and AGY CLIs also
-graded fresh open-ended responses with the routes blinded. They judged
-correctness and task completion without requiring identical wording.
-
-| Route | Math correct | Python traces correct | Combined | Open-ended vs. stock block 8 |
-|---|---:|---:|---:|---|
-| Stock DFlash2 block 8 | 23/24 | 9/9 | 32/33 | Reference |
-| AX GDN replay, block 8 | 23/24 | 9/9 | 32/33 | 8 ties |
-| AX 32-node tree, draft block 16 | 23/24 | 9/9 | 32/33 | 7 ties, 1 AX win |
-
-This test found no consistent quality regression on the sampled tasks. The
-targeted sample does not establish general accuracy, and the open-ended set
-is small. Replay has the strongest quality evidence here. These results do
-not qualify `AX_QUALITY_PROFILE=verified` on SGLang 1.0.0.
-[Quality report and judge reviews](../results/sglang_v1_quality_thor_2026-12-10/REPORT.md) · [Quality data](reports/data/2026-12-10-sglang-v1-thor/quality.json)
 
 ## SGLang 1.0.0 on H200, RTX PRO 6000 and RTX 5090
 
@@ -131,6 +86,86 @@ Stock block-4 launches failed at static memory fractions 0.8 and 0.9, with
 eager prefill, and with one request slot. The final error was `Loaded weights
 leave no GPU memory for the KV cache`. This is a failed measurement, not a
 passed compatibility test or a zero-throughput result. [AR results and launch-attempt record](../results/rtx_5090_sglang_v1_speed/REPORT.md)
+
+
+## SGLang 1.0.0 on Jetson Thor
+
+### Tendem DFlash2 on two Thor hosts
+
+With the same BF16 Tendem drafter, AX Engine 1.0.0 reached
+**52.54 tok/s at C1** and **139.54 tok/s at C4**, up **45.4%** and
+**49.3%** over stock SGLang 1.0.0.
+Both hosts ran the same target, drafter revision within each lane, and
+24 interleaved code, math and chat prompts with 128 greedy output tokens.
+Two passes are pooled at each client count on a host, followed by the
+equal-weight mean across the hosts. This is throughput per host.
+
+| Engine | Drafter | C1 | C4 |
+|---|---|---:|---:|
+| Stock SGLang 1.0.0 | BF16 | 36.14 | 93.49 |
+| Stock SGLang 1.0.0 | NVFP4 | — | — |
+| ax-engine-sglang 1.0.0 (source) | BF16 | 52.54 | 139.54 |
+| ax-engine-sglang 1.0.0 (source) | NVFP4 | 61.54 | 147.80 |
+
+![Stock SGLang 1.0.0 and ax-engine-sglang 1.0.0 Tendem DFlash2 results at C1 and C4, averaged across two independent Thor hosts.](figures/jetson-thor-tendem-v1-throughput.svg)
+
+AX 1.0.0 was built from a pinned source commit. Stock rejected the mixed
+NVFP4 drafter and the v1 image could not recognize the old `qwen4_moe`
+architecture on either host. Neither refusal has a throughput value.
+[Per-host data, frozen workload and QSFP results](../results/thor_v1_refresh/REPORT.md)
+
+[Dedicated QSFP and stock PP2](../results/thor_v1_refresh/REPORT.md#stock-sglang-100-pp2-results)
+measured one 10GbE lane separately from inference. TCP goodput was
+6.01–6.05 Gb/s compared with 2.35 Gb/s on management Ethernet. On the
+same two-rank 27B AR workload, changing just that path measured
+-4.0% at C1 and +8.3% at C4. No AX speculative PP2 was tested.
+
+### GDN replay and tree on one Thor
+
+The comparison used one Jetson Thor (SM110), Qwen3.8-27B NVFP4, the same
+DFlash2 drafter for all speculative routes, BF16 KV cache, Triton attention,
+and FlashInfer CUTLASS FP4 GEMMs. The stock lanes disabled plugins and the
+AX lanes used AX Engine 1.0.0. The table pools two timed passes per client
+count over ten fixed prompts at 128 greedy output tokens per request.
+End-to-end throughput includes prefill, decode and local HTTP. Model load,
+startup graph capture and warm-up are excluded.
+
+| Route | C1 tok/s | C2 tok/s | C4 tok/s | C8 tok/s | C8 request p50 / p95 (s) |
+|---|---:|---:|---:|---:|---:|
+| Stock SGLang AR | 13.68 | 26.53 | 42.63 | 61.43 | 11.34 / 11.34 |
+| Stock DFlash2 block 8 | 30.61 | 51.89 | 81.24 | 114.76 | 7.07 / 10.99 |
+| Stock DFlash2 block 16 | 31.81 | 51.04 | 68.41 | 86.75 | 9.02 / 12.31 |
+| AX GDN replay, block 8 | 32.37 | 56.49 | 91.48 | 139.96 | 5.44 / 8.86 |
+| AX 32-node tree, draft block 16 | 41.89 | 67.25 | 108.26 | 150.51 | 5.49 / 8.48 |
+
+![Jetson Thor throughput at one, two, four and eight clients for stock SGLang 1.0.0 and ax-engine-sglang 1.0.0. At eight clients, AX GDN replay reaches 139.96 tokens per second and AX Tree reaches 150.51.](figures/jetson-thor-sglang-v1-throughput.svg)
+
+At C8, Replay was **22.0% faster** than stock with the same draft block 8.
+Tree was **31.1% faster** than the fastest stock lane at C8, which used
+block 8. Compared with stock at the same block 16, Tree was 73.5% faster.
+Stock block 8 logged 10.12 GB of intermediate SSM snapshots and AX Replay
+logged none, allocating about 0.055 GB of replay buffers instead. These are
+allocator-reported startup buffers, not peak server memory. [Throughput report](../results/sglang_v1_stock_vs_ax_thor_2026-12-10/REPORT.md) · [Measurement data](reports/data/2026-12-10-sglang-v1-thor/throughput.json)
+
+### Answer quality on SGLang 1.0.0
+
+The targeted rerun covered 25 earlier disagreements and eight controls.
+Each route answered the same 32 of 33 questions correctly when asked to
+solve the problem before stating its answer. Grok, Muse and AGY CLIs also
+graded fresh open-ended responses with the routes blinded. They judged
+correctness and task completion without requiring identical wording.
+
+| Route | Math correct | Python traces correct | Combined | Open-ended vs. stock block 8 |
+|---|---:|---:|---:|---|
+| Stock DFlash2 block 8 | 23/24 | 9/9 | 32/33 | Reference |
+| AX GDN replay, block 8 | 23/24 | 9/9 | 32/33 | 8 ties |
+| AX 32-node tree, draft block 16 | 23/24 | 9/9 | 32/33 | 7 ties, 1 AX win |
+
+This test found no consistent quality regression on the sampled tasks. The
+targeted sample does not establish general accuracy, and the open-ended set
+is small. Replay has the strongest quality evidence here. These results do
+not qualify `AX_QUALITY_PROFILE=verified` on SGLang 1.0.0.
+[Quality report and judge reviews](../results/sglang_v1_quality_thor_2026-12-10/REPORT.md) · [Quality data](reports/data/2026-12-10-sglang-v1-thor/quality.json)
 
 ## Earlier serving studies
 
@@ -1416,9 +1451,11 @@ within each server.
 | Thor-02 | 2 | 93.4 | 95.7 | +2.4% | 1/24 → 24/24 |
 | Thor-02 | 4 | 138.6 | 143.5 | +3.5% | 0/24 → 24/24 |
 
-The README shows the equal-weight mean of the two recorded host rates for
-each AX configuration and client count. It does not average the stock
-engine routes, which differ between the hosts.
+This is a historical 0.5.24 development-runtime study. The equal-weight
+mean is shown for each matching AX configuration and client count. The
+stock engine routes differ between the hosts and are not averaged.
+
+![Historical two-host mean of the matched Qwen4 AX HC routes.](figures/jetson-thor-qwen4-hc-mean-throughput.svg)
 
 At four clients, throughput rose from 131.1 to 145.3 tok/s on Thor-01
 and from 138.6 to 143.5 on Thor-02. p95 time to first token went from
@@ -1484,8 +1521,11 @@ per grouped request, with width-eight replay.
 | AX Engine | BF16 | 52.06 | 140.20 | 52.45 | 139.65 |
 | AX Engine | NVFP4 | 61.50 | 148.30 | 62.06 | 149.43 |
 
-The README averages the two published rates in each matching row at each
-client count. It reports output tok/s per host, not combined throughput.
+These historical measurements used SGLang 0.5.23 and AX Engine 0.7.0.
+The figure below averages the two hosts in each matching row and client
+count. It shows output tok/s per host, not distributed throughput.
+
+![Historical two-host mean of the matched Tendem routes.](figures/jetson-thor-tendem-mean-throughput.svg)
 
 With the BF16 drafter, AX led the fastest stock engine using BF16 on each
 host by 35.6–35.7% at one client and 24.4–25.8% at four. With the NVFP4

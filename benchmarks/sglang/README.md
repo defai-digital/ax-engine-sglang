@@ -7,6 +7,12 @@ checkout and environment recorded in its report. Treat a 1.0.0 rerun as
 a new measurement.
 [Platform and model support](../../docs/README.md) · [Upgrade from 0.8.x](../../docs/README.md#upgrade-from-08x)
 
+Record a new serving comparison in this GPU order: B200, H200, RTX PRO 6000,
+GeForce RTX 5090, then Jetson Thor. On each GPU, measure Qwen4-35B-A3B with
+DFlash2 first, then Qwen3.8-27B. Keep one GPU and one model in a result
+directory. Rates from different boards or checkpoints stay in separate tables.
+[Landing-page order](../../README.md#measured-throughput)
+
 The shared prompt sets, speed harness and quality evaluator live in
 the baseline suite. [Shared baselines](../baselines/)
 
@@ -57,6 +63,8 @@ baseline that enters a comparison on one version.
 | `run_tree_plugin.sh` | Select and run SGLang stock and plugin lanes. Use `LANES="chain8n axreplay8"` for stock width-eight DFlash2 and AX accepted-prefix GDN replay. See the [profiling procedure](../../docs/decisions/2026-11-21-dflash-hotpath.md#stability-and-profiling-follow-up). |
 | `run_paired.sh` | Repeat matched benchmark lanes for paired statistics |
 | `run_trtllm_dflash2.sh` | TensorRT-LLM DFlash2 comparison |
+| `bench_thor_v1_refresh.py` | Replays the frozen Tendem and Qwen4 workloads on one Thor with stock SGLang 1.0.0 and AX Engine 1.0.0, validating the actual server settings and recording all completed and failed lanes. Run on both hosts and use `summarize_thor_refresh.py` to compute equal-weight per-host means for matched, completed lanes. [Settings and results](../../results/thor_v1_refresh/REPORT.md) |
+| `bench_thor_qsfp.py` | Measures idle interconnect goodput and RTT, then compares stock two-node PP2 AR on the management path and one dedicated QSFP lane in separate runs. Keep both Thor hosts free during either phase. [Reproduction and scope](../../results/thor_v1_refresh/REPORT.md#reproduce) |
 | `run_edgellm_thor.sh` | TensorRT Edge-LLM 0.12.0 lanes on one Jetson Thor (`trtedge serve`): 27B NVFP4 and BF16 AR, MTP3, DFlash2 chain and DDTree 32, and Flash Next NVFP4 AR and MTP3 at C1 and C4. Each lane drops the page cache, builds or reuses engines, and runs the shared speed harness from a separate client environment. [Results](../../results/edgellm_thor/REPORT.md) |
 | `token_identity.py`, `sampling_dist_check.py` | Collect and compare greedy IDs and sampled distributions |
 | `mixed_requests_check.py`, `stress_multiuser.py` | Check mixed serving, cancellation and slot reuse |

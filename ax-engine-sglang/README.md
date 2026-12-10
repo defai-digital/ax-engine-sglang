@@ -403,8 +403,11 @@ and can run without an n-gram table.
 
 ## Benchmark results
 
-Grouped by GPU: B200, RTX PRO 6000, RTX 5090, then Jetson Thor. Within a GPU,
-Qwen3.8-Flash-Next comes before Qwen3.8-27B, and BF16 comes before NVFP4.
+The landing page lists benchmarks by GPU: B200, H200, RTX PRO 6000,
+GeForce RTX 5090, then Jetson Thor. Within each GPU it lists Qwen4-35B-A3B
+with DFlash2 first, then Qwen3.8-27B, then Flash Next where it was measured.
+The tables on this page are the Qwen3.8-27B records for B200, RTX PRO 6000,
+RTX 5090, and Jetson Thor.
 The [top-level README](../README.md#measured-throughput) summarizes the
 current serving retest. The full tables are in
 [Serving performance](../docs/performance.md).

@@ -1,0 +1,2110 @@
+{
+  "runtime": {
+    "versions": {
+      "sglang": "1.0.0",
+      "ax-engine-sglang": "1.0.0",
+      "torch": "2.14.1+cu130",
+      "flashinfer-python": "0.7.4",
+      "transformers": "5.19.0"
+    },
+    "ax_source_commit": "1bc28be8b483e13e38756b66ed3c4c61a46eb96e",
+    "image_digest": "sha256:02dea624d027bf1ecd8bbab4638b7c8481f8bb90a882c5b187e609c6b7110c97",
+    "ax_wheel_sha256": "2f50875b11e8e03304d7063b5bdb5a2bfc2606b26676f732be5ead8b94eca2a4"
+  },
+  "lanes": {
+    "stock-bf16": {
+      "hosts": {
+        "thor-01": {
+          "status": "complete",
+          "workload": {
+            "prompt_sha256": "2b5502ab6516a5740c710a82c6f3a779c257b93b92b1ea61a280ed81bc6cd4e5",
+            "family_metadata_sha256": "58d2b2f82f0b37a57891ab2b66f20d08621c353520e0261f7af212f8d558b66a",
+            "warm_indices": [
+              8,
+              68,
+              128,
+              9
+            ],
+            "timed_indices": [
+              0,
+              60,
+              120,
+              1,
+              61,
+              121,
+              2,
+              62,
+              122,
+              3,
+              63,
+              123,
+              4,
+              64,
+              124,
+              5,
+              65,
+              125,
+              6,
+              66,
+              126,
+              7,
+              67,
+              127
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/models/27b-nvfp4",
+            "speculative_draft_model_path": "/tendem/bf",
+            "speculative_algorithm": "DFLASH",
+            "speculative_num_draft_tokens": 16,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "attention_backend": "triton",
+            "fp4_gemm_runner_backend": "flashinfer_cutlass"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "none"
+          },
+          "server_argv": [
+            "--model-path",
+            "/models/27b-nvfp4",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "4096",
+            "--max-total-tokens",
+            "16384",
+            "--mem-fraction-static",
+            "0.85",
+            "--speculative-algorithm",
+            "DFLASH",
+            "--speculative-draft-model-path",
+            "/tendem/bf",
+            "--speculative-num-draft-tokens",
+            "16",
+            "--attention-backend",
+            "triton",
+            "--linear-attn-verify-backend",
+            "triton",
+            "--fp4-gemm-backend",
+            "flashinfer_cutlass",
+            "--chunked-prefill-size",
+            "512",
+            "--mamba-ssm-dtype",
+            "float32"
+          ],
+          "effective_limits": {
+            "max_total_tokens": 16384,
+            "mem_fraction_static": 0.85,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "kv_cache_dtype": "auto",
+            "max_total_num_tokens": 16384
+          },
+          "passes": [
+            {
+              "clients": 1,
+              "wall_s": 85.03640699386597,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 32.683793033938855,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 32.66960303182714,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            },
+            {
+              "clients": 1,
+              "wall_s": 84.9812006750144,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            }
+          ],
+          "pooled_output_tok_s": {
+            "1": 36.13743355315182,
+            "4": 94.01194688975629
+          }
+        },
+        "thor-02": {
+          "status": "complete",
+          "workload": {
+            "prompt_sha256": "2b5502ab6516a5740c710a82c6f3a779c257b93b92b1ea61a280ed81bc6cd4e5",
+            "family_metadata_sha256": "58d2b2f82f0b37a57891ab2b66f20d08621c353520e0261f7af212f8d558b66a",
+            "warm_indices": [
+              8,
+              68,
+              128,
+              9
+            ],
+            "timed_indices": [
+              0,
+              60,
+              120,
+              1,
+              61,
+              121,
+              2,
+              62,
+              122,
+              3,
+              63,
+              123,
+              4,
+              64,
+              124,
+              5,
+              65,
+              125,
+              6,
+              66,
+              126,
+              7,
+              67,
+              127
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/models/27b-nvfp4",
+            "speculative_draft_model_path": "/tendem/bf",
+            "speculative_algorithm": "DFLASH",
+            "speculative_num_draft_tokens": 16,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "attention_backend": "triton",
+            "fp4_gemm_runner_backend": "flashinfer_cutlass"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "none"
+          },
+          "server_argv": [
+            "--model-path",
+            "/models/27b-nvfp4",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "4096",
+            "--max-total-tokens",
+            "16384",
+            "--mem-fraction-static",
+            "0.85",
+            "--speculative-algorithm",
+            "DFLASH",
+            "--speculative-draft-model-path",
+            "/tendem/bf",
+            "--speculative-num-draft-tokens",
+            "16",
+            "--attention-backend",
+            "triton",
+            "--linear-attn-verify-backend",
+            "triton",
+            "--fp4-gemm-backend",
+            "flashinfer_cutlass",
+            "--chunked-prefill-size",
+            "512",
+            "--mamba-ssm-dtype",
+            "float32"
+          ],
+          "effective_limits": {
+            "max_total_tokens": 16384,
+            "mem_fraction_static": 0.85,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "kv_cache_dtype": "auto",
+            "max_total_num_tokens": 16384
+          },
+          "passes": [
+            {
+              "clients": 1,
+              "wall_s": 85.01625266904011,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 33.05473431805149,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 33.03522159601562,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            },
+            {
+              "clients": 1,
+              "wall_s": 85.00587986106984,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            }
+          ],
+          "pooled_output_tok_s": {
+            "1": 36.13647181440882,
+            "4": 92.96420182196343
+          }
+        }
+      },
+      "mean_output_tok_s_per_host": {
+        "1": 36.13695268378032,
+        "4": 93.48807435585985
+      }
+    },
+    "stock-nvfp4": {
+      "hosts": {
+        "thor-01": {
+          "status": "failed",
+          "workload": {
+            "prompt_sha256": "2b5502ab6516a5740c710a82c6f3a779c257b93b92b1ea61a280ed81bc6cd4e5",
+            "family_metadata_sha256": "58d2b2f82f0b37a57891ab2b66f20d08621c353520e0261f7af212f8d558b66a",
+            "warm_indices": [
+              8,
+              68,
+              128,
+              9
+            ],
+            "timed_indices": [
+              0,
+              60,
+              120,
+              1,
+              61,
+              121,
+              2,
+              62,
+              122,
+              3,
+              63,
+              123,
+              4,
+              64,
+              124,
+              5,
+              65,
+              125,
+              6,
+              66,
+              126,
+              7,
+              67,
+              127
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/models/27b-nvfp4",
+            "speculative_draft_model_path": "/tendem/nv",
+            "speculative_algorithm": "DFLASH",
+            "speculative_num_draft_tokens": 16,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "attention_backend": "triton",
+            "fp4_gemm_runner_backend": "flashinfer_cutlass"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "none"
+          },
+          "server_argv": [
+            "--model-path",
+            "/models/27b-nvfp4",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "4096",
+            "--max-total-tokens",
+            "16384",
+            "--mem-fraction-static",
+            "0.85",
+            "--speculative-algorithm",
+            "DFLASH",
+            "--speculative-draft-model-path",
+            "/tendem/nv",
+            "--speculative-num-draft-tokens",
+            "16",
+            "--attention-backend",
+            "triton",
+            "--linear-attn-verify-backend",
+            "triton",
+            "--fp4-gemm-backend",
+            "flashinfer_cutlass",
+            "--chunked-prefill-size",
+            "512",
+            "--mamba-ssm-dtype",
+            "float32"
+          ],
+          "reason": "nvfp4_drafter_weight_shape",
+          "failed_stage": "startup"
+        },
+        "thor-02": {
+          "status": "failed",
+          "workload": {
+            "prompt_sha256": "2b5502ab6516a5740c710a82c6f3a779c257b93b92b1ea61a280ed81bc6cd4e5",
+            "family_metadata_sha256": "58d2b2f82f0b37a57891ab2b66f20d08621c353520e0261f7af212f8d558b66a",
+            "warm_indices": [
+              8,
+              68,
+              128,
+              9
+            ],
+            "timed_indices": [
+              0,
+              60,
+              120,
+              1,
+              61,
+              121,
+              2,
+              62,
+              122,
+              3,
+              63,
+              123,
+              4,
+              64,
+              124,
+              5,
+              65,
+              125,
+              6,
+              66,
+              126,
+              7,
+              67,
+              127
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/models/27b-nvfp4",
+            "speculative_draft_model_path": "/tendem/nv",
+            "speculative_algorithm": "DFLASH",
+            "speculative_num_draft_tokens": 16,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "attention_backend": "triton",
+            "fp4_gemm_runner_backend": "flashinfer_cutlass"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "none"
+          },
+          "server_argv": [
+            "--model-path",
+            "/models/27b-nvfp4",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "4096",
+            "--max-total-tokens",
+            "16384",
+            "--mem-fraction-static",
+            "0.85",
+            "--speculative-algorithm",
+            "DFLASH",
+            "--speculative-draft-model-path",
+            "/tendem/nv",
+            "--speculative-num-draft-tokens",
+            "16",
+            "--attention-backend",
+            "triton",
+            "--linear-attn-verify-backend",
+            "triton",
+            "--fp4-gemm-backend",
+            "flashinfer_cutlass",
+            "--chunked-prefill-size",
+            "512",
+            "--mamba-ssm-dtype",
+            "float32"
+          ],
+          "reason": "nvfp4_drafter_weight_shape",
+          "failed_stage": "startup"
+        }
+      },
+      "mean_output_tok_s_per_host": null
+    },
+    "ax-bf16": {
+      "hosts": {
+        "thor-01": {
+          "status": "complete",
+          "workload": {
+            "prompt_sha256": "2b5502ab6516a5740c710a82c6f3a779c257b93b92b1ea61a280ed81bc6cd4e5",
+            "family_metadata_sha256": "58d2b2f82f0b37a57891ab2b66f20d08621c353520e0261f7af212f8d558b66a",
+            "warm_indices": [
+              8,
+              68,
+              128,
+              9
+            ],
+            "timed_indices": [
+              0,
+              60,
+              120,
+              1,
+              61,
+              121,
+              2,
+              62,
+              122,
+              3,
+              63,
+              123,
+              4,
+              64,
+              124,
+              5,
+              65,
+              125,
+              6,
+              66,
+              126,
+              7,
+              67,
+              127
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/models/27b-nvfp4",
+            "speculative_draft_model_path": "/tendem/bf",
+            "speculative_algorithm": "FC1_DFLASH_TREE",
+            "speculative_num_draft_tokens": 32,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "attention_backend": "triton",
+            "fp4_gemm_runner_backend": "flashinfer_cutlass"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "ax-engine",
+            "FC1_DRAFT_BLOCK": "16",
+            "AX_CHAIN_WIDTH": "8",
+            "AX_CHAIN_GRAPH_WIDTHS": "8",
+            "AX_CHAIN_DRAFT_WIDTHS": "8",
+            "AX_SSM_POSITIONS": "8",
+            "AX_BTREE_NODES_BY_BATCH": "2:16",
+            "AX_TREE": "1",
+            "AX_LATTICE": "1",
+            "AX_BTREE": "4",
+            "AX_TREE_TEMP": "1.55",
+            "AX_GDN_CHAIN_REPLAY": "1",
+            "FC1_TREE_N": "32",
+            "FC1_TREE64": "1",
+            "FC1_BRANCH_PILOT": "1",
+            "FC1_FUSED": "1"
+          },
+          "server_argv": [
+            "serve",
+            "--model-path",
+            "/models/27b-nvfp4",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "4096",
+            "--max-total-tokens",
+            "16384",
+            "--mem-fraction-static",
+            "0.85",
+            "--speculative-algorithm",
+            "FC1_DFLASH_TREE",
+            "--speculative-draft-model-path",
+            "/tendem/bf",
+            "--speculative-num-draft-tokens",
+            "16",
+            "--attention-backend",
+            "triton",
+            "--linear-attn-verify-backend",
+            "triton",
+            "--fp4-gemm-backend",
+            "flashinfer_cutlass",
+            "--chunked-prefill-size",
+            "512",
+            "--mamba-ssm-dtype",
+            "float32"
+          ],
+          "effective_limits": {
+            "max_total_tokens": 16384,
+            "mem_fraction_static": 0.85,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "kv_cache_dtype": "auto",
+            "max_total_num_tokens": 16384
+          },
+          "passes": [
+            {
+              "clients": 1,
+              "wall_s": 58.33455715398304,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 22.03799606114626,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 21.967956908978522,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            },
+            {
+              "clients": 1,
+              "wall_s": 58.36206742702052,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            }
+          ],
+          "pooled_output_tok_s": {
+            "1": 52.64933773414514,
+            "4": 139.61747412153767
+          }
+        },
+        "thor-02": {
+          "status": "complete",
+          "workload": {
+            "prompt_sha256": "2b5502ab6516a5740c710a82c6f3a779c257b93b92b1ea61a280ed81bc6cd4e5",
+            "family_metadata_sha256": "58d2b2f82f0b37a57891ab2b66f20d08621c353520e0261f7af212f8d558b66a",
+            "warm_indices": [
+              8,
+              68,
+              128,
+              9
+            ],
+            "timed_indices": [
+              0,
+              60,
+              120,
+              1,
+              61,
+              121,
+              2,
+              62,
+              122,
+              3,
+              63,
+              123,
+              4,
+              64,
+              124,
+              5,
+              65,
+              125,
+              6,
+              66,
+              126,
+              7,
+              67,
+              127
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/models/27b-nvfp4",
+            "speculative_draft_model_path": "/tendem/bf",
+            "speculative_algorithm": "FC1_DFLASH_TREE",
+            "speculative_num_draft_tokens": 32,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "attention_backend": "triton",
+            "fp4_gemm_runner_backend": "flashinfer_cutlass"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "ax-engine",
+            "FC1_DRAFT_BLOCK": "16",
+            "AX_CHAIN_WIDTH": "8",
+            "AX_CHAIN_GRAPH_WIDTHS": "8",
+            "AX_CHAIN_DRAFT_WIDTHS": "8",
+            "AX_SSM_POSITIONS": "8",
+            "AX_BTREE_NODES_BY_BATCH": "2:16",
+            "AX_TREE": "1",
+            "AX_LATTICE": "1",
+            "AX_BTREE": "4",
+            "AX_TREE_TEMP": "1.55",
+            "AX_GDN_CHAIN_REPLAY": "1",
+            "FC1_TREE_N": "32",
+            "FC1_TREE64": "1",
+            "FC1_BRANCH_PILOT": "1",
+            "FC1_FUSED": "1"
+          },
+          "server_argv": [
+            "serve",
+            "--model-path",
+            "/models/27b-nvfp4",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "4096",
+            "--max-total-tokens",
+            "16384",
+            "--mem-fraction-static",
+            "0.85",
+            "--speculative-algorithm",
+            "FC1_DFLASH_TREE",
+            "--speculative-draft-model-path",
+            "/tendem/bf",
+            "--speculative-num-draft-tokens",
+            "16",
+            "--attention-backend",
+            "triton",
+            "--linear-attn-verify-backend",
+            "triton",
+            "--fp4-gemm-backend",
+            "flashinfer_cutlass",
+            "--chunked-prefill-size",
+            "512",
+            "--mamba-ssm-dtype",
+            "float32"
+          ],
+          "effective_limits": {
+            "max_total_tokens": 16384,
+            "mem_fraction_static": 0.85,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "kv_cache_dtype": "auto",
+            "max_total_num_tokens": 16384
+          },
+          "passes": [
+            {
+              "clients": 1,
+              "wall_s": 58.46994996420108,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 22.046266325982288,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 22.0112470430322,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            },
+            {
+              "clients": 1,
+              "wall_s": 58.72970773396082,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            }
+          ],
+          "pooled_output_tok_s": {
+            "1": 52.423361302158135,
+            "4": 139.45408013701146
+          }
+        }
+      },
+      "mean_output_tok_s_per_host": {
+        "1": 52.53634951815164,
+        "4": 139.53577712927455
+      }
+    },
+    "ax-nvfp4": {
+      "hosts": {
+        "thor-01": {
+          "status": "complete",
+          "workload": {
+            "prompt_sha256": "2b5502ab6516a5740c710a82c6f3a779c257b93b92b1ea61a280ed81bc6cd4e5",
+            "family_metadata_sha256": "58d2b2f82f0b37a57891ab2b66f20d08621c353520e0261f7af212f8d558b66a",
+            "warm_indices": [
+              8,
+              68,
+              128,
+              9
+            ],
+            "timed_indices": [
+              0,
+              60,
+              120,
+              1,
+              61,
+              121,
+              2,
+              62,
+              122,
+              3,
+              63,
+              123,
+              4,
+              64,
+              124,
+              5,
+              65,
+              125,
+              6,
+              66,
+              126,
+              7,
+              67,
+              127
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/models/27b-nvfp4",
+            "speculative_draft_model_path": "/tendem/nv",
+            "speculative_algorithm": "FC1_DFLASH_TREE",
+            "speculative_num_draft_tokens": 32,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "attention_backend": "triton",
+            "fp4_gemm_runner_backend": "flashinfer_cutlass"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "ax-engine",
+            "FC1_DRAFT_BLOCK": "16",
+            "AX_CHAIN_WIDTH": "8",
+            "AX_CHAIN_GRAPH_WIDTHS": "8",
+            "AX_CHAIN_DRAFT_WIDTHS": "8",
+            "AX_SSM_POSITIONS": "8",
+            "AX_BTREE_NODES_BY_BATCH": "2:16",
+            "AX_TREE": "1",
+            "AX_LATTICE": "1",
+            "AX_BTREE": "4",
+            "AX_TREE_TEMP": "1.55",
+            "AX_GDN_CHAIN_REPLAY": "1",
+            "FC1_TREE_N": "32",
+            "FC1_TREE64": "1",
+            "FC1_BRANCH_PILOT": "1",
+            "FC1_FUSED": "1"
+          },
+          "server_argv": [
+            "serve",
+            "--model-path",
+            "/models/27b-nvfp4",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "4096",
+            "--max-total-tokens",
+            "16384",
+            "--mem-fraction-static",
+            "0.85",
+            "--speculative-algorithm",
+            "FC1_DFLASH_TREE",
+            "--speculative-draft-model-path",
+            "/tendem/nv",
+            "--speculative-num-draft-tokens",
+            "16",
+            "--attention-backend",
+            "triton",
+            "--linear-attn-verify-backend",
+            "triton",
+            "--fp4-gemm-backend",
+            "flashinfer_cutlass",
+            "--chunked-prefill-size",
+            "512",
+            "--mamba-ssm-dtype",
+            "float32"
+          ],
+          "effective_limits": {
+            "max_total_tokens": 16384,
+            "mem_fraction_static": 0.85,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "kv_cache_dtype": "auto",
+            "max_total_num_tokens": 16384
+          },
+          "passes": [
+            {
+              "clients": 1,
+              "wall_s": 50.04904294596054,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 20.76102805091068,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 20.692767365835607,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            },
+            {
+              "clients": 1,
+              "wall_s": 49.97680967790075,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            }
+          ],
+          "pooled_output_tok_s": {
+            "1": 61.42412025323083,
+            "4": 148.21320793989298
+          }
+        },
+        "thor-02": {
+          "status": "complete",
+          "workload": {
+            "prompt_sha256": "2b5502ab6516a5740c710a82c6f3a779c257b93b92b1ea61a280ed81bc6cd4e5",
+            "family_metadata_sha256": "58d2b2f82f0b37a57891ab2b66f20d08621c353520e0261f7af212f8d558b66a",
+            "warm_indices": [
+              8,
+              68,
+              128,
+              9
+            ],
+            "timed_indices": [
+              0,
+              60,
+              120,
+              1,
+              61,
+              121,
+              2,
+              62,
+              122,
+              3,
+              63,
+              123,
+              4,
+              64,
+              124,
+              5,
+              65,
+              125,
+              6,
+              66,
+              126,
+              7,
+              67,
+              127
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/models/27b-nvfp4",
+            "speculative_draft_model_path": "/tendem/nv",
+            "speculative_algorithm": "FC1_DFLASH_TREE",
+            "speculative_num_draft_tokens": 32,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "attention_backend": "triton",
+            "fp4_gemm_runner_backend": "flashinfer_cutlass"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "ax-engine",
+            "FC1_DRAFT_BLOCK": "16",
+            "AX_CHAIN_WIDTH": "8",
+            "AX_CHAIN_GRAPH_WIDTHS": "8",
+            "AX_CHAIN_DRAFT_WIDTHS": "8",
+            "AX_SSM_POSITIONS": "8",
+            "AX_BTREE_NODES_BY_BATCH": "2:16",
+            "AX_TREE": "1",
+            "AX_LATTICE": "1",
+            "AX_BTREE": "4",
+            "AX_TREE_TEMP": "1.55",
+            "AX_GDN_CHAIN_REPLAY": "1",
+            "FC1_TREE_N": "32",
+            "FC1_TREE64": "1",
+            "FC1_BRANCH_PILOT": "1",
+            "FC1_FUSED": "1"
+          },
+          "server_argv": [
+            "serve",
+            "--model-path",
+            "/models/27b-nvfp4",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "4096",
+            "--max-total-tokens",
+            "16384",
+            "--mem-fraction-static",
+            "0.85",
+            "--speculative-algorithm",
+            "FC1_DFLASH_TREE",
+            "--speculative-draft-model-path",
+            "/tendem/nv",
+            "--speculative-num-draft-tokens",
+            "16",
+            "--attention-backend",
+            "triton",
+            "--linear-attn-verify-backend",
+            "triton",
+            "--fp4-gemm-backend",
+            "flashinfer_cutlass",
+            "--chunked-prefill-size",
+            "512",
+            "--mamba-ssm-dtype",
+            "float32"
+          ],
+          "effective_limits": {
+            "max_total_tokens": 16384,
+            "mem_fraction_static": 0.85,
+            "max_running_requests": 4,
+            "context_length": 4096,
+            "kv_cache_dtype": "auto",
+            "max_total_num_tokens": 16384
+          },
+          "passes": [
+            {
+              "clients": 1,
+              "wall_s": 49.84308599703945,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 21.06127984612249,
+              "tokens": 3072,
+              "repeat": null
+            },
+            {
+              "clients": 4,
+              "wall_s": 20.627547156065702,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            },
+            {
+              "clients": 1,
+              "wall_s": 49.801759214140475,
+              "tokens": 3072,
+              "repeat": {
+                "identical": 24,
+                "total": 24
+              }
+            }
+          ],
+          "pooled_output_tok_s": {
+            "1": 61.65898483738783,
+            "4": 147.37761750114748
+          }
+        }
+      },
+      "mean_output_tok_s_per_host": {
+        "1": 61.54155254530933,
+        "4": 147.79541272052023
+      }
+    },
+    "qwen4-stock": {
+      "hosts": {
+        "thor-01": {
+          "status": "failed",
+          "workload": {
+            "file_sha256": "b2f36442e9eac2ed333ca7998a3ccfa1e4ea4df17e76769155fade1a145743ce",
+            "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+            "warm_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "timed_indices": [
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/qwen4/models/target",
+            "speculative_draft_model_path": "/qwen4/models/draft",
+            "speculative_algorithm": "DFLASH",
+            "speculative_num_draft_tokens": 4,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 1792,
+            "speculative_dflash_block_size": 4,
+            "moe_runner_backend": "flashinfer_cutlass",
+            "kv_cache_dtype": "bf16",
+            "speculative_draft_kv_cache_dtype": "bf16"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "none"
+          },
+          "server_argv": [
+            "--model-path",
+            "/qwen4/models/target",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "1792",
+            "--max-total-tokens",
+            "8192",
+            "--mem-fraction-static",
+            "0.60",
+            "--speculative-algorithm",
+            "DFLASH",
+            "--speculative-draft-model-path",
+            "/qwen4/models/draft",
+            "--speculative-dflash-block-size",
+            "4",
+            "--speculative-use-block-verification",
+            "--moe-runner-backend",
+            "flashinfer_cutlass",
+            "--kv-cache-dtype",
+            "bf16",
+            "--speculative-draft-kv-cache-dtype",
+            "bf16",
+            "--cuda-graph-backend-prefill",
+            "breakable",
+            "--cuda-graph-bs-prefill",
+            "32",
+            "64",
+            "128",
+            "256"
+          ],
+          "reason": "unrecognized_qwen4_moe",
+          "failed_stage": "startup"
+        },
+        "thor-02": {
+          "status": "failed",
+          "workload": {
+            "file_sha256": "b2f36442e9eac2ed333ca7998a3ccfa1e4ea4df17e76769155fade1a145743ce",
+            "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+            "warm_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "timed_indices": [
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/qwen4/models/target",
+            "speculative_draft_model_path": "/qwen4/models/draft",
+            "speculative_algorithm": "DFLASH",
+            "speculative_num_draft_tokens": 4,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 1792,
+            "speculative_dflash_block_size": 4,
+            "moe_runner_backend": "flashinfer_cutlass",
+            "kv_cache_dtype": "bf16",
+            "speculative_draft_kv_cache_dtype": "bf16"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "none"
+          },
+          "server_argv": [
+            "--model-path",
+            "/qwen4/models/target",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "1792",
+            "--max-total-tokens",
+            "8192",
+            "--mem-fraction-static",
+            "0.60",
+            "--speculative-algorithm",
+            "DFLASH",
+            "--speculative-draft-model-path",
+            "/qwen4/models/draft",
+            "--speculative-dflash-block-size",
+            "4",
+            "--speculative-use-block-verification",
+            "--moe-runner-backend",
+            "flashinfer_cutlass",
+            "--kv-cache-dtype",
+            "bf16",
+            "--speculative-draft-kv-cache-dtype",
+            "bf16",
+            "--cuda-graph-backend-prefill",
+            "breakable",
+            "--cuda-graph-bs-prefill",
+            "32",
+            "64",
+            "128",
+            "256"
+          ],
+          "reason": "unrecognized_qwen4_moe",
+          "failed_stage": "startup"
+        }
+      },
+      "mean_output_tok_s_per_host": null
+    },
+    "qwen4-native": {
+      "hosts": {
+        "thor-01": {
+          "status": "failed",
+          "workload": {
+            "file_sha256": "b2f36442e9eac2ed333ca7998a3ccfa1e4ea4df17e76769155fade1a145743ce",
+            "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+            "warm_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "timed_indices": [
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/qwen4/models/target",
+            "speculative_draft_model_path": "/qwen4/models/draft",
+            "speculative_algorithm": "DFLASH",
+            "speculative_num_draft_tokens": 4,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 1792,
+            "speculative_dflash_block_size": 4,
+            "moe_runner_backend": "flashinfer_cutlass",
+            "kv_cache_dtype": "bf16",
+            "speculative_draft_kv_cache_dtype": "bf16"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "ax-engine",
+            "AX_QSA_SHORT_CONTEXT": "0",
+            "AX_QWEN4_STABLE_HC": "0"
+          },
+          "server_argv": [
+            "serve",
+            "--model-path",
+            "/qwen4/models/target",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "1792",
+            "--max-total-tokens",
+            "8192",
+            "--mem-fraction-static",
+            "0.60",
+            "--speculative-algorithm",
+            "DFLASH",
+            "--speculative-draft-model-path",
+            "/qwen4/models/draft",
+            "--speculative-dflash-block-size",
+            "4",
+            "--speculative-use-block-verification",
+            "--moe-runner-backend",
+            "flashinfer_cutlass",
+            "--kv-cache-dtype",
+            "bf16",
+            "--speculative-draft-kv-cache-dtype",
+            "bf16",
+            "--cuda-graph-backend-prefill",
+            "breakable",
+            "--cuda-graph-bs-prefill",
+            "32",
+            "64",
+            "128",
+            "256"
+          ],
+          "reason": "unrecognized_qwen4_moe",
+          "failed_stage": "startup"
+        },
+        "thor-02": {
+          "status": "failed",
+          "workload": {
+            "file_sha256": "b2f36442e9eac2ed333ca7998a3ccfa1e4ea4df17e76769155fade1a145743ce",
+            "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+            "warm_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "timed_indices": [
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/qwen4/models/target",
+            "speculative_draft_model_path": "/qwen4/models/draft",
+            "speculative_algorithm": "DFLASH",
+            "speculative_num_draft_tokens": 4,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 1792,
+            "speculative_dflash_block_size": 4,
+            "moe_runner_backend": "flashinfer_cutlass",
+            "kv_cache_dtype": "bf16",
+            "speculative_draft_kv_cache_dtype": "bf16"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "ax-engine",
+            "AX_QSA_SHORT_CONTEXT": "0",
+            "AX_QWEN4_STABLE_HC": "0"
+          },
+          "server_argv": [
+            "serve",
+            "--model-path",
+            "/qwen4/models/target",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "1792",
+            "--max-total-tokens",
+            "8192",
+            "--mem-fraction-static",
+            "0.60",
+            "--speculative-algorithm",
+            "DFLASH",
+            "--speculative-draft-model-path",
+            "/qwen4/models/draft",
+            "--speculative-dflash-block-size",
+            "4",
+            "--speculative-use-block-verification",
+            "--moe-runner-backend",
+            "flashinfer_cutlass",
+            "--kv-cache-dtype",
+            "bf16",
+            "--speculative-draft-kv-cache-dtype",
+            "bf16",
+            "--cuda-graph-backend-prefill",
+            "breakable",
+            "--cuda-graph-bs-prefill",
+            "32",
+            "64",
+            "128",
+            "256"
+          ],
+          "reason": "unrecognized_qwen4_moe",
+          "failed_stage": "startup"
+        }
+      },
+      "mean_output_tok_s_per_host": null
+    },
+    "qwen4-nonatomic": {
+      "hosts": {
+        "thor-01": {
+          "status": "failed",
+          "workload": {
+            "file_sha256": "b2f36442e9eac2ed333ca7998a3ccfa1e4ea4df17e76769155fade1a145743ce",
+            "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+            "warm_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "timed_indices": [
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/qwen4/models/target",
+            "speculative_draft_model_path": "/qwen4/models/draft",
+            "speculative_algorithm": "DFLASH",
+            "speculative_num_draft_tokens": 4,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 1792,
+            "speculative_dflash_block_size": 4,
+            "moe_runner_backend": "flashinfer_cutlass",
+            "kv_cache_dtype": "bf16",
+            "speculative_draft_kv_cache_dtype": "bf16"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "ax-engine",
+            "AX_QSA_SHORT_CONTEXT": "0",
+            "AX_QWEN4_STABLE_HC": "1"
+          },
+          "server_argv": [
+            "serve",
+            "--model-path",
+            "/qwen4/models/target",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "1792",
+            "--max-total-tokens",
+            "8192",
+            "--mem-fraction-static",
+            "0.60",
+            "--speculative-algorithm",
+            "DFLASH",
+            "--speculative-draft-model-path",
+            "/qwen4/models/draft",
+            "--speculative-dflash-block-size",
+            "4",
+            "--speculative-use-block-verification",
+            "--moe-runner-backend",
+            "flashinfer_cutlass",
+            "--kv-cache-dtype",
+            "bf16",
+            "--speculative-draft-kv-cache-dtype",
+            "bf16",
+            "--cuda-graph-backend-prefill",
+            "breakable",
+            "--cuda-graph-bs-prefill",
+            "32",
+            "64",
+            "128",
+            "256"
+          ],
+          "reason": "unrecognized_qwen4_moe",
+          "failed_stage": "startup"
+        },
+        "thor-02": {
+          "status": "failed",
+          "workload": {
+            "file_sha256": "b2f36442e9eac2ed333ca7998a3ccfa1e4ea4df17e76769155fade1a145743ce",
+            "prompt_sha256": "94078eb49520a2bb7b66d2fdbeed81c6a64ff071bf4ac018e1ebc58253b635e3",
+            "warm_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "timed_indices": [
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31
+            ],
+            "seed": 42,
+            "output_tokens": 128
+          },
+          "expected_server_info": {
+            "version": "1.0.0",
+            "model_path": "/qwen4/models/target",
+            "speculative_draft_model_path": "/qwen4/models/draft",
+            "speculative_algorithm": "DFLASH",
+            "speculative_num_draft_tokens": 4,
+            "disable_radix_cache": true,
+            "max_running_requests": 4,
+            "context_length": 1792,
+            "speculative_dflash_block_size": 4,
+            "moe_runner_backend": "flashinfer_cutlass",
+            "kv_cache_dtype": "bf16",
+            "speculative_draft_kv_cache_dtype": "bf16"
+          },
+          "environment": {
+            "SGLANG_PLUGINS": "ax-engine",
+            "AX_QSA_SHORT_CONTEXT": "0",
+            "AX_QWEN4_STABLE_HC": "1"
+          },
+          "server_argv": [
+            "serve",
+            "--model-path",
+            "/qwen4/models/target",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "31579",
+            "--served-model-name",
+            "qwen",
+            "--tp-size",
+            "1",
+            "--trust-remote-code",
+            "--skip-server-warmup",
+            "--random-seed",
+            "42",
+            "--disable-radix-cache",
+            "--disable-flashinfer-autotune",
+            "--max-running-requests",
+            "4",
+            "--cuda-graph-max-bs-decode",
+            "4",
+            "--context-length",
+            "1792",
+            "--max-total-tokens",
+            "8192",
+            "--mem-fraction-static",
+            "0.60",
+            "--speculative-algorithm",
+            "DFLASH",
+            "--speculative-draft-model-path",
+            "/qwen4/models/draft",
+            "--speculative-dflash-block-size",
+            "4",
+            "--speculative-use-block-verification",
+            "--moe-runner-backend",
+            "flashinfer_cutlass",
+            "--kv-cache-dtype",
+            "bf16",
+            "--speculative-draft-kv-cache-dtype",
+            "bf16",
+            "--cuda-graph-backend-prefill",
+            "breakable",
+            "--cuda-graph-bs-prefill",
+            "32",
+            "64",
+            "128",
+            "256"
+          ],
+          "reason": "unrecognized_qwen4_moe",
+          "failed_stage": "startup"
+        }
+      },
+      "mean_output_tok_s_per_host": null
+    }
+  },
+  "network": {
+    "management": {
+      "status": "complete",
+      "interface": "enP2p1s0",
+      "link_mbps": [
+        2500,
+        2500
+      ],
+      "rtt": [
+        {
+          "samples": 20,
+          "median_ms": 1.12,
+          "max_ms": 1.3
+        },
+        {
+          "samples": 20,
+          "median_ms": 1.0750000000000002,
+          "max_ms": 1.14
+        }
+      ],
+      "tcp": [
+        {
+          "tcp_gbps": 2.35154970321948,
+          "retransmits": 0
+        },
+        {
+          "tcp_gbps": 2.3523656414917706,
+          "retransmits": 0
+        }
+      ]
+    },
+    "qsfp": {
+      "status": "complete",
+      "interface": "mgbe0_0",
+      "link_mbps": [
+        10000,
+        10000
+      ],
+      "rtt": [
+        {
+          "samples": 20,
+          "median_ms": 0.8485,
+          "max_ms": 1.03
+        },
+        {
+          "samples": 20,
+          "median_ms": 0.8345,
+          "max_ms": 1.03
+        }
+      ],
+      "tcp": [
+        {
+          "tcp_gbps": 6.009247680254655,
+          "retransmits": 64
+        },
+        {
+          "tcp_gbps": 6.050920836555168,
+          "retransmits": 37
+        }
+      ]
+    }
+  },
+  "stock_pp2_ar": {
+    "management": {
+      "status": "complete",
+      "interface": "enP2p1s0",
+      "interface_bytes": [
+        {
+          "enP2p1s0": {
+            "rx": 3933502,
+            "tx": 127960145
+          },
+          "mgbe0_0": {
+            "rx": 0,
+            "tx": 0
+          }
+        },
+        {
+          "enP2p1s0": {
+            "rx": 126188897,
+            "tx": 4521964
+          },
+          "mgbe0_0": {
+            "rx": 0,
+            "tx": 0
+          }
+        }
+      ],
+      "path_evidence": [
+        {
+          "bootstrap_on_interface": true,
+          "socket_transport_on_interface": true,
+          "peer_tcp_on_interface": true
+        },
+        {
+          "bootstrap_on_interface": true,
+          "socket_transport_on_interface": true,
+          "peer_tcp_on_interface": true
+        }
+      ],
+      "prompt_sha256": "2b5502ab6516a5740c710a82c6f3a779c257b93b92b1ea61a280ed81bc6cd4e5",
+      "prompt_indices": [
+        0,
+        60,
+        120,
+        1,
+        61,
+        121,
+        2,
+        62
+      ],
+      "output_tokens": 64,
+      "seed": 42,
+      "passes": [
+        {
+          "c": 1,
+          "wall_s": 83.92274030693807,
+          "tok_s": 6.100849401811917,
+          "request_p50_s": 10.485581874963827
+        },
+        {
+          "c": 4,
+          "wall_s": 16.937026072992012,
+          "tok_s": 30.229628140942726,
+          "request_p50_s": 8.443590071052313
+        },
+        {
+          "c": 4,
+          "wall_s": 13.7134865289554,
+          "tok_s": 37.335509020185015,
+          "request_p50_s": 6.855336856446229
+        },
+        {
+          "c": 1,
+          "wall_s": 81.65170257398859,
+          "tok_s": 6.270536729299084,
+          "request_p50_s": 10.175831957021728
+        }
+      ],
+      "pooled_output_tok_s": {
+        "1": 6.18452934029446,
+        "4": 33.408902921086515
+      },
+      "median_pass_request_p50_s": {
+        "1": 10.330706915992778,
+        "4": 7.649463463749271
+      }
+    },
+    "qsfp": {
+      "status": "complete",
+      "interface": "mgbe0_0",
+      "interface_bytes": [
+        {
+          "enP2p1s0": {
+            "rx": 112747,
+            "tx": 66713
+          },
+          "mgbe0_0": {
+            "rx": 3708649,
+            "tx": 22896592930380
+          }
+        },
+        {
+          "enP2p1s0": {
+            "rx": 103047,
+            "tx": 48148
+          },
+          "mgbe0_0": {
+            "rx": 125833365,
+            "tx": 4299296906
+          }
+        }
+      ],
+      "path_evidence": [
+        {
+          "bootstrap_on_interface": true,
+          "socket_transport_on_interface": true,
+          "peer_tcp_on_interface": true
+        },
+        {
+          "bootstrap_on_interface": true,
+          "socket_transport_on_interface": true,
+          "peer_tcp_on_interface": true
+        }
+      ],
+      "prompt_sha256": "2b5502ab6516a5740c710a82c6f3a779c257b93b92b1ea61a280ed81bc6cd4e5",
+      "prompt_indices": [
+        0,
+        60,
+        120,
+        1,
+        61,
+        121,
+        2,
+        62
+      ],
+      "output_tokens": 64,
+      "seed": 42,
+      "passes": [
+        {
+          "c": 1,
+          "wall_s": 86.6939320540987,
+          "tok_s": 5.905834328526039,
+          "request_p50_s": 10.805645472952165
+        },
+        {
+          "c": 4,
+          "wall_s": 13.934244357980788,
+          "tok_s": 36.74400899297807,
+          "request_p50_s": 6.939376820460893
+        },
+        {
+          "c": 4,
+          "wall_s": 14.364618306048214,
+          "tok_s": 35.64313294592886,
+          "request_p50_s": 7.17870551510714
+        },
+        {
+          "c": 1,
+          "wall_s": 85.69741783989593,
+          "tok_s": 5.974509068132522,
+          "request_p50_s": 10.758320597466081
+        }
+      ],
+      "pooled_output_tok_s": {
+        "1": 5.939973209964822,
+        "4": 36.185199813758516
+      },
+      "median_pass_request_p50_s": {
+        "1": 10.781983035209123,
+        "4": 7.059041167784017
+      }
+    }
+  }
+}

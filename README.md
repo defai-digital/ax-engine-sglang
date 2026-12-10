@@ -35,7 +35,7 @@ schema. Serving paths and checkpoints stay specific to each runtime.
 - [How a round is chosen](#how-a-round-is-chosen)
 - [Supported platforms](#supported-platforms)
 - [GPU memory](#gpu-memory)
-- [Measured throughput](#measured-throughput): [SGLang 1.0.0 on Jetson Thor](#sglang-100-on-jetson-thor) · [H200 and RTX PRO 6000](#sglang-100-on-h200-and-rtx-pro-6000) · [B200](#b200) · [Four B200s](#four-b200s) · [RTX 5090](#rtx-5090) · [Earlier Jetson Thor runs](#jetson-thor) · [Exact outputs](#exact-outputs)
+- [Measured throughput](#measured-throughput): [B200](#b200) · [H200](#h200) · [RTX PRO 6000](#rtx-pro-6000) · [RTX 5090](#rtx-5090) · [Jetson Thor](#jetson-thor) · [Exact outputs](#exact-outputs)
 - [Repository](#repository)
 - [Related projects](#related-projects)
 - [Contributing](#contributing)
@@ -222,118 +222,15 @@ Host RAM was not measured.
 
 ## Measured throughput
 
-### SGLang 1.0.0 on Jetson Thor
+Serving results are ordered by GPU: B200, H200, RTX PRO 6000, GeForce RTX 5090, then Jetson Thor. Within each GPU the order is Qwen4-35B-A3B with DFlash2, then Qwen3.8-27B, then Qwen3.8-Flash-Next where it was measured.
 
-At eight concurrent clients, AX Engine 1.0.0 raised DFlash2 block-8
-throughput from **114.76 to 139.96 output tok/s (+22.0%)** with GDN replay.
-The AX tree reached **150.51 tok/s**, **31.1%** above the fastest stock lane
-at that client count. Both used SGLang 1.0.0 and the same Qwen3.8-27B NVFP4
-target and DFlash2 drafter on one Jetson Thor.
+Compare numbers inside one study. SGLang 1.0.0 subsections are the current measurements. In the SGLang 0.5.23 subsections, cells are code / math / chat output tokens per second from 128 greedy output tokens. Those rates do not substitute for the SGLang 1.0.0 measurements. Flash Next rows are the matched serving retest. The 27B rows are the later same-pod reruns with the launch defaults used at the time: Humming on H200 with the tested package, FlashInfer GDN prefill and the verify kernels on SM100, GDN replay for the tree server's chain rounds on SM100 and SM120, and batched trees on SM120. Studies with 256, 512, or 1,024 tokens, a different slot count, or a pooled prompt mix do not substitute for these rates. The four-B200 table is one prompt text at concurrency 32 and 64, one server per GPU, and its tok/s do not substitute for the code / math / chat cells. BF16 and FP8 results, the earlier matched corpus, the TensorRT-LLM comparison, and the kernel ablations are in [Serving performance](docs/performance.md).
 
-| Route | C1 | C2 | C4 | C8 |
-|---|---:|---:|---:|---:|
-| Stock SGLang AR | 13.68 | 26.53 | 42.63 | 61.43 |
-| Stock DFlash2 block 8 | 30.61 | 51.89 | 81.24 | 114.76 |
-| Stock DFlash2 block 16 | 31.81 | 51.04 | 68.41 | 86.75 |
-| AX GDN replay, block 8 | 32.37 | 56.49 | 91.48 | 139.96 |
-| AX 32-node tree, draft block 16 | 41.89 | 67.25 | 108.26 | 150.51 |
+### B200
 
-![At eight clients on Jetson Thor, ax-engine-sglang 1.0.0 reaches 139.96 output tokens per second with replay and 150.51 with the tree, compared with 114.76 for the fastest stock SGLang 1.0.0 lane.](docs/figures/jetson-thor-sglang-v1-throughput.svg)
+#### Qwen4-35B-A3B with DFlash2
 
-**Answer quality.** Stock block 8, AX replay and AX tree answered the same
-**32 of 33** questions correctly in a targeted solve-first rerun. In blinded
-Grok, Muse and AGY CLI reviews of eight open-ended tasks, Replay tied stock
-on all eight. Tree tied seven and won one. This small test found no
-consistent quality regression. It does not establish token-for-token parity
-or general quality improvement.
-[Throughput and latency report](results/sglang_v1_stock_vs_ax_thor_2026-12-10/REPORT.md) · [Quality report](results/sglang_v1_quality_thor_2026-12-10/REPORT.md)
-
-### SGLang 1.0.0 on H200 and RTX PRO 6000
-
-These development measurements used one server per lane, Qwen3.8-27B NVFP4,
-the same DFlash2 drafter, ten prompts and 128 greedy output tokens per request.
-C1 is the median of three passes; C2 is one 40-request pass. Deltas are against
-stock DFlash2 block 8, not AR. They do not establish statistical significance
-or exact-output parity.
-
-#### H200
-
-| Route | C1 tok/s | C2 tok/s | C1 vs. stock8 | C2 vs. stock8 |
-|---|---:|---:|---:|---:|
-| Stock SGLang AR | 106.41 | 199.14 | — | — |
-| Stock DFlash2 block 8 | 243.89 | 383.77 | — | — |
-| AX GDN replay, block 8 | 233.27 | 397.32 | −4.35% | +3.53% |
-| AX 32-node tree | **255.11** | **399.70** | **+4.60%** | **+4.15%** |
-
-![H200 stock SGLang 1.0.0 and AX Engine 1.0.0 throughput at one and two clients. The AX tree leads stock DFlash2 block 8 at both client counts; replay trails at one client and leads at two.](docs/figures/h200-sglang-v1-throughput.svg)
-
-The H200 used FA3 attention, Marlin FP4 GEMMs and FP8 KV cache. Replay was
-slower than stock at C1 but faster at C2; the tree led at both.
-[Configuration and per-pass results](results/h200_sglang_v1_speed/REPORT.md)
-
-#### RTX PRO 6000
-
-| Route | C1 tok/s | C2 tok/s | C1 vs. stock8 | C2 vs. stock8 |
-|---|---:|---:|---:|---:|
-| Stock SGLang AR | 71.21 | 131.79 | — | — |
-| Stock DFlash2 block 8 | 141.78 | 267.78 | — | — |
-| AX GDN replay, block 8 | 152.15 | 288.48 | +7.31% | +7.73% |
-| AX 32-node tree | **169.50** | **299.60** | **+19.55%** | **+11.88%** |
-
-![RTX PRO 6000 stock SGLang 1.0.0 and AX Engine 1.0.0 throughput at one and two clients. AX replay and the AX tree both lead stock DFlash2 block 8.](docs/figures/rtx-pro-6000-sglang-v1-throughput.svg)
-
-The PRO 6000 used FlashInfer attention, CuteDSL FP4 GEMMs and FP8 KV cache.
-Both AX routes led stock DFlash2 at C1 and C2 on this server.
-[Configuration and per-pass results](results/rtx_pro_6000_sglang_v1_speed/REPORT.md)
-
-On the 32 GB RTX 5090, stock AR reached **76.36 tok/s at C1** and
-**133.35 tok/s at C2**. The stock DFlash2 block-4 lane could not start;
-attempts included four slots, eager prefill and one slot. Loaded weights left
-no memory for the KV cache. No speculative or AX speedup is reported for that card.
-[RTX 5090 result and failed-launch record](results/rtx_5090_sglang_v1_speed/REPORT.md)
-
-### Earlier serving benchmarks
-
-Compare numbers inside one study. Cells are code / math / chat output tokens
-per second from SGLang 0.5.23 and 128 greedy output tokens. These are
-historical results, not SGLang 1.0.0 performance measurements. Flash Next
-rows are the matched serving retest. The 27B rows are the later same-pod
-reruns with the launch defaults used at the time: Humming on H200 with the tested package,
-FlashInfer GDN prefill and the verify kernels on SM100, GDN replay for
-the tree server's chain rounds on SM100 and SM120, and batched trees on
-SM120. Studies with 256, 512, or 1,024
-tokens, a different slot count, or a pooled prompt mix do not substitute
-for these rates. The four-B200 table is one prompt text at concurrency 32
-and 64, one server per GPU, and its tok/s do not substitute for the
-code / math / chat cells. This section shows NVFP4 checkpoints only, by GPU and then
-model (Flash Next before 27B). BF16 and FP8 results, the earlier matched
-corpus, the TensorRT-LLM comparison, and the kernel ablations are in
-[Serving performance](docs/performance.md).
-
-### Qwen4-35B-A3B NVFP4 across engines
-
-These are earlier measurements with different AX revisions and configurations.
-See the [current RTX 5090 retest](#qwen4-dflash2-current-main-retest) for the
-matched comparison with stock SGLang.
-
-With four concurrent clients on the RTX 5090 and eight on the RTX PRO 6000,
-AX DFlash2 led matched stock SGLang on the first launch of each GPU. Stock
-SGLang led after both restarts. Earlier AX configurations outperformed stock
-vLLM MTP3 in both launches on each GPU. Each cell shows AX's change in
-end-to-end output tok/s relative to the named stock engine, first launch / restart.
-
-| AX configuration and stock baseline | RTX 5090 · 4 clients | RTX PRO 6000 · 8 clients |
-|---|---:|---:|
-| AX defaults (`20e8c60`) vs. stock SGLang DFlash2 | +7.1% / −2.3% | +3.3% / −6.5% |
-| Earlier tuned AX DFlash2 vs. stock vLLM MTP3 | +13.7% / +9.4% | +4.4% / +7.4% |
-| TensorRT-LLM 1.4.0rc5 | Model load failed | Model load failed |
-
-![Output tokens per second by GPU and launch, with the stock baseline first and ax-engine-sglang last in each pair. Stock SGLang leads after restart on both GPUs.](docs/figures/qwen4-nvfp4-cross-engine.svg)
-
-Each pass used 24 short prompts and generated 128 tokens per request. Exact greedy
-output parity remains unverified. [Throughput by launch, runtime revisions and compatibility results](docs/performance.md#earlier-rtx-5090-and-rtx-pro-6000-comparison)
-
-#### v0.8.3 on B200 and H200
+##### v0.8.3 on B200 and H200
 
 Each row reports median end-to-end output tok/s at **1 / 4 clients**
 on the same 24 prompts with 128 greedy output tokens per request.
@@ -354,9 +251,9 @@ the checkpoint. These are configuration-specific measurements, not
 an exact-output claim.
 [Latency, token checks and compatibility details](results/qwen4_b200_h200_v083/REPORT.md)
 
-### B200
+#### Qwen3.8-27B
 
-#### Tendem DFlash2 on Qwen3.8-27B NVFP4
+##### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
 One B200 served the same 24 code, math, and chat prompts with a common
 NVFP4 target and 128 greedy output tokens per request. Precision in the table
@@ -376,21 +273,7 @@ Runs that failed before timing include Stock SGLang (NVFP4), Stock TensorRT-LLM 
 
 [Per-pass timings, launch settings and compatibility](results/b200_h200_rtx5090_tendem/REPORT.md#b200-results)
 
-#### Qwen3.8-Flash-Next NVFP4
-
-The 128-token retest on one B200. AX MTP7 led code at both concurrencies.
-Chat stayed with a three-step MTP window.
-
-![B200 Qwen3.8-Flash-Next NVFP4 serving retest at one and eight clients, with stock AR, stock MTP3, AX MTP3, and AX MTP7.](docs/figures/b200-flash-next-nvfp4-serving-retest.svg)
-
-| Clients | Stock MTP3 | AX MTP7 | Chat leader |
-|---:|---:|---:|---|
-| 1 | 304.9 / 273.3 / 223.4 | 389.7 / 297.1 / 208.9 | stock MTP3, 223.4 |
-| 8 | 720.7 / 947.0 / 684.5 | 1,126.9 / 978.8 / 607.5 | AX MTP3, 715.4 |
-
-[B200 Flash Next tables](docs/performance.md#b200-flash-next-serving-retest)
-
-#### Qwen3.8-27B NVFP4
+##### Qwen3.8-27B NVFP4
 
 The 128-token retest on one B200, with stock vLLM on the same pod. The
 tree server now takes the SM100 launch defaults the replay route had: GDN
@@ -469,6 +352,20 @@ vLLM shows the same two levels (about 2,400 and 2,900 tok/s).
 [GDN prefill report](results/b200_gdn_prefill/REPORT.md) ·
 [All B200 tables](docs/performance.md#b200--qwen38-27b)
 
+#### Qwen3.8-Flash-Next NVFP4
+
+The 128-token retest on one B200. AX MTP7 led code at both concurrencies.
+Chat stayed with a three-step MTP window.
+
+![B200 Qwen3.8-Flash-Next NVFP4 serving retest at one and eight clients, with stock AR, stock MTP3, AX MTP3, and AX MTP7.](docs/figures/b200-flash-next-nvfp4-serving-retest.svg)
+
+| Clients | Stock MTP3 | AX MTP7 | Chat leader |
+|---:|---:|---:|---|
+| 1 | 304.9 / 273.3 / 223.4 | 389.7 / 297.1 / 208.9 | stock MTP3, 223.4 |
+| 8 | 720.7 / 947.0 / 684.5 | 1,126.9 / 978.8 / 607.5 | AX MTP3, 715.4 |
+
+[B200 Flash Next tables](docs/performance.md#b200-flash-next-serving-retest)
+
 #### Four B200s
 
 One instance with four B200s, one server on each GPU, on 2026-11-29.
@@ -497,7 +394,48 @@ cell is not the same kind of average.
 
 ### H200
 
-#### Tendem DFlash2 on Qwen3.8-27B NVFP4
+#### Qwen4-35B-A3B with DFlash2
+
+##### v0.8.3
+
+Each cell is median end-to-end output tok/s at **1 / 4 clients** on the same 24 prompts and 128 greedy output tokens. The B200 column is in [v0.8.3 on B200 and H200](#v083-on-b200-and-h200).
+
+| Runtime and decoding route | H200 |
+|---|---:|
+| Stock SGLang · DFlash2 w4 | 350.6 / 849.8 |
+| Stock TensorRT-LLM 1.4.0rc5 | Model load failed |
+| Stock vLLM · MTP3 | 334.8 / 741.2 |
+| AX Engine 0.8.3 · DFlash2 w4 | 365.9 / 862.9 |
+
+![B200 and H200 throughput on Qwen4-35B-A3B NVFP4, with stock engines first and AX last.](docs/figures/b200-h200-qwen4-v083-cross-engine.svg)
+
+AX had the highest measured throughput on H200, but its C4 results overlapped stock SGLang and its first-token p95 was higher. TensorRT-LLM rejected the checkpoint.
+[Latency, token checks and compatibility details](results/qwen4_b200_h200_v083/REPORT.md)
+
+#### Qwen3.8-27B
+
+##### SGLang 1.0.0
+
+These development measurements used one server per lane, Qwen3.8-27B NVFP4,
+the same DFlash2 drafter, ten prompts and 128 greedy output tokens per request.
+C1 is the median of three passes; C2 is one 40-request pass. Deltas are against
+stock DFlash2 block 8, not AR. They do not establish statistical significance
+or exact-output parity.
+
+| Route | C1 tok/s | C2 tok/s | C1 vs. stock8 | C2 vs. stock8 |
+|---|---:|---:|---:|---:|
+| Stock SGLang AR | 106.41 | 199.14 | — | — |
+| Stock DFlash2 block 8 | 243.89 | 383.77 | — | — |
+| AX GDN replay, block 8 | 233.27 | 397.32 | −4.35% | +3.53% |
+| AX 32-node tree | **255.11** | **399.70** | **+4.60%** | **+4.15%** |
+
+![H200 stock SGLang 1.0.0 and AX Engine 1.0.0 throughput at one and two clients. The AX tree leads stock DFlash2 block 8 at both client counts; replay trails at one client and leads at two.](docs/figures/h200-sglang-v1-throughput.svg)
+
+The H200 used FA3 attention, Marlin FP4 GEMMs and FP8 KV cache. Replay was
+slower than stock at C1 but faster at C2; the tree led at both.
+[Configuration and per-pass results](results/h200_sglang_v1_speed/REPORT.md)
+
+##### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
 One H200 served the same 24 code, math, and chat prompts with a common
 NVFP4 target and 128 greedy output tokens per request. Precision in the table
@@ -516,7 +454,7 @@ Runs that failed before timing include Stock SGLang (NVFP4), Stock TensorRT-LLM 
 
 [Per-pass timings, launch settings and compatibility](results/b200_h200_rtx5090_tendem/REPORT.md#h200-results)
 
-##### Four-client tuning and FA3 repair
+###### Four-client tuning and FA3 repair
 
 On a second H200 with the same workload, AX used 16-node batched trees for
 grouped requests and kept 32 nodes for a single request. Four-client
@@ -535,23 +473,7 @@ FA3 path.
 
 [Same-pod timings, FA3 validation and launch settings](results/b200_h200_rtx5090_tendem/REPORT.md#h200-follow-up)
 
-#### Qwen3.8-Flash-Next NVFP4
-
-Only stock vLLM served it on one H200, through its FP4 Marlin fallback
-with MTP3. SGLang 0.5.23 ran out of memory while repacking the 512
-experts for Marlin (138 GB allocated, PLE table already on the host), so
-the SGLang and AX lanes did not run.
-
-| Clients | Stock vLLM MTP3 | Tokens per verify |
-|---:|---:|---:|
-| 1 | 259.9 / 247.1 / 246.1 | 3.84 / 3.42 / 2.68 |
-| 8 | 846.4 / 727.1 / 710.0 | 3.83 / 3.42 / 2.61 |
-
-The second sweep ran slower than the first by up to 30%; the cells pool
-both.
-[H200 Flash Next](results/cross_engine_2026-11-25/REPORT.md#h200-qwen38-flash-next-nvfp4)
-
-#### Qwen3.8-27B NVFP4
+##### Qwen3.8-27B NVFP4
 
 The 128-token retest on one H200 (SM90, 141 GB), with stock vLLM on the
 same pod. Hopper has no FP4 tensor cores: SGLang runs NVFP4 through Marlin
@@ -610,9 +532,27 @@ memory; batched trees are +11.2 / +5.7 / −0.9% at two clients and −5.9 /
 [H200 Humming report](results/h200_humming/REPORT.md) ·
 [H200 tree sweep](results/h200_tree_sweep/REPORT.md)
 
+#### Qwen3.8-Flash-Next NVFP4
+
+Only stock vLLM served it on one H200, through its FP4 Marlin fallback
+with MTP3. SGLang 0.5.23 ran out of memory while repacking the 512
+experts for Marlin (138 GB allocated, PLE table already on the host), so
+the SGLang and AX lanes did not run.
+
+| Clients | Stock vLLM MTP3 | Tokens per verify |
+|---:|---:|---:|
+| 1 | 259.9 / 247.1 / 246.1 | 3.84 / 3.42 / 2.68 |
+| 8 | 846.4 / 727.1 / 710.0 | 3.83 / 3.42 / 2.61 |
+
+The second sweep ran slower than the first by up to 30%; the cells pool
+both.
+[H200 Flash Next](results/cross_engine_2026-11-25/REPORT.md#h200-qwen38-flash-next-nvfp4)
+
 ### RTX PRO 6000
 
-#### Qwen4-35B-A3B NVFP4 with DFlash2
+#### Qwen4-35B-A3B with DFlash2
+
+##### Qwen4-35B-A3B NVFP4 with DFlash2
 
 The RTX PRO 6000 results come from different launches of the same target.
 Width four, immediate admission and breakable prefill graphs raised
@@ -638,7 +578,53 @@ outputs at a given load. Changing from one to four clients still
 changed 21 of 24 sequences at either memory level.
 [Memory and repeatability controls](results/qwen4_pro6000_hc_vram/REPORT.md)
 
-#### Tendem DFlash2 on Qwen3.8-27B NVFP4
+##### Qwen4-35B-A3B NVFP4 across engines
+
+These are earlier measurements with different AX revisions and configurations.
+See the [current RTX 5090 retest](#qwen4-dflash2-current-main-retest) for the
+matched comparison with stock SGLang.
+
+With four concurrent clients on the RTX 5090 and eight on the RTX PRO 6000,
+AX DFlash2 led matched stock SGLang on the first launch of each GPU. Stock
+SGLang led after both restarts. Earlier AX configurations outperformed stock
+vLLM MTP3 in both launches on each GPU. Each cell shows AX's change in
+end-to-end output tok/s relative to the named stock engine, first launch / restart.
+
+| AX configuration and stock baseline | RTX 5090 · 4 clients | RTX PRO 6000 · 8 clients |
+|---|---:|---:|
+| AX defaults (`20e8c60`) vs. stock SGLang DFlash2 | +7.1% / −2.3% | +3.3% / −6.5% |
+| Earlier tuned AX DFlash2 vs. stock vLLM MTP3 | +13.7% / +9.4% | +4.4% / +7.4% |
+| TensorRT-LLM 1.4.0rc5 | Model load failed | Model load failed |
+
+![Output tokens per second by GPU and launch, with the stock baseline first and ax-engine-sglang last in each pair. Stock SGLang leads after restart on both GPUs.](docs/figures/qwen4-nvfp4-cross-engine.svg)
+
+Each pass used 24 short prompts and generated 128 tokens per request. Exact greedy
+output parity remains unverified. [Throughput by launch, runtime revisions and compatibility results](docs/performance.md#earlier-rtx-5090-and-rtx-pro-6000-comparison)
+
+#### Qwen3.8-27B
+
+##### SGLang 1.0.0
+
+These development measurements used one server per lane, Qwen3.8-27B NVFP4,
+the same DFlash2 drafter, ten prompts and 128 greedy output tokens per request.
+C1 is the median of three passes; C2 is one 40-request pass. Deltas are against
+stock DFlash2 block 8, not AR. They do not establish statistical significance
+or exact-output parity.
+
+| Route | C1 tok/s | C2 tok/s | C1 vs. stock8 | C2 vs. stock8 |
+|---|---:|---:|---:|---:|
+| Stock SGLang AR | 71.21 | 131.79 | — | — |
+| Stock DFlash2 block 8 | 141.78 | 267.78 | — | — |
+| AX GDN replay, block 8 | 152.15 | 288.48 | +7.31% | +7.73% |
+| AX 32-node tree | **169.50** | **299.60** | **+19.55%** | **+11.88%** |
+
+![RTX PRO 6000 stock SGLang 1.0.0 and AX Engine 1.0.0 throughput at one and two clients. AX replay and the AX tree both lead stock DFlash2 block 8.](docs/figures/rtx-pro-6000-sglang-v1-throughput.svg)
+
+The PRO 6000 used FlashInfer attention, CuteDSL FP4 GEMMs and FP8 KV cache.
+Both AX routes led stock DFlash2 at C1 and C2 on this server.
+[Configuration and per-pass results](results/rtx_pro_6000_sglang_v1_speed/REPORT.md)
+
+##### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
 The Tendem study ran on one RTX PRO 6000 Blackwell Workstation Edition with a
 shared NVFP4 target. Each server processed the same 24 prompts with 128 greedy
@@ -660,21 +646,7 @@ on pooled throughput. AX won at four clients on both launches. The
 single-client winner changed between launches. The stock engines failed to load
 the published NVFP4 drafter in their unmodified configurations. [Per-launch results, loader compatibility and tuning recipe](results/rtx_pro_6000_tendem/REPORT.md)
 
-#### Qwen3.8-Flash-Next NVFP4
-
-The 128-token retest on one RTX PRO 6000. AX MTP7 led code at both
-concurrencies.
-
-![RTX PRO 6000 Flash Next NVFP4 throughput for stock AR, stock MTP3, AX MTP3, and AX MTP7 at one and eight clients.](docs/figures/rtx-pro-6000-flash-next-nvfp4-throughput.svg)
-
-| Clients | Stock MTP3 | AX MTP7 | Chat leader |
-|---:|---:|---:|---|
-| 1 | 183.5 / 164.1 / 134.0 | 218.9 / 174.0 / 114.7 | AX MTP3, 135.0 |
-| 8 | 679.0 / 582.6 / 455.4 | 728.0 / 542.7 / 356.5 | stock MTP3, 455.4 |
-
-[RTX PRO 6000 Flash Next tables](docs/performance.md#rtx-pro-6000-flash-next-serving-retest)
-
-#### Qwen3.8-27B NVFP4
+##### Qwen3.8-27B NVFP4
 
 The 128-token retest on one RTX PRO 6000 (Workstation Edition), with stock
 vLLM on the same pod. SGLang used FlashInfer cute-dsl FP4 GEMMs (the
@@ -733,9 +705,25 @@ outputs were identical on 24 of 24 prompts, and the server used 0.7 GB more.
 [FP4 backend report](results/rtx_pro_6000_fp4_backend/REPORT.md) ·
 [Earlier cross-engine table with TensorRT-LLM](docs/performance.md#rtx-pro-6000-qwen38-27b-nvfp4)
 
+#### Qwen3.8-Flash-Next NVFP4
+
+The 128-token retest on one RTX PRO 6000. AX MTP7 led code at both
+concurrencies.
+
+![RTX PRO 6000 Flash Next NVFP4 throughput for stock AR, stock MTP3, AX MTP3, and AX MTP7 at one and eight clients.](docs/figures/rtx-pro-6000-flash-next-nvfp4-throughput.svg)
+
+| Clients | Stock MTP3 | AX MTP7 | Chat leader |
+|---:|---:|---:|---|
+| 1 | 183.5 / 164.1 / 134.0 | 218.9 / 174.0 / 114.7 | AX MTP3, 135.0 |
+| 8 | 679.0 / 582.6 / 455.4 | 728.0 / 542.7 / 356.5 | stock MTP3, 455.4 |
+
+[RTX PRO 6000 Flash Next tables](docs/performance.md#rtx-pro-6000-flash-next-serving-retest)
+
 ### RTX 5090
 
-#### Qwen4 DFlash2 current-main retest
+#### Qwen4-35B-A3B with DFlash2
+
+##### Qwen4 DFlash2 current-main retest
 
 One 32 GB RTX 5090 served Qwen4-35B-A3B NVFP4 with four request slots.
 Stock SGLang and AX (`0a0e722`) used the same DFlash2 draft, width four,
@@ -795,7 +783,30 @@ as the default. [MoE backend table and chart](results/qwen4_rtx5090_moe/REPORT.m
 [Earlier vLLM and TensorRT-LLM comparison](results/qwen4_rtx_5090/REPORT.md) ·
 [AX 0.8.1 short-QSA prefill retest](docs/performance.md#ax-081-prefill-retest)
 
-#### Tendem DFlash2 on Qwen3.8-27B NVFP4
+##### Earlier paired launches
+
+Earlier AX revisions on this GPU, four concurrent clients, 24 short prompts, and 128 greedy output tokens. Each cell is the first launch / restart.
+
+| AX configuration and stock baseline | 4 clients |
+|---|---:|
+| AX defaults (`20e8c60`) vs. stock SGLang DFlash2 | +7.1% / −2.3% |
+| Earlier tuned AX DFlash2 vs. stock vLLM MTP3 | +13.7% / +9.4% |
+| TensorRT-LLM 1.4.0rc5 | Model load failed |
+
+AX DFlash2 led matched stock SGLang on the first launch. Stock SGLang led after the restart. The earlier tuned AX configuration led stock vLLM MTP3 on both launches. The [current-main retest](#qwen4-dflash2-current-main-retest) is the matched comparison. The RTX PRO 6000 column of the same launches is in [Qwen4-35B-A3B NVFP4 across engines](#qwen4-35b-a3b-nvfp4-across-engines).
+[Throughput by launch, runtime revisions and compatibility results](docs/performance.md#earlier-rtx-5090-and-rtx-pro-6000-comparison)
+
+#### Qwen3.8-27B
+
+##### SGLang 1.0.0
+
+On the 32 GB RTX 5090, stock AR reached **76.36 tok/s at C1** and
+**133.35 tok/s at C2**. The stock DFlash2 block-4 lane could not start;
+attempts included four slots, eager prefill and one slot. Loaded weights left
+no memory for the KV cache. No speculative or AX speedup is reported for that card.
+[RTX 5090 result and failed-launch record](results/rtx_5090_sglang_v1_speed/REPORT.md)
+
+##### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
 One RTX 5090 served the same 24 code, math, and chat prompts with a common
 NVFP4 target and 128 greedy output tokens per request. Precision in the table
@@ -814,7 +825,7 @@ Runs that failed before timing include Stock SGLang (NVFP4), Stock TensorRT-LLM 
 
 [Per-pass timings, launch settings and compatibility](results/b200_h200_rtx5090_tendem/REPORT.md#rtx-5090-results)
 
-#### Qwen3.8-27B NVFP4
+##### Qwen3.8-27B NVFP4
 
 The 128-token retest on one 32 GB RTX 5090 with two request slots, with
 stock vLLM on the same pod. SGLang used FlashInfer cute-dsl FP4 GEMMs, the
@@ -854,95 +865,83 @@ was 69 / 68 / 44 ms at one request against 41 / 40 / 31 ms.
 
 ### Jetson Thor
 
-#### Qwen4-35B-A3B NVFP4 with DFlash2
+#### Qwen4-35B-A3B with DFlash2
 
-Each cell averages the output tok/s from two Thor hosts running the same
-AX DFlash2 block-4 configuration. The stock routes differed between hosts
-and are not averaged.
+Historical stock-versus-AX comparison on two Jetson Thor hosts, using the SGLang 0.5.24 development runtime. Both hosts ran Qwen4-35B-A3B NVFP4 with DFlash2 width four, the same 24 prompts, and 128 greedy output tokens. Thor-01 served stock vLLM MTP3 and SGLang AR. Thor-02 served stock SGLang DFlash2 width four and TensorRT Edge-LLM DFlash2 width eight. Compare routes within one host.
 
-| AX target mixer | 1 client | 2 clients | 4 clients |
-|---|---:|---:|---:|
-| Native HC | 59.05 | 93.07 | 134.86 |
-| Non-atomic HC | 59.72 | 95.83 | 144.43 |
+![Qwen4 Thor end-to-end throughput with stock engines and AX paths, separated by host.](docs/figures/jetson-thor-qwen4-cross-engine.svg)
 
-![Mean output throughput per Jetson Thor for AX DFlash2 with native and non-atomic hyperconnection mixers. At four clients the mean rises from 134.86 to 144.43 tokens per second.](docs/figures/jetson-thor-qwen4-hc-mean-throughput.svg)
+Rates are median end-to-end output tok/s across two passes per client count.
 
-The opt-in non-atomic mixer improved the four-client mean by 7.1%. It
-also improved repeatability at the same load, but did not preserve outputs
-when concurrency changed. [Per-host stock comparisons and mixer diagnosis](docs/performance.md#jetson-thor-qwen4-35b-a3b)
+| Host | Engine and decoding route | 1 client | 2 clients | 4 clients |
+|---|---|---:|---:|---:|
+| Thor-01 | Stock SGLang AR | 37.8 | 66.2 | 112.4 |
+| Thor-01 | Stock vLLM MTP3 | 52.8 | 85.8 | 139.3 |
+| Thor-01 | AX DFlash2 w4 · native HC | 57.6 | 92.7 | 131.1 |
+| Thor-01 | AX DFlash2 w4 · non-atomic HC | 59.9 | 96.0 | 145.3 |
+| Thor-02 | Stock SGLang DFlash2 w4 | 57.8 | 93.6 | 137.2 |
+| Thor-02 | TensorRT Edge-LLM DFlash2 w8 | 56.2 | 90.5 | 137.0 |
+| Thor-02 | AX DFlash2 w4 · native HC | 60.5 | 93.4 | 138.6 |
+| Thor-02 | AX DFlash2 w4 · non-atomic HC | 59.5 | 95.7 | 143.5 |
 
-#### Tendem DFlash2 on Qwen3.8-27B NVFP4
+At four clients the non-atomic AX configuration produced 145.3 tok/s on Thor-01 versus 139.3 for vLLM, and 143.5 on Thor-02 versus 137.2 for stock SGLang and 137.0 for Edge-LLM. Native AX reached 131.1 and 138.6. Edge-LLM width four was rejected before any timing.
+[Per-host settings and the HC follow-up](docs/performance.md#jetson-thor-qwen4-35b-a3b)
 
-Each cell is the equal-weight mean of two single-host output tok/s rates
-for the same engine, drafter and client count. Both hosts ran the same 24
-prompts with 128 greedy output tokens per request. This is throughput per
-host, not two hosts serving together.
+#### Qwen3.8-27B
 
-| Engine | Drafter | 1 client | 4 clients |
+<a id="sglang-100-on-jetson-thor"></a>
+
+##### Tendem DFlash2 on two Thor hosts
+
+With the same BF16 Tendem drafter, AX Engine 1.0.0 reached
+**52.54 tok/s at C1** and **139.54 tok/s at C4**, up **45.4%** and
+**49.3%** over stock SGLang 1.0.0.
+Each cell equally weights the two standalone hosts. Both ran the same
+Qwen3.8-27B NVFP4 target, 24 fixed prompts, and 128 greedy output tokens
+per request. The unit is output tok/s per host, not combined throughput.
+
+| Engine | Drafter | C1 | C4 |
 |---|---|---:|---:|
-| Stock SGLang 0.5.23 | BF16 | 38.40 | 95.05 |
-| TensorRT Edge-LLM 0.12.0 | BF16 | 38.31 | 111.86 |
-| TensorRT Edge-LLM 0.12.0 | NVFP4 | 40.69 | 117.70 |
-| Stock vLLM 0.34.0 | BF16 | 36.48 | 97.69 |
-| ax-engine-sglang 0.7.0 | BF16 | 52.26 | 139.93 |
-| ax-engine-sglang 0.7.0 | NVFP4 | 61.78 | 148.87 |
+| Stock SGLang 1.0.0 | BF16 | 36.14 | 93.49 |
+| Stock SGLang 1.0.0 | NVFP4 | — | — |
+| ax-engine-sglang 1.0.0 (source) | BF16 | 52.54 | 139.54 |
+| ax-engine-sglang 1.0.0 (source) | NVFP4 | 61.54 | 147.80 |
 
-![Mean Tendem DFlash2 throughput per Jetson Thor at one and four clients. With the BF16 drafter, AX Engine leads the fastest stock BF16 route at both client counts.](docs/figures/jetson-thor-tendem-mean-throughput.svg)
+![Two-host mean of stock SGLang 1.0.0 and ax-engine-sglang 1.0.0 Tendem DFlash2 throughput, at one and four concurrent clients.](docs/figures/jetson-thor-tendem-v1-throughput.svg)
 
-With the BF16 Tendem drafter, AX led the fastest stock engine using the
-same drafter by about 36% at one client and 25% at four.
-[Per-host Tendem results and test settings](docs/performance.md#jetson-thor-qwen38-27b)
+Stock could not load the NVFP4 drafter, so the AX NVFP4 lane has no
+matched stock comparison. The official 1.0.0 image also could not load
+the historical Qwen4 checkpoint. The Qwen4-35B-A3B DFlash2 table for
+these hosts is earlier in this Jetson Thor section.
+[Per-host receipts, settings, and QSFP tests](results/thor_v1_refresh/REPORT.md)
 
-#### Qwen3.8-27B NVFP4
+##### GDN replay and tree on one Thor
 
-On one Jetson Thor, tree 32 reached 113.2 / 94.7 / 47.5 tok/s for one
-request at a time (three servers). TensorRT Edge-LLM DDTree 32 reached 70.6
-/ 68.7 / 43.7 on the same host and day: the tree leads by 60% on code, 38%
-on math and 9% on chat. Since 0.6.5 the tree server on Thor starts with
-Triton attention. With FlashInfer attention, the 0.6.4 launch that
-`--attention-backend flashinfer` keeps, it reached 108.8 / 93.8 / 44.3;
-the two launches write different greedy outputs.
+At eight concurrent clients, AX Engine 1.0.0 raised DFlash2 block-8
+throughput from **114.76 to 139.96 output tok/s (+22.0%)** with GDN replay.
+The AX tree reached **150.51 tok/s**, **31.1%** above the fastest stock lane
+at that client count. Both used SGLang 1.0.0 and the same Qwen3.8-27B NVFP4
+target and DFlash2 drafter on one Jetson Thor.
 
-![Jetson Thor Qwen3.8-27B NVFP4 throughput for stock SGLang, stock vLLM, TensorRT Edge-LLM, and the add-on by prompt family.](docs/figures/jetson-thor-27b-nvfp4-throughput.svg)
+| Route | C1 | C2 | C4 | C8 |
+|---|---:|---:|---:|---:|
+| Stock SGLang AR | 13.68 | 26.53 | 42.63 | 61.43 |
+| Stock DFlash2 block 8 | 30.61 | 51.89 | 81.24 | 114.76 |
+| Stock DFlash2 block 16 | 31.81 | 51.04 | 68.41 | 86.75 |
+| AX GDN replay, block 8 | 32.37 | 56.49 | 91.48 | 139.96 |
+| AX 32-node tree, draft block 16 | 41.89 | 67.25 | 108.26 | 150.51 |
 
-Since 0.6.4 the tree server on Thor gets replay chain rounds and
-one tree per request for two to eight grouped requests. With eight slots,
-mean request time against stock vLLM DFlash2 on the same host (code / math /
-chat, positive is faster):
+![At eight clients on Jetson Thor, ax-engine-sglang 1.0.0 reaches 139.96 output tokens per second with replay and 150.51 with the tree, compared with 114.76 for the fastest stock SGLang 1.0.0 lane.](docs/figures/jetson-thor-sglang-v1-throughput.svg)
 
-| Clients | Stock SGLang DFlash2 | AX tree 32, 0.6.3 default | AX tree 32, batched trees (0.6.4) | AX tree 32, Triton attention (0.6.5) |
-|---:|---:|---:|---:|---:|
-| 1 | +1.3% / +5.1% / +4.7% | +53.8% / +57.4% / +39.0% | +55.8% / +59.0% / +41.1% | +62.2% / +57.1% / +52.5% |
-| 2 | +2.9% / +2.0% / +8.0% | +11.2% / +3.6% / +3.1% | +44.8% / +41.7% / +31.6% | +41.4% / +45.4% / +41.3% |
-| 4 | −4.4% / −6.7% / +0.7% | −3.1% / −7.2% / −0.5% | +39.7% / +27.7% / +21.7% | +36.3% / +32.1% / +30.6% |
-| 8 | −7.8% / −10.9% / −8.4% | −6.1% / −10.3% / −8.4% | +36.8% / +27.0% / +16.3% | +36.1% / +30.4% / +21.8% |
+**Answer quality.** Stock block 8, AX replay and AX tree answered the same
+**32 of 33** questions correctly in a targeted solve-first rerun. In blinded
+Grok, Muse and AGY CLI reviews of eight open-ended tasks, Replay tied stock
+on all eight. Tree tied seven and won one. This small test found no
+consistent quality regression. It does not establish token-for-token parity
+or general quality improvement.
+[Throughput and latency report](results/sglang_v1_stock_vs_ax_thor_2026-12-10/REPORT.md) · [Quality report](results/sglang_v1_quality_thor_2026-12-10/REPORT.md)
 
-Two vLLM and two stock SGLang servers, one server of the 0.6.3 default,
-three with batched trees and two with Triton attention; 128 output tokens
-per request. With batched trees one-client outputs are the same as with the
-0.6.3 default on 24 of 24 prompts; with Triton attention 7 of 24 are. Against
-two FlashInfer servers of the same evening, Triton attention was +4.1% at
-one client, +3.1% at two and four and +2.8% at eight over the three
-workloads together (the 95% intervals over the prompts reach zero from
-two clients up); code was 2.8–3.0% slower at two and four clients, where
-its 24 prompts took 8–12% more rounds. With 120 prompts per workload it
-was +3.2%, +4.9%, +1.6% and +1.3%, and code was within 1% at one, four and
-eight clients and 6.4% faster at two. A round is 3% shorter. A plain
-SGLang server scored the Triton tree's tokens no worse than stock SGLang's
-with Triton attention.
-
-Since 0.7.0 the same server, with five or more slots, gives
-batches of five or more requests 16-node trees
-(`AX_BTREE_NODES_BY_BATCH=2:32,5:16`). Against the launch with 32 nodes at
-every batch size, the measured request-time speedup was 8.0–8.3% at eight
-clients and 4.8–5.0% at six. One, two and four clients ran the same rounds
-and wrote the same outputs. From five requests the greedy outputs differ.
-`AX_BTREE_NODES_BY_BATCH=0` keeps 32 nodes. The table above was measured
-before this default.
-
-![Jetson Thor Qwen3.8-27B NVFP4 throughput at one to eight clients for stock SGLang, stock vLLM and the add-on.](docs/figures/jetson-thor-27b-nvfp4-serving-retest.svg)
-
-[Jetson Thor](docs/performance.md#jetson-thor-qwen38-27b) · [Thor batched trees](results/thor_batched_trees/REPORT.md)
+Earlier Qwen3.8-27B and Tendem measurements, including per-host tables and charts, are in [Serving performance](docs/performance.md#jetson-thor-qwen38-27b).
 
 ### Exact outputs
 

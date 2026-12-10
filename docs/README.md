@@ -137,11 +137,18 @@ at 1,024 tokens, so the profile refuses it.
 
 ## Validate a deployment
 
+Published benchmarks are ordered by GPU: B200, H200, RTX PRO 6000, GeForce RTX 5090, then Jetson Thor. Within each GPU, Qwen4-35B-A3B with DFlash2 comes first, then Qwen3.8-27B.
+[Measured throughput](../README.md#measured-throughput)
+
 - [SGLang 1.0.0 measurements on Jetson Thor](performance.md#sglang-100-on-jetson-thor)
   compare stock AR and DFlash2 with AX replay and tree. At eight clients,
   replay improved matched block-8 throughput by 22.0%. Stock block 8, Replay
   and Tree answered the same 32 of 33 targeted questions correctly. These
   answer-quality checks are separate from exact-output qualification.
+- [Thor 1.0.0 Tendem refresh and QSFP tests](../results/thor_v1_refresh/REPORT.md)
+  distinguish a two-host mean of standalone engines from two-node stock PP2.
+  The report records the source revision, workload, and observed
+  compatibility limits.
 - `ax-engine-sglang doctor <model> <speculative flags>` applies the launch
   rules to a planned launch without loading weights. It reports whether the
   launch is supported, which settings it would derive, and whether that GPU,

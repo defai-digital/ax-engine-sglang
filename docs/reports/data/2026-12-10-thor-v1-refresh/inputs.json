@@ -1,0 +1,22 @@
+{
+  "both_hosts_checked": [
+    "thor-01",
+    "thor-02"
+  ],
+  "tendem_revisions": {
+    "target": "319f741cce68d7914884900c138a1fbb70a42f30",
+    "bf16_drafter": "b5e582a9f6ed344f71398deb2aa2a9bd6bc709e4",
+    "nvfp4_drafter": "e63a4d218ed0d661250178a11f6cdb2b89acbf2f"
+  },
+  "matched_sha256": {
+    "tendem_target_config": "7ff41ec6f96ad50efea3c92751cd261b63839d39936eb6e6ffc9066db8672740",
+    "tendem_bf16_drafter_config": "873e3556509b0da06e29654ba00d4944888d4b5e8a33afde25f7eb27d321e980",
+    "tendem_nvfp4_drafter_config": "5da5d4341a4c9bfb070777d4732ba0ba2babb700a8a49b5e5fd793cf6701f97b",
+    "tendem_token_ids": "2b5502ab6516a5740c710a82c6f3a779c257b93b92b1ea61a280ed81bc6cd4e5",
+    "tendem_prompt_metadata": "58d2b2f82f0b37a57891ab2b66f20d08621c353520e0261f7af212f8d558b66a",
+    "qwen4_target_config": "a8ef46632c62dbc4a69372d806da844df0a7add1da899a8c9d4b973666f684e7",
+    "qwen4_drafter_config": "62812584d0cb5a1824a8141d7996cd546a97df952fe785a8e6e0c07e96a0801f",
+    "qwen4_token_ids": "b2f36442e9eac2ed333ca7998a3ccfa1e4ea4df17e76769155fade1a145743ce",
+    "tendem_target_shard_index": "7aa103a2582b7d26631988de33dea19e8a308ee9c239e8e14feb374af30905e2"
+  }
+}

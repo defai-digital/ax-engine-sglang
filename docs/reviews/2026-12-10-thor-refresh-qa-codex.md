@@ -1,0 +1,9 @@
+**判定：設計方向正確，但目前只適合做冒煙測試。** 要發布 Tendem 雙主機平均，還缺少可驗證的配對證據。要把 PP2 的效能差異歸因於 QSFP，還得證明推論資料確實走了該介面。本次僅做唯讀審查，未修改檔案、啟動程序或連線至 Thor。
+
+1. **P1｜驗證 PP2 的資料路徑，不只驗證 NCCL 啟動。** `run_pp()` 只查兩個 rank 的 `Bootstrap : Using` 日誌，並統計所選介面從暖機到計時結束的總位元組。即使 `nccl_socket_confirmed` 為 `false`，該輪仍會標為已量測。兩組都應先驗證雙向的來源位址與路由，強制使用 NCCL `Socket` 並停用 RDMA，再於計時窗內核對兩個 rank 實際連線的端點，以及管理與 QSFP 兩介面的流量增量。資料路徑不符或無法確認，就排除該輪。空閒管理鏈路和單一 QSFP lane 的 RTT、TCP goodput、重傳另行量測，不改管理路由。 [bench_thor_qsfp.py](../../benchmarks/sglang/bench_thor_qsfp.py)
+
+2. **P1｜用 checkpoint 與工作負載配對，不靠版本字串或 lane 名稱。** 重跑沿用歷史的 24 筆 token-ID prompts、每筆 128 個輸出 token 和 `1→4→4→1` 順序，但程式只核對套件版本、記錄 prompt 雜湊，沒有強制比對 AX 建置來源、模型權重或歷史收據。兩台都應驗證 stock 1.0.0 映像 digest、AX 固定 commit 與 wheel SHA-256、target 與 BF16 Tendem drafter 的 snapshot／權重，以及 prompt IDs、metadata 和有效啟動設定。每個 concurrency 先在各主機以總輸出 token 除以總計時，再只對兩台皆完整成功、設定一致的同一 lane 取等權平均。歷史對照用 SGLang 0.5.23 BF16 的 **38.40／95.05** 與 AX 0.7.0 BF16 的 **52.26／139.93 tok/s**（C1／C4）。README 的單機 1.0.0 表是另一個 drafter 和工作負載，不能補值。不同 runtime、量化或 prompts 也不能替代，啟動拒絕只記相容性。 [bench_thor_v1_refresh.py](../../benchmarks/sglang/bench_thor_v1_refresh.py) · [Tendem 歷史報告](../../results/jetson_thor_tendem/REPORT.md) · [README.md](../../README.md)
+
+3. **P2｜讓 PP2 A/B 可重複，也能確實交還主機。** 目前固定先管理、後 QSFP，各只啟動一次。每次啟動內的重跑無法排除順序、快取或熱狀態的影響，`docker ps` 也不是雙機預約。單機測試完成後才獨占保留兩台，以相同映像、權重、rank／layer 分割和 prompt 索引，交錯重跑 stock AR PP2 的 A/B、B/A。保留逐輪資料，並分開記錄首 token 時間與後續 token 間隔，避免把端到端差異直接解讀成 decode 加速。正常或中斷都應確認兩個 rank 已退出、臨時 IP 已移除、管理路由未變，再釋放主機。11 月的 Flash-Next PP2 是不同模型、分割與軟體版本，只能當背景，不是 A/B 基線。 [bench_thor_qsfp.py](../../benchmarks/sglang/bench_thor_qsfp.py) · [11 月 19 日 Thor 報告](../../docs/reports/2026-11-19-jetson-thor.md)
+
+補齊後，證據能建立指定 Tendem 工作負載的單機效能差異，以及這組 socket-only stock AR PP2 在兩條已驗證路徑上的實測差異，但不能由較高的 TCP goodput 推論 AR 解碼必然更快，也不能外推到整合式 DFlash、AX GDN Replay 或其他 PP2 模型。
