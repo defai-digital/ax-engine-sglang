@@ -8,6 +8,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks" / "sglang"))
 import bench_minimax_thor as bench
@@ -99,6 +100,23 @@ class MiniMaxQualityTest(unittest.TestCase):
         payload = call.call_args.args[1]
         self.assertEqual((payload["seed"], payload["temperature"], payload["top_p"], payload["top_k"]),
                          (42, 1.0, 0.95, 40))
+
+    def test_open_quality_keeps_other_answers_when_a_server_request_fails(self):
+        def reply(*args, seed, **kwargs):
+            if seed == 43:
+                raise HTTPError("url", 500, "server error", {}, io.BytesIO())
+            return "Complete answer", "stop", 20
+
+        with (tempfile.TemporaryDirectory() as tmp, patch.object(bench, "chat_reply", side_effect=reply)):
+            out = Path(tmp) / "repeat"
+            bench.run_open_quality(SimpleNamespace(
+                out=out, url="url", model="m27", clients=4, max_tokens=3072, sampling="minimax-m27",
+                cases=("tradeoff",), seeds=(42, 43, 44),
+            ))
+            receipt = json.loads((out / "open-quality.json").read_text())
+        self.assertEqual((receipt["complete"], receipt["request_errors"]), (2, 1))
+        self.assertEqual([row["finish_reason"] for row in receipt["rows"]], ["stop", "error", "stop"])
+        self.assertEqual(receipt["rows"][1]["request_error"], {"type": "HTTPError", "status": 500})
 
     def test_text_sweeps_selected_loads_in_both_orders_after_warmup(self):
         calls = []

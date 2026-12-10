@@ -9,6 +9,7 @@ import statistics
 import subprocess
 import time
 from types import SimpleNamespace
+from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
 PROMPTS = [
@@ -256,26 +257,37 @@ def run_open_quality(args):
 
     def collect(job):
         case_id, prompt, seed = job
-        content, finish, completion_tokens = chat_reply(
-            args.url, args.model, prompt, args.max_tokens, sampling=args.sampling, seed=seed,
-        )
+        row = {"id": case_id, "prompt": prompt, "seed": seed}
+        try:
+            content, finish, completion_tokens = chat_reply(
+                args.url, args.model, prompt, args.max_tokens, sampling=args.sampling, seed=seed,
+            )
+        except (HTTPError, URLError, TimeoutError) as error:
+            # Retain every other answer if one request cannot finish.
+            failure = {"type": type(error).__name__}
+            if isinstance(error, HTTPError):
+                failure["status"] = error.code
+                error.close()
+            return {**row, "answer": "", "finish_reason": "error", "complete": False,
+                    "completion_tokens": None, "request_error": failure}
         # The MiniMax template may emit <think> in the prompt, leaving no
         # opening marker in the returned text. Don't give a truncated response
         # to judges as a final answer, even if its prefix is nonempty.
         answer = visible_answer(content) if finish == "stop" else ""
-        return {"id": case_id, "prompt": prompt, "answer": answer, "finish_reason": finish,
-                "complete": finish == "stop" and bool(answer), "seed": seed,
-                "completion_tokens": completion_tokens}
+        return {**row, "answer": answer, "finish_reason": finish,
+                "complete": finish == "stop" and bool(answer), "completion_tokens": completion_tokens}
 
     with ThreadPoolExecutor(max_workers=args.clients) as workers:
         rows = list(workers.map(collect, jobs))
     complete = sum(row["complete"] for row in rows)
+    failures = sum("request_error" in row for row in rows)
     seeds = {"seed": args.seeds[0]} if len(args.seeds) == 1 else {"seeds": list(args.seeds)}
     write(args.out / "open-quality.json", {
         "clients": args.clients, "max_tokens": args.max_tokens,
-        "sampling": {**seeds, **OPEN_SAMPLING[args.sampling]}, "complete": complete, "rows": rows,
+        "sampling": {**seeds, **OPEN_SAMPLING[args.sampling]}, "complete": complete,
+        "request_errors": failures, "rows": rows,
     })
-    print(f"C{args.clients}: {complete}/{len(rows)} open answers complete")
+    print(f"C{args.clients}: {complete}/{len(rows)} open answers complete, {failures} request errors")
 
 
 def run_video(args):
