@@ -389,6 +389,24 @@ grouped GEMM sum on rank 0 rose from 15.13 to 26.68 ms. The stages had
 sums were 0.488 and 0.785 ms. This identifies a cost of extra verification
 rows. It does not establish that the physical link is fast enough for TP2.
 
+However, the tail did not spend more total time in its target step over
+the 24-step sample after changing to depth 1 and 34/28. More time elapsed
+between target spans and more batches contained only one request. The
+[per-stream trace reader](../../benchmarks/sglang/trace_kernels.py) keeps
+the two ranks separate and counts the time between consecutive target
+annotations. That time includes other work such as draft execution,
+prefill, and communication. It is not a measure of idle GPU time.
+
+| C4 tail trace | Scheduler batch sizes | Target span sum | First-to-last target span | Median time between target spans |
+|---|---|---:|---:|---:|
+| Stock graph decode | 24 × 2 | 903 ms | 1,024 ms | 5.4 ms |
+| One-step AX, native slot depth 0 | 24 × 2 | 1,125 ms | 2,644 ms | 66.2 ms |
+| One-step AX, extra slot and 34/28 | 16 × 1, 8 × 2 | 891 ms | 1,470 ms | 24.9 ms |
+
+This motivates separating inference admission from relay capacity. It is
+not evidence that changing the number of admission slots will improve
+end-to-end throughput.
+
 The [one-layer probe](../../benchmarks/sglang/probe_minimax_nvfp4_moe.py)
 used the real expert and router weights of layer 1 on Thor-01 and layer 32
 on Thor-02, in the same pinned SGLang container with FlashInfer 0.7.4 and

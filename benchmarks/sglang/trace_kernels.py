@@ -1,6 +1,7 @@
 """Compare GPU kernel time between two SGLang torch-profiler traces (Chrome trace JSON, .json.gz).
 
   python benchmarks/sglang/trace_kernels.py A_DIR B_DIR [--top 40]
+  python benchmarks/sglang/trace_kernels.py TRACE_OR_DIR --pipeline-steps
 
 Each directory holds the trace(s) written by POST /start_profile (TORCH_PROFILE_STEPS in
 benchmarks/sglang/run_baselines.sh). Kernel durations are summed by kernel name (shapes stripped) and divided by
@@ -13,20 +14,29 @@ import argparse
 import gzip
 import json
 import re
+import statistics
 from collections import defaultdict
 from pathlib import Path
 
 
-def load(d):
-    files = sorted(Path(d).rglob("*.json.gz")) + sorted(Path(d).rglob("*.trace.json"))
+def trace_files(path):
+    path = Path(path)
+    files = ([path] if path.is_file() else
+             sorted(path.rglob("*.json.gz")) + sorted(path.rglob("*.trace.json")))
     if not files:
-        raise SystemExit(f"no trace in {d}")
-    events = []
-    for f in files:
-        op = gzip.open if f.suffix == ".gz" else open
-        with op(f, "rt") as fh:
-            events += json.load(fh).get("traceEvents", [])
-    return files, events
+        raise SystemExit(f"no trace in {path}")
+    return files
+
+
+def trace_events(path):
+    op = gzip.open if path.suffix == ".gz" else open
+    with op(path, "rt") as stream:
+        return json.load(stream).get("traceEvents", [])
+
+
+def load(path):
+    files = trace_files(path)
+    return files, [event for file in files for event in trace_events(file)]
 
 
 def summarize(events):
@@ -45,13 +55,49 @@ def summarize(events):
     return kern, steps
 
 
+def pipeline_steps(events):
+    """Summarize target annotations per GPU stream, leaving other work in the gaps."""
+    streams = defaultdict(list)
+    for e in events:
+        if e.get("ph") != "X" or e.get("cat") != "gpu_user_annotation" or e.get("dur", 0) <= 0:
+            continue
+        label = re.fullmatch(r"step\[(DECODE|VERIFY) bs=(\d+)\]", e.get("name", ""))
+        if label:
+            streams[(e.get("pid"), e.get("tid"))].append((e["ts"], e["dur"], label[1], int(label[2])))
+    out = []
+    for (device, stream), spans in streams.items():
+        spans.sort()
+        shape_counts = defaultdict(int)
+        gaps = []
+        end = spans[0][0]
+        for i, (start, duration, mode, batch_size) in enumerate(spans):
+            shape_counts[f"{mode} bs={batch_size}"] += 1
+            if i:
+                gaps.append(start - end)
+            end = max(end, start + duration)
+        out.append({"device": device, "stream": stream, "steps": len(spans),
+                    "scheduler_batch_sizes": dict(sorted(shape_counts.items())),
+                    "target_span_sum_ms": sum(span[1] for span in spans) / 1000,
+                    "elapsed_ms": (end - spans[0][0]) / 1000,
+                    "between_target_spans_p50_ms": statistics.median(gaps) / 1000 if gaps else None})
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("a")
-    ap.add_argument("b")
+    ap.add_argument("b", nargs="?")
     ap.add_argument("--top", type=int, default=40)
     ap.add_argument("--steps", type=int, default=0, help="override the step count of both traces")
+    ap.add_argument("--pipeline-steps", action="store_true",
+                    help="list GPU target steps and time between them separately for each trace")
     args = ap.parse_args()
+    if args.pipeline_steps:
+        print(json.dumps([{"file": str(file), "streams": pipeline_steps(trace_events(file))}
+                          for path in (args.a, args.b) if path for file in trace_files(path)], indent=2))
+        return
+    if args.b is None:
+        ap.error("the kernel comparison needs two trace paths")
     out = []
     for d in (args.a, args.b):
         files, ev = load(d)
