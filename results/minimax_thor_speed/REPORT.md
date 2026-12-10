@@ -70,6 +70,8 @@ optimized stock control must have access to both flags too.
 | AX PP2 EAGLE3, one extra native PP slot and request limit eight | 18.71 | 32.47 | 445 ms | 695 ms |
 | AX PP2 EAGLE3, two draft steps and one extra native PP slot | 18.96 | 31.81 | 442 ms | 648 ms |
 | AX PP2 EAGLE3, one step, extra native PP slot and 34/28 layers | 18.53 | 33.45 | 453 ms | 665 ms |
+| AX PP2 EAGLE3, eight-request limit and 2,048-token prefill chunks | 18.63 | 31.27 | 449 ms | 640 ms |
+| AX PP2 EAGLE3, 2,048-token chunks and exact size-three graph | 18.50 | 32.65 | 441 ms | 642 ms |
 
 ![On two Jetson Thor hosts, AX Engine v1.0.0 with one-step EAGLE3 leads the selected stock SGLang v1.0.0 and vLLM v0.34.0 controls at one client, but trails them at four.](../../docs/figures/dual-thor-minimax-m27-nvfp4.svg)
 
@@ -355,6 +357,32 @@ faster stock control. Both test loads scored 8/8 correct and
 complete. The smaller difference is not by itself evidence of
 a repeatable speedup from moving layers.
 
+At the eight-request worker limit, increasing the prefill chunk
+from 512 to 2,048 tokens changed the C4 trace from size-one and
+size-two verify steps to size-one and size-three steps. Rank 0's
+median output wait fell from 11.0 to 7.9 ms, but the new size-three
+tail steps took 70.1 ms and aggregate C4 throughput fell from
+32.47 to 31.27 tok/s. Both loads again scored 8/8. The fixed-width
+runner rounds an uncaptured batch size up to the next graph bucket.
+The baseline buckets were 1, 2 and 4, so an explicit size-three
+bucket is a direct check of the padding cost in this configuration.
+
+Both ranks captured the added size-three graph. Throughput reached
+18.50 tok/s at C1 and 32.65 at C4, and both loads scored 8/8 correct
+and complete. All 26 verify steps in the separate C4 diagnostic trace
+had batch size two, so that trace does not isolate a size-three
+padding gain. This run does not beat the earlier best C4 candidate
+of 33.45 tok/s, let alone the tuned stock controls.
+
 The supported [opt-in profile](../../docs/minimax-thor.md) is for
 single-client throughput. Neither the relay-only prototype nor the
 larger worker request limit is part of that profile.
+
+The next useful engine-level experiment is to isolate small-batch
+grouped NVFP4 MoE kernel time on Thor. In the stock C4 trace,
+grouped CUTLASS kernels accounted for about 375 ms of 726 ms of
+summed GPU kernel durations on rank 0, and 383 ms of 862 ms on
+rank 1, within 24 decode steps. These are sums rather than wall
+times, and kernel executions can overlap. They point to an
+experiment on the target's grouped compute rather than another
+change to the pipeline socket, draft width, or admission limit.
