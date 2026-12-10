@@ -100,12 +100,15 @@ def thor_tendem_throughput():
 
 def thor_sglang_v1_throughput():
     data = json.loads((THOR_SGLANG_V1 / "throughput.json").read_text())
+    versions = data["runtime"]["versions"]
+    stock = f"Stock SGLang {versions['sglang']}"
+    ax_engine = f"ax-engine-sglang {versions['ax-engine-sglang']}"
     routes = [
-        ("ar", "Stock SGLang AR", SGLANG_LIGHT),
-        ("stock8", "Stock DFlash2 · block 8", SGLANG),
-        ("stock16", "Stock DFlash2 · block 16", SGLANG_DARK),
-        ("replay8", "AX GDN replay · block 8", AX),
-        ("tree32", "AX Tree 32 · block 16", AX_DARK),
+        ("ar", f"{stock} · AR", SGLANG_LIGHT),
+        ("stock8", f"{stock} · DFlash2 block 8", SGLANG),
+        ("stock16", f"{stock} · DFlash2 block 16", SGLANG_DARK),
+        ("replay8", f"{ax_engine} · replay block 8", AX),
+        ("tree32", f"{ax_engine} · tree32 block 16", AX_DARK),
     ]
     clients = data["clients"]
 
@@ -124,15 +127,15 @@ def thor_sglang_v1_throughput():
     )
     bar_chart(
         OUT / "jetson-thor-sglang-v1-throughput.svg",
-        title="Jetson Thor · Stock SGLang 1.0.0 vs. AX Engine 1.0.0",
+        title=f"Jetson Thor · {stock} vs. {ax_engine}",
         subtitle="Qwen3.8-27B NVFP4 · 128 greedy output tokens per request · two timed passes per client count",
         series=[(label, color) for _, label, color in routes],
         panels=[panel(clients[:2]), panel(clients[2:])],
         xlabel="End-to-end output tokens per second · same scale in both panels",
         fmt=lambda value: f"{value:.2f}", legend_columns=3,
         note=f"At C8 vs. fastest stock: AX replay {replay_gain}, AX Tree {tree_gain}.",
-        description="Throughput at one, two, four and eight clients on one Jetson Thor. At eight clients, stock "
-                    "DFlash2 block 8 reaches 114.76 tokens/s, AX replay 139.96 and AX Tree 150.51.",
+        description=f"Throughput of {stock} and {ax_engine} at one, two, four and eight clients on one Jetson Thor. "
+                    "At eight clients, stock DFlash2 block 8 reaches 114.76 tokens/s, AX replay 139.96 and AX Tree 150.51.",
     )
 
 

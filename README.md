@@ -238,7 +238,7 @@ target and DFlash2 drafter on one Jetson Thor.
 | AX GDN replay, block 8 | 32.37 | 56.49 | 91.48 | 139.96 |
 | AX 32-node tree, draft block 16 | 41.89 | 67.25 | 108.26 | 150.51 |
 
-![On Jetson Thor, AX GDN replay reaches 139.96 output tokens per second at eight clients and the AX tree reaches 150.51, compared with 114.76 for the fastest stock SGLang lane.](docs/figures/jetson-thor-sglang-v1-throughput.svg)
+![At eight clients on Jetson Thor, ax-engine-sglang 1.0.0 reaches 139.96 output tokens per second with replay and 150.51 with the tree, compared with 114.76 for the fastest stock SGLang 1.0.0 lane.](docs/figures/jetson-thor-sglang-v1-throughput.svg)
 
 **Answer quality.** Stock block 8, AX replay and AX tree answered the same
 **32 of 33** questions correctly in a targeted solve-first rerun. In blinded

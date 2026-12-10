@@ -39,7 +39,7 @@ startup graph capture and warm-up are excluded.
 | AX GDN replay, block 8 | 32.37 | 56.49 | 91.48 | 139.96 | 5.44 / 8.86 |
 | AX 32-node tree, draft block 16 | 41.89 | 67.25 | 108.26 | 150.51 | 5.49 / 8.48 |
 
-![Jetson Thor throughput at one, two, four and eight clients for stock SGLang 1.0.0 and AX Engine 1.0.0. AX GDN replay reaches 139.96 tokens per second at eight clients and AX Tree reaches 150.51.](figures/jetson-thor-sglang-v1-throughput.svg)
+![Jetson Thor throughput at one, two, four and eight clients for stock SGLang 1.0.0 and ax-engine-sglang 1.0.0. At eight clients, AX GDN replay reaches 139.96 tokens per second and AX Tree reaches 150.51.](figures/jetson-thor-sglang-v1-throughput.svg)
 
 At C8, Replay was **22.0% faster** than stock with the same draft block 8.
 Tree was **31.1% faster** than the fastest stock lane at C8, which used
