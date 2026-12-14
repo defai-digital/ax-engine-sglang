@@ -285,6 +285,18 @@ class VerifyStateTests(unittest.TestCase):
         self.assertIs(batch.seq_lens_cpu, original)
         worker.model_runner.runner_ids.plan_uniform_extend.assert_not_called()
 
+    def test_rebuilt_or_reordered_rows_require_fresh_exact_offsets(self):
+        worker = self.worker(2)
+        for future in (torch.tensor([1, 0]), torch.tensor([0, 1])):
+            original = torch.tensor([15, 7])
+            batch = self.batch(2, original)
+            batch.enable_overlap = True
+            batch.spec_info = SimpleNamespace(future_indices=future)
+            with self.branch._tree_plan(worker, batch, torch.tensor([7, 15]), 4) as (_, lengths, _):
+                self.assertEqual(lengths.tolist(), [7, 15])
+                self.assertIs(batch.seq_lens_cpu, lengths)
+            self.assertIs(batch.seq_lens_cpu, original)
+
     def test_draft_append_includes_matching_sliding_window_writes(self):
         worker = SimpleNamespace(
             block_size=4,

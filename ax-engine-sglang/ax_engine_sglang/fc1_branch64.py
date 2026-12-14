@@ -52,11 +52,12 @@ def _tree_plan(w, batch, prefix, nodes):
     bound = _tree_bound(runner, batch, bs, nodes)
     checked = None
     if bound is None:
-        # DFlash seeds the mirror with committed lengths. In v1 only overlap
-        # batches with futures go through FutureMap.resolve_seq_lens_cpu
-        # before forward. FlashInfer needs the exact offsets for every row.
+        # DFlash seeds the mirror with committed lengths. Overlap resolves
+        # them before forward, indexing the GPU by future_indices and the
+        # CPU by request slots. Reuse only when the scheduler handed off
+        # the same index tensor. Filtering and merging rebuild it separately.
         if (old_host is not None and ax_fast.ENABLED and getattr(batch, 'enable_overlap', False)
-                and getattr(batch.spec_info, 'future_indices', None) is not None):
+                and getattr(batch.spec_info, 'future_indices', None) is batch.req_pool_indices):
             host = old_host
             if ax_fast.CHECK and not torch.equal(host, prefix.detach().cpu()):
                 raise RuntimeError("ax_btree: resolved CPU mirror differs from device prefix")

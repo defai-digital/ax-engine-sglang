@@ -410,9 +410,10 @@ a batch without a CPU mirror. The GPU packs the live rows using the actual
 prefix of each request. The reservation stays out of the CPU mirror.
 
 Backends such as FlashInfer need exact offsets. For overlapping decode,
-AX can reuse the lengths SGLang has already published for the current
-requests. When the mirror has yet to be resolved, AX reads back the
-device lengths. `AX_FAST=0` forces exact readback on tree rounds.
+AX can reuse the published lengths while the scheduler passes the same
+request slots to both length lookups. AX reads back the device lengths
+after a merge or filter rebuilds the indices, or when the mirror has yet
+to be resolved. `AX_FAST=0` forces exact readback on tree rounds.
 
 For diagnostics, `AX_CHECK=1` checks the published mirror or compares the
 live GPU mask and its reservation against the exact prefixes.
