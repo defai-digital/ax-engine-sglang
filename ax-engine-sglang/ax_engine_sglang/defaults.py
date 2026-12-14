@@ -756,18 +756,12 @@ def _plan_gdn_verify_sm100(result: Plan, args, environ: Mapping[str, str], targe
 
 def _plan_gdn_prefill_sm100(result: Plan, args, environ: Mapping[str, str], target: Mapping | None,
                             capability: tuple[int, int] | None) -> None:
-    """FlashInfer GDN prefill in place on the state pool, captured in the breakable prefill graph (SM100).
+    """Use the SM100 in-place FlashInfer prefill. Leave AX graph capture opt-in.
 
-    SGLang 0.5.23 runs every Gated-DeltaNet layer of a prefill eagerly between the breakable graph's
-    segments: on a B200 (27B NVFP4 replay8) 23 ms of host time per prefill step against about 10 ms of
-    GPU work. AX_GDN_PREFILL_POOL drops the per-layer state gather, scatter and casts and runs the Q/K/V
-    prepare as one launch; AX_GDN_PREFILL_GRAPH captures the GDN extend on static per-bucket tables, as
-    SGLang does for KDA, which took the host time to 2.8 ms. Both act only on the FlashInfer extend with
-    an fp32 state pool and leave one-client greedy outputs unchanged (results/b200_gdn_prefill_graph).
-
-    The tree server prefills the same way: on a B200 its mean first-token time at one client fell from 57 to
-    27 ms and its requests ran 24.7 / 19.6 / 11.5% faster by mean request time (code / math / chat, two
-    servers against one), outputs identical on 24 / 24 prompts (results/b200_tree_replay)."""
+    The B200 v1 run required AX_GDN_PREFILL_GRAPH=0 (results/b200_sglang_v1_speed).
+    Keep SGLang's own breakable graphs and size the AX tables only when requested.
+    The earlier graph measurements in results/b200_gdn_prefill_graph used 0.5.23.
+    """
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
     if (capability is None or capability[0] != 10 or algorithm not in ("DFLASH", TREE_ALGORITHM)
             or not gdn_shape(target or {}) or gdn_head_dims(target or {}) != (128, 128)
@@ -775,13 +769,10 @@ def _plan_gdn_prefill_sm100(result: Plan, args, environ: Mapping[str, str], targ
         return
     result.default_env(environ, "AX_GDN_PREFILL_POOL", "1",
                        "GDN prefill on SM100: FlashInfer runs in place on the state pool, outputs unchanged")
-    if getattr(args, "disable_prefill_cuda_graph", False):
+    if getattr(args, "disable_prefill_cuda_graph", False) or environ.get("AX_GDN_PREFILL_GRAPH") != "1":
         return
-    result.default_env(environ, "AX_GDN_PREFILL_GRAPH", "1",
-                       "GDN prefill on SM100: captured in the breakable prefill graph instead of eager layers")
     max_running = getattr(args, "max_running_requests", None)
-    if (environ.get("AX_GDN_PREFILL_GRAPH") != "0"
-            and environ.get("AX_GDN_PREFILL_GRAPH_KERNEL", "break") == "break"
+    if (environ.get("AX_GDN_PREFILL_GRAPH_KERNEL", "break") == "break"
             and max_running is not None and max_running > 8):
         result.default_env(environ, "AX_GDN_PREFILL_GRAPH_SEQS", str(max_running),
                            "GDN prefill on SM100: cover every running slot; exact launches have no padding cost")

@@ -288,7 +288,9 @@ comparison is above.
 One NVIDIA B200 ran Qwen3.8-27B NVFP4 on stock SGLang 1.0.0 and on
 SGLang 1.0.0 with AX Engine 1.0.0. The table gives end-to-end output tok/s
 with two timed passes at each client count. Both AX routes needed
-`AX_GDN_PREFILL_GRAPH=0` to start.
+`AX_GDN_PREFILL_GRAPH=0` to start with the published wheel. The current
+source leaves the [AX FlashInfer prefill graph](ax-engine-sglang/README.md#gdn-prefill-on-sm100)
+off by default and keeps SGLang's own prefill graphs.
 
 | Route | C1 | C2 | C4 | C8 |
 |---|---:|---:|---:|---:|

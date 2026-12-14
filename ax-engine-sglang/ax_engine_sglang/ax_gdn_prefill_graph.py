@@ -1,15 +1,10 @@
 """Capture the Gated-DeltaNet prefill inside SGLang's breakable prefill CUDA graphs (AX_GDN_PREFILL_GRAPH).
 
-SGLang 0.5.23's breakable prefill graph runs every linear-attention layer eagerly between captured
-segments, because the eager GDN extend sizes its launches from host sequence lengths. SGLang already
-captures the KDA extend on static per-bucket tables (layers/attention/linear/kda_prefill_graph.py) through
-the backend hooks supports_prefill_graph_extend / init_prefill_graph_metadata /
-refresh_prefill_graph_metadata; the GDN backend does not implement them. On a B200 (Qwen3.8-27B NVFP4,
-DFlash replay) the eager GDN layers cost 0.4 ms of host time each, 19 ms per prefill step against about
-10 ms of GPU work, so prefill steps were bound by kernel launches.
+SGLang 1.0.0 captures the Triton GDN extend itself. For the SM100 FlashInfer extend, reuse its
+metadata lifecycle and state routing, changing only eligibility, bucket allocation and the layer
+body. Other backends keep their own graph support, including external prefill bodies.
 
-This module gives the GDN backend those hooks for the FlashInfer SM100 extend with an fp32 state pool,
-following the KDA design: per bucket, a static cu_seqlens / conv block table / slot table sized for at most
+Each bucket has a static cu_seqlens / conv block table / slot table sized for at most
 AX_GDN_PREFILL_GRAPH_SEQS sequences, rebuilt before each replay with one host-to-device copy. The captured
 chain launches fixed grids over the bounds; padded sequences are empty and carry PAD_SLOT_ID (conv), and
 rows past the batch are zeroed. The kernels are the ones the eager extend runs (causal conv, gating, Q/K/V
@@ -28,6 +23,7 @@ captures it over every table slot: padded sequences then read the reserved slot 
 negative slot and reads but does not change an empty sequence's state; slot 0 never holds a request).
 """
 
+import os
 import sys
 from functools import wraps
 
@@ -44,6 +40,10 @@ def cdiv(a, b):
 class GDNPrefillGraphMetadata:
     """Static per-bucket tables read by the captured GDN extend."""
 
+    # GDNAttnBackend._fill_prefill_graph_metadata owns state-index translation,
+    # forward_metadata and the eager/captured transition. AX never tracks snapshots.
+    track = False
+
     def __init__(self, *, num_tokens, max_seqs_cap, cache_index_dtype, device, torch, np, block_m, pad_slot_id):
         self.num_tokens = num_tokens
         self.max_seqs = max(1, min(num_tokens, max_seqs_cap))
@@ -59,6 +59,7 @@ class GDNPrefillGraphMetadata:
         self.cache_indices = torch.full((self.max_seqs,), pad_slot_id, dtype=cache_index_dtype, device=device)
         self.state_indices = torch.zeros(self.max_seqs, dtype=cache_index_dtype, device=device)
         self.has_initial_state = torch.zeros(self.max_seqs, dtype=torch.bool, device=device)
+        self.track_dst = torch.zeros(self.max_seqs, dtype=torch.int64, device=device)
         self.token_index = torch.arange(num_tokens, dtype=torch.int32, device=device)
         self.pad_mask = torch.empty(num_tokens, dtype=torch.bool, device=device)
         # The FlashInfer launch between segments reads the batch's own sequences: prefix views of the tables.
@@ -67,7 +68,8 @@ class GDNPrefillGraphMetadata:
         self.state_views = [None] + [self.state_indices[:n] for n in range(1, self.max_seqs + 1)]
 
     def can_fit(self, extend_seq_lens) -> bool:
-        return len(extend_seq_lens) <= self.max_seqs and sum(extend_seq_lens) <= self.num_tokens
+        return (len(extend_seq_lens) <= self.max_seqs and min(extend_seq_lens, default=0) >= 0
+                and sum(extend_seq_lens) <= self.num_tokens)
 
     def host_tables(self, extend_seq_lens):
         """cu_seqlens (empty padded sequences at the end), (seq, block) conv rows, total: the packed order."""
@@ -87,7 +89,9 @@ class GDNPrefillGraphMetadata:
         table[n:, 1] = 0
         return np.concatenate([cu, table.reshape(-1), np.array([total])])
 
-    def fill(self, *, extend_seq_lens, cache_indices, extend_prefix_lens):
+    def fill(self, *, extend_seq_lens, cache_indices, extend_prefix_lens, track_rows=None):
+        if track_rows is not None:
+            raise RuntimeError(f"{FEATURE} does not capture state checkpoints")
         torch = self.torch
         bs = len(extend_seq_lens)
         if not self.can_fit(extend_seq_lens):
@@ -96,6 +100,11 @@ class GDNPrefillGraphMetadata:
         self.host[:] = self.host_tables(extend_seq_lens)
         # A pinned block from the caching host allocator keeps the copy asynchronous (as in kda_prefill_graph).
         self.packed.copy_(torch.from_numpy(self.host).pin_memory(), non_blocking=True)
+        # v1 may pad a plain extend with trailing empty requests. Exclude
+        # their slots and initial states even when the inputs still look live.
+        while bs and extend_seq_lens[bs - 1] == 0:
+            bs -= 1
+        self.num_seqs = bs
         self.cache_indices[:bs].copy_(cache_indices[:bs])
         self.cache_indices[bs:].fill_(self.pad_slot_id)
         # FlashInfer takes no negative slot: empty padded sequences read the reserved slot 0.
@@ -103,20 +112,22 @@ class GDNPrefillGraphMetadata:
         torch.gt(extend_prefix_lens[:bs], 0, out=self.has_initial_state[:bs])
         self.has_initial_state[bs:].fill_(False)
         torch.ge(self.token_index, self.num_logical_tokens, out=self.pad_mask)
-        self.num_seqs = bs
-
-
-def pool_state_dtype(backend):
-    cache = getattr(getattr(getattr(backend, "req_to_token_pool", None), "mamba_pool", None), "mamba_cache", None)
-    return getattr(getattr(cache, "temporal", None), "dtype", None)
 
 
 def supported(backend, flashinfer_kernel_cls, extra_buffer, fp32) -> bool:
-    """The FlashInfer extend on an fp32 pool (SGLang also runs FlashInfer on a bf16 pool on SM100)."""
+    """Match v1's routed, contiguous target state and the in-place FlashInfer kernel."""
     kernel = getattr(getattr(backend, "kernel_dispatcher", None), "extend_kernel", None)
-    return bool(isinstance(kernel, flashinfer_kernel_cls) and kernel.use_state_pool
-                and not kernel._prefill_needs_fp32_state and not getattr(backend, "enable_mis", False)
-                and not extra_buffer and pool_state_dtype(backend) == fp32)
+    cache = getattr(getattr(backend, "state_pool", None), "mamba_cache", None)
+    temporal = getattr(cache, "temporal", None)
+    conv = getattr(cache, "conv", None)
+    return bool(isinstance(kernel, flashinfer_kernel_cls) and callable(getattr(kernel, "_prefill_fn", None))
+                and getattr(kernel, "use_state_pool", False)
+                and not getattr(kernel, "_prefill_needs_fp32_state", True) and not extra_buffer
+                and not getattr(backend, "is_draft_worker", True) and not getattr(backend, "enable_mis", True)
+                # Slot zero is reserved by the static MambaSlotAllocator.
+                and not getattr(backend, "enable_unified_memory", True)
+                and temporal is not None and temporal.dtype == fp32 and temporal.is_contiguous()
+                and conv and all(t.is_contiguous() for t in conv))
 
 
 def launch_padded(prefill_fn, meta, q, k, v, g, beta, ssm_states, out):
@@ -130,6 +141,8 @@ def launch_exact(prefill_fn, meta, q, k, v, g, beta, ssm_states, out):
     """FlashInfer over the batch's own sequences. Run between graph segments: its grid follows the sequence
     count, and a padded sequence costs it as much as a real one (the state round trip)."""
     n = meta.num_seqs
+    if n == 0:
+        return  # masked_fill_ in the following segment clears the entire bucket
     prefill_fn(q=q, k=k, v=v, g=g, beta=beta, scale=None, initial_state=ssm_states, output_final_state=True,
                cu_seqlens=meta.cu_views[n], use_qk_l2norm_in_kernel=False, output=out, output_state=ssm_states,
                state_indices=meta.state_views[n])
@@ -139,34 +152,75 @@ def extend_in_graph(backend, layer, meta, mixed_qkv, a, b, output, deps):
     """GDNAttnBackend.forward_extend (plain extend, FlashInfer, fp32 pool) on the bucket's static tables.
     Returns [1, num_tokens, HV, V]; rows past the batch's tokens are zero."""
     torch = deps["torch"]
-    cache = backend.req_to_token_pool.mamba2_layer_cache(layer.layer_id)
+    cache = backend.state_layer_cache(layer.layer_id)
     conv_states, ssm_states = cache.conv[0], cache.temporal
     if ssm_states.dtype != torch.float32:
         raise RuntimeError(f"{FEATURE} needs the fp32 state pool, got {ssm_states.dtype}")
+    seq_len = mixed_qkv.shape[0]
+    if seq_len != meta.num_tokens:
+        raise RuntimeError(f"{FEATURE}: captured {meta.num_tokens} tokens, got {seq_len}")
+    shape = (1, seq_len, layer.num_v_heads, layer.head_v_dim)
+    if output is not None and (tuple(output.shape) != shape or output.dtype != mixed_qkv.dtype
+                               or output.device != mixed_qkv.device or not output.is_contiguous()):
+        raise ValueError(f"{FEATURE}: expected contiguous {shape} output matching the input dtype and device")
     qkv = deps["conv"](
         mixed_qkv.transpose(0, 1), layer.conv_weights, layer.bias, activation=layer.activation,
         conv_states=conv_states, has_initial_state=meta.has_initial_state, cache_indices=meta.cache_indices,
         query_start_loc=meta.cu_seqlens, seq_lens_cpu=None, block_table=meta.conv_block_table,
     ).transpose(0, 1)[: mixed_qkv.shape[0]]
-    seq_len = qkv.shape[0]
-    if layer.q_dim + layer.k_dim + layer.v_dim <= deps["max_fused_split"]:
-        query, key, value = deps["fused_split"](qkv, layer.num_q_heads, layer.num_k_heads, layer.num_v_heads,
-                                                 layer.head_q_dim, layer.head_k_dim, layer.head_v_dim)
-    else:
-        query, key, value = torch.split(qkv, [layer.q_dim, layer.k_dim, layer.v_dim], dim=-1)
-        query = query.view(1, seq_len, layer.num_q_heads, layer.head_q_dim)
-        key = key.view(1, seq_len, layer.num_k_heads, layer.head_k_dim)
-        value = value.view(1, seq_len, layer.num_v_heads, layer.head_v_dim)
+    query, key, value = backend._split_prefill_qkv(layer, qkv)
     g, beta = backend._prefill_gates(layer, a, b)
     q_fi, k_fi, v_fi = deps["prepare"](query[0], key[0], value[0])
     out = output[0] if output is not None else torch.empty(
         (seq_len, layer.num_v_heads, layer.head_v_dim), dtype=value.dtype, device=value.device)
     deps["launch"](backend.kernel_dispatcher.extend_kernel._prefill_fn, meta, q_fi, k_fi, v_fi,
                    torch.exp(g[0].to(torch.float32)), beta[0].to(torch.float32), ssm_states, out)
-    core = out.view(1, seq_len, layer.num_v_heads, layer.head_v_dim)
+    core = out.view(shape)
     # Rows past the batch belong to no sequence; keep the padded output finite for the following layers.
-    core.masked_fill_(meta.pad_mask[:seq_len].view(1, -1, 1, 1), 0)
+    core.masked_fill_(meta.pad_mask.view(1, -1, 1, 1), 0)
     return core
+
+
+def _patch_backend(cls, *, eligible, max_seqs, conv, np, deps):
+    """Keep SGLang's own refresh, active test and eager reset for every kind of bucket."""
+    original_supports = cls.supports_prefill_graph_extend
+    original_init = cls.init_prefill_graph_metadata
+    original_extend = cls.forward_extend
+
+    @wraps(original_supports)
+    def supports_prefill_graph_extend(self):
+        self._ax_flashinfer_prefill = eligible(self)
+        if not self._ax_flashinfer_prefill:
+            return original_supports(self)
+        # v1 assigns an instance cap at construction. The hybrid backend reads
+        # it immediately after this vote to limit the number of live requests.
+        self.prefill_graph_max_seqs = min(self.req_to_token_pool.size, max_seqs)
+        return True
+
+    @wraps(original_init)
+    def init_prefill_graph_metadata(self, forward_batch):
+        if not getattr(self, "_ax_flashinfer_prefill", False):
+            return original_init(self, forward_batch)
+        indices = self._prefill_graph_cache_indices(forward_batch)
+        # Synthetic capture splits a large bucket into context-bounded rows.
+        # Its table may be wider than the live replay limit voted above.
+        cap = max(self.prefill_graph_max_seqs, len(forward_batch.extend_seq_lens_cpu))
+        meta = GDNPrefillGraphMetadata(num_tokens=forward_batch.positions.shape[0], max_seqs_cap=cap,
+                                       cache_index_dtype=indices.dtype, device=self.device, torch=deps["torch"], np=np,
+                                       block_m=conv.CAUSAL_CONV1D_FWD_BLOCK_M, pad_slot_id=conv.PAD_SLOT_ID)
+        self._fill_prefill_graph_metadata(meta=meta, forward_batch=forward_batch, cache_indices=indices)
+        return meta
+
+    @wraps(original_extend)
+    def forward_extend(self, layer, forward_batch, mixed_qkv, a, b, **kwargs):
+        meta = self.prefill_graph_metadata
+        if not isinstance(meta, GDNPrefillGraphMetadata) or not forward_batch.forward_mode.is_extend_without_speculative():
+            return original_extend(self, layer, forward_batch, mixed_qkv, a, b, **kwargs)
+        return extend_in_graph(self, layer, meta, mixed_qkv, a, b, kwargs.get("linear_attn_output"), deps)
+
+    patch_attribute(cls, "supports_prefill_graph_extend", supports_prefill_graph_extend)
+    patch_attribute(cls, "init_prefill_graph_metadata", init_prefill_graph_metadata)
+    patch_attribute(cls, "forward_extend", forward_extend)
 
 
 def install():
@@ -182,13 +236,14 @@ def install():
 
     if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] != 10:
         raise RuntimeError(f"{FEATURE} is measured on SM100 only")
-    from sglang.kernels.ops.attention.triton_gdn_fused_proj import fused_qkv_split_gdn_prefill
+    from sglang.srt.model_executor.runner.prefill_cuda_graph_runner import external_prefill_body
 
-    cls = gdn_backend.GDNAttnBackend
-    max_seqs = int(__import__("os").environ.get("AX_GDN_PREFILL_GRAPH_SEQS", "8"))
+    max_seqs = int(os.environ.get("AX_GDN_PREFILL_GRAPH_SEQS", "8"))
+    if max_seqs < 1:
+        raise RuntimeError("AX_GDN_PREFILL_GRAPH_SEQS must be positive")
     from .ax_gdn_qkv_prepare import make_prepare
 
-    kernel_mode = __import__("os").environ.get("AX_GDN_PREFILL_GRAPH_KERNEL", "break")
+    kernel_mode = os.environ.get("AX_GDN_PREFILL_GRAPH_KERNEL", "break")
     if kernel_mode not in ("break", "graph"):
         raise RuntimeError(f"AX_GDN_PREFILL_GRAPH_KERNEL must be break or graph, got {kernel_mode!r}")
     if kernel_mode == "break":
@@ -200,68 +255,14 @@ def install():
     else:
         launch = launch_padded
     deps = {"torch": torch, "conv": conv.causal_conv1d_fn, "prepare": make_prepare(gdn_prefill_qkv_prepare_fwd),
-            "fused_split": fused_qkv_split_gdn_prefill, "max_fused_split": gdn_backend.MAX_FUSED_QKV_SPLIT_DIM,
             "launch": launch}
-    original_init = cls.init_forward_metadata
-    original_extend = cls.forward_extend
 
-    def supports_prefill_graph_extend(self):
-        return supported(self, FlashInferGDNKernel, get_exec().mamba.enable_mamba_extra_buffer, torch.float32)
+    def eligible(backend):
+        return (supported(backend, FlashInferGDNKernel, get_exec().mamba.enable_mamba_extra_buffer, torch.float32)
+                and backend.mamba_chunk_size == gdn_backend.FLA_CHUNK_SIZE
+                and external_prefill_body(backend._model_runner.model) is None)
 
-    def prefill_graph_extend_active(self):
-        return getattr(self, "_ax_prefill_graph", None) is not None
-
-    def cache_indices_for(self, forward_batch):
-        # Same slot resolution as MambaAttnBackendBase._forward_metadata (and the KDA tables).
-        indices = self._translate_mamba_indices(self.req_to_token_pool.get_mamba_indices(forward_batch.req_pool_indices))
-        real_bs = forward_batch._original_batch_size
-        if real_bs is not None and real_bs < indices.shape[0]:
-            indices = indices.clone()
-            indices[real_bs:] = -1
-        return indices
-
-    def fill(self, meta, forward_batch):
-        meta.fill(extend_seq_lens=list(forward_batch.extend_seq_lens_cpu),
-                  cache_indices=cache_indices_for(self, forward_batch),
-                  extend_prefix_lens=forward_batch.extend_prefix_lens)
-        self._init_target_verify_qkv_routing(forward_batch)
-        self.mis_metadata = None
-        self._ax_prefill_graph = meta
-
-    def init_prefill_graph_metadata(self, forward_batch):
-        indices = cache_indices_for(self, forward_batch)
-        # The runner's synthetic capture batch may hold more context-bounded sequences than the cap.
-        cap = max(max_seqs, len(forward_batch.extend_seq_lens_cpu))
-        meta = GDNPrefillGraphMetadata(num_tokens=forward_batch.extend_num_tokens, max_seqs_cap=cap,
-                                       cache_index_dtype=indices.dtype, device=self.device, torch=torch, np=np,
-                                       block_m=conv.CAUSAL_CONV1D_FWD_BLOCK_M, pad_slot_id=conv.PAD_SLOT_ID)
-        fill(self, meta, forward_batch)
-        return meta
-
-    def refresh_prefill_graph_metadata(self, meta, forward_batch):
-        fill(self, meta, forward_batch)
-
-    @wraps(original_init)
-    def init_forward_metadata(self, forward_batch):
-        # An eager forward never runs on a graph bucket's tables.
-        self._ax_prefill_graph = None
-        return original_init(self, forward_batch)
-
-    @wraps(original_extend)
-    def forward_extend(self, layer, forward_batch, mixed_qkv, a, b, **kwargs):
-        meta = getattr(self, "_ax_prefill_graph", None)
-        if meta is None or forward_batch.forward_mode.is_target_verify():
-            return original_extend(self, layer, forward_batch, mixed_qkv, a, b, **kwargs)
-        return extend_in_graph(self, layer, meta, mixed_qkv, a, b, kwargs.get("linear_attn_output"), deps)
-
-    for name, value in (("prefill_graph_max_seqs", max_seqs),
-                        ("supports_prefill_graph_extend", supports_prefill_graph_extend),
-                        ("prefill_graph_extend_active", prefill_graph_extend_active),
-                        ("init_prefill_graph_metadata", init_prefill_graph_metadata),
-                        ("refresh_prefill_graph_metadata", refresh_prefill_graph_metadata),
-                        ("init_forward_metadata", init_forward_metadata),
-                        ("forward_extend", forward_extend)):
-        patch_attribute(cls, name, value)
+    _patch_backend(gdn_backend.GDNAttnBackend, eligible=eligible, max_seqs=max_seqs, conv=conv, np=np, deps=deps)
     mark_installed(sys.modules[__name__])
     where = "FlashInfer launched between segments" if kernel_mode == "break" else "FlashInfer captured"
     print(f"ax-engine-sglang: Gated-DeltaNet prefill captured in the breakable prefill graph, up to {max_seqs} "

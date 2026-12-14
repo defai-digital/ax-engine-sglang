@@ -460,15 +460,16 @@ class StockRouteDefaultsTests(unittest.TestCase):
             self.assertNotIn("linear_attn_prefill_backend",
                              plan(args("DFLASH", **launch), {}, QWEN38_27B, DFLASH2, capability=(10, 0)).args)
 
-    def test_sm100_gdn_prefill_pool_and_graph(self):
+    def test_sm100_gdn_prefill_pool_defaults_on_and_ax_graph_is_opt_in(self):
         launch = dict(speculative_num_draft_tokens=8, chunked_prefill_size=8192)
         for environ in ({}, {"AX_GDN_CHAIN_REPLAY": "1"}):
             result = plan(args("DFLASH", disable_radix_cache=True, **launch), environ, QWEN38_27B, DFLASH2,
                           capability=(10, 0))
-            for name in ("AX_GDN_PREFILL_POOL", "AX_GDN_PREFILL_GRAPH"):
-                value, reason = result.env[name]
-                self.assertEqual(value, "1")
-                self.assertIn("SM100", reason)
+            value, reason = result.env["AX_GDN_PREFILL_POOL"]
+            self.assertEqual(value, "1")
+            self.assertIn("SM100", reason)
+            self.assertNotIn("AX_GDN_PREFILL_GRAPH", result.env)
+            self.assertNotIn("disable_prefill_cuda_graph", result.args)
         eager = plan(args("DFLASH", disable_prefill_cuda_graph=True, **launch), {}, QWEN38_27B, DFLASH2,
                      capability=(10, 0))
         self.assertEqual(eager.env["AX_GDN_PREFILL_POOL"][0], "1")
@@ -477,7 +478,8 @@ class StockRouteDefaultsTests(unittest.TestCase):
                          plan(args("DFLASH", **launch), {"AX_GDN_PREFILL_GRAPH": "0"}, QWEN38_27B, DFLASH2,
                               capability=(10, 0)).env)
         tree = plan(args(chunked_prefill_size=8192), {}, QWEN38_27B, DFLASH2, capability=(10, 0))   # the tree server
-        self.assertEqual((tree.env["AX_GDN_PREFILL_POOL"][0], tree.env["AX_GDN_PREFILL_GRAPH"][0]), ("1", "1"))
+        self.assertEqual(tree.env["AX_GDN_PREFILL_POOL"][0], "1")
+        self.assertNotIn("AX_GDN_PREFILL_GRAPH", tree.env)
         for route, environ, capability in ((args("DFLASH", **launch), {}, (9, 0)),
                                            (args("DFLASH", **launch), {}, (12, 0)),
                                            (args(chunked_prefill_size=8192), {}, (12, 0)),
@@ -495,13 +497,16 @@ class StockRouteDefaultsTests(unittest.TestCase):
     def test_sm100_prefill_graph_scales_exact_launch_capacity_with_running_slots(self):
         launch = dict(speculative_num_draft_tokens=8, chunked_prefill_size=8192, max_running_requests=16,
                       disable_radix_cache=True)
-        result = plan(args("DFLASH", **launch), {}, QWEN38_27B, DFLASH2, capability=(10, 0))
+        enabled = {"AX_GDN_PREFILL_GRAPH": "1"}
+        result = plan(args("DFLASH", **launch), enabled, QWEN38_27B, DFLASH2, capability=(10, 0))
         self.assertEqual(result.env["AX_GDN_PREFILL_GRAPH_SEQS"][0], "16")
         for overrides, environ in (
-                ({"max_running_requests": None}, {}),
-                ({"max_running_requests": 8}, {}),
-                ({"max_running_requests": 16}, {"AX_GDN_PREFILL_GRAPH_SEQS": "12"}),
-                ({"max_running_requests": 16}, {"AX_GDN_PREFILL_GRAPH_KERNEL": "graph"}),
+                ({"max_running_requests": None}, enabled),
+                ({"max_running_requests": 8}, enabled),
+                ({"max_running_requests": 16}, {}),
+                ({"disable_prefill_cuda_graph": True}, enabled),
+                ({"max_running_requests": 16}, {**enabled, "AX_GDN_PREFILL_GRAPH_SEQS": "12"}),
+                ({"max_running_requests": 16}, {**enabled, "AX_GDN_PREFILL_GRAPH_KERNEL": "graph"}),
                 ({"max_running_requests": 16}, {"AX_GDN_PREFILL_GRAPH": "0"})):
             with self.subTest(overrides=overrides, environ=environ):
                 options = {**launch, **overrides}
@@ -950,8 +955,9 @@ class StockRouteDefaultsTests(unittest.TestCase):
                 self.assertIn("SM100", result.env["AX_GDN_CHAIN_REPLAY"][1])
                 self.assertIs(result.args["enable_linear_replayssm_spec"][0], True)
                 for name in ("AX_GDN_VERIFY_TILES", "AX_GDN_VERIFY_VIEWS", "AX_GDN_VERIFY_CONV",
-                             "AX_GDN_PREFILL_POOL", "AX_GDN_PREFILL_GRAPH"):
+                             "AX_GDN_PREFILL_POOL"):
                     self.assertEqual(env[name], "1")
+                self.assertNotIn("AX_GDN_PREFILL_GRAPH", env)
                 self.assertNotIn("AX_BTREE", env)    # batched trees were slower on chat on a B200
         for options, environ in ((launch, {**tree_env, "AX_GDN_CHAIN_REPLAY": "0"}),
                                  (launch, {**tree_env, "AX_CHAIN_SCHEDULE": "8x31,8x1"}),
