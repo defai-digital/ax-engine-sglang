@@ -1,4 +1,4 @@
-"""Offline launch selection for AX_GDN_VERIFY_TILES and AX_GDN_TREE_FINISH."""
+"""Offline launch selection for the GDN verify and state update kernels."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang.ax_gdn_verify_tiles import (
     CONV_TILE, RING_BLOCK_V, ConvUpdateKernel, _select_with_ring_tile, _wrap_ring, ring_verify_call,
-    tree_finish_launch, tree_snapshot_tile,
+    tree_conv_tile, tree_finish_launch, tree_snapshot_tile,
 )
 from ax_engine_sglang.config import PluginConfig
 
@@ -53,8 +53,34 @@ class TreeFinish(unittest.TestCase):
         tree = PluginConfig.from_env({"AX_GDN_TREE_FINISH": "1"})
         self.assertTrue(tree.gdn_tree_finish)
         self.assertFalse(tree.gdn_verify_tiles)
+        self.assertFalse(tree.gdn_tree_conv)
         self.assertFalse(tree.gdn_tree_snapshot)
         self.assertFalse(PluginConfig.from_env({"AX_GDN_VERIFY_TILES": "1"}).gdn_tree_finish)
+
+    def test_group_nodes_only_for_the_thor_projection(self):
+        config = PluginConfig.from_env({"AX_GDN_TREE_CONV": "1"})
+        self.assertTrue(config.gdn_tree_conv)
+        self.assertFalse(config.gdn_verify_conv)
+        self.assertFalse(config.gdn_tree_finish)
+
+        def select(sm=(11, 0), nodes=32, batch=8, channels=10240, dtype="bf16", pitch=16384,
+                   window_stride=(30720, 3, 1), state_stride=(3, 1), bias=None, width=4):
+            x = tensor(dtype, (batch, channels, nodes))
+            x.stride = lambda: (nodes * pitch, 1, pitch)
+            state = tensor("bf16", (9, channels, 3))
+            state.stride = lambda: (channels * 3, *state_stride)
+            window = tensor("bf16", (9, 32, channels, 3))
+            window.stride = lambda: (32 * channels * 3, *window_stride)
+            return tree_conv_tile(sm, x, state, tensor("bf16", (channels, width)), bias, window, torch)
+
+        for nodes in (16, 32):
+            for batch in range(1, 9):
+                self.assertEqual(select(nodes=nodes, batch=batch), 4)
+        for args in (dict(sm=None), dict(sm=(10, 0)), dict(sm=(12, 0)), dict(nodes=64), dict(channels=4096),
+                     dict(batch=0), dict(batch=9), dict(pitch=10240), dict(bias=object()), dict(width=3),
+                     dict(dtype="fp32"), dict(window_stride=(1, 18, 1)), dict(state_stride=(1, 10240))):
+            with self.subTest(args=args):
+                self.assertEqual(select(**args), 1)
 
     def test_persistent_snapshot_tile(self):
         def width(sm=(11, 0), nodes=32, layers=48, heads=48, dtype="fp32", stride=(128, 1), path=(8, 16)):

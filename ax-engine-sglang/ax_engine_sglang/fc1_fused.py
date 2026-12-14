@@ -42,7 +42,8 @@ class Context:
         self.anc = torch.eye(NN, device='cuda', dtype=torch.float32)
         config = get_config()
         capability = (torch.cuda.get_device_capability(self.anc.device)
-                      if config.gdn_tree_finish or config.gdn_tree_snapshot else None)
+                      if config.gdn_tree_conv or config.gdn_tree_finish or config.gdn_tree_snapshot else None)
+        self.conv_capability = capability if config.gdn_tree_conv else None
         self.tile_capability = capability if config.gdn_tree_finish else None
         self.snapshot_capability = capability if config.gdn_tree_snapshot else None
         self.keys = torch.empty(GL, GH, NN, 128, device='cuda')

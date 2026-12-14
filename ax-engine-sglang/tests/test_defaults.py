@@ -690,13 +690,19 @@ class StockRouteDefaultsTests(unittest.TestCase):
         for nodes in ("16", "32"):
             env = {**tree, "FC1_TREE_N": nodes, "AX_GDN_VERIFY_TILES": "0"}
             result = plan(args(**launch), env, QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+            self.assertEqual(env_of(result)["AX_GDN_TREE_CONV"], "1")
             self.assertEqual(env_of(result)["AX_GDN_TREE_FINISH"], "1")
             self.assertEqual(env_of(result)["AX_GDN_TREE_SNAPSHOT"], "1")
             self.assertNotIn("AX_GDN_VERIFY_TILES", result.env)
         off = plan(args(**launch), {**tree, "AX_GDN_TREE_FINISH": "0"}, QWEN38_27B, DFLASH2, capability=(11, 0))
         self.assertNotIn("AX_GDN_TREE_FINISH", off.env)
+        self.assertEqual(env_of(off)["AX_GDN_TREE_CONV"], "1")
         self.assertEqual(env_of(off)["AX_GDN_TREE_SNAPSHOT"], "1")
         self.assertEqual(env_of(off)["AX_GDN_VERIFY_TILES"], "1")
+        off = plan(args(**launch), {**tree, "AX_GDN_TREE_CONV": "0"}, QWEN38_27B, DFLASH2, capability=(11, 0))
+        self.assertNotIn("AX_GDN_TREE_CONV", off.env)
+        self.assertEqual(env_of(off)["AX_GDN_TREE_FINISH"], "1")
+        self.assertEqual(env_of(off)["AX_GDN_VERIFY_CONV"], "1")
         for disable in ({"AX_GDN_TREE_SNAPSHOT": "0"}, {"AX_SSM_POSITIONS": "0"}):
             result = plan(args(**launch), {**tree, **disable}, QWEN38_27B, DFLASH2, capability=(11, 0))
             self.assertNotIn("AX_GDN_TREE_SNAPSHOT", result.env)
@@ -706,6 +712,7 @@ class StockRouteDefaultsTests(unittest.TestCase):
                           ((11, 0), {"AX_AUTO_DEFAULTS": "0"}), ((11, 0), {"AX_NVFP4_VERIFY_PARITY": "1"})):
             with self.subTest(sm=sm, flags=flags):
                 result = plan(args(**launch), {**tree, **flags}, QWEN38_27B, DFLASH2, capability=sm)
+                self.assertNotIn("AX_GDN_TREE_CONV", result.env)
                 self.assertNotIn("AX_GDN_TREE_FINISH", result.env)
                 self.assertNotIn("AX_GDN_TREE_SNAPSHOT", result.env)
 

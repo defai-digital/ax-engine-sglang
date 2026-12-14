@@ -1072,6 +1072,8 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
         if (capability == (11, 0) and gdn_shape(target) == (48, 48) and gdn_head_dims(target) == (128, 128)
                 and _resolved(environ, result, "FC1_FUSED") == "1"
                 and _resolved(environ, result, "FC1_TREE_N") in ("16", "32")):
+            result.default_env(environ, "AX_GDN_TREE_CONV", "1",
+                               "SM110 tree convolution shares weights across four nodes")
             result.default_env(environ, "AX_GDN_TREE_FINISH", "1",
                                "SM110 fused GDN tree verify uses four warps in the final kernel")
             if _int_env(environ, "AX_SSM_POSITIONS"):

@@ -15,18 +15,29 @@ import triton.language as tl
 
 
 @triton.jit
-def _conv(CS, X, W, Bias, CI, Slot, ISlot, IW, Y, C: tl.constexpr, CS0, CS1, CS2, X0, X1, X2, I0, I1, I2, I3,
-          N: tl.constexpr, BIAS: tl.constexpr, BC: tl.constexpr):
-    pid = tl.program_id(0)
-    b = pid // N
-    n = pid % N
-    c = tl.program_id(1) * BC + tl.arange(0, BC)
+def _conv(CS, X, W, Bias, CI, Slot, ISlot, IW, Y, C: tl.constexpr,
+          CS0: tl.constexpr, CS1: tl.constexpr, CS2: tl.constexpr, X0: tl.constexpr, X1: tl.constexpr,
+          X2: tl.constexpr, I0: tl.constexpr, I1: tl.constexpr, I2: tl.constexpr, I3: tl.constexpr,
+          N: tl.constexpr, BIAS: tl.constexpr, BC: tl.constexpr, BN: tl.constexpr):
+    if BN == 1:
+        b = tl.program_id(0) // N
+        n = tl.program_id(0) % N
+        c = tl.program_id(1) * BC + tl.arange(0, BC)
+        acc = tl.full((BC,), 0, tl.float32)
+    else:
+        # Share the four weights across nodes of a single request. Each
+        # node still gathers its own ancestors and saves its own window.
+        group = tl.program_id(1)
+        b = group // (N // BN)
+        n = group % (N // BN) * BN + tl.arange(0, BN)[:, None]
+        c = tl.program_id(0) * BC + tl.arange(0, BC)[None, :]
+        acc = tl.full((BN, BC), 0, tl.float32)
+    pid = b * N + n
     m = c < C
     slot_raw = tl.load(Slot + b).to(tl.int64)
     dst_raw = tl.load(ISlot + b).to(tl.int64)
     slot = tl.maximum(slot_raw, 0)
     dst = tl.maximum(dst_raw, 0)
-    acc = tl.full((BC,), 0, tl.float32)
     for j in tl.static_range(4):
         col = tl.load(CI + pid * 4 + j)
         old = col < 3
@@ -43,17 +54,25 @@ def _conv(CS, X, W, Bias, CI, Slot, ISlot, IW, Y, C: tl.constexpr, CS0, CS1, CS2
     tl.store(Y + pid * C + c, acc / (1 + tl.exp(-acc)), mask=m)
 
 
-def tree_conv(x, conv_state, weight, bias, cidx, conv_state_indices, intermediate_state_indices, window):
+def tree_conv(x, conv_state, weight, bias, cidx, conv_state_indices, intermediate_state_indices, window,
+              *, node_tile=1):
     """SiLU tree convolution from (B, C, N) to (B, N, C). Single trees pass cidx without B."""
     B, C, N = x.shape
+    assert node_tile in (1, 4) and N % node_tile == 0
+    if node_tile == 4:
+        channels, warps = 64, 1
+        grid = (triton.cdiv(C, channels), B * (N // node_tile))
+    else:
+        channels, warps = 256, 4
+        grid = (B * N, triton.cdiv(C, channels))
     out = torch.empty((B, N, C), device=x.device, dtype=x.dtype)
     # Only these small inputs are indexed linearly. They are already dense
     # in the usual serving path. Keep the strides of x, state and the window.
-    _conv[B * N, triton.cdiv(C, 256)](
+    _conv[grid](
         conv_state, x, weight.contiguous(), bias.contiguous() if bias is not None else x,
         cidx.contiguous(), conv_state_indices.contiguous(), intermediate_state_indices.contiguous(),
-        window, out, C, *conv_state.stride(), *x.stride(), *window.stride(), N=N, BIAS=bias is not None, BC=256,
-        num_warps=4)
+        window, out, C, *conv_state.stride(), *x.stride(), *window.stride(), N=N, BIAS=bias is not None,
+        BC=channels, BN=node_tile, num_warps=warps)
     return out
 
 

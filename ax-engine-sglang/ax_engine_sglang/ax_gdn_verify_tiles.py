@@ -34,6 +34,19 @@ _RING_VERIFY = ContextVar(f"{FEATURE}_active", default=False)
 _installed = False
 
 
+def tree_conv_tile(capability, x, state, weight, bias, window, torch):
+    """Nodes per convolution block for the measured Thor projection and window layouts."""
+    if capability != (11, 0) or bias is not None:
+        return 1
+    batch, channels, nodes = x.shape
+    if (1 <= batch <= 8 and nodes in (16, 32) and channels == 10240
+            and x.dtype == state.dtype == weight.dtype == window.dtype == torch.bfloat16
+            and x.stride()[-2:] == (1, 16384) and weight.shape == (channels, 4)
+            and state.stride()[-2:] == (3, 1) and window.stride()[-3:] == (channels * 3, 3, 1)):
+        return 4
+    return 1
+
+
 def tree_finish_launch(capability, nodes, q, v, state, torch):
     """Override only the last launch of the measured Thor tree shapes."""
     if capability != (11, 0) or nodes not in (16, 32):

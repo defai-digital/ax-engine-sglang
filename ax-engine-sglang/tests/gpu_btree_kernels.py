@@ -19,7 +19,7 @@ import ax_btree
 import ax_btree_kernels as TKB
 import fc1_fused
 import tree_kernels as TK
-from ax_engine_sglang.ax_gdn_verify_tiles import tree_finish_launch
+from ax_engine_sglang.ax_gdn_verify_tiles import tree_conv_tile, tree_finish_launch
 
 torch.manual_seed(0)
 dev = "cuda"
@@ -114,6 +114,26 @@ def check_conv_slots():
                 if source >= 0 and target >= 0:
                     expected[1 + target, :, :, 1:4] = hist
             check(f"conv slots {src=} {dst=} {batch=}", actual.view(torch.uint8), expected.view(torch.uint8))
+            if torch.cuda.get_device_capability() == (11, 0) and N in (16, 32):
+                # Exercise grouped nodes even on the strided cases that default to one.
+                actual.fill_(-123)
+                grouped = TKB.tree_conv(rows[:batch], state, weights, offset, idx, sources[:batch], targets[:batch],
+                                        actual[1:, :, :, 1:4], node_tile=4)
+                check(f"grouped output {src=} {dst=} {batch=}", grouped.view(torch.uint8), y.view(torch.uint8))
+                check(f"grouped history {src=} {dst=} {batch=}", actual.view(torch.uint8), expected.view(torch.uint8))
+
+    if torch.cuda.get_device_capability() == (11, 0) and N in (16, 32):
+        for batch in (1, B):
+            tile = tree_conv_tile((11, 0), rows[:batch], conv_state, weight, None, window_b, torch)
+            assert tile == 4
+            idx = cidx[0].int() if batch == 1 else cidx.int()
+            plain = torch.zeros_like(window_b)
+            wide = torch.zeros_like(window_b)
+            args = (rows[:batch], conv_state, weight, None, idx, slots[:batch], inter[:batch])
+            reference = TKB.tree_conv(*args, plain)
+            grouped = TKB.tree_conv(*args, wide, node_tile=tile)
+            check(f"serving projection output {batch=}", grouped.view(torch.uint8), reference.view(torch.uint8))
+            check(f"serving projection history {batch=}", wide.view(torch.uint8), plain.view(torch.uint8))
 
 
 check_conv_slots()

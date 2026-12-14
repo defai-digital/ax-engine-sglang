@@ -6,6 +6,7 @@ import torch
 
 from ax_btree_kernels import tree_conv
 import fc1_fused as F
+from ax_engine_sglang.ax_gdn_verify_tiles import tree_conv_tile
 from ax_engine_sglang.compat import already_installed, installation, mark_installed, patch_attribute
 
 _installed = False
@@ -34,8 +35,10 @@ def install():
         else:
             return original(x, conv_state, weight, bias, activation, **kw)
         assert weight.shape[-1] == 4 and activation in ['silu', 'swish', True]
+        window = kw['intermediate_conv_window']
+        tile = tree_conv_tile(F.context().conv_capability, x, conv_state, weight, bias, window, torch)
         out = tree_conv(x, conv_state, weight, bias, cidx, kw['conv_state_indices'],
-                        kw['intermediate_state_indices'], kw['intermediate_conv_window'])
+                        kw['intermediate_state_indices'], window, node_tile=tile)
         ctx.current_mixed = out.flatten(0, 1)
         return out.transpose(1, 2)
 

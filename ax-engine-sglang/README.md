@@ -403,6 +403,17 @@ and can run without an n-gram table.
 
 ### GDN tree verification on Thor
 
+On matching SM110 lattice tree launches, AX selects three kernel settings
+independently. The parity profiles do not enable them automatically.
+
+With `AX_GDN_TREE_CONV=1`, one warp shares convolution weights across four
+nodes and 64 channels. Every node gathers its own ancestors and saves its
+own history. This applies to one to eight requests with 16 or 32 nodes,
+the bias-free 10,240-channel BF16 projection with a 16,384-element row
+pitch, and dense three-column history windows. Set `AX_GDN_TREE_CONV=0`
+to process one node at a time. The chain setting `AX_GDN_VERIFY_CONV`
+is independent.
+
 With `AX_GDN_TREE_FINISH=1`, the fused GDN tree kernels on SM110 use four
 warps for the final projection. Preparation and the triangular inverse keep
 their original launch settings. This applies to 16 or 32 nodes and one to
@@ -410,8 +421,7 @@ eight requests with BF16 inputs, 16 key heads, 48 value heads, 128 channels
 per head and FP32 state. At 32 nodes and four to eight requests each
 block processes 128 value channels. Smaller launches retain the 64-channel tile.
 
-AX enables the flag for matching Thor lattice tree launches outside the
-parity profiles. `AX_GDN_TREE_FINISH=0` restores the original final projection.
+`AX_GDN_TREE_FINISH=0` restores the original final projection.
 `AX_GDN_VERIFY_TILES` controls the replay ring and convolution separately.
 
 When the same launches set `AX_SSM_POSITIONS` to a positive value,
