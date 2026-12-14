@@ -107,7 +107,15 @@ use synthetic inputs and require no model weights. Each compares the
 original and tuned launch on CUDA graph replays with changing inputs,
 then times interleaved samples. Bit differences fail the run.
 
+Check the `compiler` field in the results. FlashInfer 0.7.4 on the
+tested Thor image selected the system CUDA 13.0 assembler for the server.
+The standalone Triton 3.8.0 default was CUDA 13.3. To reproduce that
+server configuration, run the following commands with the CUDA 13.0
+toolkit on `PATH`. If the server uses another assembler, select that
+same binary for the benchmark.
+
 ```bash
+export TRITON_PTXAS_BLACKWELL_PATH="$(command -v ptxas)"
 python benchmarks/sglang/bench_tree_conv.py --seed 642 --out /tmp/conv.json
 python benchmarks/sglang/bench_tree_finish.py --seed 42 --out /tmp/finish.json
 python benchmarks/sglang/bench_tree_snapshot.py --seed 342 --out /tmp/snapshot.json

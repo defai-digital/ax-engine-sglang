@@ -21,6 +21,20 @@ KEYS, VALUES, DIM = 16, 48, 128
 LAYERS, CHANGES, SAMPLES, REPLAYS = 8, 8, 15, 8
 
 
+def compiler_info():
+    """Triton may use a different assembler from the one on PATH."""
+    import triton
+
+    major, minor = torch.cuda.get_device_capability()
+    info = dict(sm=major * 10 + minor, cuda=torch.version.cuda, triton=triton.__version__, ptxas=None)
+    try:
+        from triton.backends.nvidia.compiler import get_ptxas_version
+    except ImportError:
+        return info
+    info["ptxas"] = get_ptxas_version(info["sm"]).strip().splitlines()[-1]
+    return info
+
+
 def make_inputs(rng, batch, nodes, layer):
     from ax_engine_sglang.ax_btree import tree_arrays
 
@@ -137,8 +151,8 @@ def main():
                 result = measure(args.seed + batch + nodes, batch, nodes)
                 rows.append(result)
                 print(nodes, batch, result["median_us"], flush=True)
-    data = dict(gpu=torch.cuda.get_device_name(), torch=torch.__version__, layers=LAYERS, replays=REPLAYS,
-                samples=SAMPLES, results=rows)
+    data = dict(gpu=torch.cuda.get_device_name(), torch=torch.__version__, compiler=compiler_info(),
+                layers=LAYERS, replays=REPLAYS, samples=SAMPLES, results=rows)
     args.out.parent.mkdir(exist_ok=True, parents=True)
     args.out.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
 

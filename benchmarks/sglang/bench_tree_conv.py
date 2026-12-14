@@ -13,7 +13,7 @@ import statistics
 
 import torch
 
-from bench_tree_finish import CHANGES, LAYERS, REPLAYS, SAMPLES, time_graph
+from bench_tree_finish import CHANGES, LAYERS, REPLAYS, SAMPLES, compiler_info, time_graph
 
 CHANNELS, PITCH, SLOTS = 10240, 16384, 9
 
@@ -108,8 +108,8 @@ def main():
                 row = measure(args.seed + batch + nodes, batch, nodes)
                 results.append(row)
                 print(nodes, batch, row["median_us"], flush=True)
-    data = dict(gpu=torch.cuda.get_device_name(), torch=torch.__version__, layers=LAYERS, channels=CHANNELS,
-                pitch=PITCH, samples=SAMPLES, replays=REPLAYS, results=results)
+    data = dict(gpu=torch.cuda.get_device_name(), torch=torch.__version__, compiler=compiler_info(),
+                layers=LAYERS, channels=CHANNELS, pitch=PITCH, samples=SAMPLES, replays=REPLAYS, results=results)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
 

@@ -10,12 +10,10 @@ import json
 from pathlib import Path
 import random
 import statistics
-import sys
 
 import torch
 
-PACKAGE = Path(__file__).resolve().parents[2] / "ax-engine-sglang"
-sys.path[:0] = [str(PACKAGE), str(PACKAGE / "ax_engine_sglang")]
+from bench_tree_finish import compiler_info
 
 LAYERS, HEADS, DIM, WIDTH = 48, 48, 128, 16
 CHECKS, SAMPLES, REPLAYS = 6, 15, 3
@@ -133,8 +131,8 @@ def main():
                 row = measure(args.seed + nodes + batch, batch, nodes)
                 results.append(row)
                 print(nodes, batch, row["median_us"], flush=True)
-    data = dict(gpu=torch.cuda.get_device_name(), torch=torch.__version__, layers=LAYERS, heads=HEADS,
-                samples=SAMPLES, replays=REPLAYS, results=results)
+    data = dict(gpu=torch.cuda.get_device_name(), torch=torch.__version__, compiler=compiler_info(),
+                layers=LAYERS, heads=HEADS, samples=SAMPLES, replays=REPLAYS, results=results)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
 
