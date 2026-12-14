@@ -411,8 +411,17 @@ per head and FP32 state. At 32 nodes and four to eight requests each
 block processes 128 value channels. Smaller launches retain the 64-channel tile.
 
 AX enables the flag for matching Thor lattice tree launches outside the
-parity profiles. `AX_GDN_TREE_FINISH=0` restores the original tree launch.
+parity profiles. `AX_GDN_TREE_FINISH=0` restores the original final projection.
 `AX_GDN_VERIFY_TILES` controls the replay ring and convolution separately.
+
+When the same launches set `AX_SSM_POSITIONS` to a positive value,
+`AX_GDN_TREE_SNAPSHOT=1` also tunes the in-place update of the accepted
+state. A block writes 16 key rows and all 128 value columns. Each output
+retains the original 32-position reduction. The wide tile requires 48
+layers, contiguous 128 × 128 FP32 head matrices and a path width of at
+most 16. Other shapes, intermediate states and prefix checkpoints keep
+the 32 × 32 tile. Use `AX_GDN_TREE_SNAPSHOT=0` to disable this change
+independently of tree verification.
 
 ### Tree verification lengths
 

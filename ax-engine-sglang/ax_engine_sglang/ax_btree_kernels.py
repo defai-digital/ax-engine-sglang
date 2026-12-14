@@ -147,20 +147,40 @@ def tree_gdn(y, aa0, bb0, A_log, dt_bias, S0, anc, batch, Hk, Hv, Dk, Dv, aux, n
     return o
 
 
+def snapshot_grid(layer_heads, endpoints, value_tile):
+    """Keep the 32-position reduction. Only the partition of the output state changes."""
+    if value_tile == 128:
+        return (8, layer_heads, endpoints)
+    assert value_tile == 32
+    return (layer_heads, 4, 4 * endpoints)
+
+
+@triton.jit
+def snapshot_block(BV: tl.constexpr):
+    # The wide block covers 16 consecutive keys and every value column.
+    # Adjacent programs update disjoint pieces of the same head.
+    if BV == 128:
+        lh = tl.program_id(1)
+        ik = tl.program_id(0) * 16 + tl.arange(0, 16)
+    else:
+        lh = tl.program_id(0)
+        ik = tl.program_id(1) * 32 + tl.arange(0, 32)
+    iv = tl.program_id(2) % (128 // BV) * BV + tl.arange(0, BV)
+    return lh, ik, iv
+
+
 @triton.jit
 def _snapshots(S, K, V, G, A, Path, Ends, Slot, InterSlot, Out, B, KM, PS, NN: tl.constexpr, BS: tl.constexpr,
                SS0: tl.constexpr, SS1: tl.constexpr, SS2: tl.constexpr, SS3: tl.constexpr, SS4: tl.constexpr,
                OS0: tl.constexpr, OS1: tl.constexpr, OS2: tl.constexpr, OS3: tl.constexpr, OS4: tl.constexpr,
-               OS5: tl.constexpr, GH: tl.constexpr, Q: tl.constexpr):
-    lh = tl.program_id(0)
+               OS5: tl.constexpr, GH: tl.constexpr, Q: tl.constexpr, BV: tl.constexpr):
+    lh, ik, iv = snapshot_block(BV)
     l = (lh // GH).to(tl.int64)
     h = lh % GH
-    ik = tl.program_id(1) * 32 + tl.arange(0, 32)
     bq = tl.program_id(2)
     b = bq // Q
     q = bq % Q
-    iv = q % 4 * 32 + tl.arange(0, 32)
-    which = q // 4
+    which = q // (128 // BV)
     u = tl.load(Ends + which * B + b)
     slot_raw = tl.load(Slot + b).to(tl.int64)
     dst_raw = tl.load(InterSlot + b).to(tl.int64)
@@ -185,15 +205,17 @@ def _snapshots(S, K, V, G, A, Path, Ends, Slot, InterSlot, Out, B, KM, PS, NN: t
              mask=(u >= 0) & (slot_raw >= 0) & (dst_raw >= 0))
 
 
-def snapshots(temporal, keys, values, gains, anc, accept_index, ends, slots, inter_slots, out, heads, nodes):
+def snapshots(temporal, keys, values, gains, anc, accept_index, ends, slots, inter_slots, out, heads, nodes,
+              *, value_tile=32):
     """`fc1_fused.snapshots` per request: the state at each request's last accepted node (ends[0:B]) and,
     when ends holds 2B entries, at its track node (ends[B:2B]), written into `out` at that node.
     keys/values/gains are laid out (layers, capacity, heads, nodes, ...) with B <= capacity."""
     B = accept_index.shape[0]
     layers, capacity = keys.shape[0], keys.shape[1]
     assert B <= capacity and keys.is_contiguous() and values.is_contiguous() and gains.is_contiguous()
-    q = 4 * (ends.numel() // B)
-    _snapshots[layers * heads, 4, q * B](
+    grid = snapshot_grid(layers * heads, ends.numel(), value_tile)
+    q = (128 // value_tile) * (ends.numel() // B)
+    _snapshots[grid](
         temporal, keys, values, gains, anc, accept_index, ends.contiguous(), slots, inter_slots, out, B, capacity,
         accept_index.stride(0), nodes, accept_index.shape[1], *temporal.stride(), *out.stride(), GH=heads, Q=q,
-        num_warps=4)
+        BV=value_tile, num_warps=4)

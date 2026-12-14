@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang.ax_gdn_verify_tiles import (
     CONV_TILE, RING_BLOCK_V, ConvUpdateKernel, _select_with_ring_tile, _wrap_ring, ring_verify_call,
-    tree_finish_launch,
+    tree_finish_launch, tree_snapshot_tile,
 )
 from ax_engine_sglang.config import PluginConfig
 
@@ -53,7 +53,23 @@ class TreeFinish(unittest.TestCase):
         tree = PluginConfig.from_env({"AX_GDN_TREE_FINISH": "1"})
         self.assertTrue(tree.gdn_tree_finish)
         self.assertFalse(tree.gdn_verify_tiles)
+        self.assertFalse(tree.gdn_tree_snapshot)
         self.assertFalse(PluginConfig.from_env({"AX_GDN_VERIFY_TILES": "1"}).gdn_tree_finish)
+
+    def test_persistent_snapshot_tile(self):
+        def width(sm=(11, 0), nodes=32, layers=48, heads=48, dtype="fp32", stride=(128, 1), path=(8, 16)):
+            state = tensor(dtype, (layers, 9, heads, 128, 128))
+            state.stride = lambda: (9 * heads * 16384, heads * 16384, 16384, *stride)
+            return tree_snapshot_tile(sm, nodes, state, SimpleNamespace(shape=path, ndim=len(path)), torch)
+
+        for shape in ((1, 16), (2, 15), (4, 8), (8, 16)):
+            self.assertEqual(width(path=shape), 128)
+            self.assertEqual(width(nodes=16, path=shape), 128)
+        for args in (dict(sm=None), dict(sm=(10, 0)), dict(sm=(12, 0)), dict(nodes=64), dict(layers=24),
+                     dict(heads=32), dict(dtype="bf16"), dict(stride=(1, 128)), dict(path=(9, 16)),
+                     dict(path=(2, 32)), dict(path=(8,)), dict(path=(0, 16)), dict(path=(1, 0))):
+            with self.subTest(args=args):
+                self.assertEqual(width(**args), 32)
 
 
 class RingVerify(unittest.TestCase):

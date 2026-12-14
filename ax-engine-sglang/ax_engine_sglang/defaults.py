@@ -1074,6 +1074,9 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
                 and _resolved(environ, result, "FC1_TREE_N") in ("16", "32")):
             result.default_env(environ, "AX_GDN_TREE_FINISH", "1",
                                "SM110 fused GDN tree verify uses four warps in the final kernel")
+            if _int_env(environ, "AX_SSM_POSITIONS"):
+                result.default_env(environ, "AX_GDN_TREE_SNAPSHOT", "1",
+                                   "SM110 writes all 128 value columns of the accepted state together")
     _plan_btree(result, args, environ, capability, replay and lattice == "1" and not parity)
     if (capability is not None and capability[0] == 12 and replay and lattice == "1" and not parity
             and route_of(algorithm, environ) == "tree"):

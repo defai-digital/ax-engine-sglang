@@ -201,5 +201,36 @@ TKB.snapshots(no_track[:, 1:], keys, values, gains, anc_cap, accept, track, padd
 check("negative destination, padded source and missing endpoint", no_track.view(torch.uint8),
       temporal.view(torch.uint8))
 
+if torch.cuda.get_device_capability() == (11, 0):
+    # Compare the whole allocation, including untouched layers and slots. The
+    # checkpoint write keeps the small tile before the wider in-place update.
+    track_slots[0] = 1
+    wide = temporal.clone()
+    target = wide.unsqueeze(2).expand_as(view)
+    TKB.snapshots(wide, keys, values, gains, anc_cap, accept, track, padded, track_slots, target, Hv, N)
+    TKB.snapshots(wide, keys, values, gains, anc_cap, accept, ends, padded, padded, target, Hv, N, value_tile=128)
+    check("wide snapshot after a checkpoint", wide.view(torch.uint8), tracked.view(torch.uint8))
+
+    for width in (1, 8, 15, 16):
+        positions = torch.arange(width, dtype=torch.int32, device=dev)
+        path = (positions[None, :] + N * torch.arange(B, device=dev, dtype=torch.int32)[:, None])
+        if width > 2:
+            path[2, 1] = -1
+        last = torch.full((B,), width - 1, device=dev, dtype=torch.int32)
+        triangle = torch.ones_like(anc_cap).tril_()
+        narrow = temporal.clone()
+        wide = temporal.clone()
+        for state, tile in ((narrow, 32), (wide, 128)):
+            TKB.snapshots(state, keys, values, gains, triangle, path, last, padded, padded,
+                          state.unsqueeze(2).expand_as(view), Hv, N, value_tile=tile)
+        check(f"batched snapshot width {width}", wide.view(torch.uint8), narrow.view(torch.uint8))
+        single = temporal.clone()
+        fc1_fused.snapshots[TKB.snapshot_grid(LAYERS * Hv, 1, 128)](
+            single, keys[:, 0].contiguous(), values[:, 0].contiguous(), gains[:, 0].contiguous(),
+            triangle[0], path[:1], last[:1], padded[:1], padded[:1], single, N, width, *single.stride(),
+            *single.stride()[:2], 0, *single.stride()[2:], GH=Hv, BV=128, num_warps=4)
+        index = int(padded[0])
+        check(f"single snapshot width {width}", single[:, index].view(torch.uint8), narrow[:, index].view(torch.uint8))
+
 print("FAILED: " + "; ".join(failures) if failures else "all batched kernels match the one-request kernels")
 raise SystemExit(1 if failures else 0)

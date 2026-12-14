@@ -5,7 +5,7 @@ import sys
 from ax_engine_sglang.runtime import current_runtime
 from ax_engine_sglang.compat import already_installed, installation, mark_installed, patch_attribute
 from ax_engine_sglang.config import get_config
-from ax_engine_sglang.ax_gdn_verify_tiles import tree_finish_launch
+from ax_engine_sglang.ax_gdn_verify_tiles import tree_finish_launch, tree_snapshot_tile
 
 NN = get_config().tree_nodes
 _installed = False
@@ -21,6 +21,7 @@ import torch
 import triton
 import triton.language as tl
 import tree_kernels as TK
+from ax_btree_kernels import snapshot_block, snapshot_grid
 
 class BatchedContext:
 
@@ -39,8 +40,11 @@ class Context:
 
     def __init__(self):
         self.anc = torch.eye(NN, device='cuda', dtype=torch.float32)
-        self.tile_capability = (torch.cuda.get_device_capability(self.anc.device)
-                                if get_config().gdn_tree_finish else None)
+        config = get_config()
+        capability = (torch.cuda.get_device_capability(self.anc.device)
+                      if config.gdn_tree_finish or config.gdn_tree_snapshot else None)
+        self.tile_capability = capability if config.gdn_tree_finish else None
+        self.snapshot_capability = capability if config.gdn_tree_snapshot else None
         self.keys = torch.empty(GL, GH, NN, 128, device='cuda')
         self.values = torch.empty_like(self.keys)
         self.gains = torch.empty(GL, GH, NN, device='cuda')
@@ -98,14 +102,14 @@ COLLECT_LAYER = False
 LAYER_STATS = []
 
 @triton.jit
-def snapshots(S, K, V, G, A, Path, Ends, Slot, InterSlot, Out, NN: tl.constexpr, BS: tl.constexpr, SS0: tl.constexpr, SS1: tl.constexpr, SS2: tl.constexpr, SS3: tl.constexpr, SS4: tl.constexpr, OS0: tl.constexpr, OS1: tl.constexpr, OS2: tl.constexpr, OS3: tl.constexpr, OS4: tl.constexpr, OS5: tl.constexpr, GH: tl.constexpr):
-    lh = tl.program_id(0)
+def snapshots(S, K, V, G, A, Path, Ends, Slot, InterSlot, Out, NN: tl.constexpr, BS: tl.constexpr,
+              SS0: tl.constexpr, SS1: tl.constexpr, SS2: tl.constexpr, SS3: tl.constexpr, SS4: tl.constexpr,
+              OS0: tl.constexpr, OS1: tl.constexpr, OS2: tl.constexpr, OS3: tl.constexpr, OS4: tl.constexpr,
+              OS5: tl.constexpr, GH: tl.constexpr, BV: tl.constexpr = 32):
+    lh, ik, iv = snapshot_block(BV)
     l = (lh // GH).to(tl.int64)   # ax-engine-sglang: l * OS0 overflows int32 for the 27B
     h = lh % GH
-    ik = tl.program_id(1) * 32 + tl.arange(0, 32)
-    q = tl.program_id(2)
-    iv = q % 4 * 32 + tl.arange(0, 32)
-    which = q // 4
+    which = tl.program_id(2) // (128 // BV)
     u = tl.load(Ends + which)
     slot = tl.load(Slot).to(tl.int64)
     dst = tl.load(InterSlot).to(tl.int64)
@@ -248,10 +252,11 @@ def install():
                     track_checkpoint(target_worker, batch, state, slots, accept_lens, accept_index, ctx.keys,
                                      ctx.values, ctx.gains, ctx.anc, draft_token_num)
                 t = state.temporal
+                tile = tree_snapshot_tile(context().snapshot_capability, draft_token_num, t, accept_index, torch)
                 TKB.snapshots(t, ctx.keys, ctx.values, ctx.gains, ctx.anc, accept_index,
                               last.contiguous(), slots, slots, t.unsqueeze(2).expand(t.shape[0], t.shape[1],
                                                                                     draft_token_num, *t.shape[2:]),
-                              GH, draft_token_num)
+                              GH, draft_token_num, value_tile=tile)
                 from sglang.kernels.ops.mamba.mamba_state_scatter_triton import fused_conv_window_scatter_with_mask
                 for conv, window in zip(state.conv, state.intermediate_conv_window):
                     if conv.numel() > 0:
@@ -277,7 +282,12 @@ def install():
                                      context().keys.unsqueeze(1), context().values.unsqueeze(1),
                                      context().gains.unsqueeze(1), context().anc.unsqueeze(0), NN)
                 t = state.temporal
-                snapshots[GL * GH, 4, 4](t, context().keys, context().values, context().gains, context().anc, accept_index, last.contiguous(), slots, slots, t, NN, accept_index.shape[1], *t.stride(), t.stride(0), t.stride(1), 0, t.stride(2), t.stride(3), t.stride(4), GH=GH, num_warps=4)
+                tile = tree_snapshot_tile(context().snapshot_capability, NN, t, accept_index, torch)
+                snapshots[snapshot_grid(GL * GH, 1, tile)](
+                    t, context().keys, context().values, context().gains, context().anc, accept_index,
+                    last.contiguous(), slots, slots, t, NN, accept_index.shape[1], *t.stride(),
+                    t.stride(0), t.stride(1), 0, t.stride(2), t.stride(3), t.stride(4),
+                    GH=GH, BV=tile, num_warps=4)
                 from sglang.kernels.ops.mamba.mamba_state_scatter_triton import fused_conv_window_scatter_with_mask
                 for conv, window in zip(state.conv, state.intermediate_conv_window):
                     if conv.numel() > 0:   # as SGLang's scatter_mamba_states_after_mtp_verify

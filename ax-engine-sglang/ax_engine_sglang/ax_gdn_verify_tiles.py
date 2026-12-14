@@ -47,6 +47,16 @@ def tree_finish_launch(capability, nodes, q, v, state, torch):
     return {}
 
 
+def tree_snapshot_tile(capability, nodes, state, path, torch):
+    """Value columns per program for the persistent, in-place state update."""
+    if (capability == (11, 0) and nodes in (16, 32) and state.dtype == torch.float32
+            and state.shape[0] == 48 and state.shape[2:] == (48, 128, 128)
+            and state.stride()[-2:] == (128, 1) and path.ndim == 2
+            and 1 <= path.shape[0] <= 8 and 1 <= path.shape[1] <= 16):
+        return 128
+    return 32
+
+
 def ring_verify_call(kwargs, torch) -> bool:
     """Whether this fused_sigmoid_gating_delta_rule_update call is a GDN fp32-state ring verify."""
     state = kwargs.get("initial_state_source")
