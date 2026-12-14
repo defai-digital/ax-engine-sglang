@@ -13,7 +13,9 @@ from sglang.kernels.ops.attention.fla.l2norm import gdn_prefill_qkv_prepare_fwd
 from sglang.kernels.ops.mamba import causal_conv1d_triton as conv
 from sglang.srt.layers.attention.linear.gdn_backend import GDNAttnBackend
 from sglang.srt.layers.attention.linear.kernels.gdn_flashinfer import FlashInferGDNKernel
+from sglang.srt.mem_cache.memory_pool import MambaPool
 from sglang.srt.model_executor.forward_mode import ForwardMode
+from sglang.srt.model_executor.model_runner import ModelRunner
 from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph.breakable_cuda_graph import (
     BreakableCUDAGraph, BreakableCUDAGraphCapture, eager_on_graph,
 )
@@ -48,6 +50,35 @@ def eager(backend, kernel, layer, x, a, b, states, slots, lengths, prefixes):
     result, _, _ = kernel.extend(q, k, v, g, beta, ssm_states=states.temporal, cache_indices=slots,
                                  query_start_loc=cu, output=out)
     return result
+
+
+def recycle_slots(backend, work, state, ref):
+    """Use v1's actual deferred clear and copy before the next graph replay."""
+    pool = MambaPool.__new__(MambaPool)
+    pool.mamba_cache = SimpleNamespace(conv=[state.conv[0].unsqueeze(0)], temporal=state.temporal.unsqueeze(0))
+    pool._conv_fuse_ok = False
+    pool.replayssm_write_pos = None
+    store = SimpleNamespace(pool=pool, copy=pool.copy_from, ckpt_pool=None, own_state=None)
+    runner = SimpleNamespace(
+        is_draft_worker=False, req_to_token_pool=SimpleNamespace(holds_state_slots=True, state_sub_pool=0),
+        runner_ids=SimpleNamespace(state_ids=lambda part: backend._state_ids),
+        token_to_kv_pool_allocator=SimpleNamespace(state=store),
+        token_to_kv_pool=SimpleNamespace(layer_router=SimpleNamespace(wait_for_part=lambda part: None)),
+    )
+    # Request 0 starts afresh in physical slot 6. Request 4 resumes
+    # checkpoint 3 (physical slot 4) in virtual slot 5 (physical slot 2).
+    work.mamba_clear_indices = torch.tensor([1], device="cuda")
+    work.mamba_cow_src_indices = torch.tensor([3], device="cuda")
+    work.mamba_cow_dst_indices = torch.tensor([5], device="cuda")
+    for live, expected in ((state.conv[0], ref.conv[0]), (state.temporal, ref.temporal)):
+        live[6].fill_(float("nan"))
+        live[2].fill_(float("nan"))
+        expected[6].zero_()
+        expected[2].copy_(expected[4])
+    ModelRunner._maybe_execute_deferred_mamba_cow_and_clear(runner, work)
+    assert work.mamba_clear_indices is work.mamba_cow_src_indices is work.mamba_cow_dst_indices is None
+    torch.testing.assert_close(state.conv[0], ref.conv[0], rtol=0, atol=0)
+    torch.testing.assert_close(state.temporal, ref.temporal, rtol=0, atol=0)
 
 
 @torch.inference_mode()
@@ -115,9 +146,12 @@ def check(mode):
     assert result.data_ptr() == out.data_ptr()
     state.conv[0].copy_(ref.conv[0])
     state.temporal.copy_(ref.temporal)
+    recycled = batch([0, 4], [35, 19], [0, 256])
     for work in (capture, batch([4], [17], [2]), batch([3, 0, 1], [8, 5, 0], [5, 0, 4], 2),
                  batch([4, 1, 3], [7, 9, 0], [0, 1, 8]),
-                 batch([0, 1, 3, 5], [1, 9, 64, 31], [0, 13, 0, 4])):
+                 batch([0, 1, 3, 5], [1, 9, 64, 31], [0, 13, 0, 4]), recycled):
+        if work is recycled:
+            recycle_slots(backend, work, state, ref)
         backend.refresh_prefill_graph_metadata(meta, work)
         n = sum(length > 0 for length in work.extend_seq_lens_cpu)
         lengths = work.extend_seq_lens_cpu[:n]
@@ -138,7 +172,7 @@ def check(mode):
         assert not out[:, sum(lengths):].any()
         torch.testing.assert_close(state.conv[0], ref.conv[0], rtol=0, atol=0)
         torch.testing.assert_close(state.temporal, ref.temporal, rtol=0, atol=0)
-    print(f"{mode} ({label}): five replays matched eager output and all state slots")
+    print(f"{mode} ({label}): six replays including slot reuse matched eager output and all state slots")
 
 
 if __name__ == "__main__":
