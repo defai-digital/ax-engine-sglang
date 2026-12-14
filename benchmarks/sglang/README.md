@@ -70,6 +70,26 @@ the first pass of that workload. This helps distinguish variation within
 a build from differences across paired runs. Earlier launches lack a
 declared probe schedule, so only the observed pass order can be checked.
 
+### GDN tree kernels on Jetson Thor
+
+Run these in the same Torch and Triton environment as the server. They
+use synthetic inputs and require no model weights. Each compares the
+original and tuned launch on CUDA graph replays with changing inputs,
+then times interleaved samples. Bit differences fail the run.
+
+```bash
+python benchmarks/sglang/bench_tree_conv.py --seed 642 --out /tmp/conv.json
+python benchmarks/sglang/bench_tree_finish.py --seed 42 --out /tmp/finish.json
+python benchmarks/sglang/bench_tree_snapshot.py --seed 342 --out /tmp/snapshot.json
+```
+
+All three cover 16 and 32 nodes and batch sizes 1 through 8. Convolution
+and GDN verification report microseconds **per layer**. Verification
+includes preparation and the triangular inverse, with just the final
+projection varied. The snapshot benchmark reports microseconds for **all
+48 layers** in one in-place update. Use the paired server test above to
+measure the combined effect on client requests.
+
 ## Qwen4 native MTP3 reference run
 
 `bench_qwen4_mtp3.py` compares native MTP3 on stock SGLang, AX Engine and
