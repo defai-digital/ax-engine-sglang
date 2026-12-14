@@ -71,6 +71,7 @@ class PluginConfig:
     minimax_pp_eagle3: bool = False
     minimax_attention_w8a16: bool = False
     gdn_verify_tiles: bool = False
+    gdn_tree_finish: bool = False
     gdn_verify_views: bool = False
     gdn_verify_conv: bool = False
     gdn_prefill_pool: bool = False
@@ -217,6 +218,7 @@ class PluginConfig:
             minimax_pp_eagle3=flag("AX_MINIMAX_PP_EAGLE3"),
             minimax_attention_w8a16=flag("AX_MINIMAX_ATTN_W8A16"),
             gdn_verify_tiles=flag("AX_GDN_VERIFY_TILES"),
+            gdn_tree_finish=flag("AX_GDN_TREE_FINISH"),
             gdn_verify_views=flag("AX_GDN_VERIFY_VIEWS"),
             gdn_verify_conv=flag("AX_GDN_VERIFY_CONV"),
             gdn_prefill_pool=flag("AX_GDN_PREFILL_POOL"),

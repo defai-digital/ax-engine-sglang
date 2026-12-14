@@ -1,4 +1,4 @@
-"""AX_GDN_VERIFY_TILES: only fp32-state GDN ring verifies and window-saving verify convs change tiles, offline."""
+"""Offline launch selection for AX_GDN_VERIFY_TILES and AX_GDN_TREE_FINISH."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang.ax_gdn_verify_tiles import (
     CONV_TILE, RING_BLOCK_V, ConvUpdateKernel, _select_with_ring_tile, _wrap_ring, ring_verify_call,
+    tree_finish_launch,
 )
 from ax_engine_sglang.config import PluginConfig
 
@@ -21,6 +22,38 @@ def tensor(dtype="fp32", shape=(1, 64, 48, 128)):
 
 def ring_kwargs(**extra):
     return {"cache_ring": True, "initial_state_source": tensor(), "v": tensor(), "is_kda": False, **extra}
+
+
+class TreeFinish(unittest.TestCase):
+    def select(self, capability=(11, 0), nodes=32, batch=4, **extra):
+        rows = batch * nodes
+        args = dict(q=tensor("bf16", (1, rows, 16, 128)), v=tensor("bf16", (1, rows, 48, 128)),
+                    state=tensor("fp32", (9, 48, 128, 128)))
+        return tree_finish_launch(capability, nodes, torch=torch, **{**args, **extra})
+
+    def test_thor_single_and_batched_tree_launches(self):
+        for nodes in (16, 32):
+            for batch in range(1, 9):
+                width = 128 if nodes == 32 and batch >= 4 else 64
+                self.assertEqual(self.select(nodes=nodes, batch=batch), {"BV": width, "finish_warps": 4})
+
+    def test_disabled_and_unmeasured_launches_keep_callers_warp_count(self):
+        for capability in (None, (10, 0), (11, 1), (12, 0)):
+            self.assertEqual(self.select(capability=capability), {})
+        for args in (dict(nodes=64), dict(batch=0), dict(batch=9),
+                     dict(q=tensor("bf16", (1, 127, 16, 128)), v=tensor("bf16", (1, 127, 48, 128))),
+                     dict(q=tensor("bf16", (1, 128, 8, 128))), dict(v=tensor("bf16", (1, 128, 48, 64))),
+                     dict(v=tensor("bf16", (1, 128, 32, 128))), dict(v=tensor("bf16", (1, 32, 48, 128))),
+                     dict(q=tensor("fp16", (1, 128, 16, 128))), dict(v=tensor("fp16", (1, 128, 48, 128))),
+                     dict(state=tensor("bf16", (9, 48, 128, 128))), dict(state=tensor("fp32", (9, 32, 128, 128)))):
+            with self.subTest(args=args):
+                self.assertEqual(self.select(**args), {})
+
+    def test_independent_of_ring_and_conv(self):
+        tree = PluginConfig.from_env({"AX_GDN_TREE_FINISH": "1"})
+        self.assertTrue(tree.gdn_tree_finish)
+        self.assertFalse(tree.gdn_verify_tiles)
+        self.assertFalse(PluginConfig.from_env({"AX_GDN_VERIFY_TILES": "1"}).gdn_tree_finish)
 
 
 class RingVerify(unittest.TestCase):

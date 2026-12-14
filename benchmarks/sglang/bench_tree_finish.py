@@ -1,0 +1,147 @@
+"""Compare GDN tree launches on a Jetson Thor, including exact graph-replay checks.
+
+    python benchmarks/sglang/bench_tree_finish.py --out /tmp/finish.json
+
+CUDA events cover preparation, inverse and finish. Only the finish launch varies.
+The reported unit is microseconds per layer, with no server, model weights or HTTP.
+"""
+import argparse
+import json
+from pathlib import Path
+import random
+import statistics
+import sys
+
+import torch
+
+PACKAGE = Path(__file__).resolve().parents[2] / "ax-engine-sglang"
+sys.path[:0] = [str(PACKAGE), str(PACKAGE / "ax_engine_sglang")]
+
+KEYS, VALUES, DIM = 16, 48, 128
+LAYERS, CHANGES, SAMPLES, REPLAYS = 8, 8, 15, 8
+
+
+def make_inputs(rng, batch, nodes, layer):
+    from ax_engine_sglang.ax_btree import tree_arrays
+
+    def rand(*shape, dtype=torch.bfloat16):
+        return torch.randn(*shape, dtype=dtype, device="cuda")
+
+    pool = rand(9, VALUES, DIM, DIM, dtype=torch.float32).mul_(0.1)
+    slots = torch.randperm(8, device="cuda", dtype=torch.int32)[:batch] + 1
+    parents = torch.tensor([[-1] + [rng.randrange(j) for j in range(1, nodes)] for _ in range(batch)],
+                           device="cuda")
+    if layer % 3 == 1:
+        parents[:] = torch.arange(-1, nodes - 1, device="cuda")
+    elif layer % 3 == 2:
+        parents[:, 1:] = 0
+    ancestors = tree_arrays(parents)[0]
+    y = rand(batch * nodes, (2 * KEYS + VALUES) * DIM)
+    a, b = (rand(batch * nodes, VALUES) for _ in range(2))
+    decay, bias = (rand(VALUES, dtype=torch.float32) for _ in range(2))
+    return y, a, b, decay, bias, pool, slots, ancestors, -decay.exp()
+
+
+def verify_layer(inputs, launch):
+    from ax_engine_sglang import ax_btree_kernels, tree_kernels
+
+    y, a, b, decay, bias, pool, slots, ancestors, neg_exp = inputs
+    batch, nodes = ancestors.shape[:2]
+    keys = torch.empty(batch * VALUES, nodes, DIM, device="cuda", dtype=torch.float32)
+    aux = (keys, torch.empty_like(keys), torch.empty(keys.shape[:2], device="cuda", dtype=torch.float32))
+    common = (y, a, b, decay, bias, pool[0].transpose(-1, -2))
+    shape = (KEYS, VALUES, DIM, DIM)
+    kwargs = dict(aux=aux, neg_exp_A=neg_exp, state_indices=slots, state_slot_stride=pool.stride(0))
+    if batch == 1:
+        out = tree_kernels.tree_gdn_split(*common, ancestors[0], *shape, **kwargs, **launch)
+    else:
+        out = ax_btree_kernels.tree_gdn(*common, ancestors, batch, *shape, **kwargs, **launch)
+    return (out, *aux)
+
+
+def time_graph(graph):
+    start, stop = (torch.cuda.Event(enable_timing=True) for _ in range(2))
+    start.record()
+    for _ in range(REPLAYS):
+        graph.replay()
+    stop.record()
+    stop.synchronize()
+    return start.elapsed_time(stop) * 1000 / (LAYERS * REPLAYS)
+
+
+@torch.inference_mode()
+def measure(seed, batch, nodes):
+    from ax_engine_sglang.ax_gdn_verify_tiles import tree_finish_launch
+
+    rng = random.Random(seed)
+    torch.manual_seed(seed)
+    inputs = [make_inputs(rng, batch, nodes, layer) for layer in range(LAYERS)]
+    y, _, _, _, _, pool, *_ = inputs[0]
+    q = y[:, :KEYS * DIM].view(1, -1, KEYS, DIM)
+    v = y[:, 2 * KEYS * DIM:].view(1, -1, VALUES, DIM)
+    selected = tree_finish_launch(torch.cuda.get_device_capability(), nodes, q, v, pool, torch)
+    if not selected:
+        raise RuntimeError(f"No tuned launch for batch={batch}, nodes={nodes} on this device")
+    launches = {"stock": {}, "bv64": {"BV": 64, "finish_warps": 4}, "bv128": {"BV": 128, "finish_warps": 4}}
+    graphs, results = {}, {}
+    for name, config in launches.items():
+        verify_layer(inputs[0], config)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph, stream=torch.cuda.current_stream()):
+            results[name] = [verify_layer(row, config) for row in inputs]
+        graphs[name] = graph
+
+    for change in range(CHANGES + 1):
+        if change:
+            for y, a, b, _, _, pool, slots, *_ in inputs:
+                for tensor in (y, a, b, pool):
+                    tensor.normal_()
+                slots.copy_(torch.randperm(8, device="cuda", dtype=slots.dtype)[:batch] + 1)
+                if change % 2 and batch > 1:
+                    slots[-1] = -1
+        for graph in graphs.values():
+            graph.replay()
+        for layer, reference in enumerate(results["stock"]):
+            for field, want in enumerate(reference):
+                if not torch.isfinite(want).all():
+                    raise ValueError(f"non-finite reference {batch=} {nodes=} {change=} {layer=} {field=}")
+                for name in ("bv64", "bv128"):
+                    got = results[name][layer][field]
+                    if not torch.equal(want.view(torch.uint8), got.view(torch.uint8)):
+                        raise ValueError(f"unequal bits {batch=} {nodes=} {name=} {change=} {layer=} {field=}")
+
+    # Finish verification with a full batch. Let clocks recover from the
+    # synchronized bit comparisons before taking any event samples.
+    for _ in range(32):
+        for graph in graphs.values():
+            graph.replay()
+    samples = {name: [] for name in graphs}
+    order = list(graphs)
+    for _ in range(SAMPLES):
+        rng.shuffle(order)
+        for name in order:
+            samples[name].append(time_graph(graphs[name]))
+    return dict(batch=batch, nodes=nodes, seed=seed, selected=selected, checks=LAYERS * (CHANGES + 1),
+                median_us={name: round(statistics.median(x), 3) for name, x in samples.items()}, samples_us=samples)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    rows = []
+    with torch.cuda.stream(torch.cuda.Stream()):
+        for nodes in (16, 32):
+            for batch in range(1, 9):
+                result = measure(args.seed + batch + nodes, batch, nodes)
+                rows.append(result)
+                print(nodes, batch, result["median_us"], flush=True)
+    data = dict(gpu=torch.cuda.get_device_name(), torch=torch.__version__, layers=LAYERS, replays=REPLAYS,
+                samples=SAMPLES, results=rows)
+    args.out.parent.mkdir(exist_ok=True, parents=True)
+    args.out.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
+
+
+if __name__ == "__main__":
+    main()

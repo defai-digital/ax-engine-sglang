@@ -684,6 +684,24 @@ class StockRouteDefaultsTests(unittest.TestCase):
         self.assertIs(explicit.args["enable_linear_replayssm_spec"][0], True)
         self.assertEqual(env_of(explicit)["FC1_TREE_N"], "32")
 
+    def test_thor_tree_finish_is_independent_of_replay_tiles(self):
+        launch = dict(max_running_requests=8, disable_radix_cache=True)
+        tree = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        for nodes in ("16", "32"):
+            env = {**tree, "FC1_TREE_N": nodes, "AX_GDN_VERIFY_TILES": "0"}
+            result = plan(args(**launch), env, QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0))
+            self.assertEqual(env_of(result)["AX_GDN_TREE_FINISH"], "1")
+            self.assertNotIn("AX_GDN_VERIFY_TILES", result.env)
+        off = plan(args(**launch), {**tree, "AX_GDN_TREE_FINISH": "0"}, QWEN38_27B, DFLASH2, capability=(11, 0))
+        self.assertNotIn("AX_GDN_TREE_FINISH", off.env)
+        self.assertEqual(env_of(off)["AX_GDN_VERIFY_TILES"], "1")
+        for sm, flags in (((10, 0), {}), ((12, 0), {}), ((11, 0), {"FC1_FUSED": "0"}),
+                          ((11, 0), {"FC1_TREE_N": "64"}), ((11, 0), {"AX_TREE": "0"}),
+                          ((11, 0), {"AX_AUTO_DEFAULTS": "0"}), ((11, 0), {"AX_NVFP4_VERIFY_PARITY": "1"})):
+            with self.subTest(sm=sm, flags=flags):
+                result = plan(args(**launch), {**tree, **flags}, QWEN38_27B, DFLASH2, capability=sm)
+                self.assertNotIn("AX_GDN_TREE_FINISH", result.env)
+
     def test_sm110_tree_server_defaults_to_replay_and_batched_trees(self):
         # Jetson Thor: the SM120 tree defaults (replay chain rounds, batched trees, ring verify kernels).
         launch = dict(max_running_requests=4, disable_radix_cache=True)

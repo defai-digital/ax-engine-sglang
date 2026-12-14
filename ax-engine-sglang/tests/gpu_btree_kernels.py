@@ -18,6 +18,7 @@ import ax_btree_kernels as TKB
 import fc1_conv
 import fc1_fused
 import tree_kernels as TK
+from ax_engine_sglang.ax_gdn_verify_tiles import tree_finish_launch
 
 torch.manual_seed(0)
 dev = "cuda"
@@ -77,6 +78,31 @@ vb = torch.empty(B * Hv, N, Dv, device=dev)
 gb = torch.empty(B * Hv, N, device=dev)
 o_b = TKB.tree_gdn(y, aa, bb, A_log, dt_bias, state, anc, B, Hk, Hv, Dk, Dv, aux=(kb, vb, gb), neg_exp_A=neg,
                    state_indices=slots, state_slot_stride=pool.stride(0))
+
+
+def check_finish(name, kernel, args, rows, indices, ref):
+    q = rows[:, :Hk * Dk].view(1, -1, Hk, Dk)
+    v = rows[:, 2 * Hk * Dk:].view(1, -1, Hv, Dv)
+    launch = tree_finish_launch(torch.cuda.get_device_capability(), N, q, v, pool, torch)
+    if not launch:
+        return
+    aux = tuple(torch.empty_like(x) for x in ref[1:])
+    out = kernel(*args, aux=aux, neg_exp_A=neg, state_indices=indices,
+                 state_slot_stride=pool.stride(0), **launch)
+    for field, got, want in zip(("out", "keys", "values", "gains"), (out, *aux), ref):
+        check(f"{name} {field} bits", got.view(torch.uint8), want.view(torch.uint8))
+
+
+check_finish("batched finish", TKB.tree_gdn, (y, aa, bb, A_log, dt_bias, state, anc, B, Hk, Hv, Dk, Dv),
+             y, slots, (o_b, kb, vb, gb))
+if N == 32 and torch.cuda.get_device_capability() == (11, 0):
+    # The wider tile starts at four rows. Repeat the existing rows with the
+    # same noncontiguous slot IDs so every output has an eight-warp reference.
+    y6 = y.repeat(2, 1)
+    args6 = (y6, aa.repeat(2, 1), bb.repeat(2, 1), A_log, dt_bias, state, anc.repeat(2, 1, 1),
+             B * 2, Hk, Hv, Dk, Dv)
+    check_finish("wide finish", TKB.tree_gdn, args6, y6, slots.repeat(2),
+                 (o_b.repeat(2, 1, 1), kb.repeat(2, 1, 1), vb.repeat(2, 1, 1), gb.repeat(2, 1)))
 for b in range(B):
     k1 = torch.empty(Hv, N, Dk, device=dev)
     v1 = torch.empty(Hv, N, Dv, device=dev)
@@ -89,6 +115,9 @@ for b in range(B):
     check(f"gdn keys request {b}", kb[b * Hv:(b + 1) * Hv], k1)
     check(f"gdn values request {b}", vb[b * Hv:(b + 1) * Hv], v1)
     check(f"gdn gains request {b}", gb[b * Hv:(b + 1) * Hv], g1)
+    check_finish(f"single finish request {b}", TK.tree_gdn_split,
+                 (y[rows], aa[rows], bb[rows], A_log, dt_bias, state, anc[b], Hk, Hv, Dk, Dv),
+                 y[rows], slots[b:b + 1], (o_1, k1, v1, g1))
 
 # commit snapshots (capacity 4 > B: the batched aux arrays keep unused request rows)
 KM = 4

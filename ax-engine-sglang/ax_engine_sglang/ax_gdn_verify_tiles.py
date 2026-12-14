@@ -1,4 +1,7 @@
-"""Narrower launch tiles for SGLang's Gated-DeltaNet DFlash verify kernels on SM100 (AX_GDN_VERIFY_TILES).
+"""Gated-DeltaNet verify launch choices (AX_GDN_VERIFY_TILES and AX_GDN_TREE_FINISH).
+
+The fused tree path on SM110 also has a narrower finish launch. This choice is independent of
+the SGLang ring and conv wrappers below. Keep the normalization and inverse launches unchanged.
 
 Two Triton kernels of SGLang 0.5.23's fp32-state ReplaySSM verify are launched with tiles sized for
 other paths, and on a B200 both are latency-bound at eight requests x eight draft tokens:
@@ -29,6 +32,19 @@ RING_BLOCK_V = 16
 CONV_TILE = {"BLOCK_N": 64, "num_warps": 2}
 _RING_VERIFY = ContextVar(f"{FEATURE}_active", default=False)
 _installed = False
+
+
+def tree_finish_launch(capability, nodes, q, v, state, torch):
+    """Override only the last launch of the measured Thor tree shapes."""
+    if capability != (11, 0) or nodes not in (16, 32):
+        return {}
+    rows = q.shape[1]
+    if (rows % nodes == 0 and 1 <= rows // nodes <= 8
+            and q.shape == (1, rows, 16, 128) and v.shape == (1, rows, 48, 128)
+            and q.dtype == v.dtype == torch.bfloat16 and state.dtype == torch.float32
+            and state.shape[1:] == (48, 128, 128)):
+        return {"BV": 128 if nodes == 32 and rows // nodes >= 4 else 64, "finish_warps": 4}
+    return {}
 
 
 def ring_verify_call(kwargs, torch) -> bool:

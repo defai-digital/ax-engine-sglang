@@ -401,6 +401,19 @@ The measurement lanes `axtree<spec>` (venv SGLang) and `axotree<spec>` (0.5.22 o
 The `axtree` lanes use `AXSITE` and the venv. Lattice lanes use DFlash2 scores
 and can run without an n-gram table.
 
+### GDN tree verification on Thor
+
+With `AX_GDN_TREE_FINISH=1`, the fused GDN tree kernels on SM110 use four
+warps for the final projection. Preparation and the triangular inverse keep
+their original launch settings. This applies to 16 or 32 nodes and one to
+eight requests with BF16 inputs, 16 key heads, 48 value heads, 128 channels
+per head and FP32 state. At 32 nodes and four to eight requests each
+block processes 128 value channels. Smaller launches retain the 64-channel tile.
+
+AX enables the flag for matching Thor lattice tree launches outside the
+parity profiles. `AX_GDN_TREE_FINISH=0` restores the original tree launch.
+`AX_GDN_VERIFY_TILES` controls the replay ring and convolution separately.
+
 ### Tree verification lengths
 
 With `AX_FAST=1`, single and batched trees can use SGLang 1.0.0's draft

@@ -5,6 +5,7 @@ import sys
 from ax_engine_sglang.runtime import current_runtime
 from ax_engine_sglang.compat import already_installed, installation, mark_installed, patch_attribute
 from ax_engine_sglang.config import get_config
+from ax_engine_sglang.ax_gdn_verify_tiles import tree_finish_launch
 
 NN = get_config().tree_nodes
 _installed = False
@@ -38,6 +39,8 @@ class Context:
 
     def __init__(self):
         self.anc = torch.eye(NN, device='cuda', dtype=torch.float32)
+        self.tile_capability = (torch.cuda.get_device_capability(self.anc.device)
+                                if get_config().gdn_tree_finish else None)
         self.keys = torch.empty(GL, GH, NN, 128, device='cuda')
         self.values = torch.empty_like(self.keys)
         self.gains = torch.empty(GL, GH, NN, device='cuda')
@@ -147,7 +150,12 @@ def install():
         pool = kw['ssm_states']
         state = pool[0].transpose(-1, -2)
         y = context().current_mixed
-        out = TK.tree_gdn_split(y, a.reshape(NN, -1), b.reshape(NN, -1), A_log, dt_bias, state, context().anc, q.shape[2], v.shape[2], q.shape[3], v.shape[3], aux=(context().keys[li], context().values[li], context().gains[li]), neg_exp_A=neg, state_indices=kw['cache_indices'], state_slot_stride=pool.stride(0))
+        out = TK.tree_gdn_split(
+            y, a.reshape(NN, -1), b.reshape(NN, -1), A_log, dt_bias, state, context().anc,
+            q.shape[2], v.shape[2], q.shape[3], v.shape[3],
+            aux=(context().keys[li], context().values[li], context().gains[li]), neg_exp_A=neg,
+            state_indices=kw['cache_indices'], state_slot_stride=pool.stride(0),
+            **tree_finish_launch(context().tile_capability, NN, q, v, pool, torch))
         if AX_DBG:   # graph-safe: flags stay on the GPU
             context().ax_bad[li, 0] = (~torch.isfinite(out)).any().float()
             context().ax_bad[li, 1] = (~torch.isfinite(y)).any().float()
@@ -174,7 +182,8 @@ def install():
                ctx.gains[li, :bs].view(bs * GH, nodes))
         out = TKB.tree_gdn(ctx.current_mixed, a.reshape(bs * nodes, -1), b.reshape(bs * nodes, -1), A_log, dt_bias,
                            pool[0].transpose(-1, -2), ctx.anc[:bs], bs, q.shape[2], v.shape[2], q.shape[3], v.shape[3],
-                           aux=aux, neg_exp_A=neg, state_indices=kw['cache_indices'], state_slot_stride=pool.stride(0))
+                           aux=aux, neg_exp_A=neg, state_indices=kw['cache_indices'], state_slot_stride=pool.stride(0),
+                           **tree_finish_launch(context().tile_capability, nodes, q, v, pool, torch))
         return out.unsqueeze(0)
 
     def track_checkpoint(target_worker, batch, state, slots, accept_lens, accept_index, keys, values, gains, anc, nodes):
