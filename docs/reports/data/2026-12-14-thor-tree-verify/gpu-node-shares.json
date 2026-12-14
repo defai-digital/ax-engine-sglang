@@ -1,0 +1,402 @@
+{
+  "note": "Host 2. Nsight Systems, CUDA graph node tracing. 20 grouped C4 requests, 24 tokens each. Sum GPU kernel durations by short symbol for target, draft, lattice and append in complete NVTX tree rounds. GPU launch correlation IDs assign each kernel to its launching CUDA API call in the worker thread. For device_kernel use the demangled function to identify FlashInfer DeviceGemmFp4Gemm and distinguish grids by Y, as well as FP8 GemmUniversal (float_e4m3_t). Other symbols may group multiple template variants. Includes profiler overhead. Node-level durations are descriptive only. Launch fields are grid x/y/z, block x, registers per thread, dynamic shared memory in bytes. Percentages are fractions of summed kernel durations within each range. Table covers all complete rounds with a batch of one or four. Durations of groups are means per round in microseconds. The median of per-round totals need not equal the sum of means. Other includes all kernels not named separately.",
+  "builds": {
+    "old": {
+      "source": "9f4f023242f56f112b4698ce35a3ce7e813bfc1e76adcb0388824d32ad27684c",
+      "groups": [
+        {
+          "actual_batch": 1,
+          "range": "draft_kv_append",
+          "rounds": 15,
+          "calls": 150,
+          "graph_calls": 0,
+          "graph_pct": 0.0,
+          "median_total_us": 1558.8,
+          "kernel_groups": {
+            "nvjet": {"calls": 30, "share_pct": 97.95221, "per_round_us": 1553.942133},
+            "other": {"calls": 105, "share_pct": 1.438081, "per_round_us": 22.814133},
+            "splitKreduce_kernel": {"calls": 15, "share_pct": 0.609709, "per_round_us": 9.6726}
+          }
+        },
+        {
+          "actual_batch": 1,
+          "range": "fwd.draft.TARGET_VERIFY",
+          "rounds": 15,
+          "calls": 2595,
+          "graph_calls": 2295,
+          "graph_pct": 99.81648,
+          "median_total_us": 17567.603,
+          "kernel_groups": {
+            "nvjet": {"calls": 480, "share_pct": 79.328774, "per_round_us": 13994.801533},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 15, "share_pct": 15.810621, "per_round_us": 2789.2338},
+            "_fwd_kernel": {"calls": 75, "share_pct": 1.655142, "per_round_us": 291.9922},
+            "splitKreduce_kernel": {"calls": 315, "share_pct": 0.811197, "per_round_us": 143.1074},
+            "other": {"calls": 1710, "share_pct": 2.394267, "per_round_us": 422.385133}
+          }
+        },
+        {
+          "actual_batch": 1,
+          "range": "fwd.target.TARGET_VERIFY",
+          "rounds": 15,
+          "calls": 16410,
+          "graph_calls": 16410,
+          "graph_pct": 100.0,
+          "median_total_us": 81641.307,
+          "kernel_groups": {
+            "CUTLASS FP8 GemmUniversal": {"calls": 1920, "share_pct": 37.340992, "per_round_us": 30764.3842},
+            "CUTLASS FlashInfer NVFP4 gridY=272": {"calls": 960, "share_pct": 31.760998, "per_round_us": 26167.155467},
+            "CUTLASS FlashInfer NVFP4 gridY=40": {"calls": 960, "share_pct": 16.409756, "per_round_us": 13519.620933},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 15, "share_pct": 3.425465, "per_round_us": 2822.161933},
+            "finish": {"calls": 720, "share_pct": 2.397026, "per_round_us": 1974.854933},
+            "splitKreduce_kernel": {"calls": 720, "share_pct": 1.392869, "per_round_us": 1147.553},
+            "convolution": {"calls": 720, "share_pct": 1.245959, "per_round_us": 1026.516933},
+            "other": {"calls": 7995, "share_pct": 3.488975, "per_round_us": 2874.484399},
+            "invert32": {"calls": 720, "share_pct": 0.698792, "per_round_us": 575.718333},
+            "_fwd_kernel": {"calls": 240, "share_pct": 0.678681, "per_round_us": 559.149667},
+            "prepare": {"calls": 720, "share_pct": 0.614994, "per_round_us": 506.679267},
+            "nvjet": {"calls": 720, "share_pct": 0.545495, "per_round_us": 449.4208}
+          }
+        },
+        {
+          "actual_batch": 1,
+          "range": "lattice.single",
+          "rounds": 15,
+          "calls": 1455,
+          "graph_calls": 1455,
+          "graph_pct": 100.0,
+          "median_total_us": 358.98,
+          "kernel_groups": {"other": {"calls": 1455, "share_pct": 100.000001, "per_round_us": 360.470201}}
+        },
+        {
+          "actual_batch": 4,
+          "range": "draft_kv_append",
+          "rounds": 18,
+          "calls": 180,
+          "graph_calls": 0,
+          "graph_pct": 0.0,
+          "median_total_us": 1634.0965,
+          "kernel_groups": {
+            "nvjet": {"calls": 36, "share_pct": 95.253757, "per_round_us": 1593.929056},
+            "splitKreduce_kernel": {"calls": 18, "share_pct": 1.80122, "per_round_us": 30.140722},
+            "other": {"calls": 126, "share_pct": 2.945022, "per_round_us": 49.280555}
+          }
+        },
+        {
+          "actual_batch": 4,
+          "range": "fwd.draft.TARGET_VERIFY",
+          "rounds": 18,
+          "calls": 3060,
+          "graph_calls": 2700,
+          "graph_pct": 99.825808,
+          "median_total_us": 18800.8925,
+          "kernel_groups": {
+            "nvjet": {"calls": 576, "share_pct": 71.217566, "per_round_us": 13978.024055},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 18, "share_pct": 14.543582, "per_round_us": 2854.5},
+            "_fwd_kernel": {"calls": 90, "share_pct": 8.906477, "per_round_us": 1748.093222},
+            "splitKreduce_kernel": {"calls": 288, "share_pct": 1.162326, "per_round_us": 228.132278},
+            "other": {"calls": 2088, "share_pct": 4.17005, "per_round_us": 818.464279}
+          }
+        },
+        {
+          "actual_batch": 4,
+          "range": "fwd.target.TARGET_VERIFY",
+          "rounds": 18,
+          "calls": 19692,
+          "graph_calls": 19692,
+          "graph_pct": 100.0,
+          "median_total_us": 101384.239,
+          "kernel_groups": {
+            "CUTLASS FP8 GemmUniversal": {"calls": 2304, "share_pct": 31.489878, "per_round_us": 32768.758222},
+            "CUTLASS FlashInfer NVFP4 gridY=272": {"calls": 1152, "share_pct": 26.403973, "per_round_us": 27476.302444},
+            "CUTLASS FlashInfer NVFP4 gridY=40": {"calls": 1152, "share_pct": 13.630404, "per_round_us": 14183.968},
+            "finish": {"calls": 864, "share_pct": 7.085274, "per_round_us": 7373.024167},
+            "_fwd_kernel": {"calls": 288, "share_pct": 3.885236, "per_round_us": 4043.024611},
+            "convolution": {"calls": 864, "share_pct": 3.452754, "per_round_us": 3592.978778},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 18, "share_pct": 2.91177, "per_round_us": 3030.023611},
+            "invert32": {"calls": 864, "share_pct": 1.573455, "per_round_us": 1637.356778},
+            "other": {"calls": 9594, "share_pct": 6.278892, "per_round_us": 6533.892776},
+            "splitKreduce_kernel": {"calls": 864, "share_pct": 1.470276, "per_round_us": 1529.987222},
+            "prepare": {"calls": 864, "share_pct": 1.470212, "per_round_us": 1529.920889},
+            "nvjet": {"calls": 864, "share_pct": 0.347878, "per_round_us": 362.005722}
+          }
+        },
+        {
+          "actual_batch": 4,
+          "range": "lattice.batched",
+          "rounds": 18,
+          "calls": 8478,
+          "graph_calls": 8460,
+          "graph_pct": 99.86649,
+          "median_total_us": 1253.6895,
+          "kernel_groups": {"other": {"calls": 8478, "share_pct": 99.999999, "per_round_us": 1254.33389}}
+        }
+      ]
+    },
+    "first": {
+      "source": "78af53cc293778e74eca96d4d3e372a51fbf0cbf0f969b8ef8f6be5e7f659575",
+      "token_sequences_compared": 40,
+      "exact_sequences": 40,
+      "groups": [
+        {
+          "actual_batch": 1,
+          "range": "draft_kv_append",
+          "rounds": 15,
+          "calls": 150,
+          "graph_calls": 0,
+          "graph_pct": 0.0,
+          "median_total_us": 1526.317,
+          "kernel_groups": {
+            "nvjet": {"calls": 30, "share_pct": 97.887259, "per_round_us": 1544.408533},
+            "other": {"calls": 105, "share_pct": 1.468309, "per_round_us": 23.166134},
+            "splitKreduce_kernel": {"calls": 15, "share_pct": 0.644431, "per_round_us": 10.167467}
+          }
+        },
+        {
+          "actual_batch": 1,
+          "range": "fwd.draft.TARGET_VERIFY",
+          "rounds": 15,
+          "calls": 2595,
+          "graph_calls": 2295,
+          "graph_pct": 99.814431,
+          "median_total_us": 17524.603,
+          "kernel_groups": {
+            "nvjet": {"calls": 480, "share_pct": 79.434806, "per_round_us": 13930.931201},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 15, "share_pct": 15.685467, "per_round_us": 2750.849067},
+            "_fwd_kernel": {"calls": 75, "share_pct": 1.654066, "per_round_us": 290.082867},
+            "splitKreduce_kernel": {"calls": 315, "share_pct": 0.824227, "per_round_us": 144.5494},
+            "other": {"calls": 1710, "share_pct": 2.401432, "per_round_us": 421.153067}
+          }
+        },
+        {
+          "actual_batch": 1,
+          "range": "fwd.target.TARGET_VERIFY",
+          "rounds": 15,
+          "calls": 16410,
+          "graph_calls": 16410,
+          "graph_pct": 100.0,
+          "median_total_us": 80903.629,
+          "kernel_groups": {
+            "CUTLASS FP8 GemmUniversal": {"calls": 1920, "share_pct": 37.522975, "per_round_us": 30463.664667},
+            "CUTLASS FlashInfer NVFP4 gridY=272": {"calls": 960, "share_pct": 31.911821, "per_round_us": 25908.153933},
+            "CUTLASS FlashInfer NVFP4 gridY=40": {"calls": 960, "share_pct": 16.530871, "per_round_us": 13420.8682},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 15, "share_pct": 3.445845, "per_round_us": 2797.567467},
+            "finish": {"calls": 720, "share_pct": 1.806334, "per_round_us": 1466.5028},
+            "splitKreduce_kernel": {"calls": 720, "share_pct": 1.380306, "per_round_us": 1120.624867},
+            "convolution": {"calls": 720, "share_pct": 1.267098, "per_round_us": 1028.715333},
+            "other": {"calls": 7995, "share_pct": 3.556654, "per_round_us": 2887.531333},
+            "invert32": {"calls": 720, "share_pct": 0.721392, "per_round_us": 585.6746},
+            "_fwd_kernel": {"calls": 240, "share_pct": 0.690326, "per_round_us": 560.452933},
+            "prepare": {"calls": 720, "share_pct": 0.623075, "per_round_us": 505.853733},
+            "nvjet": {"calls": 720, "share_pct": 0.543303, "per_round_us": 441.089867}
+          }
+        },
+        {
+          "actual_batch": 1,
+          "range": "lattice.single",
+          "rounds": 15,
+          "calls": 1560,
+          "graph_calls": 1560,
+          "graph_pct": 100.0,
+          "median_total_us": 358.241,
+          "kernel_groups": {"other": {"calls": 1560, "share_pct": 100.000002, "per_round_us": 361.805137}}
+        },
+        {
+          "actual_batch": 4,
+          "range": "draft_kv_append",
+          "rounds": 18,
+          "calls": 180,
+          "graph_calls": 0,
+          "graph_pct": 0.0,
+          "median_total_us": 1601.9985,
+          "kernel_groups": {
+            "nvjet": {"calls": 36, "share_pct": 95.132824, "per_round_us": 1525.171222},
+            "splitKreduce_kernel": {"calls": 18, "share_pct": 1.825687, "per_round_us": 29.269444},
+            "other": {"calls": 126, "share_pct": 3.04149, "per_round_us": 48.761222}
+          }
+        },
+        {
+          "actual_batch": 4,
+          "range": "fwd.draft.TARGET_VERIFY",
+          "rounds": 18,
+          "calls": 3060,
+          "graph_calls": 2700,
+          "graph_pct": 99.831373,
+          "median_total_us": 18877.702,
+          "kernel_groups": {
+            "nvjet": {"calls": 576, "share_pct": 71.262157, "per_round_us": 14034.266444},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 18, "share_pct": 14.570288, "per_round_us": 2869.4515},
+            "_fwd_kernel": {"calls": 90, "share_pct": 8.8602, "per_round_us": 1744.914944},
+            "splitKreduce_kernel": {"calls": 288, "share_pct": 1.164077, "per_round_us": 229.251722},
+            "other": {"calls": 2088, "share_pct": 4.143279, "per_round_us": 815.971001}
+          }
+        },
+        {
+          "actual_batch": 4,
+          "range": "fwd.target.TARGET_VERIFY",
+          "rounds": 18,
+          "calls": 19692,
+          "graph_calls": 19692,
+          "graph_pct": 100.0,
+          "median_total_us": 98641.3875,
+          "kernel_groups": {
+            "CUTLASS FP8 GemmUniversal": {"calls": 2304, "share_pct": 32.332525, "per_round_us": 32719.348222},
+            "CUTLASS FlashInfer NVFP4 gridY=272": {"calls": 1152, "share_pct": 27.098932, "per_round_us": 27423.1415},
+            "CUTLASS FlashInfer NVFP4 gridY=40": {"calls": 1152, "share_pct": 13.993006, "per_round_us": 14160.416667},
+            "finish": {"calls": 864, "share_pct": 4.559553, "per_round_us": 4614.102667},
+            "_fwd_kernel": {"calls": 288, "share_pct": 3.997876, "per_round_us": 4045.705944},
+            "convolution": {"calls": 864, "share_pct": 3.553199, "per_round_us": 3595.708722},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 18, "share_pct": 2.993562, "per_round_us": 3029.376278},
+            "invert32": {"calls": 864, "share_pct": 1.615761, "per_round_us": 1635.092056},
+            "other": {"calls": 9594, "share_pct": 6.493212, "per_round_us": 6570.8935},
+            "prepare": {"calls": 864, "share_pct": 1.518511, "per_round_us": 1536.678556},
+            "splitKreduce_kernel": {"calls": 864, "share_pct": 1.486969, "per_round_us": 1504.759333},
+            "nvjet": {"calls": 864, "share_pct": 0.356897, "per_round_us": 361.167389}
+          }
+        },
+        {
+          "actual_batch": 4,
+          "range": "lattice.batched",
+          "rounds": 18,
+          "calls": 4680,
+          "graph_calls": 4662,
+          "graph_pct": 99.768411,
+          "median_total_us": 745.5065,
+          "kernel_groups": {"other": {"calls": 4680, "share_pct": 100.000001, "per_round_us": 746.149611}}
+        }
+      ]
+    },
+    "integrated": {
+      "source": "cb23ac50c952dcc47135779c64187d45b0da8e3a223db0464ecffd7f4f536f0c",
+      "token_sequences_compared": 40,
+      "exact_sequences": 40,
+      "groups": [
+        {
+          "actual_batch": 1,
+          "range": "draft_kv_append",
+          "rounds": 15,
+          "calls": 150,
+          "graph_calls": 0,
+          "graph_pct": 0.0,
+          "median_total_us": 1543.025,
+          "kernel_groups": {
+            "nvjet": {"calls": 30, "share_pct": 97.858607, "per_round_us": 1629.3704},
+            "other": {"calls": 105, "share_pct": 1.513951, "per_round_us": 25.207667},
+            "splitKreduce_kernel": {"calls": 15, "share_pct": 0.627442, "per_round_us": 10.447067}
+          }
+        },
+        {
+          "actual_batch": 1,
+          "range": "fwd.draft.TARGET_VERIFY",
+          "rounds": 15,
+          "calls": 2595,
+          "graph_calls": 2295,
+          "graph_pct": 99.807444,
+          "median_total_us": 17519.968,
+          "kernel_groups": {
+            "nvjet": {"calls": 480, "share_pct": 79.059205, "per_round_us": 13917.328267},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 15, "share_pct": 16.086244, "per_round_us": 2831.770733},
+            "_fwd_kernel": {"calls": 75, "share_pct": 1.641953, "per_round_us": 289.044133},
+            "splitKreduce_kernel": {"calls": 315, "share_pct": 0.806142, "per_round_us": 141.910733},
+            "other": {"calls": 1710, "share_pct": 2.406458, "per_round_us": 423.624935}
+          }
+        },
+        {
+          "actual_batch": 1,
+          "range": "fwd.target.TARGET_VERIFY",
+          "rounds": 15,
+          "calls": 16410,
+          "graph_calls": 16410,
+          "graph_pct": 100.0,
+          "median_total_us": 80336.426,
+          "kernel_groups": {
+            "CUTLASS FP8 GemmUniversal": {"calls": 1920, "share_pct": 37.806183, "per_round_us": 30450.12},
+            "CUTLASS FlashInfer NVFP4 gridY=272": {"calls": 960, "share_pct": 31.715152, "per_round_us": 25544.239467},
+            "CUTLASS FlashInfer NVFP4 gridY=40": {"calls": 960, "share_pct": 16.576932, "per_round_us": 13351.508},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 15, "share_pct": 3.492337, "per_round_us": 2812.822267},
+            "finish": {"calls": 720, "share_pct": 1.820857, "per_round_us": 1466.567267},
+            "splitKreduce_kernel": {"calls": 720, "share_pct": 1.397565, "per_round_us": 1125.6364},
+            "other": {"calls": 7995, "share_pct": 3.582472, "per_round_us": 2885.419065},
+            "convolution": {"calls": 720, "share_pct": 1.03031, "per_round_us": 829.839333},
+            "invert32": {"calls": 720, "share_pct": 0.71423, "per_round_us": 575.259867},
+            "_fwd_kernel": {"calls": 240, "share_pct": 0.695545, "per_round_us": 560.210333},
+            "prepare": {"calls": 720, "share_pct": 0.623567, "per_round_us": 502.237933},
+            "nvjet": {"calls": 720, "share_pct": 0.544852, "per_round_us": 438.8384}
+          }
+        },
+        {
+          "actual_batch": 1,
+          "range": "lattice.single",
+          "rounds": 15,
+          "calls": 1560,
+          "graph_calls": 1560,
+          "graph_pct": 100.0,
+          "median_total_us": 358.116,
+          "kernel_groups": {"other": {"calls": 1560, "share_pct": 99.999999, "per_round_us": 361.010066}}
+        },
+        {
+          "actual_batch": 4,
+          "range": "draft_kv_append",
+          "rounds": 18,
+          "calls": 180,
+          "graph_calls": 0,
+          "graph_pct": 0.0,
+          "median_total_us": 1612.9615,
+          "kernel_groups": {
+            "nvjet": {"calls": 36, "share_pct": 95.242657, "per_round_us": 1599.272833},
+            "splitKreduce_kernel": {"calls": 18, "share_pct": 1.811509, "per_round_us": 30.418056},
+            "other": {"calls": 126, "share_pct": 2.945835, "per_round_us": 49.465166}
+          }
+        },
+        {
+          "actual_batch": 4,
+          "range": "fwd.draft.TARGET_VERIFY",
+          "rounds": 18,
+          "calls": 3060,
+          "graph_calls": 2700,
+          "graph_pct": 99.826492,
+          "median_total_us": 18871.964,
+          "kernel_groups": {
+            "nvjet": {"calls": 576, "share_pct": 71.211845, "per_round_us": 14015.163778},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 18, "share_pct": 14.613767, "per_round_us": 2876.127444},
+            "_fwd_kernel": {"calls": 90, "share_pct": 8.86207, "per_round_us": 1744.139056},
+            "splitKreduce_kernel": {"calls": 288, "share_pct": 1.160516, "per_round_us": 228.400556},
+            "other": {"calls": 2088, "share_pct": 4.1518, "per_round_us": 817.113612}
+          }
+        },
+        {
+          "actual_batch": 4,
+          "range": "fwd.target.TARGET_VERIFY",
+          "rounds": 18,
+          "calls": 19692,
+          "graph_calls": 19692,
+          "graph_pct": 100.0,
+          "median_total_us": 97678.672,
+          "kernel_groups": {
+            "CUTLASS FP8 GemmUniversal": {"calls": 2304, "share_pct": 32.511062, "per_round_us": 32617.195389},
+            "CUTLASS FlashInfer NVFP4 gridY=272": {"calls": 1152, "share_pct": 27.342251, "per_round_us": 27431.510278},
+            "CUTLASS FlashInfer NVFP4 gridY=40": {"calls": 1152, "share_pct": 14.099413, "per_round_us": 14145.4405},
+            "finish": {"calls": 864, "share_pct": 4.598632, "per_round_us": 4613.644},
+            "_fwd_kernel": {"calls": 288, "share_pct": 4.037684, "per_round_us": 4050.865556},
+            "CUTLASS FlashInfer NVFP4 gridY=1940": {"calls": 18, "share_pct": 3.029346, "per_round_us": 3039.234944},
+            "convolution": {"calls": 864, "share_pct": 2.75216, "per_round_us": 2761.144278},
+            "invert32": {"calls": 864, "share_pct": 1.637411, "per_round_us": 1642.756278},
+            "other": {"calls": 9594, "share_pct": 6.61993, "per_round_us": 6641.539834},
+            "prepare": {"calls": 864, "share_pct": 1.5107, "per_round_us": 1515.631611},
+            "splitKreduce_kernel": {"calls": 864, "share_pct": 1.501551, "per_round_us": 1506.453},
+            "nvjet": {"calls": 864, "share_pct": 0.359862, "per_round_us": 361.036389}
+          }
+        },
+        {
+          "actual_batch": 4,
+          "range": "lattice.batched",
+          "rounds": 18,
+          "calls": 4680,
+          "graph_calls": 4662,
+          "graph_pct": 99.764348,
+          "median_total_us": 741.83,
+          "kernel_groups": {"other": {"calls": 4680, "share_pct": 100.0, "per_round_us": 743.092611}}
+        }
+      ]
+    }
+  }
+}

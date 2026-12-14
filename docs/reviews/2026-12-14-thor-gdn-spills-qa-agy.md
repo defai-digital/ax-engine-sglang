@@ -1,0 +1,8 @@
+1. **最先實測的具體變更、可能改善與代價**
+   在 `ax_btree_kernels.py` 的 `_finish` 僅調整計算與載入順序：將 `D`、`eG`、`Wk`、`Pq = tl.dot(q, tl.trans(k)) * D` 及 `qeG = q * eG[:, None]` 全部提前至載入 `v` 與 `S0` 之前完成，並透過 `ax_gdn_verify_tiles.py` 的 `tree_finish_launch` 維持僅對 SM110 `nodes=32`、`batch>=4` 啟用 `BV=128`。此改法讓 `k`、`anc`、`D`、`q`、`X`、`beta` 在 `S0`（`128x128` fp32）載入前全數結束存活，可望大幅減少 LDL/STL 並維持**零額外全域記憶體讀寫**，且不改動 `tl.dot` 精度與 `aux` 輸出。代價是 `Pq`（`32x32`）與 `qeG` 仍須跨過 `S0` 存活；若實務瓶頸在記憶體頻寬而非暫存器溢出（4 請求時 `_finish` 僅佔總驗證核心時間 4.6%），延遲未必有顯著改善。
+
+2. **最容易造成數值或併發錯誤的細節與測例**
+   重排 `_finish` 時最易誤將 `q` 原地覆寫為 `q * eG[:, None]` 後才計算 `Pq`，使 `Pq` 多乘一次增益；或改用 `tl.dot(..., acc=...)` 合併最終加總而改變 fp32 累加順序；若誤改 `_prepare` 與 `tree_gdn` 的 `aux`（`keys`、`values`、`gains`），則會影響 [fc1_fused.py](../../ax-engine-sglang/ax_engine_sglang/fc1_fused.py) 中 `fused_batched` 交給 `fused_commit` 與 `snapshots` 的持久化狀態更新。測例可直接用 [bench_tree_finish.py](../../benchmarks/sglang/bench_tree_finish.py) 的 `measure` 與 `verify_layer`，以非零 `decay`／`G` 搭配 `CHANGES` 覆寫輸入並注入 `slots[-1] = -1` 進行 CUDA graph 重播，對 `out` 與 `aux` 四個張量做 `uint8` 逐位元比對即可抓出異常。
+
+3. **採納或停止條件，以及應直接排除的建議**
+   應**直接排除**在 `_finish` 同時投影 `Wk` 與 `q`（合併為單一 `tl.dot`）。在 `Pq` 提早後，`S0` 僅跨越 `vn` 減法與兩次投影，合併 `[Wk; qeG]`（`64x128`）無法實質縮短 `S0` 存活期，反而讓更大的累加器與 `vn` 同時存活，且改變 `tl.dot` 的 `M` 維度切塊與累加順序而破壞位元一致；另將 `Pq` 與 `q * eG` 移至 `_prepare`／`tree_gdn` 亦需額外讀寫 `B*Hv*N*N` fp32（為 `anc` 的 48 倍），且 `_finish` 仍得重讀 `k`、`G`、`beta`、`X` 算 `Wk`。**採納條件**：依 [2026-12-14-tree-verification.md](../../docs/decisions/2026-12-14-tree-verification.md) 的隔離驗證標準，在 `batch=4..8, nodes=32` 通過逐位元檢查、cubin LDL/STL 下降且中位數延遲顯著優於現有 `BV=128`（與 `BV=64`）；若 spill 減少但耗時持平或退步，應立即停止。

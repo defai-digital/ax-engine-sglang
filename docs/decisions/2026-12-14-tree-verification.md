@@ -17,7 +17,7 @@ below can run independently.
   `AX_GDN_TREE_FINISH` or `AX_GDN_TREE_SNAPSHOT` to `0` to restore its
   original launch. The invalid-slot guards remain in effect.
 
-The decisions below summarize nine read-only reviews. Each linked brief
+The decisions below summarize ten read-only reviews. Each linked brief
 lists the inputs the reviewers could see. The answers include hypotheses
 that need upstream or hardware checks.
 
@@ -62,6 +62,46 @@ also reviewed the shared lattice builder. We added comparison of first-child
 and next-sibling links, output dtypes, and CUDA graph replay of a compiled
 builder on changed inputs with ties and masked scores. All seven output
 fields were checked. The production single-request comparison uses compilation.
+
+## Register pressure in the final projection
+
+The [node trace](../reports/data/2026-12-14-thor-tree-verify/gpu-node-shares.json)
+at four requests put 4.6% of the target graph's summed GPU kernel time in
+the final GDN projection. Its
+[compiled code](../reports/data/2026-12-14-thor-tree-verify/isa.json)
+used 255 registers per thread and a 112-byte stack with 28 local loads
+and 22 local stores in the disassembly. Static instruction counts alone
+cannot tell us how much time those accesses take.
+
+The [follow-up panel](../reviews/2026-12-14-thor-gdn-spills-qa-brief.md)
+agreed on checking all four outputs as raw bits and measuring the complete
+verification step. [Kimi](../reviews/2026-12-14-thor-gdn-spills-qa-kimi.md),
+[agy](../reviews/2026-12-14-thor-gdn-spills-qa-agy.md) and
+[Grok](../reviews/2026-12-14-thor-gdn-spills-qa-grok.md) suggested computing
+the query–key product before loading the initial state. Each proposed
+a different order for the other products. [Muse](../reviews/2026-12-14-thor-gdn-spills-qa-muse.md)
+suggested delaying the query load until after the value store.
+
+We screened [28 variants](../reports/data/2026-12-14-thor-tree-verify/spill-system.json)
+at 32 nodes and batches 4–8 on both hosts. A change that moved the
+query–key product to preparation altered BF16 outputs in all four variants
+of that design. Each of the 24 remaining variants took longer on average
+than the current kernel on both hosts. The smaller changes suggested by
+the reviewers added 1.24–1.63% for the Kimi order and 0.92–1.02% for the
+delayed query. Combining both state projections eliminated the spill
+slots but increased shared memory from 98,304 to 102,408 bytes. The time
+for preparation, inversion and projection together increased by 0.45%
+and 0.18% on the two hosts. We kept the current order.
+
+The standalone benchmarks initially used the CUDA 13.3 assembler bundled
+with Triton. The server loaded FlashInfer 0.7.4, which selected the
+system CUDA 13.0 assembler. The two produced different machine code
+and 38 versus 28 local words for the same wide projection. We repeated
+the sweep and [kernel benchmarks](../reports/data/2026-12-14-thor-tree-verify/system-compiler.json)
+with the server's assembler. The original projection in the repeated
+sweep matched all 33,536 bytes of the server's executable kernel section
+on both hosts. One cubin differed only in debug line tables. The benchmark
+tools now report the assembler build.
 
 ## Accepted state and history windows
 

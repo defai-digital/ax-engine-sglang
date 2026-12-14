@@ -1,0 +1,528 @@
+{
+  "sweeps": {
+    "1-spillsys": {
+      "original": {
+        "registers": 255,
+        "local_words": 28,
+        "smem": 98304,
+        "cubin_hash": "8282e67fb4ef73e5101ac3c858f15cfb0ac7c243afb642b3cc443ad1bba87571",
+        "code_sha256": "3eea4c4547dc838481b88d628db20c9785c6147022a82ddef2434cc5f160dc40",
+        "code_bytes": 33536,
+        "sections_different_from_service": []
+      },
+      "seed": [1146, 1150, 1148, 1147, 1149],
+      "batches": [4, 8, 6, 5, 7],
+      "checks_per_shape": 42,
+      "median_us": [164.672891, 322.339561, 242.429336, 200.536887, 281.857782],
+      "results": {
+        "agypre": {
+          "registers": 255,
+          "local_words": 216,
+          "smem": 86016,
+          "cubin_hash": "eed812513ba897adebb8aa9fad636e70f6a5328f1cab012d838e53e5b44e38ea",
+          "median_us": [210.90134, 398.852454, 301.28177, 253.424009, 348.859549],
+          "us_change_pct": 25.234368,
+          "by_batch_pct": [28.072895, 23.736737, 24.276119, 26.372765, 23.77148]
+        },
+        "agyprefixed": {
+          "registers": 255,
+          "local_words": 222,
+          "smem": 86016,
+          "cubin_hash": "126f39ac6ab88dac939c59534cfaee3895956c8226d3f8fad953ec58e9a162cb",
+          "median_us": [211.173336, 402.648899, 306.260453, 252.861341, 349.397341],
+          "us_change_pct": 25.899113,
+          "by_batch_pct": [28.238069, 24.914515, 26.329783, 26.092184, 23.962283]
+        },
+        "agyqs": {
+          "registers": 255,
+          "local_words": 48,
+          "smem": 86016,
+          "cubin_hash": "16142a1d28632c1c19d30ee93faddc345f0b457ee64b5a5ae6972316aac2b55b",
+          "median_us": [170.303106, 328.62756, 250.040001, 208.29067, 288.638221],
+          "us_change_pct": 2.953923,
+          "by_batch_pct": [3.41903, 1.950737, 3.139334, 3.866512, 2.405624]
+        },
+        "agyqsfixed": {
+          "registers": 255,
+          "local_words": 58,
+          "smem": 86016,
+          "cubin_hash": "05d3f572b54576bee130a3a4f33f6ef08748005b4b450830e5b75f38c04f79c0",
+          "median_us": [172.359996, 335.494227, 250.115554, 211.647113, 291.648891],
+          "us_change_pct": 4.18326,
+          "by_batch_pct": [4.668106, 4.080996, 3.170498, 5.540241, 3.473776]
+        },
+        "current": {
+          "registers": 255,
+          "local_words": 28,
+          "smem": 98304,
+          "cubin_hash": "8282e67fb4ef73e5101ac3c858f15cfb0ac7c243afb642b3cc443ad1bba87571",
+          "code_sha256": "3eea4c4547dc838481b88d628db20c9785c6147022a82ddef2434cc5f160dc40",
+          "code_bytes": 33536,
+          "sections_different_from_service": [],
+          "median_us": [164.672891, 322.339561, 242.429336, 200.536887, 281.857782],
+          "us_change_pct": 0.0,
+          "by_batch_pct": [0.0, 0.0, 0.0, 0.0, 0.0]
+        },
+        "early": {
+          "registers": 255,
+          "local_words": 112,
+          "smem": 86016,
+          "cubin_hash": "21d78d49f1e9be2e0d0085b2798a5683c56fe0cea3e4bdb0987bdb2e498ee6e3",
+          "median_us": [179.149336, 344.209777, 261.491564, 219.293329, 303.575118],
+          "us_change_pct": 8.09572,
+          "by_batch_pct": [8.791031, 6.784838, 7.863004, 9.353113, 7.705069]
+        },
+        "earlyfixed": {
+          "registers": 255,
+          "local_words": 130,
+          "smem": 86016,
+          "cubin_hash": "fb93f3620b65edb3ee30618e1879b837ee2ec8643843b1ecca22d52970aa4030",
+          "median_us": [184.139556, 356.0471, 267.908441, 223.844449, 308.815108],
+          "us_change_pct": 10.791929,
+          "by_batch_pct": [11.821415, 10.457152, 10.50991, 11.622581, 9.564159]
+        },
+        "fixed": {
+          "registers": 255,
+          "local_words": 46,
+          "smem": 98304,
+          "cubin_hash": "a1d72f1926af929f3250adffa5e6a9942ba4ac5a25304c453239688367d87802",
+          "median_us": [166.696005, 327.048884, 246.289783, 203.461329, 284.64267],
+          "us_change_pct": 1.345435,
+          "by_batch_pct": [1.228565, 1.460982, 1.592401, 1.458306, 0.988047]
+        },
+        "grok": {
+          "registers": 255,
+          "local_words": 194,
+          "smem": 86016,
+          "cubin_hash": "c3138a095b20b0f2def5daaa6a82ee4807c4048332f88863ab127f377a5f55da",
+          "median_us": [201.941331, 382.522662, 287.869321, 244.166215, 333.133327],
+          "us_change_pct": 19.98508,
+          "by_batch_pct": [22.6318, 18.670715, 18.7436, 21.756261, 18.191992]
+        },
+        "hidden": {
+          "registers": 255,
+          "local_words": 24,
+          "smem": 98304,
+          "cubin_hash": "33bfb60f386fff0aa60b782571bb3fe8bd392d033f1c6c43c8b392162bd787e7",
+          "median_us": [179.332442, 338.771555, 264.095121, 220.752001, 298.689789],
+          "us_change_pct": 7.78075,
+          "by_batch_pct": [8.902224, 5.097728, 8.936949, 10.080497, 5.971809]
+        },
+        "hiddenfixed": {
+          "registers": 255,
+          "local_words": 30,
+          "smem": 98304,
+          "cubin_hash": "17b49e1acd975cda23af4edba32098ae7c434429d812f2a9b2afaa6681882fc1",
+          "median_us": [181.360006, 342.40622, 265.371561, 221.958227, 303.247107],
+          "us_change_pct": 8.805802,
+          "by_batch_pct": [10.133492, 6.225317, 9.463469, 10.681995, 7.588694]
+        },
+        "joint": {
+          "registers": 255,
+          "local_words": 0,
+          "smem": 102408,
+          "cubin_hash": "dc865df316295b5eed51740c1bfc8e89df351476e11fd4a3bbd7c36b24c76b20",
+          "median_us": [165.783114, 324.781338, 241.516458, 201.677336, 283.623987],
+          "us_change_pct": 0.449225,
+          "by_batch_pct": [0.674199, 0.757517, -0.376554, 0.568698, 0.62663]
+        },
+        "justpq": {
+          "registers": 255,
+          "local_words": 110,
+          "smem": 86016,
+          "cubin_hash": "ae47b65c0242d320c7627db6213f3e1b03a78e56f502e378a779e3151a1eb1d8",
+          "median_us": [179.65334, 344.567113, 260.486232, 219.815109, 302.644438],
+          "us_change_pct": 8.08061,
+          "by_batch_pct": [9.097095, 6.895695, 7.448313, 9.613305, 7.374874]
+        },
+        "justpqfixed": {
+          "registers": 255,
+          "local_words": 138,
+          "smem": 86016,
+          "cubin_hash": "57a80b1f16ef4dd9a3821893e5fa55864bfd1402738f9283605a4b59676bc6c6",
+          "median_us": [187.010672, 359.895998, 270.824009, 227.274656, 313.263098],
+          "us_change_pct": 12.276567,
+          "by_batch_pct": [13.564941, 11.651203, 11.712556, 13.333093, 11.142256]
+        },
+        "kfirst": {
+          "registers": 255,
+          "local_words": 112,
+          "smem": 86016,
+          "cubin_hash": "311133bad72f5c1dcea55c47e1a9293b22fb39e42c439021dbc4d2496a219a54",
+          "median_us": [178.687109, 343.775988, 260.432879, 218.387551, 299.483564],
+          "us_change_pct": 7.543471,
+          "by_batch_pct": [8.510337, 6.650262, 7.426306, 8.901437, 6.253431]
+        },
+        "kfirstfixed": {
+          "registers": 255,
+          "local_words": 142,
+          "smem": 86016,
+          "cubin_hash": "6e2c6018848ad653fe3ce4cc96317ad197ac173809a20678b7171a8db93d3814",
+          "median_us": [188.212448, 357.425769, 272.970676, 226.676438, 312.562678],
+          "us_change_pct": 12.333606,
+          "by_batch_pct": [14.294737, 10.884859, 12.598038, 13.034784, 10.893755]
+        },
+        "kimi": {
+          "registers": 255,
+          "local_words": 54,
+          "smem": 86016,
+          "cubin_hash": "8390a785689ecbfc4e338825b446a5221eb8fc684e6c43f3f3808981561c3c2a",
+          "median_us": [166.203552, 326.652447, 244.60623, 204.670217, 284.67377],
+          "us_change_pct": 1.244194,
+          "by_batch_pct": [0.929516, 1.337995, 0.89795, 2.061132, 0.999081]
+        },
+        "kimifixed": {
+          "registers": 255,
+          "local_words": 62,
+          "smem": 86016,
+          "cubin_hash": "d7c9ee4c13610ba7aa2413a17dff107057ee5b1cdd63c3af18871299ed5f544b",
+          "median_us": [170.820448, 332.999123, 249.853346, 209.541334, 289.5369],
+          "us_change_pct": 3.461629,
+          "by_batch_pct": [3.733193, 3.306936, 3.06234, 4.49017, 2.724466]
+        },
+        "late": {
+          "registers": 255,
+          "local_words": 112,
+          "smem": 86016,
+          "cubin_hash": "4e3604441aaac2b6ba38cea603706d09354f7e85bd579c54599fc622933c260e",
+          "median_us": [178.458664, 344.81332, 261.150228, 218.159106, 300.255987],
+          "us_change_pct": 7.672893,
+          "by_batch_pct": [8.37161, 6.972076, 7.722206, 8.78752, 6.527478]
+        },
+        "latefixed": {
+          "registers": 255,
+          "local_words": 128,
+          "smem": 86016,
+          "cubin_hash": "6da230a25232a7d329e5260e4c2ad5c18ca9643884a69998d09588957eeede6e",
+          "median_us": [182.90933, 355.55111, 269.223107, 223.128001, 307.510217],
+          "us_change_pct": 10.55636,
+          "by_batch_pct": [11.074342, 10.30328, 11.052198, 11.265316, 9.101198]
+        },
+        "lateq": {
+          "registers": 255,
+          "local_words": 22,
+          "smem": 81920,
+          "cubin_hash": "99bae487bca9d51342c52dc14cd24772e070218b5c06bce61c8072fc8afe6828",
+          "median_us": [165.463116, 326.695124, 245.336003, 202.527112, 283.472882],
+          "us_change_pct": 0.918533,
+          "by_batch_pct": [0.479876, 1.351234, 1.198975, 0.992449, 0.57302]
+        },
+        "lateqfixed": {
+          "registers": 255,
+          "local_words": 26,
+          "smem": 81920,
+          "cubin_hash": "5b9267758ed6b93e73849359d3be68de30f94a2d694a657735e9985e8edc636c",
+          "median_us": [166.51645, 324.971543, 244.239993, 202.251554, 283.953773],
+          "us_change_pct": 0.856226,
+          "by_batch_pct": [1.119528, 0.816525, 0.74688, 0.855038, 0.743634]
+        },
+        "parts": {
+          "registers": 255,
+          "local_words": 122,
+          "smem": 53248,
+          "cubin_hash": "e766fd1e0e1f037d76e38dbb79bf46b685ce25c6ca9617dc0ed4a5b174162d16",
+          "median_us": [191.811562, 365.328895, 279.506657, 230.949322, 321.528885],
+          "us_change_pct": 14.865205,
+          "by_batch_pct": [16.480351, 13.336661, 15.294074, 15.165507, 14.074865]
+        },
+        "qfirst": {
+          "registers": 255,
+          "local_words": 52,
+          "smem": 86016,
+          "cubin_hash": "3357bb64580a72f348bb0dc0a4921018acb9679255e53ede4cce75d15ff5d47c",
+          "median_us": [169.932445, 327.106661, 249.001768, 205.960883, 286.493328],
+          "us_change_pct": 2.344483,
+          "by_batch_pct": [3.19394, 1.478906, 2.711071, 2.704737, 1.64464]
+        },
+        "qfirstfixed": {
+          "registers": 255,
+          "local_words": 58,
+          "smem": 86016,
+          "cubin_hash": "f54723c55ff90466626a1e8134caf531c8b964427f9c95a8c11970497ab82809",
+          "median_us": [171.262225, 332.399103, 249.914673, 208.489776, 290.618658],
+          "us_change_pct": 3.455897,
+          "by_batch_pct": [4.001468, 3.12079, 3.087637, 3.965798, 3.108261]
+        }
+      },
+      "failed": {
+        "preeager": {"layer": 0, "field": 0, "change": 0, "max_abs": 3.1e-05},
+        "prelate": {"layer": 0, "field": 0, "change": 0, "max_abs": 3.1e-05},
+        "prepared": {"layer": 0, "field": 0, "change": 0, "max_abs": 3.1e-05},
+        "withq": {"layer": 0, "field": 0, "change": 0, "max_abs": 3.1e-05}
+      }
+    },
+    "2-spillsys": {
+      "original": {
+        "registers": 255,
+        "local_words": 28,
+        "smem": 98304,
+        "cubin_hash": "8b5f31bda2be71dd8ea61fca7a850991e0ea745cacbfe7ffb005ce5007a229b5",
+        "code_sha256": "3eea4c4547dc838481b88d628db20c9785c6147022a82ddef2434cc5f160dc40",
+        "code_bytes": 33536,
+        "sections_different_from_service": [".debug_line", ".nv.merc.debug_line"]
+      },
+      "seed": [1246, 1250, 1248, 1247, 1249],
+      "batches": [4, 8, 6, 5, 7],
+      "checks_per_shape": 42,
+      "median_us": [163.879116, 324.05334, 242.117325, 199.604445, 279.695988],
+      "results": {
+        "agypre": {
+          "registers": 255,
+          "local_words": 216,
+          "smem": 86016,
+          "cubin_hash": "eed812513ba897adebb8aa9fad636e70f6a5328f1cab012d838e53e5b44e38ea",
+          "median_us": [209.334228, 397.445334, 301.190217, 252.131568, 344.734218],
+          "us_change_pct": 24.856035,
+          "by_batch_pct": [27.736976, 22.648121, 24.398457, 26.315608, 23.253187]
+        },
+        "agyprefixed": {
+          "registers": 255,
+          "local_words": 222,
+          "smem": 86016,
+          "cubin_hash": "126f39ac6ab88dac939c59534cfaee3895956c8226d3f8fad953ec58e9a162cb",
+          "median_us": [208.898664, 398.156457, 302.456008, 251.871109, 347.710212],
+          "us_change_pct": 25.142551,
+          "by_batch_pct": [27.471192, 22.867568, 24.921258, 26.18512, 24.317197]
+        },
+        "agyqs": {
+          "registers": 255,
+          "local_words": 48,
+          "smem": 86016,
+          "cubin_hash": "16142a1d28632c1c19d30ee93faddc345f0b457ee64b5a5ae6972316aac2b55b",
+          "median_us": [170.331558, 330.528895, 247.745779, 207.398216, 287.765344],
+          "us_change_pct": 3.006914,
+          "by_batch_pct": [3.937318, 1.998299, 2.32468, 3.904608, 2.885045]
+        },
+        "agyqsfixed": {
+          "registers": 255,
+          "local_words": 58,
+          "smem": 86016,
+          "cubin_hash": "05d3f572b54576bee130a3a4f33f6ef08748005b4b450830e5b75f38c04f79c0",
+          "median_us": [172.876451, 336.311102, 251.89156, 209.495107, 290.677336],
+          "us_change_pct": 4.436103,
+          "by_batch_pct": [5.490226, 3.782637, 4.036983, 4.955131, 3.926173]
+        },
+        "current": {
+          "registers": 255,
+          "local_words": 28,
+          "smem": 98304,
+          "cubin_hash": "8b5f31bda2be71dd8ea61fca7a850991e0ea745cacbfe7ffb005ce5007a229b5",
+          "code_sha256": "3eea4c4547dc838481b88d628db20c9785c6147022a82ddef2434cc5f160dc40",
+          "code_bytes": 33536,
+          "sections_different_from_service": [".debug_line", ".nv.merc.debug_line"],
+          "median_us": [163.879116, 324.05334, 242.117325, 199.604445, 279.695988],
+          "us_change_pct": 0.0,
+          "by_batch_pct": [0.0, 0.0, 0.0, 0.0, 0.0]
+        },
+        "early": {
+          "registers": 255,
+          "local_words": 112,
+          "smem": 86016,
+          "cubin_hash": "21d78d49f1e9be2e0d0085b2798a5683c56fe0cea3e4bdb0987bdb2e498ee6e3",
+          "median_us": [180.907554, 347.864893, 260.792891, 217.295117, 301.850663],
+          "us_change_pct": 8.441757,
+          "by_batch_pct": [10.390853, 7.348035, 7.713436, 8.862865, 7.920984]
+        },
+        "earlyfixed": {
+          "registers": 255,
+          "local_words": 130,
+          "smem": 86016,
+          "cubin_hash": "fb93f3620b65edb3ee30618e1879b837ee2ec8643843b1ecca22d52970aa4030",
+          "median_us": [184.01244, 355.125321, 265.176005, 223.607116, 312.454224],
+          "us_change_pct": 11.020333,
+          "by_batch_pct": [12.285472, 9.588539, 9.523763, 12.025119, 11.712086]
+        },
+        "fixed": {
+          "registers": 255,
+          "local_words": 46,
+          "smem": 98304,
+          "cubin_hash": "a1d72f1926af929f3250adffa5e6a9942ba4ac5a25304c453239688367d87802",
+          "median_us": [166.611552, 328.259548, 245.971547, 201.730662, 284.393787],
+          "us_change_pct": 1.460124,
+          "by_batch_pct": [1.667348, 1.297998, 1.591882, 1.065215, 1.679609]
+        },
+        "grok": {
+          "registers": 255,
+          "local_words": 194,
+          "smem": 86016,
+          "cubin_hash": "c3138a095b20b0f2def5daaa6a82ee4807c4048332f88863ab127f377a5f55da",
+          "median_us": [200.745781, 381.103118, 288.678222, 240.493324, 329.859548],
+          "us_change_pct": 19.537047,
+          "by_batch_pct": [22.496256, 17.605058, 19.230717, 20.484954, 17.93503]
+        },
+        "hidden": {
+          "registers": 255,
+          "local_words": 24,
+          "smem": 98304,
+          "cubin_hash": "33bfb60f386fff0aa60b782571bb3fe8bd392d033f1c6c43c8b392162bd787e7",
+          "median_us": [178.804451, 339.196444, 261.039098, 218.810664, 299.072001],
+          "us_change_pct": 7.61465,
+          "by_batch_pct": [9.107527, 4.673028, 7.815125, 9.62214, 6.927526]
+        },
+        "hiddenfixed": {
+          "registers": 255,
+          "local_words": 30,
+          "smem": 98304,
+          "cubin_hash": "17b49e1acd975cda23af4edba32098ae7c434429d812f2a9b2afaa6681882fc1",
+          "median_us": [181.438221, 341.985782, 264.016893, 221.504887, 303.893328],
+          "us_change_pct": 8.965777,
+          "by_batch_pct": [10.714669, 5.533793, 9.045023, 10.971921, 8.6513]
+        },
+        "joint": {
+          "registers": 255,
+          "local_words": 0,
+          "smem": 102408,
+          "cubin_hash": "dc865df316295b5eed51740c1bfc8e89df351476e11fd4a3bbd7c36b24c76b20",
+          "median_us": [164.640003, 321.606212, 241.748439, 199.727999, 283.360879],
+          "us_change_pct": 0.183449,
+          "by_batch_pct": [0.464297, -0.755162, -0.152359, 0.061899, 1.310312]
+        },
+        "justpq": {
+          "registers": 255,
+          "local_words": 110,
+          "smem": 86016,
+          "cubin_hash": "ae47b65c0242d320c7627db6213f3e1b03a78e56f502e378a779e3151a1eb1d8",
+          "median_us": [179.791994, 347.678211, 262.002654, 218.366226, 302.319103],
+          "us_change_pct": 8.536654,
+          "by_batch_pct": [9.710131, 7.290426, 8.213096, 9.39948, 8.088466]
+        },
+        "justpqfixed": {
+          "registers": 255,
+          "local_words": 138,
+          "smem": 86016,
+          "cubin_hash": "57a80b1f16ef4dd9a3821893e5fa55864bfd1402738f9283605a4b59676bc6c6",
+          "median_us": [188.173334, 359.782219, 272.074673, 226.10667, 312.18489],
+          "us_change_pct": 12.615389,
+          "by_batch_pct": [14.824474, 11.025616, 12.373071, 13.277372, 11.615791]
+        },
+        "kfirst": {
+          "registers": 255,
+          "local_words": 112,
+          "smem": 86016,
+          "cubin_hash": "311133bad72f5c1dcea55c47e1a9293b22fb39e42c439021dbc4d2496a219a54",
+          "median_us": [179.069334, 344.003545, 259.253343, 217.378669, 301.11644],
+          "us_change_pct": 7.807132,
+          "by_batch_pct": [9.26916, 6.156457, 7.077568, 8.904724, 7.658477]
+        },
+        "kfirstfixed": {
+          "registers": 255,
+          "local_words": 142,
+          "smem": 86016,
+          "cubin_hash": "6e2c6018848ad653fe3ce4cc96317ad197ac173809a20678b7171a8db93d3814",
+          "median_us": [186.916444, 359.996451, 268.170675, 225.710233, 310.703993],
+          "us_change_pct": 12.007353,
+          "by_batch_pct": [14.057513, 11.091727, 10.76063, 13.078761, 11.086325]
+        },
+        "kimi": {
+          "registers": 255,
+          "local_words": 54,
+          "smem": 86016,
+          "cubin_hash": "8390a785689ecbfc4e338825b446a5221eb8fc684e6c43f3f3808981561c3c2a",
+          "median_us": [167.456004, 327.502224, 246.088001, 202.464885, 284.835551],
+          "us_change_pct": 1.630808,
+          "by_batch_pct": [2.182638, 1.064295, 1.63998, 1.433054, 1.837553]
+        },
+        "kimifixed": {
+          "registers": 255,
+          "local_words": 62,
+          "smem": 86016,
+          "cubin_hash": "d7c9ee4c13610ba7aa2413a17dff107057ee5b1cdd63c3af18871299ed5f544b",
+          "median_us": [170.000884, 332.103994, 248.988443, 206.939552, 290.04799],
+          "us_change_pct": 3.285434,
+          "by_batch_pct": [3.735539, 2.484361, 2.837929, 3.674821, 3.701162]
+        },
+        "late": {
+          "registers": 255,
+          "local_words": 112,
+          "smem": 86016,
+          "cubin_hash": "4e3604441aaac2b6ba38cea603706d09354f7e85bd579c54599fc622933c260e",
+          "median_us": [178.640895, 347.727988, 260.541333, 216.789338, 302.559111],
+          "us_change_pct": 8.139555,
+          "by_batch_pct": [9.007724, 7.305787, 7.609537, 8.609474, 8.174276]
+        },
+        "latefixed": {
+          "registers": 255,
+          "local_words": 128,
+          "smem": 86016,
+          "cubin_hash": "6da230a25232a7d329e5260e4c2ad5c18ca9643884a69998d09588957eeede6e",
+          "median_us": [182.522668, 354.27822, 266.295115, 222.801765, 307.813327],
+          "us_change_pct": 10.469303,
+          "by_batch_pct": [11.376405, 9.327131, 9.985981, 11.621645, 10.052822]
+        },
+        "lateq": {
+          "registers": 255,
+          "local_words": 22,
+          "smem": 81920,
+          "cubin_hash": "99bae487bca9d51342c52dc14cd24772e070218b5c06bce61c8072fc8afe6828",
+          "median_us": [167.053329, 327.046235, 242.313782, 201.811552, 282.730659],
+          "us_change_pct": 1.024749,
+          "by_batch_pct": [1.936923, 0.923581, 0.081141, 1.10574, 1.084989]
+        },
+        "lateqfixed": {
+          "registers": 255,
+          "local_words": 26,
+          "smem": 81920,
+          "cubin_hash": "5b9267758ed6b93e73849359d3be68de30f94a2d694a657735e9985e8edc636c",
+          "median_us": [166.258666, 326.665772, 243.901332, 201.004439, 283.174223],
+          "us_change_pct": 0.987543,
+          "by_batch_pct": [1.452015, 0.806173, 0.736836, 0.701384, 1.243577]
+        },
+        "parts": {
+          "registers": 255,
+          "local_words": 122,
+          "smem": 53248,
+          "cubin_hash": "e766fd1e0e1f037d76e38dbb79bf46b685ce25c6ca9617dc0ed4a5b174162d16",
+          "median_us": [191.823999, 366.801765, 277.19201, 231.017775, 320.862214],
+          "us_change_pct": 15.030053,
+          "by_batch_pct": [17.052132, 13.191786, 14.486648, 15.737791, 14.718204]
+        },
+        "qfirst": {
+          "registers": 255,
+          "local_words": 52,
+          "smem": 86016,
+          "cubin_hash": "3357bb64580a72f348bb0dc0a4921018acb9679255e53ede4cce75d15ff5d47c",
+          "median_us": [168.066661, 328.340451, 246.886227, 205.573334, 286.780437],
+          "us_change_pct": 2.27261,
+          "by_batch_pct": [2.555264, 1.322964, 1.969665, 2.990359, 2.532911]
+        },
+        "qfirstfixed": {
+          "registers": 255,
+          "local_words": 58,
+          "smem": 86016,
+          "cubin_hash": "f54723c55ff90466626a1e8134caf531c8b964427f9c95a8c11970497ab82809",
+          "median_us": [170.771559, 333.633767, 248.500453, 206.676443, 289.690653],
+          "us_change_pct": 3.381577,
+          "by_batch_pct": [4.205809, 2.956435, 2.636378, 3.543006, 3.573403]
+        }
+      },
+      "failed": {
+        "preeager": {"layer": 0, "field": 0, "change": 0, "max_abs": 6.1e-05},
+        "prelate": {"layer": 0, "field": 0, "change": 0, "max_abs": 6.1e-05},
+        "prepared": {"layer": 0, "field": 0, "change": 0, "max_abs": 6.1e-05},
+        "withq": {"layer": 0, "field": 0, "change": 0, "max_abs": 6.1e-05}
+      }
+    }
+  },
+  "variants": {
+    "current": "7b4cc9d. Qs is the q times exp(G) projection of S0. Pq is the q times transposed k product times D.",
+    "early": "Compute Pq before v and U, then Wk and S0.",
+    "fixed": "Specialize N in both kernels. The fixed suffix applies this to the named schedule as well.",
+    "late": "Compute U, then load k and form Wk. Load q and form Pq just before S0.",
+    "lateq": "Load q and the ancestor table after the saved value store.",
+    "qfirst": "Like early, but project Qs immediately after S0 and before vn.",
+    "kfirst": "Form Wk before v and U. Then load q and form Pq.",
+    "joint": "Interleave rows of Wk and q times exp(G), do one wider dot with S0, then split. Specialize N.",
+    "parts": "Split the two K reductions into two 64-wide halves, passing the first halves as dot accumulators. Specialize N.",
+    "prepared": "Move Pq to preparation with a separate FP32 buffer per head and request. Specialize N.",
+    "withq": "As prepared and pass scaled q to the final kernel.",
+    "prelate": "As withq and delay loading scaled q until after saving vn.",
+    "preeager": "As withq and project Qs right after S0 before vn.",
+    "kimi": "Compute Pq after Wk, then compute Qs before vn.",
+    "agypre": "Compute Wk, Pq and scaled q before v. Compute Qs after saving vn.",
+    "agyqs": "As agypre, but project Qs before vn.",
+    "justpq": "Compute Pq after Wk and before S0. Project Qs after saving vn.",
+    "hidden": "Move the slot index first. Form Wk, Pq and scaled q, then load S0 before v.",
+    "grok": "Form Pq before Wk. Compute the two projections using S0 consecutively before writing vn."
+  },
+  "note": "Original is the integrated BV128 x 4 warps. Microseconds per layer for prepare, inverse and finish. Same ptxas 13.0 as SGLang. Six layers with chain, star and irregular ancestry times seven matched inputs for each of five batches at N=32, with changed state and padding. The first mismatching tensor excludes a variant (field 0 output, 1 key, 2 value, 3 gain). Median of 11 interleaved samples of 6 replays. Positive time changes mean slower. local_words is Triton n_spills from the loaded cubin. No serving results from this sweep."
+}
