@@ -11,6 +11,8 @@ benchmarks/sglang/run_tree_plugin.sh (PROFILE=1). It wraps the phases of one spe
   verify_accept    DFlash token acceptance after the target forward
   target_commit    DFlash recurrent state and convolution rollback
   tree_build       DForkTree Builder call (n-gram re-scoring + beam tree, CUDA graph replay)
+  lattice.<shape>  AX lattice builder call, single or batched
+  mask.<shape>     AX GPU verify mask construction, single or batched
   verify_branch    DForkTree tree verification including the target pass and the state commit
   eagle_verify     run_eagle_verify inside it
   draft_kv_append  writing the accepted target hidden states into the drafter's cache
@@ -118,6 +120,17 @@ def wrap_dflash_worker(cls):
             setattr(cls, method, timed(phase)(impl))
 
 
+def wrap_lattice(single, batched, fast):
+    # The two AX builders do not call the legacy Builder. In a CUDA trace
+    # inspect the gap from lattice.batched to mask.batched for host waits
+    # while copying the tree context and planning the KV window.
+    for cls, label in ((single.LatticeBuilder, "lattice.single"),
+                       (batched.BatchedLatticeBuilder, "lattice.batched")):
+        cls.__call__ = timed(label)(cls.__call__)
+    fast.tree_mask = timed("mask.single")(fast.tree_mask)
+    batched.tree_mask = timed("mask.batched")(batched.tree_mask)
+
+
 def register():
     import sys
     from pathlib import Path
@@ -173,3 +186,8 @@ def register():
     fc1_builder.Builder.__call__ = timed("tree_build")(fc1_builder.Builder.__call__)
     fc1_branch64.run_eagle_verify = timed("eagle_verify")(fc1_branch64.run_eagle_verify)
     fc1_branch64.verify_branch = timed("verify_branch")(fc1_branch64.verify_branch)
+    if "ax-engine" in plugins:
+        import ax_btree
+        import ax_fast
+        import ax_lattice
+        wrap_lattice(ax_lattice, ax_btree, ax_fast)
