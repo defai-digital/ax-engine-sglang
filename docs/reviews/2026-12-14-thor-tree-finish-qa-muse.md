@@ -1,0 +1,11 @@
+路徑皆省略 `ax-engine-sglang/` 前綴。
+
+**阻擋項（合併前須修，一項）**：`AX_GDN_VERIFY_TILES` 同時啟用樹 finish=4 warp、ring BV=16（B200 重測 5/24 貪婪輸出改變）與 conv（位元一致）。證據：[ax_gdn_verify_tiles.py](../../ax-engine-sglang/ax_engine_sglang/ax_gdn_verify_tiles.py) L16-21、L109-113；[plugin.py](../../ax-engine-sglang/ax_engine_sglang/plugin.py) L130-132；[fc1_fused.py](../../ax-engine-sglang/ax_engine_sglang/fc1_fused.py) L42-43。可達：非樹輪回退原生 verify（[fc1_fused.py](../../ax-engine-sglang/ax_engine_sglang/fc1_fused.py) L141-142），命中被攔截的 ring（[ax_gdn_verify_tiles.py](../../ax-engine-sglang/ax_engine_sglang/ax_gdn_verify_tiles.py) L49-77）。修正：樹 finish 拆獨立開關，ring 續關直到 Thor 貪婪一致性通過。
+
+其餘直說無可達錯誤：樹路徑先 publish 後寫草稿 KV，與上游 `dflash_worker_v2.py` L4509-4557 一致（[fc1_branch64.py](../../ax-engine-sglang/ax_engine_sglang/fc1_branch64.py) L87-99；[test_branch_state.py](../../ax-engine-sglang/tests/test_branch_state.py) L104-141）；inverse 固定 4（[tree_kernels.py](../../ax-engine-sglang/ax_engine_sglang/tree_kernels.py) L207），=1 已證偽（[gdn-tuning.json](../../docs/reports/data/2026-12-14-thor-tree-verify/gdn-tuning.json) failures）。
+
+**實驗一・單核心（半小時）**：N=32 高 batch 條件 BV=128。N=32、B=8：321.7 對 347.0µs/層；N=16 用 BV=128 反慢約 5%，不可全域切。實作：[ax_gdn_verify_tiles.py](../../ax-engine-sglang/ax_engine_sglang/ax_gdn_verify_tiles.py) L37-46 旁加 (BV,warps) 選擇器，N=32 且 batch≥4 回 (128,4)，其餘已測形狀回 (64,4)；[fc1_fused.py](../../ax-engine-sglang/ax_engine_sglang/fc1_fused.py) L153-158、L183-186 傳 BV 給 [tree_kernels.py](../../ax-engine-sglang/ax_engine_sglang/tree_kernels.py) L193-194、[ax_btree_kernels.py](../../ax-engine-sglang/ax_engine_sglang/ax_btree_kernels.py) L123-124。對照：`gdntune.py` 重跑 16 形狀，`torch.equal` 全過（任一失敗即證偽）且 N=32、B≥4 贏 ≥3%、N=16 不退。停止：未達即留 (64,4)。增益僅單核心約 25µs/層。
+
+**實驗二・端到端（Thor）**：只開樹 finish=4 跑 [bench_27b_nvfp4.py](../../benchmarks/sglang/bench_27b_nvfp4.py) tree32/tree16（L34-36）、batch 2-8，比吞吐、TTFT 與 parity lanes（L19）貪婪輸出。對照：整輪節省預測 = 單層節省 × 層數（N=32、B=8 為 112µs/層，N=16 僅 11µs/層）；實測 <50% 預測即證偽 GDN 瓶頸（推測）。停止：固定提示任一 token 不同即停；p95 退步超出重測信賴區間即停。現有 TTFT +25ms 非建樹所致（[builder.json](../../docs/reports/data/2026-12-14-thor-tree-verify/builder.json) L8，每輪僅省約 10µs；推測為雜訊），須重測＋`AX_FORCE_SYNC=1` 消融（[ax_fast.py](../../ax-engine-sglang/ax_engine_sglang/ax_fast.py) L103-104）。
+
+N=64 門控回退 8 warp，安全未調優；若服務須先擴 gdntune。
