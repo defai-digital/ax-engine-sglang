@@ -1,0 +1,98 @@
+"""CPU checks for the paired SGLang radix index benchmark."""
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+SCRIPTS = Path(__file__).resolve().parents[2] / "benchmarks/sglang"
+with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+    import bench_tree_core as core
+    import compare_tree_core as compare
+
+
+class TreeCoreTests(unittest.TestCase):
+    def test_frozen_layouts_keep_the_tokens_and_change_prefix_sharing(self):
+        prompts = [[i, i + 1] for i in range(8)] + [list(range(1100))]
+        prime, inputs = core.workloads(prompts)
+        self.assertEqual(prime, prompts[-1][:1025])
+        for cold, shared in zip(inputs["cold"], inputs["shared"], strict=True):
+            self.assertCountEqual(cold, shared)
+            self.assertEqual(shared[:1024], prime[:1024])
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            core.workloads([prompts[1]] * 8 + prompts[-1:])
+
+    def test_only_the_requested_index_changes_and_fallback_is_an_error(self):
+        args = Path("target"), Path("draft"), 1234
+        a, left, _ = core.launch_config(*args, "python")
+        b, right, _ = core.launch_config(*args, "rust")
+        self.assertEqual(a, b)
+        self.assertNotIn("--disable-radix-cache", a)
+        self.assertEqual(left["SGLANG_RUST_BUILD_MODE"], "never")
+        self.assertEqual(left.pop(core.SELECTOR), "python")
+        self.assertEqual(right.pop(core.SELECTOR), "rust")
+        self.assertEqual(left, right)
+        for text in ("", "Tree Core: UnifiedTreeCore", "Tree Core: RustUnifiedTreeCore\nTree Core: UnifiedTreeCore"):
+            with self.assertRaisesRegex(RuntimeError, "requested rust"):
+                core.check_backend("rust", text, core.EXPECTED)
+        with self.assertRaisesRegex(RuntimeError, "server settings"):
+            core.check_backend("rust", "Tree Core: RustUnifiedTreeCore", dict(core.EXPECTED, disable_radix_cache=True))
+
+    def test_stream_uses_first_real_token_and_verifies_cache_counters(self):
+        meta = dict(prompt_tokens=1025, cached_tokens=1024, spec_verify_ct=1, finish_reason={"type": "length"})
+
+        def read(ids, expected=1024, done=True):
+            chunks = [{"output_ids": x, "meta_info": meta} for x in ids]
+            payload = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks)
+            if done:
+                payload += "data: [DONE]\n\n"
+            with patch.object(core, "urlopen", return_value=io.BytesIO(payload.encode())), \
+                    patch.object(core.time, "perf_counter", side_effect=range(10)):
+                return core.stream("http://mock", [1] * 1025, 3, expected)
+
+        row = read([[], [1, 2], [1, 2, 3]])
+        self.assertEqual(row["ttft_s"], 2)
+        self.assertEqual(row["first_chunk_tokens"], 2)
+        self.assertEqual(row["output_ids"], [1, 2, 3])
+        for ids, cached, done in (([[1, 2], [3]], 1024, True), ([[1, 2, 3]], 1024, False),
+                                  ([[1, 2, 3]], 0, True)):
+            with self.assertRaises(ValueError):
+                read(ids, cached, done)
+
+    def receipt(self, folder, backend):
+        folder.mkdir()
+        cmd, flags, _ = core.launch_config(Path("target"), Path("draft"), 1234, backend)
+        schedule = [["cold", 1, 8], ["shared", 1, 8], ["shared", 8, 128]] * 2
+        launch = dict(command=cmd, flags=flags, prompt_sha256="a" * 64, schedule=schedule, seed=42)
+        (folder / "launch.json").write_text(json.dumps(launch))
+        (folder / "server-info.json").write_text(json.dumps(core.EXPECTED))
+        (folder / "server.log").write_text(f"Tree Core: {core.BACKENDS[backend]}")
+        passes = []
+        for layout, c, n in schedule:
+            rows = [dict(wall_s=1, ttft_s=.2, first_chunk_tokens=1, cached_tokens=1024 if layout == "shared" else 0,
+                         prompt_tokens=1050, spec_verify_ct=3, output_ids=[i] * n) for i in range(8)]
+            passes.append(dict(layout=layout, concurrency=c, length=n, output_tokens=n * 8,
+                               wall_s=8 / c, rows=rows))
+        (folder / "passes.json").write_text(json.dumps(passes))
+        return passes
+
+    def test_compare_preserves_each_layout_and_rejects_wrong_cache_hits(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.receipt(root / "a", "python")
+        b = self.receipt(root / "b", "rust")
+        b[3]["rows"][2]["output_ids"][0] = 99
+        path = root / "b/passes.json"
+        path.write_text(json.dumps(b))
+        result = compare.compare(root / "a", root / "b")
+        self.assertEqual([g["exact"] for g in result["groups"]], [15, 16, 16])
+        self.assertEqual(result["groups"][1]["candidate"]["median_ttft_s"], .2)
+        self.assertEqual(result["groups"][1]["candidate"]["first_chunk_tokens"], {1: 16})
+        path.write_text(json.dumps(b[:-1]))
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            compare.compare(root / "a", root / "b")
+        b[1]["rows"][0]["cached_tokens"] = 0
+        path.write_text(json.dumps(b))
+        with self.assertRaisesRegex(ValueError, "cache counters"):
+            compare.compare(root / "a", root / "b")

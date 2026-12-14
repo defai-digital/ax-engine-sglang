@@ -90,6 +90,35 @@ projection varied. The snapshot benchmark reports microseconds for **all
 48 layers** in one in-place update. Use the paired server test above to
 measure the combined effect on client requests.
 
+### Python and Rust prefix cache backends
+
+Use `bench_tree_core.py` with the same frozen input file and installed AX
+build on both sides. This measures SGLang's cross-request radix index.
+The AX candidate tree remains at 32 nodes. The Rust run needs a compatible
+bundled SGLang extension. Both runs disable source builds and verify the
+actual backend class in the server log. A fallback fails the benchmark.
+
+```bash
+for backend in python rust; do
+  python benchmarks/sglang/bench_tree_core.py \
+    --target "$TARGET" --draft "$DRAFT" --input-ids "$PROMPTS" \
+    --backend "$backend" --out "$OUT/$backend" --seed 42 --repeats 3
+done
+python benchmarks/sglang/compare_tree_core.py "$OUT/python" "$OUT/rust"
+```
+
+Each run needs a new output directory. Reverse the startup order on the
+next pair and use the same workload seed within a pair. The launcher uses
+eight slots, 16,384 KV tokens, an 80-slot Mamba pool and a 256-token
+tracking interval. It flushes the serving cache between trials. Each
+trial streams eight requests with either one or eight concurrent clients.
+The cold trial puts a different short input before a 1,024-token block.
+The shared trial puts the block first, primes it outside the timed
+interval, then appends the same short inputs. Each request must report
+exactly 0 or 1,024 cached tokens, respectively. Compare backends within
+each layout and output length. Responses and first-chunk lengths are
+recorded alongside wall time and time to first token.
+
 ## Qwen4 native MTP3 reference run
 
 `bench_qwen4_mtp3.py` compares native MTP3 on stock SGLang, AX Engine and
