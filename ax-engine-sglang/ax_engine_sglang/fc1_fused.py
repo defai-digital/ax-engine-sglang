@@ -109,6 +109,8 @@ def snapshots(S, K, V, G, A, Path, Ends, Slot, InterSlot, Out, NN: tl.constexpr,
     u = tl.load(Ends + which)
     slot = tl.load(Slot).to(tl.int64)
     dst = tl.load(InterSlot).to(tl.int64)
+    if (u < 0) | (slot < 0) | (dst < 0):
+        return
     t = tl.arange(0, 32)
     ids = tl.load(Path + t, mask=t < BS, other=-1)
     valid = (u >= 0) & (ids >= 0)

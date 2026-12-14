@@ -151,7 +151,20 @@ for b in (0, 2):
                                            gains[:, b].contiguous(), anc[b].contiguous(), local, ends[b:b + 1],
                                            padded[b:b + 1], inter[b:b + 1], out_1, N, steps, *temporal.stride(),
                                            *out_1.stride(), GH=Hv, num_warps=4)
-check("snapshots (request 1 padded)", out_b, out_1)
+check("snapshot bits (request 1 padded)", out_b.view(torch.uint8), out_1.view(torch.uint8))
+
+# Leave one real slot before each view so even a broken negative-index
+# guard writes inside the allocation. The leading slot is also a sentinel.
+for source, destination in ((-1, 1), (1, -1)):
+    sentinel = temporal.clone()
+    state_view = sentinel[:, 1:]
+    sources = torch.tensor([source], device=dev, dtype=torch.int32)
+    destinations = torch.tensor([destination], device=dev, dtype=torch.int32)
+    fc1_fused.snapshots[LAYERS * Hv, 4, 4](
+        state_view, keys[:, 0].contiguous(), values[:, 0].contiguous(), gains[:, 0].contiguous(),
+        anc[0], accept[:1], ends[:1], sources, destinations, state_view, N, steps, *state_view.stride(),
+        *state_view.stride()[:2], 0, *state_view.stride()[2:], GH=Hv, num_warps=4)
+    check(f"invalid single slot {source} to {destination}", sentinel.view(torch.uint8), temporal.view(torch.uint8))
 
 # AX_SSM_POSITIONS: the accepted state written in place into the slot's persistent state (node stride 0)
 capped = temporal.clone()
@@ -160,7 +173,8 @@ TKB.snapshots(capped, keys, values, gains, anc_cap, accept, ends, padded, padded
 expected = temporal.clone()
 for b in (0, 2):
     expected[:, int(padded[b])] = out_b[:, int(inter[b]), int(ends[b])]
-check("snapshots in place (AX_SSM_POSITIONS, request 1 padded)", capped, expected)
+check("snapshot bits in place (AX_SSM_POSITIONS, request 1 padded)", capped.view(torch.uint8),
+      expected.view(torch.uint8))
 
 # Radix-cache checkpoint under AX_SSM_POSITIONS (fc1_fused.track_checkpoint): the state at a node on the
 # accepted path goes to the request's track slot, from the slot's state before the accepted state is
@@ -175,9 +189,17 @@ view = tracked.unsqueeze(2).expand(LAYERS, SLOTS, N, Hv, 128, 128)
 TKB.snapshots(tracked, keys, values, gains, anc_cap, accept, track, padded, track_slots, view, Hv, N)
 TKB.snapshots(tracked, keys, values, gains, anc_cap, accept, ends, padded, padded, view, Hv, N)
 expected[:, 1] = out_t[:, int(inter[0]), int(track[0])]
-check("checkpoint to the track slot, then the accepted state in place", tracked, expected)
+check("checkpoint to the track slot, then the accepted state in place", tracked.view(torch.uint8),
+      expected.view(torch.uint8))
 if torch.equal(expected[:, 1], expected[:, int(padded[0])]) and int(track[0]) != int(ends[0]):
     failures.append("the checkpoint case does not tell the tracked node from the accepted one")
+
+no_track = temporal.clone()
+track_slots[0] = -1
+TKB.snapshots(no_track[:, 1:], keys, values, gains, anc_cap, accept, track, padded, track_slots,
+              no_track[:, 1:].unsqueeze(2).expand_as(view[:, 1:]), Hv, N)
+check("negative destination, padded source and missing endpoint", no_track.view(torch.uint8),
+      temporal.view(torch.uint8))
 
 print("FAILED: " + "; ".join(failures) if failures else "all batched kernels match the one-request kernels")
 raise SystemExit(1 if failures else 0)
