@@ -46,6 +46,8 @@ class BatchedTreeTests(unittest.TestCase):
         buffers = (sampler.fc1_cand, sampler.fc1_lat, sampler.fc1_tail)
         before = tuple(buffer.clone() for buffer in buffers)
         builder(root)
+        flat = torch.arange(builder.bs * builder.nodes, device=root.device)
+        self.assertTrue(torch.equal(builder.retrieve_index, flat.view(builder.bs, builder.nodes)))
         for view, buffer in zip((builder.cand, builder.lat, builder.tail), buffers):
             self.assertEqual(view.data_ptr(), buffer.data_ptr())
             self.assertEqual(view.shape[0], builder.bs)
@@ -77,6 +79,25 @@ class BatchedTreeTests(unittest.TestCase):
                 root = torch.arange(bs) + index * 100
                 with self.subTest(nodes=nodes, batch=bs, round=index):
                     self.assert_live_builder_round(builders[bs], root)
+
+    def test_skipping_spine_bookkeeping_preserves_nodes_and_adaptive_ranks(self):
+        for device in ("cpu", "cuda") if torch.cuda.is_available() else ("cpu",):
+            for nodes, width in ((16, 16), (32, 4), (64, 16)):
+                _, lat, tail = self.lattices(nodes, 3, top_k=width)
+                # Cover equal scores, masked children and unreachable rows.
+                lat[0].zero_()
+                lat[1, :, :, 1:] = float("-inf")
+                lat[2, 4, 1].fill_(float("-inf"))
+                scores = self.btree.lattice_logc_batched(lat.to(device), tail.to(device))
+                for options in (dict(lmax=15), dict(lmax=14), dict(chain_first=True),
+                                dict(positions=8, lmax=8), dict(positions=1)):
+                    with self.subTest(device=device, nodes=nodes, options=options):
+                        beam = self.btree.beam_tree_batched
+                        full = beam(*scores, nodes, with_rank=True, **options)
+                        fast = beam(*scores, nodes, with_rank=True, need_spine=False, **options)
+                        self.assertIsNone(fast[3])
+                        for i in (0, 1, 2, 4):
+                            self.assertTrue(torch.equal(fast[i], full[i]), i)
 
     def test_non_captured_builder_rebinds_and_checks_the_sampler(self):
         cand, lat, tail = self.lattices(200, 4)
@@ -184,6 +205,36 @@ class BatchedTreeTests(unittest.TestCase):
         self.assertTrue(torch.equal(first[:, 3:], anc[0].bool()))
         second = mask[8 * 11:].view(8, 13)
         self.assertTrue(torch.equal(second[:, 5:], anc[1].bool()))
+
+    def test_mask_capacity_is_checked_before_allocation(self):
+        owner = SimpleNamespace()
+        for size in (0, -1, 2 ** 31):
+            with self.assertRaisesRegex(RuntimeError, "unsupported mask size"):
+                self.btree.mask_buffer(owner, size, "cpu")
+        self.assertFalse(vars(owner))
+
+    @unittest.skipIf(torch is None or not torch.cuda.is_available(), "needs CUDA")
+    def test_mask_packs_device_lengths_with_reordered_and_oversized_bounds(self):
+        rng = torch.Generator().manual_seed(41)
+        owner = SimpleNamespace()
+        for n in (16, 32, 64):
+            for bs in range(2, 9):
+                anc = torch.randint(2, (bs, n, n), generator=rng).float().cuda()
+                lengths = torch.tensor([0, 2049, 1, 129, 15, 17, 4096, 63])[:bs]
+                for dtype, slack in ((torch.int32, 0), (torch.int64, 96)):
+                    with self.subTest(nodes=n, batch=bs, dtype=dtype, slack=slack):
+                        order = torch.randperm(bs, generator=rng)
+                        prefix = lengths[order].to(dtype)
+                        bound = prefix + torch.randint(slack + 1, (bs,), generator=rng).to(dtype)
+                        rows = anc[order.cuda()]
+                        expected = self.btree.tree_mask_reference(prefix, rows)
+                        entries = n * (sum(bound.tolist()) + bs * n)
+                        buf = self.btree.mask_buffer(owner, entries + 16, "cuda")
+                        buf.fill_(True)
+                        mask = self.btree.tree_mask(buf, prefix.cuda(), rows, bound)
+                        self.assertEqual(mask.numel(), entries)
+                        self.assertTrue(torch.equal(mask[:expected.numel()], expected))
+                        self.assertTrue(buf[expected.numel():entries + 16].all().item())
 
 
 BTREE_ENV = {"AX_LATTICE": "1", "FC1_TREE64": "1", "FC1_BRANCH_PILOT": "1", "FC1_TREE_N": "16",

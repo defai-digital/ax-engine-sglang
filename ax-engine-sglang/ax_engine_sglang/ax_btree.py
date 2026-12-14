@@ -21,48 +21,62 @@ import torch
 NEG = float("-inf")
 
 
-def beam_tree_batched(c0, logc, nodes, lmax=99, chain_first=False, positions=None, with_rank=False):
+def beam_tree_batched(c0, logc, nodes, lmax=99, chain_first=False, positions=None, with_rank=False,
+                      *, need_spine=True):
     """c0 (B, M) anchor-row log-probs, logc (B, S-1, M, M) transition log-probs.
 
     Returns, per request, the N-1 selected nodes sorted by depth as in `tree_ops.beam_tree`:
     ss (B, N-1) depth, cand (B, N-1) candidate index at that depth, parent (B, N-1) index of the
-    parent among the selected nodes (-1 = the anchor), flag (B, N-1) on the greedy spine."""
+    parent among the selected nodes (-1 = the anchor), flag (B, N-1) on the greedy spine
+    (None when the caller needs only topology and scores)."""
     B, M = c0.shape
     S = logc.shape[1] + 1 if positions is None else positions
     W = max(nodes - 1, M)
     dev = c0.device
     big = 10000.0 if chain_first else 0.0
     ar_m = torch.arange(M, device=dev)
-    top0 = ar_m[None, :] == c0.argmax(-1, keepdim=True)
     pad = W - M
     sc = torch.cat((c0.float(), torch.full((B, pad), NEG, device=dev)), 1)
-    fl = torch.cat((top0, torch.zeros((B, pad), dtype=torch.bool, device=dev)), 1)
-    lv = torch.cat(((~top0).long(), torch.full((B, pad), lmax + 1, dtype=torch.long, device=dev)), 1)
     cand = torch.cat((ar_m.expand(B, M), torch.zeros((B, pad), dtype=torch.long, device=dev)), 1)
     par = torch.full((B, W), -1, dtype=torch.long, device=dev)
-    key = torch.where((lv <= lmax) & (sc > NEG), sc + big * fl.float(), torch.full_like(sc, NEG))
-    keys, pars, cands, fls = [key], [par], [cand], [fl]
+    # A path takes at most S non-greedy edges. Without a tighter limit or a
+    # spine bonus, topk's scores already are the next beam's running scores.
+    track = need_spine or chain_first or lmax < S
+    if track:
+        top0 = ar_m[None, :] == c0.argmax(-1, keepdim=True)
+        fl = torch.cat((top0, torch.zeros((B, pad), dtype=torch.bool, device=dev)), 1)
+        lv = torch.cat(((~top0).long(), torch.full((B, pad), lmax + 1, dtype=torch.long, device=dev)), 1)
+        key = torch.where((lv <= lmax) & (sc > NEG), sc + big * fl.float(), torch.full_like(sc, NEG))
+        fls = [fl]
+    else:
+        key = torch.where(sc > NEG, sc, NEG)
+    keys, pars, cands = [key], [par], [cand]
     for s in range(1, S):
         lc = logc[:, s - 1].float().gather(1, cand[:, :, None].expand(B, W, M))      # (B, W, M)
-        is_top = ar_m[None, None, :] == lc.argmax(-1, keepdim=True)
         sc_c = sc[:, :, None] + lc
-        fl_c = fl[:, :, None] & is_top
-        lv_c = lv[:, :, None] + (~is_top).long()
-        ok = (lv_c <= lmax) & (key[:, :, None] > NEG)
-        key_c = torch.where(ok, sc_c + big * fl_c.float(), torch.full_like(sc_c, NEG))
+        live = key[:, :, None] > NEG
+        if track:
+            is_top = ar_m[None, None, :] == lc.argmax(-1, keepdim=True)
+            fl_c = fl[:, :, None] & is_top
+            lv_c = lv[:, :, None] + (~is_top).long()
+            key_c = torch.where((lv_c <= lmax) & live, sc_c + big * fl_c.float(), NEG)
+        else:
+            key_c = torch.where(live, sc_c, NEG)
         key, idx = key_c.reshape(B, -1).topk(W, dim=-1)
-        sc = sc_c.reshape(B, -1).gather(1, idx)
-        fl = fl_c.reshape(B, -1).gather(1, idx)
-        lv = lv_c.reshape(B, -1).gather(1, idx)
+        if track:
+            sc = sc_c.reshape(B, -1).gather(1, idx)
+            fl = fl_c.reshape(B, -1).gather(1, idx)
+            lv = lv_c.reshape(B, -1).gather(1, idx)
+            fls.append(fl)
+        else:
+            sc = key
         par, cand = idx // M, idx % M
         keys.append(key)
         pars.append(par)
         cands.append(cand)
-        fls.append(fl)
     K = torch.stack(keys, 1).reshape(B, -1)            # (B, S * W)
     Pb = torch.stack(pars, 1).reshape(B, -1)
     Cb = torch.stack(cands, 1).reshape(B, -1)
-    Fb = torch.stack(fls, 1).reshape(B, -1)
     _, gi = K.topk(nodes - 1, dim=-1)
     ss, bi = gi // W, gi % W
     order = torch.argsort(ss * W + torch.arange(nodes - 1, device=dev)[None, :], dim=-1)
@@ -73,14 +87,15 @@ def beam_tree_batched(c0, logc, nodes, lmax=99, chain_first=False, positions=Non
     pb = Pb.gather(1, flat)
     up = inv.gather(1, (ss - 1).clamp(min=0) * W + pb.clamp(min=0))
     parent = torch.where(ss == 0, torch.zeros_like(ss), up) - 1
+    spine = torch.stack(fls, 1).reshape(B, -1).gather(1, flat) if need_spine else None
     if with_rank:
         # topk returns the selected nodes best first: `order` is each depth-sorted node's place in that
         # ranking. A path's score falls with depth, so the best R nodes are the tree a search for R
         # nodes selects (the beam keeps them: an ancestor never scores below its descendant). Equal
         # scores can order differently in the two searches; the adaptive node policy, which reads the
         # ranks, counts tokens over many rounds and does not need them exact.
-        return ss, Cb.gather(1, flat), parent, Fb.gather(1, flat), order
-    return ss, Cb.gather(1, flat), parent, Fb.gather(1, flat)
+        return ss, Cb.gather(1, flat), parent, spine, order
+    return ss, Cb.gather(1, flat), parent, spine
 
 
 def tree_arrays(parent_full, conv_width=4):
@@ -120,7 +135,8 @@ def build_trees(cand_ids, c0, logc, anchors, nodes, chain_first=False, positions
     the anchor, and the arrays of `tree_arrays` (anc, depth, nxt, sib, cidx). cand_ids (B, S, M) are the
     lattice candidates. with_rank appends rank (B, N): each node's place among the selected nodes by
     score, 0 for the best, and -1 for the anchor."""
-    ss, cidx, parent, _, *rank = beam_tree_batched(c0, logc, nodes, lmax, chain_first, positions, with_rank)
+    ss, cidx, parent, _, *rank = beam_tree_batched(c0, logc, nodes, lmax, chain_first, positions, with_rank,
+                                                  need_spine=False)
     B = cand_ids.shape[0]
     M = cand_ids.shape[2]
     picked = cand_ids.reshape(B, -1).gather(1, ss * M + cidx)
@@ -146,9 +162,14 @@ def _mask_kernel():
     import triton.language as tl
 
     @triton.jit
-    def kernel(Out, Anc, Prefix, Start, N: tl.constexpr, BLOCK: tl.constexpr):
-        b = tl.program_id(0)
-        offs = tl.program_id(1).to(tl.int64) * BLOCK + tl.arange(0, BLOCK)
+    def kernel(Out, Anc, Prefix, Total, N: tl.constexpr, BLOCK: tl.constexpr):
+        b = tl.program_id(1)
+        # At most eight requests. Compute the packed offset here instead
+        # of launching separate length, cumsum and subtraction kernels.
+        rows = tl.arange(0, 8)
+        prev = tl.load(Prefix + rows, mask=rows < b, other=0).to(tl.int64)
+        start = N * (tl.sum(prev, axis=0) + b * N)
+        offs = tl.program_id(0).to(tl.int64) * BLOCK + tl.arange(0, BLOCK)
         p = tl.load(Prefix + b).to(tl.int64)
         width = p + N
         inb = offs < N * width
@@ -157,7 +178,7 @@ def _mask_kernel():
         in_tree = col >= p
         a = tl.load(Anc + b * N * N + row * N + (col - p), mask=inb & in_tree, other=0.0)
         val = (~in_tree) | (a > 0.5)
-        tl.store(Out + tl.load(Start + b) + offs, val.to(tl.uint8), mask=inb)
+        tl.store(Out + start + offs, val.to(tl.uint8), mask=inb & (start + offs < Total))
 
     return kernel
 
@@ -176,17 +197,18 @@ def tree_mask(buffer, prefix, anc, bound_cpu):
     if _KERNEL is None:
         _KERNEL = _mask_kernel()
     B, N, _ = anc.shape
-    lengths = (prefix.to(torch.int64) + N) * N
-    start = torch.cumsum(lengths, 0) - lengths
-    longest = N * (int(bound_cpu.max()) + N)
-    total = int((N * (bound_cpu.to(torch.int64) + N)).sum())
+    if not 1 <= B <= 8 or prefix.shape != (B,) or bound_cpu.shape != (B,) or bound_cpu.device.type != "cpu":
+        raise ValueError("ax_btree: expected one prefix and CPU bound per request, at most eight requests")
+    lengths = bound_cpu.tolist()
+    longest = N * (max(lengths) + N)
+    total = N * (sum(lengths) + B * N)
     if buffer.numel() < total:
         raise RuntimeError(f"ax_btree: mask buffer of {buffer.numel()} entries, {total} needed")
     if total >= 2 ** 31:
         raise RuntimeError(f"ax_btree: mask of {total} entries exceeds the supported size")
     block = 1024
-    _KERNEL[(B, triton.cdiv(longest, block))](buffer.view(torch.uint8), anc.contiguous().float(), prefix, start,
-                                              N=N, BLOCK=block)
+    _KERNEL[(triton.cdiv(longest, block), B)](
+        buffer.view(torch.uint8), anc.contiguous().float(), prefix.contiguous(), total, N=N, BLOCK=block)
     return buffer[:total]
 
 
@@ -211,6 +233,8 @@ class BatchedLatticeBuilder:
         self.graph = None
         self._bind()
         self.root = torch.zeros(bs, device=self.cand.device, dtype=torch.long)
+        # Read-only, just like the stock DFlash verifier's cached retrieve_index.
+        self.retrieve_index = torch.arange(bs * nodes, device=self.cand.device).view(bs, nodes)
         self.cand = torch.zeros_like(self.cand)
         self.lat = torch.zeros_like(self.lat)
         self.tail = torch.zeros_like(self.tail)
@@ -273,9 +297,13 @@ class BatchedLatticeBuilder:
 def mask_buffer(owner, entries, device):
     """Two alternating mask buffers per worker, so round k's mask is never rewritten by round k + 1
     while a consumer of round k may still run (as ax_fast.tree_mask)."""
+    if not 0 < entries < 2 ** 31:
+        raise RuntimeError(f"ax_btree: unsupported mask size {entries}")
     bufs = owner.__dict__.setdefault("_ax_btree_masks", [None, None])
     owner._ax_btree_slot = getattr(owner, "_ax_btree_slot", 0) ^ 1
     buf = bufs[owner._ax_btree_slot]
     if buf is None or buf.numel() < entries:
-        buf = bufs[owner._ax_btree_slot] = torch.empty(max(2 * entries, 1 << 20), dtype=torch.bool, device=device)
+        # With a host upper bound only the live prefix is used. Initialize
+        # spare capacity once so a graph copy never reads uninitialized bytes.
+        buf = bufs[owner._ax_btree_slot] = torch.zeros(max(2 * entries, 1 << 20), dtype=torch.bool, device=device)
     return buf
