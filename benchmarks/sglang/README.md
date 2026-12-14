@@ -70,6 +70,36 @@ the first pass of that workload. This helps distinguish variation within
 a build from differences across paired runs. Earlier launches lack a
 declared probe schedule, so only the observed pass order can be checked.
 
+### Matched server restarts
+
+Run each build in a fresh process and alternate startup order within
+each host. Always pass the reference directory first, including when
+the candidate ran first. Use one `--pair` per pair of restarts.
+
+```bash
+python benchmarks/sglang/compare_27b_restarts.py --mode stream \
+  --pair host1 results/a1/tree32 results/b1/tree32 \
+  --pair host1 results/a2/tree32 results/b2/tree32 \
+  --pair host2 results/a3/tree32 results/b3/tree32 \
+  --pair host2 results/a4/tree32 results/b4/tree32
+```
+
+Omit `--mode stream` to compare only the main passes. For the radix
+benchmark below, use `--mode tree-core` and pass the Python and Rust
+directories in that order. Each pair must use the same workload order.
+The radix benchmark can shuffle that order between pairs.
+
+The comparator pools tokens and wall time for each build. It also
+reports the geometric mean of the candidate/reference ratios, weighting
+each pair equally. The latency ratios compare per-launch medians and
+p95s. With at least two pairs on every host it reports descriptive 95%
+percentile intervals from 20,000 resamples of whole pairs within each
+host (seed 20261214). These intervals describe restart variation on the
+same prompts and machines. The `within_build` counts compare every two
+restarts of the same build on the same host. They reuse observations and
+are excluded from resampling. Check the actual builds, hardware, server
+settings and launch order separately.
+
 ### GDN tree kernels on Jetson Thor
 
 Run these in the same Torch and Triton environment as the server. They

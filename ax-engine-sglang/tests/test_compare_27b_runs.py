@@ -13,6 +13,8 @@ SCRIPT = Path(__file__).resolve().parents[2] / "benchmarks/sglang/compare_27b_ru
 spec = importlib.util.spec_from_file_location("compare_27b_runs", SCRIPT)
 compare = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(compare)
+with patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+    import compare_27b_restarts as restarts
 
 
 class PairedRuns(unittest.TestCase):
@@ -53,6 +55,58 @@ class PairedRuns(unittest.TestCase):
             self.assertEqual(point["candidate"]["tokens_per_verify"], 2)
             self.assertEqual(point["exact"], 4)
             self.assertEqual(point["changed_verify_counts"], 0)
+
+    def test_bootstrap_resamples_pairs_within_each_host(self):
+        pairs = []
+        for i in range(4):
+            a, b = [self.base.parent / f"{i}{side}" for side in ("a", "b")]
+            a.mkdir()
+            b.mkdir()
+            self.save(a, times=(8, 8))
+            passes = self.save(b, times=(4, 4) if i < 2 else (16, 16))
+            if i == 0:
+                passes[0]["rows"][0]["output_ids"][0] = 3
+                (b / "passes.json").write_text(json.dumps(passes))
+            pairs.append((str(i // 2), a, b))
+        result = restarts.compare(pairs)
+        self.assertEqual(result["pairs_by_host"], {"0": 2, "1": 2})
+        point = result["groups"]["C2"]
+        rate = point["changes"]["output_tok_s"]
+        # Each draw has two doublings on one host and two halvings on the other.
+        self.assertEqual(rate["bootstrap_95_pct"], [0, 0])
+        self.assertEqual(rate["geomean_pct"], 0)
+        self.assertAlmostEqual(point["candidate"]["output_tok_s"], .4)
+        self.assertEqual(point["exact"], 15)
+        self.assertEqual(point["candidate"]["within_build"], dict(exact=7, requests=8))
+        self.assertEqual(point["reference"]["within_build"], dict(exact=8, requests=8))
+
+    def test_restart_checks_are_applied_across_pairs(self):
+        self.save(self.base)
+        self.save(self.new)
+        pair = ("host", self.base, self.new)
+        with self.assertRaisesRegex(ValueError, "reused launch"):
+            restarts.compare([pair, pair])
+        paths = [self.base.parent / side for side in ("a", "b")]
+        for p in paths:
+            p.mkdir()
+            self.save(p, times=(4,))
+        with self.assertRaisesRegex(ValueError, "across pairs"):
+            restarts.compare([pair, ("host", *paths)])
+        self.save(paths[0], fixed=True)
+        with self.assertRaisesRegex(ValueError, "within a pair"):
+            restarts.compare([("host", *paths)])
+
+    def test_restart_comparison_keeps_stream_request_latencies_separate(self):
+        for root in (self.base, self.new):
+            self.streams(root, [[2, 8, 1], [2, 128, 2]])
+        data = restarts.compare([("host", self.base, self.new)], mode="stream")
+        self.assertEqual(data["resamples"], 0)
+        self.assertEqual(data["groups"]["C2"]["latency_unit"], "batch")
+        point = data["groups"]["stream_C2_tokens128_requests4"]
+        self.assertEqual(point["latency_unit"], "request")
+        self.assertEqual(point["exact"], 4)
+        self.assertEqual(point["changes"]["median_ttft_s"]["geomean_pct"], 0)
+        self.assertNotIn("bootstrap_95_pct", point["changes"]["output_tok_s"])
 
     def test_report_first_difference_and_optional_gate(self):
         self.save(self.base)

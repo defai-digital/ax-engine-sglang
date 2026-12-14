@@ -10,6 +10,7 @@ from unittest.mock import patch
 SCRIPTS = Path(__file__).resolve().parents[2] / "benchmarks/sglang"
 with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
     import bench_tree_core as core
+    import compare_27b_restarts as restarts
     import compare_tree_core as compare
 
 
@@ -77,6 +78,30 @@ class TreeCoreTests(unittest.TestCase):
                                wall_s=8 / c, rows=rows))
         (folder / "passes.json").write_text(json.dumps(passes))
         return passes
+
+    def test_restart_comparison_allows_reshuffling_between_pairs_only(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for i in (0, 1):
+            for backend in ("python", "rust"):
+                folder = root / f"{backend}{i}"
+                passes = self.receipt(folder, backend)
+                if i == 1:
+                    path = folder / "launch.json"
+                    launch = json.loads(path.read_text())
+                    launch["seed"] += 1
+                    launch["schedule"].reverse()
+                    path.write_text(json.dumps(launch))
+                    (folder / "passes.json").write_text(json.dumps(passes[::-1]))
+        pairs = [(str(i), root / f"python{i}", root / f"rust{i}") for i in (0, 1)]
+        result = restarts.compare(pairs, mode="tree-core")
+        self.assertEqual(len(result["groups"]), 3)
+        point = result["groups"]["shared_C8_tokens128"]
+        self.assertEqual(point["reference"]["first_chunk_tokens"], {1: 32})
+        self.assertEqual(point["exact"], 32)
+        self.assertIsNone(point["reference"]["within_build"])
+        for a, b in (("rust0", "python0"), ("python0", "rust1")):
+            with self.assertRaisesRegex(ValueError, "matched Python and Rust"):
+                restarts.compare([("one", root / a, root / b)], mode="tree-core")
 
     def test_compare_preserves_each_layout_and_rejects_wrong_cache_hits(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
