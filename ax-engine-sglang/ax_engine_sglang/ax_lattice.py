@@ -192,8 +192,6 @@ class LatticeBuilder:
     """The plugin's Builder (fc1_builder.Builder), fed by the DFlash2 lattice instead of unary logits."""
 
     def __init__(self, sampler, compile_build=False):
-        import tree_ops as TO
-        self.TO = TO
         self.sampler = sampler
         from ax_engine_sglang.config import get_config
 
@@ -201,7 +199,6 @@ class LatticeBuilder:
         self.chain_first = os.environ.get("FC1_CHAIN_FIRST", "0") == "1"
         self.shape = tree_shape()
         cand, lat, tail = sampler.fc1_cand[0], sampler.fc1_lat[0], sampler.fc1_tail[0]
-        self.slots = cand.shape[0]
         self.cand = torch.zeros_like(cand)
         self.lat = torch.zeros_like(lat)
         self.tail = torch.zeros_like(tail)
@@ -217,20 +214,17 @@ class LatticeBuilder:
             self.run()
 
     def run(self):
-        TO = self.TO
+        from ax_engine_sglang.ax_btree import build_trees
+
         temp, penalty, use_tail, lmax = self.shape
         c0, logc = lattice_logc(self.lat, self.tail, temp, penalty, use_tail)
-        ss, cand, parent, _ = TO.beam_tree(c0, logc, self.n, lmax, self.chain_first, None, S=self.slots)
-        self.parent = torch.cat((torch.full_like(self.root, -1), parent + 1))
-        self.anc, self.depth, self.cidx = TO.tree_struct(self.parent, 4)
-        self.tokens = torch.cat((self.root, self.cand[ss, cand]))
-        u = torch.arange(self.n, device=self.cand.device)
-        children = (self.parent[None, :] == u[:, None]) & (u[None, :] > 0)
-        self.nxt = torch.where(children, u[None, :], self.n).min(-1).values
-        sibling = (self.parent[:, None] == self.parent[None, :]) & (u[None, :] > u[:, None])
-        self.sib = torch.where(sibling, u[None, :], self.n).min(-1).values
-        self.nxt = torch.where(self.nxt < self.n, self.nxt, -1)
-        self.sib = torch.where(self.sib < self.n, self.sib, -1)
+        # One row of the batched search has the same top-k order. The legacy
+        # n-gram search also carries predecessor and spine state at each depth.
+        tokens, parent, anc, depth, nxt, sib, cidx = build_trees(
+            self.cand[None], c0[None], logc[None], self.root, self.n, self.chain_first, lmax=lmax)
+        self.tokens = tokens[0].long()  # the original cat promoted the candidates to the root dtype
+        self.parent, self.anc, self.depth = parent[0], anc[0], depth[0]
+        self.nxt, self.sib, self.cidx = nxt[0], sib[0], cidx[0]
 
     def __call__(self, logits, root, pre1):
         # The lattice already encodes the transitions. The n-gram argument is

@@ -33,13 +33,64 @@ class BatchedTreeTests(unittest.TestCase):
         return cand, lat, tail
 
     def single(self, cand, lat, tail, anchor, nodes, spine):
-        """ax_lattice.LatticeBuilder.run for one request, without the CUDA graph."""
+        """Reference single-request search using the original n-gram builder primitives."""
         c0, logc = self.lattice_logc(lat, tail)
         ss, ci, parent, _ = self.tree_ops.beam_tree(c0, logc, nodes, 99, spine, None, S=cand.shape[0])
         parent_full = torch.cat((torch.tensor([-1]), parent + 1))
         anc, depth, cidx = self.tree_ops.tree_struct(parent_full, 4)
         tokens = torch.cat((anchor.reshape(1), cand[ss, ci]))
         return tokens, parent_full, anc, depth, cidx
+
+    def single_topology(self, obj):
+        c0, logc = self.lattice_logc(obj.lat, obj.tail, *obj.shape[:3])
+        ss, ci, parent, _ = self.tree_ops.beam_tree(c0, logc, obj.n, obj.shape[3], obj.chain_first)
+        parents = torch.cat((torch.full_like(obj.root, -1), parent + 1))
+        anc, depth, cidx = self.tree_ops.tree_struct(parents, 4)
+        tokens = torch.cat((obj.root, obj.cand[ss, ci]))
+        u = torch.arange(obj.n, device=parents.device)
+        children = (parents[None, :] == u[:, None]) & (u[None, :] > 0)
+        sibling = (parents[:, None] == parents[None, :]) & (u[None, :] > u[:, None])
+        nxt = torch.where(children, u[None, :], obj.n).min(-1).values
+        sib = torch.where(sibling, u[None, :], obj.n).min(-1).values
+        return (tokens, parents, anc, depth, cidx,
+                torch.where(nxt < obj.n, nxt, -1), torch.where(sib < obj.n, sib, -1))
+
+    def check_single_topology(self, obj):
+        fields = ("tokens", "parent", "anc", "depth", "cidx", "nxt", "sib")
+        for name, want in zip(fields, self.single_topology(obj), strict=True):
+            torch.testing.assert_close(getattr(obj, name), want, rtol=0, atol=0)
+
+    def test_single_builder_keeps_original_tokens_topology_and_index_types(self):
+        from ax_engine_sglang.ax_lattice import LatticeBuilder
+        for nodes, spine, lmax, dtype in ((16, False, 99, torch.int32), (32, True, 99, torch.int64),
+                                           (64, False, 2, torch.int32), (32, False, 15, torch.int64)):
+            cand, lat, tail = self.lattices(42 + nodes, 1)
+            obj = SimpleNamespace(n=nodes, chain_first=spine, shape=(1.55, 0.1, True, lmax),
+                                  cand=cand[0].to(dtype), lat=lat[0], tail=tail[0], root=torch.tensor([7001]))
+            for ties in (False, True):
+                with self.subTest(nodes=nodes, spine=spine, lmax=lmax, ties=ties):
+                    if ties:
+                        obj.lat.zero_()
+                    LatticeBuilder.run(obj)
+                    self.check_single_topology(obj)
+
+    @unittest.skipIf(torch is None or not torch.cuda.is_available(), "needs CUDA")
+    def test_compiled_single_lattice_replays_new_inputs_and_ties(self):
+        from ax_engine_sglang import config
+        from ax_engine_sglang.ax_lattice import LatticeBuilder
+        cand, lat, tail = (x.cuda() for x in self.lattices(74, 1))
+        sampler = SimpleNamespace(fc1_cand=cand.int(), fc1_lat=lat, fc1_tail=tail)
+        settings = SimpleNamespace(tree_nodes=32, tree_temp=1.55, tree_branch_penalty=0., tree_tail=True,
+                                   tree_lmax=99)
+        with patch.object(config, "get_config", return_value=settings):
+            builder = LatticeBuilder(sampler, compile_build=True)
+        for i in range(3):
+            if i == 1:
+                lat.zero_()
+            elif i == 2:
+                lat[:, :, :, 1:] = float("-inf")
+            builder(None, torch.tensor([37 + i], device="cuda"), None)
+            self.check_single_topology(builder)
 
     def assert_live_builder_round(self, builder, root):
         sampler = builder.sampler
