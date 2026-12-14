@@ -1,0 +1,174 @@
+{
+  "method": "Only complete tree rounds in the profiled C4 fixed groups on host 2, including tails. Classify the actual batch size from snapshot launch dimensions. Join worker thread CUDA API correlation IDs to graph, kernel and memcpy records. The lattice, verify and draft times are GPU graph spans and the snapshot is a single kernel. The GPU span covers the first to last recorded device operation launched inside the round. Gaps count only intervals within this span without an attributed graph, kernel or copy. Concurrent work, copies on other threads and idle time inside graphs are not resolved. No attribution to a particular host language.",
+  "reference": {
+    "stage": "9f4f023242f56f112b4698ce35a3ce7e813bfc1e76adcb0388824d32ad27684c",
+    "by_batch": {
+      "1": {
+        "rounds": 50,
+        "milliseconds": {
+          "lattice": {"median": 0.34391, "mean": 0.34495, "p95": 0.355078},
+          "target_verify": {"median": 79.341394, "mean": 79.413568, "p95": 79.851707},
+          "snapshot": {"median": 1.5611, "mean": 1.568076, "p95": 1.600221},
+          "draft": {"median": 17.523266, "mean": 17.565159, "p95": 17.87396},
+          "gpu_span": {"median": 100.8035, "mean": 100.877221, "p95": 101.471081},
+          "uncovered": {"median": 0.059873, "mean": 0.115021, "p95": 0.067168},
+          "largest_gap": {"median": 0.006112, "mean": 0.020041, "p95": 0.013376}
+        },
+        "fraction_uncovered_pct": 0.114021
+      },
+      "2": {
+        "rounds": 8,
+        "milliseconds": {
+          "lattice": {"median": 1.141941, "mean": 1.140609, "p95": 1.158549},
+          "target_verify": {"median": 86.815003, "mean": 88.60518, "p95": 94.391142},
+          "snapshot": {"median": 3.199323, "mean": 3.223243, "p95": 3.329277},
+          "draft": {"median": 18.524804, "mean": 18.995317, "p95": 20.983073},
+          "gpu_span": {"median": 116.567342, "mean": 123.437152, "p95": 152.266574},
+          "uncovered": {"median": 4.908235, "mean": 9.102928, "p95": 38.744138},
+          "largest_gap": {"median": 0.895601, "mean": 3.368474, "p95": 20.911361}
+        },
+        "fraction_uncovered_pct": 7.374545
+      },
+      "3": {
+        "rounds": 5,
+        "milliseconds": {
+          "lattice": {"median": 1.150005, "mean": 1.154498, "p95": 1.171669},
+          "target_verify": {"median": 100.136208, "mean": 97.360208, "p95": 100.31778},
+          "snapshot": {"median": 4.793305, "mean": 4.887693, "p95": 5.104542},
+          "draft": {"median": 20.718109, "mean": 20.018096, "p95": 20.914592},
+          "gpu_span": {"median": 134.073279, "mean": 130.631885, "p95": 134.268835},
+          "uncovered": {"median": 4.739381, "mean": 4.768075, "p95": 4.875801},
+          "largest_gap": {"median": 0.791278, "mean": 0.821545, "p95": 0.930673}
+        },
+        "fraction_uncovered_pct": 3.650008
+      },
+      "4": {
+        "rounds": 56,
+        "milliseconds": {
+          "lattice": {"median": 1.181302, "mean": 1.181185, "p95": 1.205686},
+          "target_verify": {"median": 99.929436, "mean": 102.695736, "p95": 106.793962},
+          "snapshot": {"median": 6.535913, "mean": 6.554304, "p95": 6.787037},
+          "draft": {"median": 19.370005, "mean": 20.028102, "p95": 21.517772},
+          "gpu_span": {"median": 134.437927, "mean": 138.101079, "p95": 143.737362},
+          "uncovered": {"median": 4.789911, "mean": 4.93114, "p95": 5.247808},
+          "largest_gap": {"median": 0.801758, "mean": 0.98786, "p95": 0.936209}
+        },
+        "fraction_uncovered_pct": 3.570675
+      }
+    }
+  },
+  "first": {
+    "stage": "78af53cc293778e74eca96d4d3e372a51fbf0cbf0f969b8ef8f6be5e7f659575",
+    "by_batch": {
+      "1": {
+        "rounds": 50,
+        "milliseconds": {
+          "lattice": {"median": 0.341604, "mean": 0.342061, "p95": 0.352325},
+          "target_verify": {"median": 79.524891, "mean": 79.519816, "p95": 79.839695},
+          "snapshot": {"median": 1.586852, "mean": 1.589027, "p95": 1.622389},
+          "draft": {"median": 17.44366, "mean": 17.524983, "p95": 18.005251},
+          "gpu_span": {"median": 100.881049, "mean": 100.955177, "p95": 101.660418},
+          "uncovered": {"median": 0.058128, "mean": 0.097266, "p95": 0.063137},
+          "largest_gap": {"median": 0.006144, "mean": 0.016087, "p95": 0.009344}
+        },
+        "fraction_uncovered_pct": 0.096346
+      },
+      "2": {
+        "rounds": 8,
+        "milliseconds": {
+          "lattice": {"median": 0.697977, "mean": 0.694885, "p95": 0.715593},
+          "target_verify": {"median": 85.531591, "mean": 87.269377, "p95": 92.901108},
+          "snapshot": {"median": 3.231032, "mean": 3.228553, "p95": 3.284297},
+          "draft": {"median": 18.249238, "mean": 18.769305, "p95": 20.384801},
+          "gpu_span": {"median": 110.247231, "mean": 114.576181, "p95": 129.351807},
+          "uncovered": {"median": 0.055984, "mean": 2.368646, "p95": 18.551915},
+          "largest_gap": {"median": 0.006129, "mean": 1.206563, "p95": 9.603001}
+        },
+        "fraction_uncovered_pct": 2.067311
+      },
+      "3": {
+        "rounds": 5,
+        "milliseconds": {
+          "lattice": {"median": 0.701417, "mean": 0.702569, "p95": 0.714537},
+          "target_verify": {"median": 97.97746, "mean": 95.253202, "p95": 98.30652},
+          "snapshot": {"median": 4.828733, "mean": 4.913713, "p95": 5.109024},
+          "draft": {"median": 20.505699, "mean": 19.761235, "p95": 20.725285},
+          "gpu_span": {"median": 126.67091, "mean": 123.148869, "p95": 126.953538},
+          "uncovered": {"median": 0.056512, "mean": 0.057011, "p95": 0.058561},
+          "largest_gap": {"median": 0.00592, "mean": 0.00601, "p95": 0.006656}
+        },
+        "fraction_uncovered_pct": 0.046295
+      },
+      "4": {
+        "rounds": 56,
+        "milliseconds": {
+          "lattice": {"median": 0.703577, "mean": 0.706348, "p95": 0.724426},
+          "target_verify": {"median": 96.944887, "mean": 99.774662, "p95": 103.846302},
+          "snapshot": {"median": 6.54573, "mean": 6.557335, "p95": 6.742645},
+          "draft": {"median": 19.114049, "mean": 19.929554, "p95": 21.486287},
+          "gpu_span": {"median": 126.627981, "mean": 130.105965, "p95": 136.333624},
+          "uncovered": {"median": 0.057186, "mean": 0.402521, "p95": 1.845526},
+          "largest_gap": {"median": 0.006128, "mean": 0.172868, "p95": 0.433829}
+        },
+        "fraction_uncovered_pct": 0.309379
+      }
+    }
+  },
+  "integrated": {
+    "stage": "cb23ac50c952dcc47135779c64187d45b0da8e3a223db0464ecffd7f4f536f0c",
+    "by_batch": {
+      "1": {
+        "rounds": 50,
+        "milliseconds": {
+          "lattice": {"median": 0.340357, "mean": 0.341693, "p95": 0.355397},
+          "target_verify": {"median": 78.803427, "mean": 78.889122, "p95": 79.170248},
+          "snapshot": {"median": 1.210673, "mean": 1.220511, "p95": 1.277587},
+          "draft": {"median": 17.577426, "mean": 17.584604, "p95": 18.011879},
+          "gpu_span": {"median": 99.979033, "mean": 100.04859, "p95": 100.644131},
+          "uncovered": {"median": 0.057713, "mean": 0.093385, "p95": 0.063265},
+          "largest_gap": {"median": 0.00608, "mean": 0.014966, "p95": 0.009568}
+        },
+        "fraction_uncovered_pct": 0.093339
+      },
+      "2": {
+        "rounds": 8,
+        "milliseconds": {
+          "lattice": {"median": 0.68657, "mean": 0.686738, "p95": 0.700842},
+          "target_verify": {"median": 85.318338, "mean": 87.142965, "p95": 93.015379},
+          "snapshot": {"median": 2.414884, "mean": 2.418987, "p95": 2.486436},
+          "draft": {"median": 17.898407, "mean": 18.403094, "p95": 20.23748},
+          "gpu_span": {"median": 108.546935, "mean": 112.975992, "p95": 125.237003},
+          "uncovered": {"median": 0.055392, "mean": 2.060694, "p95": 16.097931},
+          "largest_gap": {"median": 0.006208, "mean": 1.009987, "p95": 8.037558}
+        },
+        "fraction_uncovered_pct": 1.82401
+      },
+      "3": {
+        "rounds": 5,
+        "milliseconds": {
+          "lattice": {"median": 0.697994, "mean": 0.701303, "p95": 0.711274},
+          "target_verify": {"median": 97.854842, "mean": 95.135743, "p95": 97.993725},
+          "snapshot": {"median": 3.680085, "mean": 3.712969, "p95": 3.902585},
+          "draft": {"median": 20.401611, "mean": 19.544159, "p95": 20.451532},
+          "gpu_span": {"median": 125.11553, "mean": 121.565276, "p95": 125.226699},
+          "uncovered": {"median": 0.056608, "mean": 0.057485, "p95": 0.062241},
+          "largest_gap": {"median": 0.006336, "mean": 0.006707, "p95": 0.009504}
+        },
+        "fraction_uncovered_pct": 0.047288
+      },
+      "4": {
+        "rounds": 56,
+        "milliseconds": {
+          "lattice": {"median": 0.70369, "mean": 0.706649, "p95": 0.723754},
+          "target_verify": {"median": 96.057728, "mean": 98.794116, "p95": 102.855907},
+          "snapshot": {"median": 4.997209, "mean": 4.987533, "p95": 5.156076},
+          "draft": {"median": 18.8613, "mean": 19.67022, "p95": 21.024116},
+          "gpu_span": {"median": 123.760261, "mean": 127.263584, "p95": 133.940843},
+          "uncovered": {"median": 0.057025, "mean": 0.409927, "p95": 1.845625},
+          "largest_gap": {"median": 0.006032, "mean": 0.178748, "p95": 0.457735}
+        },
+        "fraction_uncovered_pct": 0.322109
+      }
+    }
+  }
+}

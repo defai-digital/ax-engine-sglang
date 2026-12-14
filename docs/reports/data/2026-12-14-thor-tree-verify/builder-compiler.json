@@ -1,0 +1,286 @@
+{
+  "runtime": {
+    "sglang": "1.0.0",
+    "ax-engine-sglang": "1.0.0",
+    "torch": "2.14.1+cu130",
+    "flashinfer-python": "0.7.4",
+    "triton": "3.8.0",
+    "gpu": "NVIDIA Thor",
+    "python": "3.12.16",
+    "sm": [11, 0],
+    "cuda": "13.0"
+  },
+  "reference": "194721900035eada97ebdece6545390e74f36b79",
+  "revision": "7b4cc9d625d6d79650e99e62835a0a0248a51115",
+  "note": "System assembler, CUDA 13.0. The single request uses the compiled graph of LatticeBuilder on the sampler with AX_TREE_TEMP=1.55 and 16 draft positions including the anchor. 128 checks include ties, masked candidates, rounded and scaled lattice scores. Seed 42 + nodes. Batched graphs run lattice_logc_batched and build_trees on 15 x 16 x 16 lattices. 32 checks per shape include ties and masked candidates. Seed 42 + nodes + batch. Each timing covers 50 graph replays, alternating order in pairs. All durations in microseconds per graph. Only graph replay is timed. Positive percentages indicate less time. Matches use elementwise equality of all returned tensors including convolution offsets. This measures synthetic data on each GPU.",
+  "hosts": {
+    "1": {
+      "compiled": {
+        "pairs_per_shape": 16,
+        "geomean_time_reduction_pct": 0.418059,
+        "cases": [
+          {
+            "batch": 1,
+            "nodes": 16,
+            "old_us": 280.674877,
+            "new_us": 281.880322,
+            "checks": 128,
+            "old_range_us": [280.510082, 280.806408],
+            "new_range_us": [281.779194, 282.083206],
+            "time_reduction_pct": -0.429481
+          },
+          {
+            "batch": 1,
+            "nodes": 32,
+            "old_us": 341.961288,
+            "new_us": 338.565445,
+            "checks": 128,
+            "old_range_us": [341.879692, 342.088966],
+            "new_range_us": [338.488312, 338.799362],
+            "time_reduction_pct": 0.993049
+          },
+          {
+            "batch": 1,
+            "nodes": 64,
+            "old_us": 453.654728,
+            "new_us": 450.547199,
+            "checks": 128,
+            "old_range_us": [453.542404, 453.893776],
+            "new_range_us": [450.405121, 450.919685],
+            "time_reduction_pct": 0.684999
+          }
+        ]
+      },
+      "batched": {
+        "pairs_per_shape": 12,
+        "geomean_time_reduction_pct": 38.274667,
+        "cases": [
+          {
+            "batch": 2,
+            "nodes": 16,
+            "old_us": 940.984306,
+            "new_us": 542.045765,
+            "checks": 32,
+            "old_range_us": [940.776978, 941.457901],
+            "new_range_us": [541.860466, 542.259827],
+            "time_reduction_pct": 42.395876
+          },
+          {
+            "batch": 2,
+            "nodes": 32,
+            "old_us": 1072.943687,
+            "new_us": 659.473305,
+            "checks": 32,
+            "old_range_us": [1072.714233, 1073.571854],
+            "new_range_us": [659.367676, 659.774704],
+            "time_reduction_pct": 38.536075
+          },
+          {
+            "batch": 2,
+            "nodes": 64,
+            "old_us": 1223.678398,
+            "new_us": 793.188133,
+            "checks": 32,
+            "old_range_us": [1223.406754, 1224.69696],
+            "new_range_us": [793.105316, 793.660126],
+            "time_reduction_pct": 35.180017
+          },
+          {
+            "batch": 4,
+            "nodes": 16,
+            "old_us": 949.227829,
+            "new_us": 578.767681,
+            "checks": 32,
+            "old_range_us": [949.020157, 949.718399],
+            "new_range_us": [578.637428, 579.093132],
+            "time_reduction_pct": 39.027527
+          },
+          {
+            "batch": 4,
+            "nodes": 32,
+            "old_us": 1109.156189,
+            "new_us": 680.568008,
+            "checks": 32,
+            "old_range_us": [1108.930588, 1110.49469],
+            "new_range_us": [680.442276, 680.691833],
+            "time_reduction_pct": 38.640922
+          },
+          {
+            "batch": 4,
+            "nodes": 64,
+            "old_us": 1288.912964,
+            "new_us": 829.883537,
+            "checks": 32,
+            "old_range_us": [1288.656616, 1289.207001],
+            "new_range_us": [829.756165, 830.15358],
+            "time_reduction_pct": 35.613687
+          },
+          {
+            "batch": 8,
+            "nodes": 16,
+            "old_us": 980.069122,
+            "new_us": 593.785591,
+            "checks": 32,
+            "old_range_us": [979.961624, 980.565796],
+            "new_range_us": [593.623047, 593.899536],
+            "time_reduction_pct": 39.413907
+          },
+          {
+            "batch": 8,
+            "nodes": 32,
+            "old_us": 1160.751686,
+            "new_us": 708.579216,
+            "checks": 32,
+            "old_range_us": [1160.403824, 1161.677475],
+            "new_range_us": [708.350067, 708.867188],
+            "time_reduction_pct": 38.955142
+          },
+          {
+            "batch": 8,
+            "nodes": 64,
+            "old_us": 1380.131531,
+            "new_us": 877.971497,
+            "checks": 32,
+            "old_range_us": [1379.67865, 1380.438385],
+            "new_range_us": [877.788162, 878.04863],
+            "time_reduction_pct": 36.38494
+          }
+        ]
+      }
+    },
+    "2": {
+      "compiled": {
+        "pairs_per_shape": 16,
+        "geomean_time_reduction_pct": 0.415964,
+        "cases": [
+          {
+            "batch": 1,
+            "nodes": 16,
+            "old_us": 280.595522,
+            "new_us": 282.567368,
+            "checks": 128,
+            "old_range_us": [280.515194, 280.977287],
+            "new_range_us": [282.379513, 282.773762],
+            "time_reduction_pct": -0.702736
+          },
+          {
+            "batch": 1,
+            "nodes": 32,
+            "old_us": 342.040634,
+            "new_us": 338.278408,
+            "checks": 128,
+            "old_range_us": [341.871986, 342.250862],
+            "new_range_us": [338.151054, 338.443527],
+            "time_reduction_pct": 1.099935
+          },
+          {
+            "batch": 1,
+            "nodes": 64,
+            "old_us": 454.293442,
+            "new_us": 450.471992,
+            "checks": 128,
+            "old_range_us": [454.085121, 454.65023],
+            "new_range_us": [450.410881, 450.922241],
+            "time_reduction_pct": 0.841185
+          }
+        ]
+      },
+      "batched": {
+        "pairs_per_shape": 12,
+        "geomean_time_reduction_pct": 38.217666,
+        "cases": [
+          {
+            "batch": 2,
+            "nodes": 16,
+            "old_us": 938.659172,
+            "new_us": 541.910706,
+            "checks": 32,
+            "old_range_us": [938.436508, 944.291229],
+            "new_range_us": [541.849594, 542.531204],
+            "time_reduction_pct": 42.267575
+          },
+          {
+            "batch": 2,
+            "nodes": 32,
+            "old_us": 1073.652496,
+            "new_us": 659.392967,
+            "checks": 32,
+            "old_range_us": [1073.422089, 1074.050598],
+            "new_range_us": [659.223022, 659.678726],
+            "time_reduction_pct": 38.584135
+          },
+          {
+            "batch": 2,
+            "nodes": 64,
+            "old_us": 1222.385292,
+            "new_us": 793.252144,
+            "checks": 32,
+            "old_range_us": [1222.232971, 1222.526093],
+            "new_range_us": [793.089294, 793.369598],
+            "time_reduction_pct": 35.10621
+          },
+          {
+            "batch": 4,
+            "nodes": 16,
+            "old_us": 947.77729,
+            "new_us": 578.513603,
+            "checks": 32,
+            "old_range_us": [947.627487, 948.197098],
+            "new_range_us": [578.396797, 578.626556],
+            "time_reduction_pct": 38.961019
+          },
+          {
+            "batch": 4,
+            "nodes": 32,
+            "old_us": 1108.118744,
+            "new_us": 680.500183,
+            "checks": 32,
+            "old_range_us": [1107.900772, 1108.420486],
+            "new_range_us": [680.41153, 680.635529],
+            "time_reduction_pct": 38.589597
+          },
+          {
+            "batch": 4,
+            "nodes": 64,
+            "old_us": 1288.822021,
+            "new_us": 829.747505,
+            "checks": 32,
+            "old_range_us": [1288.581696, 1289.261475],
+            "new_range_us": [829.550095, 830.03006],
+            "time_reduction_pct": 35.619698
+          },
+          {
+            "batch": 8,
+            "nodes": 16,
+            "old_us": 977.743034,
+            "new_us": 593.811512,
+            "checks": 32,
+            "old_range_us": [977.550049, 978.197784],
+            "new_range_us": [593.679352, 593.897591],
+            "time_reduction_pct": 39.267119
+          },
+          {
+            "batch": 8,
+            "nodes": 32,
+            "old_us": 1159.580154,
+            "new_us": 708.687668,
+            "checks": 32,
+            "old_range_us": [1159.394531, 1159.827194],
+            "new_range_us": [708.463364, 708.957443],
+            "time_reduction_pct": 38.884116
+          },
+          {
+            "batch": 8,
+            "nodes": 64,
+            "old_us": 1380.313263,
+            "new_us": 878.360329,
+            "checks": 32,
+            "old_range_us": [1379.867554, 1380.565186],
+            "new_range_us": [878.261108, 878.526077],
+            "time_reduction_pct": 36.365146
+          }
+        ]
+      }
+    }
+  }
+}

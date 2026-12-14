@@ -1,0 +1,159 @@
+{
+  "device": "Jetson AGX Thor SM110, 120 W",
+  "torch": "2.14.1+cu130",
+  "triton": "3.8.0",
+  "config_order": "value tile, prepare warps, inverse warps, finish warps",
+  "baseline": "(64, 8, 4, 8)",
+  "selected": "(64, 8, 4, 4)",
+  "heads": {"key": 16, "value": 48, "width": 128},
+  "state": "float32",
+  "inputs": "bfloat16",
+  "unit": "CUDA event microseconds per layer, median of 11 interleaved samples of 5 graph replays x 8 layers",
+  "checks": "torch.equal on output, key, value and gain after capture and seven input changes across eight layers. Random, chain and star topology. Failed configurations excluded from timing.",
+  "results": [
+    {
+      "nodes": 16,
+      "batch": 1,
+      "seed": 59,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 34.969, "(64, 8, 4, 4)": 34.034, "(64, 8, 4, 2)": 34.477, "(128, 8, 4, 4)": 35.956, "(128, 8, 4, 8)": 38.399},
+      "failures": {"(64, 8, 1, 4)": {"layer": 1, "tensor": "value", "max_abs": 1.4901161193847656e-08}},
+      "time_change_pct": -2.67
+    },
+    {
+      "nodes": 16,
+      "batch": 2,
+      "seed": 60,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 68.342, "(64, 8, 4, 4)": 67.354, "(64, 8, 4, 2)": 69.169, "(128, 8, 4, 4)": 69.018, "(128, 8, 4, 8)": 76.561},
+      "failures": {"(64, 8, 1, 4)": {"layer": 1, "tensor": "value", "max_abs": 4.656612873077393e-10}},
+      "time_change_pct": -1.45
+    },
+    {
+      "nodes": 16,
+      "batch": 3,
+      "seed": 61,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 98.714, "(64, 8, 4, 4)": 97.809, "(64, 8, 4, 2)": 98.442, "(128, 8, 4, 4)": 99.196, "(128, 8, 4, 8)": 108.433},
+      "failures": {"(64, 8, 1, 4)": {"layer": 0, "tensor": "value", "max_abs": 4.246830940246582e-07}},
+      "time_change_pct": -0.92
+    },
+    {
+      "nodes": 16,
+      "batch": 4,
+      "seed": 62,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 126.324, "(64, 8, 4, 4)": 123.789, "(64, 8, 4, 2)": 125.331, "(128, 8, 4, 4)": 125.714, "(128, 8, 4, 8)": 136.724},
+      "failures": {"(64, 8, 1, 4)": {"layer": 7, "tensor": "value", "max_abs": 2.9802322387695312e-08}},
+      "time_change_pct": -2.01
+    },
+    {
+      "nodes": 16,
+      "batch": 5,
+      "seed": 63,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 132.894, "(64, 8, 4, 4)": 126.519, "(64, 8, 4, 2)": 127.716, "(128, 8, 4, 4)": 130.677, "(128, 8, 4, 8)": 147.273},
+      "failures": {"(64, 8, 1, 4)": {"layer": 7, "tensor": "value", "max_abs": 3.3527612686157227e-08}},
+      "time_change_pct": -4.8
+    },
+    {
+      "nodes": 16,
+      "batch": 6,
+      "seed": 64,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 160.566, "(64, 8, 4, 4)": 152.599, "(64, 8, 4, 2)": 152.953, "(128, 8, 4, 4)": 156.416, "(128, 8, 4, 8)": 176.973},
+      "failures": {"(64, 8, 1, 4)": {"layer": 1, "tensor": "value", "max_abs": 7.748603820800781e-07}},
+      "time_change_pct": -4.96
+    },
+    {
+      "nodes": 16,
+      "batch": 7,
+      "seed": 65,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 183.421, "(64, 8, 4, 4)": 173.586, "(64, 8, 4, 2)": 173.33, "(128, 8, 4, 4)": 179.756, "(128, 8, 4, 8)": 203.182},
+      "failures": {"(64, 8, 1, 4)": {"layer": 7, "tensor": "value", "max_abs": 1.1920928955078125e-07}},
+      "time_change_pct": -5.36
+    },
+    {
+      "nodes": 16,
+      "batch": 8,
+      "seed": 66,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 208.65, "(64, 8, 4, 4)": 197.521, "(64, 8, 4, 2)": 197.545, "(128, 8, 4, 4)": 207.318, "(128, 8, 4, 8)": 233.165},
+      "failures": {"(64, 8, 1, 4)": {"layer": 4, "tensor": "value", "max_abs": 2.9802322387695312e-08}},
+      "time_change_pct": -5.33
+    },
+    {
+      "nodes": 32,
+      "batch": 1,
+      "seed": 75,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 66.658, "(64, 8, 4, 4)": 55.621, "(64, 8, 4, 2)": 58.523, "(128, 8, 4, 4)": 56.72, "(128, 8, 4, 8)": 61.985},
+      "failures": {"(64, 8, 1, 4)": {"layer": 1, "tensor": "value", "max_abs": 2.9802322387695312e-08}},
+      "time_change_pct": -16.56
+    },
+    {
+      "nodes": 32,
+      "batch": 2,
+      "seed": 76,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 124.786, "(64, 8, 4, 4)": 97.73, "(64, 8, 4, 2)": 107.475, "(128, 8, 4, 4)": 101.576, "(128, 8, 4, 8)": 109.85},
+      "failures": {"(64, 8, 1, 4)": {"layer": 7, "tensor": "value", "max_abs": 1.1920928955078125e-07}},
+      "time_change_pct": -21.68
+    },
+    {
+      "nodes": 32,
+      "batch": 3,
+      "seed": 77,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 180.258, "(64, 8, 4, 4)": 142.362, "(64, 8, 4, 2)": 153.347, "(128, 8, 4, 4)": 146.152, "(128, 8, 4, 8)": 154.155},
+      "failures": {"(64, 8, 1, 4)": {"layer": 1, "tensor": "value", "max_abs": 1.4901161193847656e-08}},
+      "time_change_pct": -21.02
+    },
+    {
+      "nodes": 32,
+      "batch": 4,
+      "seed": 78,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 223.049, "(64, 8, 4, 4)": 169.605, "(64, 8, 4, 2)": 180.57, "(128, 8, 4, 4)": 165.607, "(128, 8, 4, 8)": 181.45},
+      "failures": {"(64, 8, 1, 4)": {"layer": 4, "tensor": "value", "max_abs": 2.384185791015625e-07}},
+      "time_change_pct": -23.96
+    },
+    {
+      "nodes": 32,
+      "batch": 5,
+      "seed": 79,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 273.909, "(64, 8, 4, 4)": 206.459, "(64, 8, 4, 2)": 220.216, "(128, 8, 4, 4)": 200.102, "(128, 8, 4, 8)": 221.88},
+      "failures": {"(64, 8, 1, 4)": {"layer": 1, "tensor": "value", "max_abs": 1.1920928955078125e-07}},
+      "time_change_pct": -24.62
+    },
+    {
+      "nodes": 32,
+      "batch": 6,
+      "seed": 80,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 331.906, "(64, 8, 4, 4)": 249.056, "(64, 8, 4, 2)": 265.896, "(128, 8, 4, 4)": 242.052, "(128, 8, 4, 8)": 265.085},
+      "failures": {"(64, 8, 1, 4)": {"layer": 1, "tensor": "value", "max_abs": 2.652406692504883e-06}},
+      "time_change_pct": -24.96
+    },
+    {
+      "nodes": 32,
+      "batch": 7,
+      "seed": 81,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 386.714, "(64, 8, 4, 4)": 293.544, "(64, 8, 4, 2)": 311.946, "(128, 8, 4, 4)": 279.679, "(128, 8, 4, 8)": 305.63},
+      "failures": {"(64, 8, 1, 4)": {"layer": 1, "tensor": "value", "max_abs": 6.05359673500061e-08}},
+      "time_change_pct": -24.09
+    },
+    {
+      "nodes": 32,
+      "batch": 8,
+      "seed": 82,
+      "checks_per_shape": 64,
+      "median_us": {"(64, 8, 4, 8)": 459.11, "(64, 8, 4, 4)": 347.023, "(64, 8, 4, 2)": 365.805, "(128, 8, 4, 4)": 321.674, "(128, 8, 4, 8)": 350.206},
+      "failures": {"(64, 8, 1, 4)": {"layer": 1, "tensor": "value", "max_abs": 5.960464477539063e-08}},
+      "time_change_pct": -24.41
+    }
+  ]
+}

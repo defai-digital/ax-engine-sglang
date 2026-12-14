@@ -1,0 +1,408 @@
+{
+  "runtime": {
+    "sglang": "1.0.0",
+    "ax-engine-sglang": "1.0.0",
+    "torch": "2.14.1+cu130",
+    "flashinfer-python": "0.7.4",
+    "triton": "3.8.0",
+    "gpu": "NVIDIA Thor",
+    "python": "3.12.16",
+    "sm": [11, 0],
+    "cuda": "13.0"
+  },
+  "fp8": {
+    "seed": 20261214,
+    "method": "Host 1. Compare sgl_kernel.fp8_scaled_mm with repeated per-channel scales to FlashInfer cuBLAS (-1 and eligible tactic indices) and torch._scaled_mm (scalar or row/column scales, normal and fast accumulation). Two synthetic E4M3 activations and weights per shape, BF16 output compared byte for byte in eager and graph modes. Mismatches are the number of differing BF16 words per synthetic operand pair on the first failing check. CUDA event measurements only for survivors. 6 alternating pairs, each 6 replays of 2 matmuls. Shapes M x N x K. A ratio below 1 means faster.",
+    "128x16384x5120": {
+      "different_words": {
+        "5": [14, 10],
+        "torch-tensor": [14, 10],
+        "6": [14, 10],
+        "1": [14, 10],
+        "7": [14, 10],
+        "2": [14, 10],
+        "-1": [14, 10],
+        "torch-tensor-fast": [14, 10],
+        "4": [14, 10],
+        "3": [14, 10],
+        "0": [14, 10]
+      },
+      "exact": [
+        {"tactic": "torch-row-fast", "reference_us": 347.067992, "candidate_us": 369.91334, "paired_ratio": 1.065808},
+        {"tactic": "torch-row", "reference_us": 346.669336, "candidate_us": 363.458673, "paired_ratio": 1.048457}
+      ]
+    },
+    "128x5120x6144": {
+      "different_words": {"5": [3, 7], "1": [3, 7], "4": [3, 7], "6": [3, 7], "torch-tensor": [3, 7], "2": [3, 7], "3": [3, 7], "torch-tensor-fast": [3, 7], "0": [3, 7], "-1": [3, 7], "7": [3, 7]},
+      "exact": [
+        {"tactic": "torch-row", "reference_us": 135.565331, "candidate_us": 135.452002, "paired_ratio": 0.999459},
+        {"tactic": "torch-row-fast", "reference_us": 136.237333, "candidate_us": 134.902666, "paired_ratio": 0.989278}
+      ]
+    },
+    "128x14336x5120": {
+      "different_words": {
+        "6": [10, 12],
+        "torch-tensor-fast": [10, 12],
+        "5": [10, 12],
+        "3": [10, 12],
+        "0": [10, 12],
+        "4": [10, 12],
+        "2": [10, 12],
+        "torch-tensor": [10, 12],
+        "7": [10, 12],
+        "-1": [10, 12],
+        "1": [10, 12]
+      },
+      "exact": [
+        {"tactic": "torch-row", "reference_us": 305.534671, "candidate_us": 308.146665, "paired_ratio": 1.009979},
+        {"tactic": "torch-row-fast", "reference_us": 307.786673, "candidate_us": 310.958664, "paired_ratio": 1.011447}
+      ]
+    },
+    "32x16384x5120": {
+      "different_words": {
+        "7": [6, 4],
+        "6": [41, 47],
+        "4": [6, 4],
+        "5": [6, 4],
+        "0": [6, 4],
+        "torch-row-fast": [3, 1],
+        "torch-tensor-fast": [6, 4],
+        "-1": [6, 4],
+        "3": [41, 47],
+        "1": [6, 4],
+        "2": [6, 4],
+        "torch-row": [3, 1],
+        "torch-tensor": [6, 4]
+      },
+      "exact": []
+    },
+    "32x5120x6144": {
+      "different_words": {"6": [16, 16], "5": [16, 16], "2": [16, 16]},
+      "exact": [
+        {"tactic": "torch-row", "reference_us": 130.710671, "candidate_us": 131.141335, "paired_ratio": 1.021819},
+        {"tactic": -1, "reference_us": 127.478664, "candidate_us": 128.062665, "paired_ratio": 1.00412},
+        {"tactic": "torch-tensor", "reference_us": 127.198666, "candidate_us": 127.835999, "paired_ratio": 1.00064},
+        {"tactic": "torch-tensor-fast", "reference_us": 128.552, "candidate_us": 127.961333, "paired_ratio": 1.009358},
+        {"tactic": "torch-row-fast", "reference_us": 126.817336, "candidate_us": 129.753336, "paired_ratio": 1.023151},
+        {"tactic": 4, "reference_us": 127.790665, "candidate_us": 126.784002, "paired_ratio": 0.994136},
+        {"tactic": 3, "reference_us": 129.074663, "candidate_us": 127.334664, "paired_ratio": 0.991672},
+        {"tactic": 0, "reference_us": 127.726664, "candidate_us": 127.692004, "paired_ratio": 0.999776},
+        {"tactic": 7, "reference_us": 127.492001, "candidate_us": 128.680001, "paired_ratio": 1.011027},
+        {"tactic": 1, "reference_us": 127.060001, "candidate_us": 128.207996, "paired_ratio": 1.009009}
+      ]
+    },
+    "32x14336x5120": {
+      "different_words": {
+        "torch-tensor": [4, 0],
+        "3": [4, 0],
+        "torch-tensor-fast": [4, 0],
+        "5": [4, 0],
+        "0": [4, 0],
+        "-1": [4, 0],
+        "6": [4, 0],
+        "torch-row": [5, 0],
+        "1": [4, 0],
+        "4": [4, 0],
+        "7": [47, 47],
+        "2": [4, 0],
+        "torch-row-fast": [5, 0]
+      },
+      "exact": []
+    },
+    "256x16384x5120": {
+      "different_words": {
+        "2": [30, 20],
+        "-1": [30, 20],
+        "torch-tensor-fast": [30, 20],
+        "6": [30, 20],
+        "7": [30, 20],
+        "1": [30, 20],
+        "0": [30, 20],
+        "5": [30, 20],
+        "torch-tensor": [30, 20],
+        "3": [30, 20],
+        "4": [30, 20]
+      },
+      "exact": [
+        {"tactic": "torch-row", "reference_us": 369.097332, "candidate_us": 375.741323, "paired_ratio": 1.018003},
+        {"tactic": "torch-row-fast", "reference_us": 369.817336, "candidate_us": 371.924003, "paired_ratio": 1.005341}
+      ]
+    },
+    "256x5120x6144": {
+      "different_words": {
+        "0": [17, 5],
+        "-1": [17, 5],
+        "1": [17, 5],
+        "5": [17, 5],
+        "6": [17, 5],
+        "torch-tensor-fast": [17, 5],
+        "2": [17, 5],
+        "7": [17, 5],
+        "torch-tensor": [17, 5],
+        "3": [17, 5],
+        "4": [17, 5]
+      },
+      "exact": [
+        {"tactic": "torch-row", "reference_us": 144.758667, "candidate_us": 144.378667, "paired_ratio": 1.005674},
+        {"tactic": "torch-row-fast", "reference_us": 145.217334, "candidate_us": 146.765331, "paired_ratio": 1.006161}
+      ]
+    },
+    "256x14336x5120": {
+      "different_words": {
+        "4": [31, 24],
+        "3": [31, 24],
+        "torch-tensor": [31, 24],
+        "7": [31, 24],
+        "1": [31, 24],
+        "-1": [31, 24],
+        "2": [31, 24],
+        "5": [31, 24],
+        "torch-tensor-fast": [31, 24],
+        "0": [31, 24],
+        "6": [31, 24]
+      },
+      "exact": [
+        {"tactic": "torch-row-fast", "reference_us": 324.221333, "candidate_us": 315.297325, "paired_ratio": 0.969372},
+        {"tactic": "torch-row", "reference_us": 325.730662, "candidate_us": 324.334661, "paired_ratio": 0.995034}
+      ]
+    },
+    "64x16384x5120": {
+      "different_words": {
+        "4": [5, 7],
+        "-1": [5, 7],
+        "0": [5, 7],
+        "2": [5, 7],
+        "torch-row": [2, 6],
+        "torch-row-fast": [2, 6],
+        "1": [5, 7],
+        "7": [5, 7],
+        "3": [5, 7],
+        "torch-tensor": [5, 7],
+        "5": [5, 7],
+        "6": [5, 7],
+        "torch-tensor-fast": [5, 7]
+      },
+      "exact": []
+    },
+    "64x5120x6144": {
+      "different_words": {
+        "torch-tensor": [2, 2],
+        "2": [2, 2],
+        "6": [45, 37],
+        "-1": [2, 2],
+        "torch-row-fast": [3, 2],
+        "torch-row": [3, 2],
+        "0": [2, 2],
+        "7": [2, 2],
+        "1": [2, 2],
+        "5": [2, 2],
+        "3": [2, 2],
+        "torch-tensor-fast": [2, 2],
+        "4": [45, 37]
+      },
+      "exact": []
+    },
+    "64x14336x5120": {
+      "different_words": {
+        "1": [14, 5],
+        "5": [14, 5],
+        "-1": [14, 5],
+        "3": [14, 5],
+        "4": [14, 5],
+        "0": [14, 5],
+        "6": [14, 5],
+        "torch-row": [4, 3],
+        "7": [14, 5],
+        "torch-tensor-fast": [14, 5],
+        "2": [14, 5],
+        "torch-tensor": [14, 5],
+        "torch-row-fast": [4, 3]
+      },
+      "exact": []
+    },
+    "16x16384x5120": {
+      "different_words": {
+        "torch-tensor": [0, 2],
+        "5": [22, 29],
+        "1": [22, 29],
+        "-1": [0, 2],
+        "torch-tensor-fast": [0, 2],
+        "2": [22, 29],
+        "0": [0, 2],
+        "torch-row-fast": [2, 1],
+        "torch-row": [2, 1],
+        "7": [0, 2],
+        "3": [0, 2],
+        "4": [0, 2],
+        "6": [0, 2]
+      },
+      "exact": []
+    },
+    "16x5120x6144": {
+      "different_words": {
+        "6": [9, 12],
+        "7": [9, 12],
+        "1": [0, 2],
+        "2": [0, 2],
+        "4": [0, 2],
+        "torch-tensor": [0, 2],
+        "3": [9, 12],
+        "0": [0, 2],
+        "5": [0, 2],
+        "-1": [0, 2],
+        "torch-tensor-fast": [0, 2],
+        "torch-row": [0, 1],
+        "torch-row-fast": [0, 1]
+      },
+      "exact": []
+    },
+    "16x14336x5120": {
+      "different_words": {
+        "3": [1, 0],
+        "torch-tensor-fast": [1, 0],
+        "6": [1, 0],
+        "2": [1, 0],
+        "-1": [1, 0],
+        "0": [1, 0],
+        "5": [27, 13],
+        "torch-row": [2, 1],
+        "7": [27, 13],
+        "torch-tensor": [1, 0],
+        "torch-row-fast": [2, 1],
+        "4": [1, 0],
+        "1": [1, 0]
+      },
+      "exact": []
+    },
+    "counts": {"mismatch": 173, "exact": 22}
+  },
+  "nvfp4": {
+    "seed": 20261214,
+    "method": "FlashInfer mm_fp4 backend=cutlass. Compare the default (-1 resolves to index 0) to 32 available tactic indexes with synthetic packed bytes, finite E4M3 block scales and scalar FP32 alpha. Two operand pairs and four alternating timing pairs per shape in the host 1 screen. On host 2 use three operand pairs, the host 1 selection for each shape, index 0, and the host 1 common winner (26 for down, 0 otherwise). Use a different seed, reversed row order and 16 alternating timing pairs. Each timing covers three replays in a CUDA graph. Compare each BF16 result byte for byte with mm_fp4 in eager and graph runs. Positive time changes mean slower. Shapes M x N x K.",
+    "tactic_counts": {"exact": 480},
+    "seed_2": 20261215,
+    "128x34816x5120": {
+      "screen_best": {"tactic": 23, "reference_us": 435.978671, "candidate_us": 427.109341, "paired_ratio": 0.979398},
+      "screen_default": {"tactic": 0, "reference_us": 428.975999, "candidate_us": 427.797337, "paired_ratio": 0.999083},
+      "screen_paired_ratios": [0.999083, 1.007293, 1.004988, 1.009575, 1.015339, 1.020409, 0.988465, 0.994796, 0.993149, 1.564782, 0.998689, 1.625557, 1.08959, 1.174136, 1.060681, 1.055429, 1.108753, 1.007424, 1.039217, 1.013108, 1.005795, 1.004909, 0.999511, 0.979398, 1.061406, 1.012655, 1.032594, 1.00615, 1.006303, 1.006102, 1.008885, 1.012352],
+      "retest_best": {"tactic": 23, "reference_us": 429.811557, "candidate_us": 427.710228, "paired_ratio": 0.994896},
+      "retest_default": {"tactic": 0, "reference_us": 429.72623, "candidate_us": 429.982225, "paired_ratio": 0.999967},
+      "retest_shared": {"tactic": 0, "reference_us": 429.72623, "candidate_us": 429.982225, "paired_ratio": 0.999967}
+    },
+    "128x5120x17408": {
+      "screen_best": {"tactic": 1, "reference_us": 217.138668, "candidate_us": 212.269326, "paired_ratio": 0.978262},
+      "screen_default": {"tactic": 0, "reference_us": 213.135997, "candidate_us": 212.674667, "paired_ratio": 0.997836},
+      "screen_paired_ratios": [0.997836, 0.978262, 1.005171, 1.008868, 1.00217, 1.033149, 1.022528, 1.005161, 1.027439, 1.501224, 1.014453, 1.775953, 1.126778, 1.123802, 1.086665, 1.095577, 1.113103, 1.039114, 1.088089, 1.05624, 0.996181, 0.992289, 0.998682, 0.998066, 1.097131, 0.997069, 0.99128, 0.997519, 0.995678, 0.980968, 0.997928, 1.002418],
+      "retest_best": {"tactic": 1, "reference_us": 210.179554, "candidate_us": 212.796443, "paired_ratio": 1.006326},
+      "retest_default": {"tactic": 0, "reference_us": 210.309333, "candidate_us": 211.162666, "paired_ratio": 0.999966},
+      "retest_shared": {"tactic": 26, "reference_us": 211.994668, "candidate_us": 211.667558, "paired_ratio": 1.005455}
+    },
+    "128x248320x5120": {
+      "screen_best": {"tactic": 7, "reference_us": 3008.264065, "candidate_us": 3001.528104, "paired_ratio": 0.997086},
+      "screen_default": {"tactic": 0, "reference_us": 3012.242635, "candidate_us": 3010.098616, "paired_ratio": 0.998519},
+      "screen_paired_ratios": [0.998519, 1.009585, 1.00382, 1.008393, 0.998743, 1.011082, 1.007886, 0.997086, 0.998175, 1.566116, 0.999445, 1.845306, 1.107242, 1.102169, 1.055638, 1.049382, 1.103178, 1.007723, 1.050921, 1.011407, 1.010056, 1.008552, 1.001619, 0.998018, 1.072656, 1.020318, 1.019954, 1.00838, 1.009515, 1.020668, 1.009673, 1.004148],
+      "retest_best": {"tactic": 7, "reference_us": 3013.345824, "candidate_us": 2999.683592, "paired_ratio": 0.995621},
+      "retest_default": {"tactic": 0, "reference_us": 3011.512862, "candidate_us": 3011.975182, "paired_ratio": 1.000302},
+      "retest_shared": {"tactic": 0, "reference_us": 3011.512862, "candidate_us": 3011.975182, "paired_ratio": 1.000302}
+    },
+    "32x34816x5120": {
+      "screen_best": {"tactic": 4, "reference_us": 394.936005, "candidate_us": 391.472002, "paired_ratio": 0.992251},
+      "screen_default": {"tactic": 0, "reference_us": 393.050671, "candidate_us": 396.144013, "paired_ratio": 1.00426},
+      "screen_paired_ratios": [1.00426, 1.011814, 1.006619, 1.006121, 0.992251, 1.004651, 1.009608, 1.366252, 1.01325, 2.516239, 1.056071, 3.010433, 1.084438, 1.085742, 1.029261, 1.043278, 1.082847, 1.01842, 1.050207, 1.075245, 1.004616, 0.996254, 0.99385, 1.14138, 1.526179, 1.015382, 1.015933, 0.995158, 1.003117, 1.014614, 1.003427, 1.020998],
+      "retest_best": {"tactic": 4, "reference_us": 396.864004, "candidate_us": 400.698662, "paired_ratio": 1.002533},
+      "retest_default": {"tactic": 0, "reference_us": 407.155567, "candidate_us": 392.556442, "paired_ratio": 0.981289},
+      "retest_shared": {"tactic": 0, "reference_us": 407.155567, "candidate_us": 392.556442, "paired_ratio": 0.981289}
+    },
+    "32x5120x17408": {
+      "screen_best": {"tactic": 8, "reference_us": 204.186668, "candidate_us": 201.354663, "paired_ratio": 0.989965},
+      "screen_default": {"tactic": 0, "reference_us": 203.786671, "candidate_us": 209.319999, "paired_ratio": 0.998125},
+      "screen_paired_ratios": [0.998125, 0.992855, 1.040258, 1.066231, 0.998988, 1.027275, 1.079823, 1.002737, 0.989965, 1.554412, 1.050894, 1.855148, 1.124453, 1.118753, 1.0887, 1.094741, 1.110784, 1.029694, 1.102057, 1.051132, 0.992987, 0.990063, 1.012124, 1.000343, 1.156157, 1.03236, 0.995634, 0.99539, 0.995711, 0.994949, 0.990988, 1.035807],
+      "retest_best": {"tactic": 8, "reference_us": 205.000884, "candidate_us": 205.747558, "paired_ratio": 1.004165},
+      "retest_default": {"tactic": 0, "reference_us": 203.688886, "candidate_us": 203.63556, "paired_ratio": 1.000175},
+      "retest_shared": {"tactic": 26, "reference_us": 203.361783, "candidate_us": 205.370665, "paired_ratio": 1.006419}
+    },
+    "32x248320x5120": {
+      "screen_best": {"tactic": 0, "reference_us": 2794.589361, "candidate_us": 2792.157332, "paired_ratio": 0.999239},
+      "screen_default": {"tactic": 0, "reference_us": 2794.589361, "candidate_us": 2792.157332, "paired_ratio": 0.999239},
+      "screen_paired_ratios": [0.999239, 1.006754, 1.001866, 1.00944, 1.001802, 1.007751, 1.004606, 1.338363, 1.010171, 2.507692, 1.033856, 3.017797, 1.096871, 1.096021, 1.045431, 1.047819, 1.093068, 1.008238, 1.041855, 1.065382, 1.011755, 1.009613, 1.001598, 1.11795, 1.504097, 1.0158, 1.016587, 1.00856, 1.0091, 1.012994, 1.00776, 1.003941],
+      "retest_best": {"tactic": 0, "reference_us": 2801.127116, "candidate_us": 2801.948441, "paired_ratio": 0.999944},
+      "retest_default": {"tactic": 0, "reference_us": 2801.127116, "candidate_us": 2801.948441, "paired_ratio": 0.999944},
+      "retest_shared": {"tactic": 0, "reference_us": 2801.127116, "candidate_us": 2801.948441, "paired_ratio": 0.999944}
+    },
+    "256x34816x5120": {
+      "screen_best": {"tactic": 0, "reference_us": 472.733339, "candidate_us": 469.823996, "paired_ratio": 0.993846},
+      "screen_default": {"tactic": 0, "reference_us": 472.733339, "candidate_us": 469.823996, "paired_ratio": 0.993846},
+      "screen_paired_ratios": [0.993846, 1.00674, 1.006673, 1.007282, 0.997631, 1.000978, 1.006533, 1.002412, 0.998128, 1.437646, 1.006602, 1.631665, 1.062034, 1.045365, 1.055744, 1.046956, 1.048963, 1.010917, 1.05065, 1.009167, 1.010094, 1.008289, 1.00422, 0.996632, 1.000877, 1.012105, 1.015628, 1.011157, 1.008517, 1.008503, 1.012873, 1.016753],
+      "retest_best": {"tactic": 0, "reference_us": 468.879991, "candidate_us": 474.135107, "paired_ratio": 1.002992},
+      "retest_default": {"tactic": 0, "reference_us": 468.879991, "candidate_us": 474.135107, "paired_ratio": 1.002992},
+      "retest_shared": {"tactic": 0, "reference_us": 468.879991, "candidate_us": 474.135107, "paired_ratio": 1.002992}
+    },
+    "256x5120x17408": {
+      "screen_best": {"tactic": 10, "reference_us": 228.407999, "candidate_us": 223.81867, "paired_ratio": 0.993413},
+      "screen_default": {"tactic": 0, "reference_us": 226.264, "candidate_us": 224.629333, "paired_ratio": 0.997581},
+      "screen_paired_ratios": [0.997581, 1.032322, 1.015776, 1.034548, 1.005717, 1.077997, 1.008743, 1.006872, 1.002679, 1.42947, 0.993413, 1.678565, 1.172627, 1.113168, 1.090738, 1.08115, 1.174042, 1.03272, 1.087325, 1.059621, 1.001655, 0.998286, 1.011613, 0.993947, 1.078973, 1.03764, 1.001243, 1.018276, 0.995892, 1.112929, 1.001205, 1.002439],
+      "retest_best": {"tactic": 10, "reference_us": 220.984889, "candidate_us": 221.507556, "paired_ratio": 1.002009},
+      "retest_default": {"tactic": 0, "reference_us": 221.912887, "candidate_us": 220.812447, "paired_ratio": 0.998494},
+      "retest_shared": {"tactic": 26, "reference_us": 221.271111, "candidate_us": 224.958221, "paired_ratio": 1.016108}
+    },
+    "256x248320x5120": {
+      "screen_best": {"tactic": 8, "reference_us": 3312.002659, "candidate_us": 3293.882688, "paired_ratio": 0.994529},
+      "screen_default": {"tactic": 0, "reference_us": 3309.290568, "candidate_us": 3308.183988, "paired_ratio": 0.999565},
+      "screen_paired_ratios": [0.999565, 1.00088, 1.002164, 0.997423, 0.999406, 0.996249, 0.996125, 0.994898, 0.994529, 1.430541, 0.996506, 1.64604, 1.058721, 1.057168, 1.062057, 1.058742, 1.059065, 1.010135, 1.058402, 1.011901, 1.00114, 1.002178, 1.001059, 0.997211, 0.995684, 1.012192, 1.01568, 1.010176, 1.010099, 1.014563, 1.010149, 1.004958],
+      "retest_best": {"tactic": 8, "reference_us": 3305.703163, "candidate_us": 3288.485315, "paired_ratio": 0.994676},
+      "retest_default": {"tactic": 0, "reference_us": 3305.370649, "candidate_us": 3306.661394, "paired_ratio": 1.000382},
+      "retest_shared": {"tactic": 0, "reference_us": 3305.370649, "candidate_us": 3306.661394, "paired_ratio": 1.000382}
+    },
+    "16x34816x5120": {
+      "screen_best": {"tactic": 28, "reference_us": 399.58934, "candidate_us": 391.405344, "paired_ratio": 0.979528},
+      "screen_default": {"tactic": 0, "reference_us": 390.178661, "candidate_us": 389.421324, "paired_ratio": 0.997811},
+      "screen_paired_ratios": [0.997811, 0.987935, 0.984265, 1.059717, 1.022021, 1.023108, 0.985756, 1.729617, 1.130886, 2.887142, 1.177621, 3.558775, 1.075349, 1.064832, 1.024394, 1.058213, 1.070765, 1.01188, 1.03637, 1.148883, 1.005487, 0.988215, 0.998094, 1.314347, 1.809486, 1.001491, 1.030828, 1.003872, 0.979528, 1.021977, 1.002683, 1.109474],
+      "retest_best": {"tactic": 28, "reference_us": 387.834668, "candidate_us": 412.199113, "paired_ratio": 1.052059},
+      "retest_default": {"tactic": 0, "reference_us": 387.692438, "candidate_us": 403.500451, "paired_ratio": 1.025471},
+      "retest_shared": {"tactic": 0, "reference_us": 387.692438, "candidate_us": 403.500451, "paired_ratio": 1.025471}
+    },
+    "16x5120x17408": {
+      "screen_best": {"tactic": 29, "reference_us": 205.429335, "candidate_us": 201.482673, "paired_ratio": 0.98521},
+      "screen_default": {"tactic": 0, "reference_us": 207.92534, "candidate_us": 204.626669, "paired_ratio": 0.99833},
+      "screen_paired_ratios": [0.99833, 0.988584, 1.032729, 1.078302, 1.0007, 1.084906, 1.023848, 1.636436, 1.058325, 2.708141, 1.154358, 3.325699, 1.109693, 1.107621, 1.133233, 1.081588, 1.119595, 1.034352, 1.125234, 1.18838, 0.995238, 1.008482, 0.997285, 1.219766, 1.611358, 0.992387, 0.991665, 1.001318, 0.995141, 0.98521, 0.994375, 1.060121],
+      "retest_best": {"tactic": 29, "reference_us": 203.384889, "candidate_us": 203.56622, "paired_ratio": 1.002332},
+      "retest_default": {"tactic": 0, "reference_us": 202.922662, "candidate_us": 203.00089, "paired_ratio": 0.999772},
+      "retest_shared": {"tactic": 26, "reference_us": 203.651554, "candidate_us": 204.279111, "paired_ratio": 1.00499}
+    },
+    "16x248320x5120": {
+      "screen_best": {"tactic": 0, "reference_us": 2766.170661, "candidate_us": 2761.018753, "paired_ratio": 0.997638},
+      "screen_default": {"tactic": 0, "reference_us": 2766.170661, "candidate_us": 2761.018753, "paired_ratio": 0.997638},
+      "screen_paired_ratios": [0.997638, 1.007389, 0.999115, 1.009133, 1.003627, 1.011261, 1.007331, 1.707628, 1.09968, 2.942226, 1.159553, 3.558695, 1.09871, 1.087017, 1.049014, 1.042079, 1.093124, 1.006593, 1.047514, 1.166433, 1.005452, 1.009539, 0.998885, 1.301725, 1.795588, 1.021568, 1.016404, 1.010679, 1.007989, 1.019717, 1.010772, 1.092371],
+      "retest_best": {"tactic": 0, "reference_us": 2780.584971, "candidate_us": 2777.745777, "paired_ratio": 1.000258},
+      "retest_default": {"tactic": 0, "reference_us": 2780.584971, "candidate_us": 2777.745777, "paired_ratio": 1.000258},
+      "retest_shared": {"tactic": 0, "reference_us": 2780.584971, "candidate_us": 2777.745777, "paired_ratio": 1.000258}
+    },
+    "64x34816x5120": {
+      "screen_best": {"tactic": 0, "reference_us": 409.65867, "candidate_us": 405.893326, "paired_ratio": 0.992039},
+      "screen_default": {"tactic": 0, "reference_us": 409.65867, "candidate_us": 405.893326, "paired_ratio": 0.992039},
+      "screen_paired_ratios": [0.992039, 1.005995, 1.01087, 1.004546, 1.005742, 1.006059, 1.002785, 1.003696, 0.993461, 1.64482, 1.007127, 1.983555, 1.080675, 1.090605, 1.043626, 1.034207, 1.088924, 1.004502, 1.039793, 1.00621, 1.005024, 1.00735, 1.000059, 0.993571, 1.143383, 1.016372, 1.023706, 1.001168, 0.999811, 1.019533, 1.00709, 1.005128],
+      "retest_best": {"tactic": 0, "reference_us": 404.088881, "candidate_us": 405.445337, "paired_ratio": 1.00023},
+      "retest_default": {"tactic": 0, "reference_us": 404.088881, "candidate_us": 405.445337, "paired_ratio": 1.00023},
+      "retest_shared": {"tactic": 0, "reference_us": 404.088881, "candidate_us": 405.445337, "paired_ratio": 1.00023}
+    },
+    "64x5120x17408": {
+      "screen_best": {"tactic": 25, "reference_us": 213.061333, "candidate_us": 208.522667, "paired_ratio": 0.973031},
+      "screen_default": {"tactic": 0, "reference_us": 211.192002, "candidate_us": 208.98666, "paired_ratio": 0.996792},
+      "screen_paired_ratios": [0.996792, 0.99349, 1.035829, 1.014444, 1.013988, 1.031466, 1.012267, 1.03423, 0.991868, 1.476053, 0.984183, 1.804708, 1.119856, 1.110379, 1.084849, 1.128101, 1.106766, 1.034266, 1.114244, 1.050178, 0.994197, 0.987427, 0.997954, 1.000491, 1.111053, 0.973031, 0.98622, 1.015355, 0.99229, 0.98564, 0.99806, 0.999024],
+      "retest_best": {"tactic": 25, "reference_us": 206.001772, "candidate_us": 209.648, "paired_ratio": 1.00934},
+      "retest_default": {"tactic": 0, "reference_us": 205.848886, "candidate_us": 207.18044, "paired_ratio": 1.001367},
+      "retest_shared": {"tactic": 26, "reference_us": 205.852449, "candidate_us": 208.928002, "paired_ratio": 1.010367}
+    },
+    "64x248320x5120": {
+      "screen_best": {"tactic": 8, "reference_us": 2888.226668, "candidate_us": 2877.432028, "paired_ratio": 0.99727},
+      "screen_default": {"tactic": 0, "reference_us": 2882.59999, "candidate_us": 2885.06937, "paired_ratio": 1.000561},
+      "screen_paired_ratios": [1.000561, 1.007262, 1.002423, 1.010752, 1.000553, 1.014465, 1.00854, 1.003775, 0.99727, 1.633213, 1.004132, 1.9805, 1.11124, 1.107589, 1.053534, 1.04157, 1.105013, 1.01147, 1.051919, 1.014605, 1.010818, 1.006753, 0.997677, 0.998088, 1.132987, 1.020372, 1.017914, 1.004402, 1.009924, 1.018544, 1.010679, 1.005735],
+      "retest_best": {"tactic": 8, "reference_us": 2866.904895, "candidate_us": 2856.746674, "paired_ratio": 0.995858},
+      "retest_default": {"tactic": 0, "reference_us": 2866.136975, "candidate_us": 2866.858694, "paired_ratio": 1.000023},
+      "retest_shared": {"tactic": 0, "reference_us": 2866.136975, "candidate_us": 2866.858694, "paired_ratio": 1.000023}
+    },
+    "pooled_34816x5120": {"screen_shared_tactic": 0, "screen_time_change_pct": -0.260165, "retest_best_pct": 1.032886, "retest_default_pct": 0.189152, "retest_shared_pct": 0.189152},
+    "pooled_5120x17408": {"screen_shared_tactic": 26, "screen_time_change_pct": -0.680418, "retest_best_pct": 0.483074, "retest_default_pct": -0.004567, "retest_shared_pct": 0.865932},
+    "pooled_248320x5120": {"screen_shared_tactic": 0, "screen_time_change_pct": -0.089622, "retest_best_pct": -0.27312, "retest_default_pct": 0.01818, "retest_shared_pct": 0.01818}
+  }
+}
