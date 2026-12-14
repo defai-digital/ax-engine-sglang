@@ -24,6 +24,35 @@ model revisions, prompt asset, kernel options, AX launch override and
 pass order.
 [Results and reproduction](../../results/b200_sglang_v1_speed/REPORT.md)
 
+## Comparing tree verifier changes
+
+`bench_27b_nvfp4.py` normally refills each client as its request finishes.
+For a second comparison, use `--fixed-groups --slots 8 --concurrency 2 4 8
+--repeat 4` with the same server settings and frozen inputs. Each group goes
+through the batch API in input order. The next group waits for the whole
+previous group to finish. Every concurrent pass must contain full groups.
+The ten published prompts give 40 requests at each of these three widths.
+
+Compare token IDs by pass and input position across the two builds.
+Report the two submission methods separately. Fixed groups report batch
+latency, and a server can still combine or split work internally. This
+option preserves the selected route, precision, graphs and prefill size.
+
+To compare two builds on the same host, run the same command twice with
+different output directories and pass the two lane directories to
+
+```bash
+python benchmarks/sglang/compare_27b_runs.py results/before/tree32 results/after/tree32 --require-exact
+```
+
+The comparison checks the launch command, flags, input digest, submission
+mode, pass order, request counts and output lengths. It pools tokens and
+wall time per concurrency, reports median and p95 latency, and counts
+requests with different verification counts. Pass, row and first differing
+token indices start at zero. `--require-exact` prints the comparison and
+exits nonzero if any output IDs differ. Check repeat launches of the same
+build to measure variation from restarts and dynamic batching.
+
 ## Qwen4 native MTP3 reference run
 
 `bench_qwen4_mtp3.py` compares native MTP3 on stock SGLang, AX Engine and

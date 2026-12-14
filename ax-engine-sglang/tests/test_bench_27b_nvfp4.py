@@ -59,6 +59,18 @@ class ArgumentTests(unittest.TestCase):
         self.assertEqual(self.run_main()[0], 0)
         args = self.lanes[0]
         self.assertEqual((args.concurrent_passes, args.output_tokens, args.kv_tokens), ([(2, 4), (2, 4)], 128, 4096))
+        self.assertFalse(args.fixed_groups)
+
+    def test_fixed_groups_preserve_tree_speed_settings_and_require_full_batches(self):
+        self.base[-1] = "tree32"
+        common = ("--slots", "8", "--kv-tokens", "8192", "--concurrency", "2", "4", "8")
+        self.assertEqual(self.run_main(*common)[0], 0)
+        expected = bench.launch_config(self.lanes[-1], "tree32")
+        self.assertEqual(self.run_main(*common, "--fixed-groups")[0], 0)
+        self.assertTrue(self.lanes[-1].fixed_groups)
+        self.assertEqual(bench.launch_config(self.lanes[-1], "tree32"), expected)
+        self.assertIn("full fixed-size groups", self.run_main(*common, "--fixed-groups", "--repeat", "2")[1])
+        self.assertIn("--repeat must be positive", self.run_main(*common, "--repeat", "0")[1])
 
     def test_backend_and_kv_dtype_options_reach_every_speed_lane(self):
         self.base[-1:] = ["ar", "stock8", "replay8", "tree32"]
@@ -164,6 +176,19 @@ class ArgumentTests(unittest.TestCase):
 
 
 class HotpathPassTests(unittest.TestCase):
+    def test_fixed_groups_use_the_batch_client_for_the_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = SimpleNamespace(out=Path(directory), target=Path("target"), port=1234, slots=2,
+                                   concurrent_passes=[(2, 2)], output_tokens=64, fixed_groups=True)
+            with patch.object(bench, "launch_config", return_value=([], {}, "FC1_DFLASH_TREE")), \
+                    patch.object(bench.subprocess, "Popen"), patch.object(bench, "stop_server"), \
+                    patch.object(bench, "wait_for_server", return_value={}), \
+                    patch.object(bench, "run_fixed_pass", return_value={"output_tokens": 2, "wall_s": 1}) as measure:
+                passes = bench.run_lane(args, "tree32", [[1], [2]])
+            self.assertEqual(measure.call_args_list[3].args[1:4], ([[1], [2]] * 2, 2, 64))
+            self.assertTrue(json.loads((args.out / "tree32/launch.json").read_text())["fixed_groups"])
+            self.assertTrue(all(result["fixed_groups"] for result in passes))
+
     def test_popen_finds_jit_tools_beside_the_interpreter_without_activation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

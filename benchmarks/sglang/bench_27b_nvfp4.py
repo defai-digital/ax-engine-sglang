@@ -287,14 +287,16 @@ def run_lane(args, lane, prompts):
     out.mkdir(parents=True, exist_ok=True)
     (out / "passes.json").unlink(missing_ok=True)
     command, flags, algorithm = launch_config(args, lane)
+    fixed = getattr(args, "ax_draft_parity", False) or getattr(args, "fixed_groups", False)
     write_json(out / "launch.json", {"command": command, "flags": flags,
+                                    "fixed_groups": fixed,
                                     "prompt_sha256": getattr(args, "prompt_sha256", PROMPT_SHA256)})
     env = {key: value for key, value in os.environ.items() if not key.startswith(("FC1_", "AX_", "SGLANG_"))}
     env.update(flags, HF_HUB_OFFLINE="1",
                PATH=str(Path(sys.executable).parent) + os.pathsep + (env.get("PATH") or os.defpath))
     base_url = f"http://127.0.0.1:{args.port}"
     speculative = algorithm is not None
-    measure = run_fixed_pass if getattr(args, "ax_draft_parity", False) else run_pass
+    measure = run_fixed_pass if fixed else run_pass
     log_path = out / "server.log"
     with log_path.open("w") as log:
         process = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -313,8 +315,10 @@ def run_lane(args, lane, prompts):
                     ))
                 else:
                     result = measure(base_url, prompts * repeat, concurrency, args.output_tokens, speculative)
+                result["fixed_groups"] = fixed
                 passes.append(result)
-                print(f"{lane} C{concurrency}: {result['output_tokens'] / result['wall_s']:.2f} output tok/s",
+                label = " (fixed groups)" if fixed else ""
+                print(f"{lane} C{concurrency}: {result['output_tokens'] / result['wall_s']:.2f} output tok/s{label}",
                       flush=True)
             write_json(out / "passes.json", passes)
             return passes
@@ -353,6 +357,8 @@ def main():
                         help="concurrency of the passes between the two serialized passes (default: --slots twice)")
     parser.add_argument("--repeat", type=int, default=4,
                         help="times each concurrent pass sends the prompt list")
+    parser.add_argument("--fixed-groups", action="store_true",
+                        help="submit full ordered groups through the batch API without changing server settings")
     parser.add_argument("--mem-fraction-static", type=float, default=0.94)
     parser.add_argument("--port", type=int, default=30517)
     args = parser.parse_args()
@@ -392,10 +398,12 @@ def main():
         or any(type(token) is not int or token < 0 for token in prompt) for prompt in prompts
     ):
         parser.error("--input-ids must contain a nonempty JSON array of nonempty token arrays")
-    if args.ax_draft_parity and (
-        args.repeat < 1 or any(len(prompts) * repeat % size for size, repeat in args.concurrent_passes)
+    if args.repeat < 1:
+        parser.error("--repeat must be positive")
+    if (args.ax_draft_parity or args.fixed_groups) and any(
+        len(prompts) * repeat % size for size, repeat in args.concurrent_passes
     ):
-        parser.error("AX Draft parity requires full fixed-size groups in each concurrent pass")
+        parser.error("Batch submission requires full fixed-size groups in each concurrent pass")
     lengths = sorted((len(prompt) for prompt in prompts), reverse=True)
     if lengths[0] + args.output_tokens > args.context_length:
         parser.error(f"--context-length must cover the longest prompt and its output "
