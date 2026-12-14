@@ -8,7 +8,7 @@ import os
 from types import SimpleNamespace
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import torch
 
@@ -125,6 +125,69 @@ class GpuRuntimeTests(unittest.TestCase):
         self.assertEqual(ax_chain.choose(worker, batch, draft_features_ready=False), "chain")
         self.assertIsNone(worker._ax_runtime.host_kv_len)
         self.assertEqual(backend.topk, 1)
+
+    def test_grammar_keeps_the_chain_verify(self):
+        import ax_chain
+
+        backend = SimpleNamespace(topk=2)
+        worker = SimpleNamespace(block_size=16, target_worker=SimpleNamespace(
+            model_runner=SimpleNamespace(attn_backend=backend)))
+        batch = SimpleNamespace(reqs=[SimpleNamespace()], has_grammar=True,
+                                return_logprob=False, sampling_info=None)
+        ax_chain.begin_round(worker)
+        self.assertEqual(ax_chain.choose(worker, batch, draft_features_ready=True), "chain")
+        self.assertEqual(backend.topk, 1)
+
+    def test_published_lengths_replace_old_requests_in_the_same_slots(self):
+        import ax_btree
+        import ax_fast
+        import fc1_branch64
+        from sglang.kernels.ops.speculative.spec_tree import TreeMaskMode
+        from sglang.srt.layers.attention.triton_backend import TritonAttnBackend
+        from sglang.srt.managers import overlap_utils
+        from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
+
+        device = torch.device("cuda", torch.cuda.current_device())
+        pool = SimpleNamespace(req_to_token=torch.empty(8, 256, dtype=torch.int32, device=device))
+        algo = SpeculativeAlgorithm.from_string("FC1_DFLASH_TREE")
+        full = Mock(spec=TritonAttnBackend)
+        full.verify_mask = SimpleNamespace(mode=TreeMaskMode.FULL_MASK, is_read=True, fits=lambda n: n <= 2,
+                                           buffer=torch.empty(8192, dtype=torch.bool, device=device))
+        ids = SimpleNamespace(plan_uniform_extend=lambda **kwargs: kwargs)
+        runner = SimpleNamespace(runner_ids=ids, attn_backend=SimpleNamespace(full_attn_backend=full))
+        worker = SimpleNamespace(target_worker=SimpleNamespace(model_runner=runner))
+        activate_worker(worker)
+        indices = torch.tensor([5, 2], device=device)
+        info = SimpleNamespace(future_indices=indices)
+        batch = SimpleNamespace(enable_overlap=True, spec_info=info, req_pool_indices=indices,
+                                req_pool_indices_cpu=indices.cpu())
+        anc = torch.eye(16, device=device).expand(2, -1, -1).clone()
+        # Use v1's publish and gather on the exact same index tensor, including
+        # a new short request in the slot previously occupied by a long one.
+        for cpu in (True, False):
+            with patch.object(overlap_utils, "spec_relay_bypass_enabled", return_value=False):
+                relay = overlap_utils.FutureMap(device, algo, pool, needs_cpu_seq_lens=cpu)
+            runner.attn_backend.needs_cpu_seq_lens = cpu
+            for lengths in ([173, 3], [2, 108], [18, 4]):
+                relay.publish(indices, torch.tensor(lengths, device=device))
+                relay.resolve_seq_lens_cpu(batch, stream_ordered=not cpu)
+                host = batch.seq_lens_cpu
+                self.assertEqual(batch.seq_lens.tolist(), lengths)
+                info.nxt_kv_lens_cpu = torch.tensor(lengths, dtype=torch.int32) + 32
+                with patch.object(ax_fast, "ENABLED", True), patch.object(ax_fast, "CHECK", False), \
+                        fc1_branch64._tree_plan(worker, batch, batch.seq_lens, 16) as (plan, bound, checked):
+                    self.assertIsNone(checked)
+                    self.assertIs(plan["seq_lens"], batch.seq_lens)
+                    self.assertIs(plan["seq_lens_cpu"], bound)
+                    self.assertIs(bound, host if cpu else info.nxt_kv_lens_cpu)
+                    if cpu:
+                        self.assertEqual(host.tolist(), lengths)
+                    else:
+                        self.assertIsNone(batch.seq_lens_cpu)
+                    mask = ax_btree.tree_mask(full.verify_mask.buffer, batch.seq_lens, anc, bound)
+                    ref = ax_btree.tree_mask_reference(torch.tensor(lengths), anc)
+                    self.assertTrue(torch.equal(mask[:ref.numel()], ref))
+                self.assertIs(batch.seq_lens_cpu, host)
 
     def test_shorter_chain_keeps_the_proposal_rows_for_the_verified_tokens(self):
         import ax_chain
