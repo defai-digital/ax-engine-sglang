@@ -71,7 +71,8 @@ def launch_config(args, lane):
     prefill_size = "4096" if args.verify_parity or ax_parity else "512"
     command = [
         sys.executable, "-m", "sglang.launch_server", "--model-path", str(args.target.resolve()),
-        "--host", "127.0.0.1", "--port", str(args.port), "--attention-backend", args.attention_backend,
+        "--host", "127.0.0.1", "--port", str(args.port),
+        *(["--attention-backend", args.attention_backend] if args.attention_backend != "auto" else []),
         "--fp4-gemm-backend", args.fp4_gemm_backend, "--max-running-requests", str(args.slots),
         "--cuda-graph-max-bs-decode", str(args.slots), "--context-length", str(args.context_length),
         "--max-total-tokens", str(args.kv_tokens), "--mem-fraction-static", str(args.mem_fraction_static),
@@ -282,10 +283,26 @@ def report_matches(label, reference_ids, rows):
     return matches
 
 
+def stream_probes(args, prompts, base_url, out):
+    """Collect streaming latency separately, after every timed /generate pass."""
+    from bench_qwen4_dflash2 import stream_pass
+
+    url, model = base_url + "/v1/completions", str(args.target.resolve())
+    indices = list(range(len(prompts)))
+    stream_pass(prompts, indices[:2], 1, url, model, length=8, seed=None)
+    results = []
+    for clients, tokens, repeat in args.stream_probe:
+        result = stream_pass(prompts, indices * repeat, clients, url, model, length=tokens, seed=None)
+        result.update(max_tokens=tokens, prompt_sha256=args.prompt_sha256, seed=None)
+        results.append(result)
+        write_json(out / "stream-probes.json", results)
+
+
 def run_lane(args, lane, prompts):
     out = args.out / lane
     out.mkdir(parents=True, exist_ok=True)
     (out / "passes.json").unlink(missing_ok=True)
+    (out / "stream-probes.json").unlink(missing_ok=True)
     command, flags, algorithm = launch_config(args, lane)
     fixed = getattr(args, "ax_draft_parity", False) or getattr(args, "fixed_groups", False)
     write_json(out / "launch.json", {"command": command, "flags": flags,
@@ -321,6 +338,8 @@ def run_lane(args, lane, prompts):
                 print(f"{lane} C{concurrency}: {result['output_tokens'] / result['wall_s']:.2f} output tok/s{label}",
                       flush=True)
             write_json(out / "passes.json", passes)
+            if getattr(args, "stream_probe", None):
+                stream_probes(args, prompts, base_url, out)
             return passes
         finally:
             stop_server(process)
@@ -350,7 +369,8 @@ def main():
     parser.add_argument("--kv-tokens", type=int, default=4096)
     parser.add_argument("--context-length", type=int, default=4096)
     parser.add_argument("--output-tokens", type=int, default=128, help="tokens generated per request")
-    parser.add_argument("--attention-backend", default="flashinfer")
+    parser.add_argument("--attention-backend", default="flashinfer",
+                        help="use auto to leave backend and associated tree sizing to the launcher")
     parser.add_argument("--fp4-gemm-backend", default="flashinfer_cutlass")
     parser.add_argument("--kv-cache-dtype")
     parser.add_argument("--concurrency", type=int, nargs="+",
@@ -359,6 +379,9 @@ def main():
                         help="times each concurrent pass sends the prompt list")
     parser.add_argument("--fixed-groups", action="store_true",
                         help="submit full ordered groups through the batch API without changing server settings")
+    parser.add_argument("--stream-probe", type=int, nargs=3, metavar=("CLIENTS", "TOKENS", "REPEAT"),
+                        action="append", default=[],
+                        help="add a separate streaming pass after timing, repeat this option for more passes")
     parser.add_argument("--mem-fraction-static", type=float, default=0.94)
     parser.add_argument("--port", type=int, default=30517)
     args = parser.parse_args()
@@ -414,6 +437,11 @@ def main():
         # A smaller pool queues requests, and the pass would run below its stated concurrency.
         parser.error(f"--kv-tokens must be at least {needed} for {widest} concurrent requests "
                      f"of {args.output_tokens} output tokens")
+    for clients, tokens, repeat in args.stream_probe:
+        if not 1 <= clients <= args.slots or tokens < 1 or repeat < 1 or clients > len(prompts) * repeat:
+            parser.error("--stream-probe needs positive counts and enough slots and requests for all clients")
+        if lengths[0] + tokens > args.context_length or sum(lengths[:clients]) + clients * tokens > args.kv_tokens:
+            parser.error("--stream-probe exceeds context or KV capacity")
     runs = {lane: run_lane(args, lane, prompts) for lane in args.lanes}
     if args.ax_draft_parity:
         failed = False

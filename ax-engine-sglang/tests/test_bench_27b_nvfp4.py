@@ -60,6 +60,23 @@ class ArgumentTests(unittest.TestCase):
         args = self.lanes[0]
         self.assertEqual((args.concurrent_passes, args.output_tokens, args.kv_tokens), ([(2, 4), (2, 4)], 128, 4096))
         self.assertFalse(args.fixed_groups)
+        self.assertEqual(args.stream_probe, [])
+
+    def test_auto_leaves_attention_to_the_tree_launch_defaults(self):
+        self.base[-1] = "tree32"
+        self.assertEqual(self.run_main("--attention-backend", "auto")[0], 0)
+        command, _, _ = bench.launch_config(self.lanes[0], "tree32")
+        self.assertNotIn("--attention-backend", command)
+
+    def test_stream_probe_counts_and_capacity(self):
+        for clients, tokens, repeat in ((0, 8, 1), (3, 8, 1), (1, 0, 1), (1, 8, 0), (1, 2048, 1), (2, 1024, 1)):
+            with self.subTest(clients=clients, tokens=tokens, repeat=repeat):
+                code, message = self.run_main("--stream-probe", str(clients), str(tokens), str(repeat))
+                self.assertEqual(code, 2)
+                self.assertIn("--stream-probe", message)
+        self.assertFalse(self.lanes)
+        self.assertEqual(self.run_main("--stream-probe", "1", "8", "2", "--stream-probe", "2", "128", "4")[0], 0)
+        self.assertEqual(self.lanes[0].stream_probe, [[1, 8, 2], [2, 128, 4]])
 
     def test_fixed_groups_preserve_tree_speed_settings_and_require_full_batches(self):
         self.base[-1] = "tree32"
@@ -176,6 +193,24 @@ class ArgumentTests(unittest.TestCase):
 
 
 class HotpathPassTests(unittest.TestCase):
+    def test_probes_preserve_order_and_exclude_warmup(self):
+        def record(prompts, indices, clients, url, model, *, length, seed):
+            self.assertEqual(url, "http://mock/v1/completions")
+            self.assertIsNone(seed)
+            return dict(c=clients, indices=indices)
+
+        stream = Mock(side_effect=record)
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+                sys.modules, {"bench_qwen4_dflash2": SimpleNamespace(stream_pass=stream)}):
+            args = SimpleNamespace(target=Path("target"), prompt_sha256="abc",
+                                   stream_probe=[(2, 8, 2), (1, 128, 1)])
+            bench.stream_probes(args, [[1], [2]], "http://mock", Path(directory))
+            results = json.loads((Path(directory) / "stream-probes.json").read_text())
+        self.assertEqual(stream.call_count, 3)
+        self.assertEqual([(r["c"], r["max_tokens"], r["indices"]) for r in results],
+                         [(2, 8, [0, 1, 0, 1]), (1, 128, [0, 1])])
+        self.assertEqual([r["prompt_sha256"] for r in results], ["abc", "abc"])
+
     def test_fixed_groups_use_the_batch_client_for_the_tree(self):
         with tempfile.TemporaryDirectory() as directory:
             args = SimpleNamespace(out=Path(directory), target=Path("target"), port=1234, slots=2,
