@@ -68,7 +68,7 @@ def _tree_plan(w, batch, prefix, nodes):
         # The reservation sizes page tables and the mask only. Publishing it
         # as a CPU mirror would give other consumers incorrect offsets.
         host = None
-        if bs > 1 and ax_fast.CHECK:
+        if ax_fast.CHECK:
             checked = prefix.detach().cpu()
             if (bound < checked).any():
                 raise RuntimeError(f"ax_btree: reservation {bound.tolist()} below prefix {checked.tolist()}")
@@ -82,6 +82,21 @@ def _tree_plan(w, batch, prefix, nodes):
     finally:
         current_runtime().host_kv_len = None
         batch.seq_lens_cpu, batch.seq_lens_sum = old_host, old_sum
+
+
+def _run_tree_verify(w, batch, n, dev, on_publish):
+    """Publish committed target lengths before the draft KV append, as in DFlash v2."""
+    target = w.target_worker
+    result = run_eagle_verify(
+        batch, speculative_runtime_hooks=STOCK_SPECULATIVE_RUNTIME_HOOKS, target_worker=target,
+        req_to_token_pool=target.model_runner.req_to_token_pool,
+        token_to_kv_pool_allocator=target.model_runner.token_to_kv_pool_allocator,
+        plan_stream=None, plan_stream_ctx=nullcontext(), topk=2, num_draft_tokens=n, device=str(dev),
+        metadata_ready_pre_pad=False, finalize_tree_path=True)
+    current_runtime().host_kv_len = None   # the drafter plans with its own lengths
+    if on_publish is not None:
+        on_publish(result.new_seq_lens)
+    return result
 
 
 def _verify_batched(w, batch, tokens, prefix, positions, n, on_publish):
@@ -131,14 +146,11 @@ def _verify_batched(w, batch, tokens, prefix, positions, n, on_publish):
             seq_lens_cpu=batch.seq_lens_cpu, prepared_out_cache_loc=plan.write_virtual, iteration_ids=plan)
         vi.retrieve_parent_token = parent.long()
         batch.spec_info = vi
-        target = w.target_worker
-        result = run_eagle_verify(batch, speculative_runtime_hooks=STOCK_SPECULATIVE_RUNTIME_HOOKS, target_worker=target, req_to_token_pool=target.model_runner.req_to_token_pool, token_to_kv_pool_allocator=target.model_runner.token_to_kv_pool_allocator, plan_stream=None, plan_stream_ctx=nullcontext(), topk=2, num_draft_tokens=n, device=str(dev), metadata_ready_pre_pad=False, finalize_tree_path=True)
+        result = _run_tree_verify(w, batch, n, dev, on_publish)
         ax_chain.record_tree(batch, None, tree, result.accept_index, result.accept_lens, worker=w)
         if get_config().btree_nodes_adaptive:
             ax_chain.record_nodes(getattr(builder, "rank", None), result.accept_index, result.new_seq_lens - prefix)
         _append_draft_kv(w, result, plan, positions, bs, n)
-    if on_publish is not None:
-        on_publish(result.new_seq_lens)
     return result
 
 
@@ -214,15 +226,11 @@ def verify_branch(w, batch, tokens, prefix, positions, on_publish):
             seq_lens_cpu=batch.seq_lens_cpu, prepared_out_cache_loc=plan.write_virtual, iteration_ids=plan)
         vi.retrieve_parent_token = parent[None].long()
         batch.spec_info = vi
-        target = w.target_worker
-        result = run_eagle_verify(batch, speculative_runtime_hooks=STOCK_SPECULATIVE_RUNTIME_HOOKS, target_worker=target, req_to_token_pool=target.model_runner.req_to_token_pool, token_to_kv_pool_allocator=target.model_runner.token_to_kv_pool_allocator, plan_stream=None, plan_stream_ctx=nullcontext(), topk=2, num_draft_tokens=n, device=str(dev), metadata_ready_pre_pad=False, finalize_tree_path=True)
-        current_runtime().host_kv_len = None   # the drafter's append below plans with its own lengths
+        result = _run_tree_verify(w, batch, n, dev, on_publish)
         if not use_lattice:
             last = result.accept_index.gather(1, (result.accept_lens.long() - 1)[:, None])
             pre1 = tree.gather(1, last.long()).flatten()
         ax_chain.record_tree(batch, pre1, tree, result.accept_index, result.accept_lens, worker=w)
         _append_draft_kv(w, result, plan, positions, bs, n)
-    if on_publish is not None:
-        on_publish(result.new_seq_lens)
     return result
 

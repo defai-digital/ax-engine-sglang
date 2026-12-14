@@ -67,7 +67,7 @@ class VerifyStateTests(unittest.TestCase):
         spec.loader.exec_module(self.branch)
         self.runtime = SimpleNamespace(kind="tree", tree_nodes=None, host_kv_len=None, verify_prefix=None, stats={})
         self.branch.current_runtime = lambda: self.runtime
-        self.branch.get_config = lambda: SimpleNamespace(tree_nodes=4, btree=8)
+        self.branch.get_config = lambda: SimpleNamespace(tree_nodes=4, btree=8, btree_nodes_adaptive=False)
         self.branch.run_eagle_verify = Mock(side_effect=RuntimeError("injected verify failure"))
 
     def worker(self, batch_size):
@@ -100,6 +100,45 @@ class VerifyStateTests(unittest.TestCase):
     def batch(self, batch_size, mirror):
         return SimpleNamespace(req_pool_indices=torch.arange(batch_size), seq_lens_cpu=mirror,
                                seq_lens_sum=12 * batch_size, spec_info=None)
+
+    def test_publish_order_and_failures_are_the_same_for_both_tree_paths(self):
+        for size, kind in ((1, "tree"), (2, "btree")):
+            for failure in (None, "verify", "publish", "append"):
+                with self.subTest(kind=kind, failure=failure):
+                    self.runtime.kind = kind
+                    original = torch.full((size,), 12)
+                    batch = self.batch(size, original)
+                    result = SimpleNamespace(new_seq_lens=torch.full((size,), 11),
+                                             accept_index=None, accept_lens=None)
+                    order = []
+
+                    def step(name):
+                        order.append(name)
+                        if failure == name:
+                            raise RuntimeError(f"injected {name} failure")
+                        return result
+
+                    def publish(lengths):
+                        self.assertIs(lengths, result.new_seq_lens)
+                        self.assertIsNone(self.runtime.host_kv_len)
+                        step("publish")
+
+                    self.branch.run_eagle_verify = lambda *a, **kw: step("verify")
+                    self.modules["ax_chain"].record_tree = Mock()
+                    self.branch._append_draft_kv = lambda *a: step("append")
+                    args = (self.worker(size), batch, torch.zeros((size, 1), dtype=torch.long),
+                            torch.full((size,), 10), None, publish)
+                    expected = ["verify", "publish", "append"]
+                    if failure is None:
+                        self.assertIs(self.branch.verify_branch(*args), result)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, f"injected {failure} failure"):
+                            self.branch.verify_branch(*args)
+                        expected = expected[:expected.index(failure) + 1]
+                    self.assertEqual(order, expected)
+                    self.assertIsNone(self.runtime.host_kv_len)
+                    self.assertIs(batch.seq_lens_cpu, original)
+                    self.assertEqual(batch.seq_lens_sum, 12 * size)
 
     def test_batched_verify_restores_the_host_mirror_after_an_error(self):
         worker = self.worker(2)
@@ -183,6 +222,15 @@ class VerifyStateTests(unittest.TestCase):
                                         torch.tensor([10, 32]), None, 4, None)
         self.assertIsNone(batch.seq_lens_cpu)
         worker.model_runner.runner_ids.plan_uniform_extend.assert_not_called()
+
+    def test_check_rejects_a_short_single_row_before_planning(self):
+        worker, batch = self.mirrorless(bs=1)
+        self.modules["ax_fast"].CHECK = True
+        with self.assertRaisesRegex(RuntimeError, "below prefix"):
+            self.branch.verify_branch(worker, batch, torch.zeros((1, 1), dtype=torch.long),
+                                      torch.tensor([41]), None, None)
+        worker.model_runner.runner_ids.plan_uniform_extend.assert_not_called()
+        self.branch.run_eagle_verify.assert_not_called()
 
     def test_check_detects_mask_difference_before_verify_and_restores_mirror(self):
         worker, batch = self.mirrorless()
