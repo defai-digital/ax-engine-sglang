@@ -62,11 +62,43 @@ class TreeCoreTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read(ids, cached, done)
 
-    def receipt(self, folder, backend):
+    def test_fixed_trial_excludes_prime_and_checks_every_cache_hit(self):
+        prompts = [[i] * (1048 + i) for i in range(8)]
+        prime = [7] * 1025
+
+        def result(size, n, hits):
+            return dict(output_ids=[1] * n, meta_info=dict(prompt_tokens=size, cached_tokens=hits,
+                        spec_verify_ct=2, finish_reason={"type": "length"}))
+
+        def trial(batch):
+            cold = result(len(prime), 1, 0)
+            with patch.object(core, "urlopen", return_value=io.BytesIO(b"Cache flushed.")), \
+                    patch.object(core.bench, "request_generation", side_effect=[(cold, 5), (batch, .75)]) as generate:
+                data = core.measure("http://mock", prime, {"shared": prompts}, "shared", 8, 8, fixed_groups=True)
+                self.assertEqual(generate.call_count, 2)
+                generate.assert_called_with("http://mock", prompts, 8)
+                return data
+
+        batch = [result(len(prompt), 8, 1024) for prompt in prompts]
+        data = trial(batch)
+        self.assertEqual((data["wall_s"], data["output_tokens"]), (.75, 64))
+        self.assertTrue(all(row["wall_s"] == .75 and "ttft_s" not in row for row in data["rows"]))
+        with self.assertRaisesRegex(ValueError, "batch size"):
+            trial(batch[:-1])
+        batch[-1]["meta_info"]["cached_tokens"] = 0
+        with self.assertRaisesRegex(ValueError, "prompt/cache mismatch"):
+            trial(batch)
+        with self.assertRaisesRegex(ValueError, "eight-request"):
+            core.measure("http://mock", prime, {"shared": prompts}, "shared", 1, 8, fixed_groups=True)
+
+    def receipt(self, folder, backend, fixed=False):
         folder.mkdir()
         cmd, flags, _ = core.launch_config(Path("target"), Path("draft"), 1234, backend)
         schedule = [["cold", 1, 8], ["shared", 1, 8], ["shared", 8, 128]] * 2
         launch = dict(command=cmd, flags=flags, prompt_sha256="a" * 64, schedule=schedule, seed=42)
+        if fixed:
+            schedule[:] = [trial for trial in schedule if trial[1] == 8]
+            launch["fixed_groups"] = True
         (folder / "launch.json").write_text(json.dumps(launch))
         (folder / "server-info.json").write_text(json.dumps(core.EXPECTED))
         (folder / "server.log").write_text(f"Tree Core: {core.BACKENDS[backend]}")
@@ -74,10 +106,38 @@ class TreeCoreTests(unittest.TestCase):
         for layout, c, n in schedule:
             rows = [dict(wall_s=1, ttft_s=.2, first_chunk_tokens=1, cached_tokens=1024 if layout == "shared" else 0,
                          prompt_tokens=1050, spec_verify_ct=3, output_ids=[i] * n) for i in range(8)]
+            if fixed:
+                for row in rows:
+                    del row["ttft_s"], row["first_chunk_tokens"]
             passes.append(dict(layout=layout, concurrency=c, length=n, output_tokens=n * 8,
                                wall_s=8 / c, rows=rows))
         (folder / "passes.json").write_text(json.dumps(passes))
         return passes
+
+    def test_comparators_separate_batch_and_stream_latencies(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.receipt(root / "a", "python", fixed=True)
+        b = self.receipt(root / "b", "rust", fixed=True)
+        result = compare.compare(root / "a", root / "b")
+        self.assertEqual(result["latency_unit"], "batch")
+        point, = result["groups"]
+        self.assertEqual(point["exact"], 16)
+        self.assertNotIn("first_chunk_tokens", point["candidate"])
+        report = restarts.compare([("one", root / "a", root / "b")], mode="tree-core")
+        group = report["groups"]["shared_C8_tokens128"]
+        self.assertEqual(group["latency_unit"], "batch")
+        self.assertNotIn("median_ttft_s", group["reference"])
+        path = root / "b/passes.json"
+        for field in ("wall_s", "ttft_s", "first_chunk_tokens"):
+            original = b[0]["rows"][0]
+            b[0]["rows"][0] = {**original, field: .5}
+            path.write_text(json.dumps(b))
+            with self.assertRaisesRegex(ValueError, "batch timing"):
+                compare.compare(root / "a", root / "b")
+            b[0]["rows"][0] = original
+        self.receipt(root / "c", "rust")
+        with self.assertRaisesRegex(ValueError, "different launches"):
+            compare.compare(root / "a", root / "c")
 
     def test_restart_comparison_allows_reshuffling_between_pairs_only(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))

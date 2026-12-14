@@ -171,6 +171,15 @@ exactly 0 or 1,024 cached tokens, respectively. Compare backends within
 each layout and output length. Responses and first-chunk lengths are
 recorded alongside wall time and time to first token.
 
+For a separate control, add `--fixed-groups` to both invocations of
+`bench_tree_core.py`. Each trial submits the same eight inputs as a single
+nonstreaming `/generate` batch, checking every cache hit and verification
+count. The reported latency covers the whole group. Priming and flushing
+remain outside the timed interval. Use the same two comparison scripts,
+keeping these batches separate from the independent streaming runs.
+Compare full output IDs and verification counts before attributing a
+throughput difference to the index.
+
 ## Qwen4 native MTP3 reference run
 
 `bench_qwen4_mtp3.py` compares native MTP3 on stock SGLang, AX Engine and

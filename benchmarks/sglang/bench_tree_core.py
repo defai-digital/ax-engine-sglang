@@ -69,6 +69,16 @@ def check_backend(backend, log, info):
     return cores[0]
 
 
+def checked_row(result, elapsed, prompt, tokens, expected_cached):
+    row = bench.generation_row(result, elapsed, tokens, True)
+    meta = result["meta_info"]
+    if meta.get("prompt_tokens") != len(prompt) or meta.get("cached_tokens") != expected_cached:
+        raise ValueError(f"prompt/cache mismatch: expected {len(prompt)}/{expected_cached}, "
+                         f"got {meta.get('prompt_tokens')}/{meta.get('cached_tokens')}")
+    row.update(prompt_tokens=len(prompt), cached_tokens=meta["cached_tokens"])
+    return row
+
+
 def stream(base_url, prompt, tokens, expected_cached):
     body = dict(input_ids=prompt, stream=True,
                 sampling_params=dict(temperature=0, max_new_tokens=tokens, ignore_eos=True))
@@ -99,17 +109,15 @@ def stream(base_url, prompt, tokens, expected_cached):
     elapsed = time.perf_counter() - started
     if last is None or ttft is None:
         raise ValueError("stream returned no tokens")
-    row = bench.generation_row(last, elapsed, tokens, True)
-    meta = last["meta_info"]
-    if meta.get("prompt_tokens") != len(prompt) or meta.get("cached_tokens") != expected_cached:
-        raise ValueError(f"prompt/cache mismatch: expected {len(prompt)}/{expected_cached}, "
-                         f"got {meta.get('prompt_tokens')}/{meta.get('cached_tokens')}")
-    row.update(ttft_s=ttft, first_chunk_tokens=first_chunk, prompt_tokens=len(prompt),
-               cached_tokens=meta["cached_tokens"])
+    row = checked_row(last, elapsed, prompt, tokens, expected_cached)
+    row.update(ttft_s=ttft, first_chunk_tokens=first_chunk)
     return row
 
 
-def measure(base_url, prime, inputs, layout, clients, tokens):
+def measure(base_url, prime, inputs, layout, clients, tokens, *, fixed_groups=False):
+    prompts = inputs[layout]
+    if fixed_groups and (clients != CLIENTS or len(prompts) != clients):
+        raise ValueError("fixed cache trials require one full eight-request group")
     # Keep flushing and the priming request outside every timing interval.
     with urlopen(Request(base_url + "/flush_cache?timeout=30", data=b""), timeout=60) as response:
         if not response.read().startswith(b"Cache flushed."):
@@ -120,10 +128,17 @@ def measure(base_url, prime, inputs, layout, clients, tokens):
         if result["meta_info"].get("cached_tokens") != 0:
             raise ValueError("priming request found a warm cache")
     expected = PREFIX if layout == "shared" else 0
-    with ThreadPoolExecutor(max_workers=clients) as pool:
-        started = time.perf_counter()
-        rows = list(pool.map(lambda prompt: stream(base_url, prompt, tokens, expected), inputs[layout]))
-        wall = time.perf_counter() - started
+    if fixed_groups:
+        batch, wall = bench.request_generation(base_url, prompts, tokens)
+        if not isinstance(batch, list) or len(batch) != clients:
+            raise ValueError("unexpected /generate batch size")
+        rows = [checked_row(item, wall, prompt, tokens, expected)
+                for item, prompt in zip(batch, prompts, strict=True)]
+    else:
+        with ThreadPoolExecutor(max_workers=clients) as pool:
+            started = time.perf_counter()
+            rows = list(pool.map(lambda prompt: stream(base_url, prompt, tokens, expected), prompts))
+            wall = time.perf_counter() - started
     return dict(layout=layout, concurrency=clients, length=tokens, rows=rows, wall_s=wall,
                 output_tokens=tokens * len(rows))
 
@@ -137,6 +152,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--port", type=int, default=30517)
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--fixed-groups", action="store_true",
+                        help="submit one nonstreaming group of eight requests per trial and measure batch latency")
     parser.add_argument("--tokens", type=int, choices=(8, 128), nargs="+", default=[8, 128])
     parser.add_argument("--seed", type=int, default=42, help="order of workloads within a repeat")
     args = parser.parse_args()
@@ -149,14 +166,15 @@ def main():
     digest = hashlib.sha256(json.dumps([prime, inputs], separators=(",", ":")).encode()).hexdigest()
     plan = []
     rng = random.Random(args.seed)
+    widths = (CLIENTS,) if args.fixed_groups else (1, CLIENTS)
     for _ in range(args.repeats):
-        block = [(layout, c, n) for layout in inputs for c in (1, CLIENTS) for n in args.tokens]
+        block = [(layout, c, n) for layout in inputs for c in widths for n in args.tokens]
         rng.shuffle(block)
         plan.extend(block)
     args.out.mkdir(parents=True)
     command, flags, algorithm = launch_config(args.target, args.draft, args.port, args.backend)
     bench.write_json(args.out / "launch.json", dict(command=command, flags=flags, seed=args.seed,
-                                                   prompt_sha256=digest, schedule=plan))
+                                                   prompt_sha256=digest, schedule=plan, fixed_groups=args.fixed_groups))
     env = {k: v for k, v in os.environ.items() if not k.startswith(("FC1_", "AX_", "SGLANG_"))}
     env.update(flags, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
                PATH=str(Path(sys.executable).parent) + os.pathsep + (env.get("PATH") or os.defpath))
@@ -169,10 +187,10 @@ def main():
             bench.write_json(args.out / "server-info.json", info)
             core = check_backend(args.backend, log_path.read_text(), info)
             for layout in inputs:
-                measure(base_url, prime, inputs, layout, CLIENTS, 8)
+                measure(base_url, prime, inputs, layout, CLIENTS, 8, fixed_groups=args.fixed_groups)
             passes = []
             for layout, clients, tokens in plan:
-                result = measure(base_url, prime, inputs, layout, clients, tokens)
+                result = measure(base_url, prime, inputs, layout, clients, tokens, fixed_groups=args.fixed_groups)
                 passes.append(result)
                 rate = result["output_tokens"] / result["wall_s"]
                 print(f"{core} {layout} C{clients} {tokens} tokens, {rate:.2f} output tok/s", flush=True)
