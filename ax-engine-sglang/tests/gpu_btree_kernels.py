@@ -5,17 +5,18 @@
         python ax-engine-sglang/tests/gpu_btree_kernels.py
 
 FC1_TREE_N sets the tree size (16 by default, 32 for the wider batched trees).
-Every request of a batched launch must equal a batch-1 launch of the existing kernel on the same
-inputs (conv output and windows, GDN output and saved keys/values/gains, committed snapshots), and a
-padded row (slot -1) must store nothing.
+Compare convolution output and windows with independently gathered inputs. Each batched
+GDN result, its saved keys/values/gains and its snapshots must match the one-request kernels.
+A padded row (slot -1) must not modify any state slot or convolution window.
 """
 import os
 
 import torch
+import triton
+import triton.language as tl
 
 import ax_btree
 import ax_btree_kernels as TKB
-import fc1_conv
 import fc1_fused
 import tree_kernels as TK
 from ax_engine_sglang.ax_gdn_verify_tiles import tree_finish_launch
@@ -43,6 +44,31 @@ def random_parents(batch, nodes):
     return torch.tensor(rows, device=dev)
 
 
+@triton.jit
+def _reference_conv(Samples, Weight, Bias, Y, CHANNELS: tl.constexpr, HAS_BIAS: tl.constexpr):
+    # Inputs are already gathered. Use the same FP32 accumulation and SiLU
+    # as the original kernel so the BF16 result can be compared bit for bit.
+    i = tl.program_id(0) * 128 + tl.arange(0, 128)
+    c = i % CHANNELS
+    acc = tl.full((128,), 0, tl.float32)
+    for j in tl.static_range(4):
+        value = tl.load(Samples + i * 4 + j).to(tl.float32)
+        weight = tl.load(Weight + c * 4 + j).to(tl.float32)
+        acc += value * weight
+    if HAS_BIAS:
+        acc += tl.load(Bias + c).to(tl.float32)
+    tl.store(Y + i, acc / (1 + tl.exp(-acc)))
+
+
+def conv_reference(state, x, indices, weight, bias):
+    samples = torch.cat((state, x), 1)[:, indices.long()].transpose(0, 1).contiguous()
+    out = torch.empty(N, C, device=dev, dtype=x.dtype)
+    assert out.numel() % 128 == 0
+    _reference_conv[out.numel() // 128,](samples, weight.contiguous(), None if bias is None else bias.contiguous(),
+                                          out, C, bias is not None)
+    return out, samples[:, :, 1:]
+
+
 anc, depth, nxt, sib, cidx = ax_btree.tree_arrays(random_parents(B, N))
 slots = torch.tensor([5, 2, 7], device=dev, dtype=torch.int32)
 inter = torch.tensor([1, 0, 3], device=dev, dtype=torch.int32)
@@ -56,13 +82,41 @@ window_b = torch.zeros(SLOTS, N, C, 3, device=dev, dtype=torch.bfloat16)
 window_1 = torch.zeros_like(window_b)
 out_b = TKB.tree_conv(x, conv_state, weight, bias, cidx.int().contiguous(), slots, inter, window_b)
 for b in range(B):
-    out_1 = torch.empty(1, N, C, device=dev, dtype=x.dtype)
-    xb = x[b:b + 1]
-    fc1_conv.conv[N, (C + 255) // 256](conv_state, xb, weight, bias, cidx[b].int().contiguous(), slots[b:b + 1],
-                                       inter[b:b + 1], window_1, out_1, C, *conv_state.stride(), xb.stride(1),
-                                       xb.stride(2), *window_1.stride(), BIAS=True, BC=256, num_warps=4)
-    check(f"conv out request {b}", out_b[b], out_1[0])
-check("conv windows", window_b, window_1)
+    want, history = conv_reference(conv_state[slots[b]], x[b], cidx[b], weight, bias)
+    window_1[inter[b]] = history
+    check(f"conv out request {b}", out_b[b].view(torch.uint8), want.view(torch.uint8))
+check("conv windows", window_b.view(torch.uint8), window_1.view(torch.uint8))
+
+
+def check_conv_slots():
+    # Leave a sentinel before the logical pool and padding around every
+    # three-value window. Use the projection's 16384-element row pitch.
+    pool = torch.randn(SLOTS + 1, C, 5, device=dev, dtype=x.dtype)
+    state = pool[1:, :, 1:4]
+    rows = torch.randn(B, N, 16384, device=dev, dtype=x.dtype)[:, :, :C].transpose(1, 2)
+    weights = weight.T.contiguous().T
+    indices = cidx.int().repeat_interleave(2, dim=-1)[..., ::2]
+    strided_bias = bias.repeat_interleave(2)[::2]
+    for src, dst in ((-1, 1), (1, -1), (-1, -1), (0, 1)):
+        sources = torch.tensor([src, 2, 4], device=dev, dtype=slots.dtype).repeat_interleave(2)[::2]
+        targets = torch.tensor([dst, 0, 3], device=dev, dtype=slots.dtype).repeat_interleave(2)[::2]
+        for batch in (1, B):
+            actual = torch.full((SLOTS + 1, N, C, 5), -123, device=dev, dtype=x.dtype)
+            expected = actual.clone()
+            idx = indices[0] if batch == 1 else indices
+            offset = strided_bias if batch == 1 else None
+            y = TKB.tree_conv(rows[:batch], state, weights, offset, idx, sources[:batch], targets[:batch],
+                              actual[1:, :, :, 1:4])
+            for i in range(batch):
+                source, target = int(sources[i]), int(targets[i])
+                want, hist = conv_reference(state[max(source, 0)], rows[i], indices[i], weights, offset)
+                check(f"conv input {src=} {dst=} {batch=} {i=}", y[i].view(torch.uint8), want.view(torch.uint8))
+                if source >= 0 and target >= 0:
+                    expected[1 + target, :, :, 1:4] = hist
+            check(f"conv slots {src=} {dst=} {batch=}", actual.view(torch.uint8), expected.view(torch.uint8))
+
+
+check_conv_slots()
 
 # GDN tree verify
 y = out_b.reshape(B * N, C)

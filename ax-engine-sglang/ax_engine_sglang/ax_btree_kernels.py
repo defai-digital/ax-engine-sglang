@@ -1,12 +1,13 @@
 """Fused GDN tree kernels for batched tree rounds (AX_BTREE with FC1_FUSED=1).
 
-The one-request kernels (`fc1_conv.conv`, `tree_kernels._tree_prepare` / `_tree_finish`,
-`fc1_fused.snapshots`) with a request dimension: request b's nodes are rows b * N .. b * N + N - 1
+The one-request GDN kernels (`tree_kernels._tree_prepare` / `_tree_finish`, `fc1_fused.snapshots`)
+with a request dimension: request b's nodes are rows b * N .. b * N + N - 1
 of the verify batch, its tree is ancestor matrix b and its state slots are entry b of SGLang's
 per-request index tensors. Program arithmetic per (request, head) is that of the one-request
 kernels, so a request's outputs match a batch-1 launch on the same inputs.
 
-A padded CUDA-graph row (slot index -1) reads slot 0 and stores nothing.
+Single and batched trees share the convolution. A padded CUDA-graph row reads slot 0
+and computes its output, but never stores a convolution window or recurrent state.
 """
 import torch
 import triton
@@ -35,18 +36,22 @@ def _conv(CS, X, W, Bias, CI, Slot, ISlot, IW, Y, C: tl.constexpr, CS0, CS1, CS2
         weight = tl.load(W + c * 4 + j, mask=m, other=0).to(tl.float32)
         acc += value * weight
         if j > 0:
-            tl.store(IW + dst * I0 + n * I1 + c * I2 + (j - 1) * I3, value, mask=m & (dst_raw >= 0))
+            tl.store(IW + dst * I0 + n * I1 + c * I2 + (j - 1) * I3, value,
+                     mask=m & (slot_raw >= 0) & (dst_raw >= 0))
     if BIAS:
         acc += tl.load(Bias + c, mask=m, other=0).to(tl.float32)
     tl.store(Y + pid * C + c, acc / (1 + tl.exp(-acc)), mask=m)
 
 
 def tree_conv(x, conv_state, weight, bias, cidx, conv_state_indices, intermediate_state_indices, window):
-    """x (B, C, N) -> (B, N, C) SiLU tree convolution; cidx (B, N, 4) int32."""
+    """SiLU tree convolution from (B, C, N) to (B, N, C). Single trees pass cidx without B."""
     B, C, N = x.shape
     out = torch.empty((B, N, C), device=x.device, dtype=x.dtype)
+    # Only these small inputs are indexed linearly. They are already dense
+    # in the usual serving path. Keep the strides of x, state and the window.
     _conv[B * N, triton.cdiv(C, 256)](
-        conv_state, x, weight, bias if bias is not None else x, cidx, conv_state_indices, intermediate_state_indices,
+        conv_state, x, weight.contiguous(), bias.contiguous() if bias is not None else x,
+        cidx.contiguous(), conv_state_indices.contiguous(), intermediate_state_indices.contiguous(),
         window, out, C, *conv_state.stride(), *x.stride(), *window.stride(), N=N, BIAS=bias is not None, BC=256,
         num_warps=4)
     return out
