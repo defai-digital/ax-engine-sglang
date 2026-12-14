@@ -1,0 +1,423 @@
+{
+  "prompt_sha256": "4eccee0ac70fe31be831aeb62c1011e7fd2c31da5cfbc6755b7d253173e5443b",
+  "items_sha256": "c2a8084f31d67c24fcf0ce7f1b4176160e70a3d9f129333af838a4206722fda0",
+  "source_sha256": ["9f4f023242f56f112b4698ce35a3ce7e813bfc1e76adcb0388824d32ad27684c", "cb23ac50c952dcc47135779c64187d45b0da8e3a223db0464ecffd7f4f536f0c"],
+  "method": "Additional diagnostic selected after the first disagreement. Same 96 items and same order. One original and one integrated process per restart pair. Each process does both budgets in alternating order by pair index. Index zero uses one /generate request per group with eight rows and per-row token caps. Indices 1 to 3 use eight threaded HTTP calls per group. Normal stops, greedy, no code execution. Scores count final decimal matches. Unparsed answers count as misses. Repeated observations of 88 numeric questions are dependent. Wrong maps item IDs to returned values. Deltas only track changes from correct to missed or vice versa.",
+  "indices": {"0": "fixed", "1": "independent", "2": "independent", "3": "independent"},
+  "pairs": [
+    {
+      "host": 1,
+      "index": 0,
+      "first": "integrated",
+      "first_budget": "initial",
+      "initial": {
+        "exact": 96,
+        "requests": 96,
+        "same_verify_count": 96,
+        "numeric_exact": 88,
+        "open_exact": 8,
+        "delta": {},
+        "original": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        },
+        "integrated": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        }
+      },
+      "longer": {
+        "exact": 96,
+        "requests": 96,
+        "same_verify_count": 96,
+        "numeric_exact": 88,
+        "open_exact": 8,
+        "delta": {},
+        "original": {"correct": 85, "strict": 85, "capped": 1, "unparsed": 1, "conflicts": 0, "wrong": {"math-1119": null, "math-0406": "160", "math-0119": "99076.92"}, "literal": 85},
+        "integrated": {"correct": 85, "strict": 85, "capped": 1, "unparsed": 1, "conflicts": 0, "wrong": {"math-1119": null, "math-0406": "160", "math-0119": "99076.92"}, "literal": 85}
+      }
+    },
+    {
+      "host": 1,
+      "index": 1,
+      "first": "original",
+      "first_budget": "longer",
+      "initial": {
+        "exact": 69,
+        "requests": 96,
+        "same_verify_count": 71,
+        "numeric_exact": 63,
+        "open_exact": 6,
+        "delta": {},
+        "original": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        },
+        "integrated": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        }
+      },
+      "longer": {
+        "exact": 67,
+        "requests": 96,
+        "same_verify_count": 71,
+        "numeric_exact": 60,
+        "open_exact": 7,
+        "delta": {"math-1119": [null, "18"], "math-0852": [null, "123"]},
+        "original": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 2,
+          "unparsed": 2,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": "160", "math-0119": "99076.92", "math-0852": null},
+          "literal": 84
+        },
+        "integrated": {"correct": 86, "strict": 86, "capped": 0, "unparsed": 0, "conflicts": 0, "wrong": {"math-0406": "160", "math-0119": "99076.92"}, "literal": 86}
+      }
+    },
+    {
+      "host": 1,
+      "index": 2,
+      "first": "integrated",
+      "first_budget": "initial",
+      "initial": {
+        "exact": 68,
+        "requests": 96,
+        "same_verify_count": 72,
+        "numeric_exact": 63,
+        "open_exact": 5,
+        "delta": {"python-3-4": ["24", null]},
+        "original": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        },
+        "integrated": {
+          "correct": 83,
+          "strict": 83,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": "240", "math-0119": null, "python-3-4": null, "math-0852": null},
+          "literal": 83
+        }
+      },
+      "longer": {
+        "exact": 72,
+        "requests": 96,
+        "same_verify_count": 73,
+        "numeric_exact": 64,
+        "open_exact": 8,
+        "delta": {"math-1119": [null, "18"], "math-0846": ["10", "11"]},
+        "original": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 1,
+          "unparsed": 1,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": "160", "math-0846": "10", "math-0119": "99076.92"},
+          "literal": 84
+        },
+        "integrated": {"correct": 86, "strict": 86, "capped": 0, "unparsed": 0, "conflicts": 0, "wrong": {"math-0406": "160", "math-0119": "99076.92"}, "literal": 86}
+      }
+    },
+    {
+      "host": 1,
+      "index": 3,
+      "first": "original",
+      "first_budget": "longer",
+      "initial": {
+        "exact": 76,
+        "requests": 96,
+        "same_verify_count": 77,
+        "numeric_exact": 69,
+        "open_exact": 7,
+        "delta": {},
+        "original": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 3,
+          "unparsed": 3,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": "160", "math-0119": null, "math-0852": null},
+          "literal": 84
+        },
+        "integrated": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        }
+      },
+      "longer": {
+        "exact": 69,
+        "requests": 96,
+        "same_verify_count": 74,
+        "numeric_exact": 63,
+        "open_exact": 6,
+        "delta": {},
+        "original": {"correct": 85, "strict": 85, "capped": 1, "unparsed": 1, "conflicts": 0, "wrong": {"math-1119": null, "math-0406": "160", "math-0119": "99076.92"}, "literal": 85},
+        "integrated": {"correct": 85, "strict": 85, "capped": 1, "unparsed": 1, "conflicts": 0, "wrong": {"math-1119": null, "math-0406": "160", "math-0119": "99076.92"}, "literal": 85}
+      }
+    },
+    {
+      "host": 2,
+      "index": 0,
+      "first": "original",
+      "first_budget": "initial",
+      "initial": {
+        "exact": 96,
+        "requests": 96,
+        "same_verify_count": 96,
+        "numeric_exact": 88,
+        "open_exact": 8,
+        "delta": {},
+        "original": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        },
+        "integrated": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        }
+      },
+      "longer": {
+        "exact": 96,
+        "requests": 96,
+        "same_verify_count": 96,
+        "numeric_exact": 88,
+        "open_exact": 8,
+        "delta": {},
+        "original": {"correct": 85, "strict": 85, "capped": 1, "unparsed": 1, "conflicts": 0, "wrong": {"math-1119": null, "math-0406": "160", "math-0119": "99076.92"}, "literal": 85},
+        "integrated": {"correct": 85, "strict": 85, "capped": 1, "unparsed": 1, "conflicts": 0, "wrong": {"math-1119": null, "math-0406": "160", "math-0119": "99076.92"}, "literal": 85}
+      }
+    },
+    {
+      "host": 2,
+      "index": 1,
+      "first": "integrated",
+      "first_budget": "longer",
+      "initial": {
+        "exact": 73,
+        "requests": 96,
+        "same_verify_count": 75,
+        "numeric_exact": 68,
+        "open_exact": 5,
+        "delta": {},
+        "original": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        },
+        "integrated": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        }
+      },
+      "longer": {
+        "exact": 67,
+        "requests": 96,
+        "same_verify_count": 72,
+        "numeric_exact": 60,
+        "open_exact": 7,
+        "delta": {"math-0846": ["11", "10"]},
+        "original": {"correct": 85, "strict": 85, "capped": 1, "unparsed": 1, "conflicts": 0, "wrong": {"math-1119": null, "math-0406": "160", "math-0119": "99076.92"}, "literal": 85},
+        "integrated": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 1,
+          "unparsed": 1,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": "160", "math-0846": "10", "math-0119": "99076.92"},
+          "literal": 84
+        }
+      }
+    },
+    {
+      "host": 2,
+      "index": 2,
+      "first": "original",
+      "first_budget": "initial",
+      "initial": {
+        "exact": 79,
+        "requests": 96,
+        "same_verify_count": 80,
+        "numeric_exact": 72,
+        "open_exact": 7,
+        "delta": {},
+        "original": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        },
+        "integrated": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        }
+      },
+      "longer": {
+        "exact": 65,
+        "requests": 96,
+        "same_verify_count": 69,
+        "numeric_exact": 59,
+        "open_exact": 6,
+        "delta": {"math-0406": ["200", "160"]},
+        "original": {"correct": 87, "strict": 87, "capped": 0, "unparsed": 0, "conflicts": 0, "wrong": {"math-0119": "99076.92"}, "literal": 87},
+        "integrated": {"correct": 86, "strict": 86, "capped": 0, "unparsed": 0, "conflicts": 0, "wrong": {"math-0406": "160", "math-0119": "99076.92"}, "literal": 86}
+      }
+    },
+    {
+      "host": 2,
+      "index": 3,
+      "first": "integrated",
+      "first_budget": "longer",
+      "initial": {
+        "exact": 72,
+        "requests": 96,
+        "same_verify_count": 76,
+        "numeric_exact": 64,
+        "open_exact": 8,
+        "delta": {"math-0301": [null, "8"]},
+        "original": {
+          "correct": 83,
+          "strict": 83,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-0301": null, "math-1119": null, "math-0406": "160", "math-0119": null, "math-0852": null},
+          "literal": 83
+        },
+        "integrated": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 4,
+          "unparsed": 4,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": null, "math-0119": null, "math-0852": null},
+          "literal": 84
+        }
+      },
+      "longer": {
+        "exact": 61,
+        "requests": 96,
+        "same_verify_count": 68,
+        "numeric_exact": 54,
+        "open_exact": 7,
+        "delta": {"math-0846": ["10", "11"]},
+        "original": {
+          "correct": 84,
+          "strict": 84,
+          "capped": 2,
+          "unparsed": 2,
+          "conflicts": 0,
+          "wrong": {"math-1119": null, "math-0406": "160", "math-0846": "10", "math-0119": null},
+          "literal": 84
+        },
+        "integrated": {"correct": 85, "strict": 85, "capped": 2, "unparsed": 1, "conflicts": 0, "wrong": {"math-1119": null, "math-0406": "160", "math-0119": "9907"}, "literal": 85}
+      }
+    }
+  ],
+  "summary": {
+    "fixed": {
+      "initial": {
+        "requests": 192,
+        "exact": 192,
+        "original": {"correct": 168, "strict": 168, "capped": 8, "unparsed": 8, "conflicts": 0, "by_item": {"math-1119": 2, "math-0406": 2, "math-0119": 2, "math-0852": 2}},
+        "integrated": {"correct": 168, "strict": 168, "capped": 8, "unparsed": 8, "conflicts": 0, "by_item": {"math-1119": 2, "math-0406": 2, "math-0119": 2, "math-0852": 2}},
+        "scores_delta": [0, 0],
+        "changed": {},
+        "net_by_question": {}
+      },
+      "longer": {
+        "requests": 192,
+        "exact": 192,
+        "original": {"correct": 170, "strict": 170, "capped": 2, "unparsed": 2, "conflicts": 0, "by_item": {"math-1119": 2, "math-0406": 2, "math-0119": 2}},
+        "integrated": {"correct": 170, "strict": 170, "capped": 2, "unparsed": 2, "conflicts": 0, "by_item": {"math-1119": 2, "math-0406": 2, "math-0119": 2}},
+        "scores_delta": [0, 0],
+        "changed": {},
+        "net_by_question": {}
+      }
+    },
+    "independent": {
+      "initial": {
+        "requests": 576,
+        "exact": 437,
+        "original": {"correct": 503, "strict": 503, "capped": 23, "unparsed": 23, "conflicts": 0, "by_item": {"math-1119": 6, "math-0406": 6, "math-0119": 6, "math-0852": 6, "math-0301": 1}},
+        "integrated": {"correct": 503, "strict": 503, "capped": 24, "unparsed": 24, "conflicts": 0, "by_item": {"math-1119": 6, "math-0406": 6, "math-0119": 6, "math-0852": 6, "python-3-4": 1}},
+        "scores_delta": [0, -1, 0, 0, 0, 1],
+        "changed": {"python-3-4": 1, "math-0301": 1},
+        "net_by_question": {"python-3-4": -1, "math-0301": 1}
+      },
+      "longer": {
+        "requests": 576,
+        "exact": 401,
+        "original": {"correct": 509, "strict": 509, "capped": 7, "unparsed": 7, "conflicts": 0, "by_item": {"math-1119": 5, "math-0406": 5, "math-0119": 6, "math-0852": 1, "math-0846": 2}},
+        "integrated": {"correct": 512, "strict": 512, "capped": 4, "unparsed": 3, "conflicts": 0, "by_item": {"math-0406": 6, "math-0119": 6, "math-1119": 3, "math-0846": 1}},
+        "scores_delta": [2, 2, 0, -1, -1, 1],
+        "changed": {"math-1119": 2, "math-0852": 1, "math-0846": 3, "math-0406": 1},
+        "net_by_question": {"math-1119": 2, "math-0852": 1, "math-0846": 1, "math-0406": -1}
+      }
+    }
+  },
+  "literal_check": {
+    "method": "Require a single literal #### followed by the exact numeric answer on the last line. Use the supplied answer key even for ambiguous questions.",
+    "mismatches": []
+  }
+}
