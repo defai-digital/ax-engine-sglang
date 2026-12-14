@@ -110,7 +110,7 @@ def summarize_group(by_host, fixed, stream, samples):
         pooled["within_build"] = within_build(by_host, i)
         result[name] = pooled
     metrics = ("output_tok_s", "median_s", "p95_s", "median_ttft_s", "mean_ttft_s", "p95_ttft_s",
-               "tokens_per_verify")
+               "tokens_per_verify", "request_verifications_s")
     result["changes"] = {}
     for metric in metrics:
         if result["reference"].get(metric) is not None and result["candidate"].get(metric) is not None:

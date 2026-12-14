@@ -92,6 +92,8 @@ def summarize(passes, fixed):
         "pass_output_tok_s": [p["output_tokens"] / p["wall_s"] for p in passes],
         "median_s": statistics.median(times), "p95_s": times[math.ceil(.95 * len(times)) - 1],
         "verify_rounds": rounds, "tokens_per_verify": tokens / rounds if rounds else None,
+        # A batched step can contribute one verification per active request.
+        "request_verifications_s": rounds / wall if rounds else None,
     }
     if "ttft_s" in rows[0]:
         ttft = sorted(row["ttft_s"] for row in rows)

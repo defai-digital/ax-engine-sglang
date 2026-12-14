@@ -51,10 +51,25 @@ class PairedRuns(unittest.TestCase):
             point = summary["by_clients"][2]
             self.assertAlmostEqual(point["throughput_change_pct"], 25)
             self.assertEqual(point["reference"]["output_tok_s"], .8)
+            self.assertEqual(point["reference"]["request_verifications_s"], .4)
             self.assertEqual(point["reference"]["p95_s"], 5 if fixed else 6)
             self.assertEqual(point["candidate"]["tokens_per_verify"], 2)
             self.assertEqual(point["exact"], 4)
             self.assertEqual(point["changed_verify_counts"], 0)
+
+    def test_verifications_and_tokens_per_verification_can_offset(self):
+        self.save(self.base)
+        passes = self.save(self.new)
+        for trial in passes:
+            for row in trial["rows"]:
+                row["spec_verify_ct"] = 2
+        (self.new / "passes.json").write_text(json.dumps(passes))
+        point = restarts.compare([("host", self.base, self.new)])["groups"]["C2"]
+        changes = point["changes"]
+        self.assertEqual(point["changed_verify_counts"], 4)
+        self.assertAlmostEqual(changes["request_verifications_s"]["geomean_pct"], 100)
+        self.assertAlmostEqual(changes["tokens_per_verify"]["geomean_pct"], -50)
+        self.assertEqual(changes["output_tok_s"]["geomean_pct"], 0)
 
     def test_bootstrap_resamples_pairs_within_each_host(self):
         pairs = []
@@ -106,6 +121,8 @@ class PairedRuns(unittest.TestCase):
         self.assertEqual(point["latency_unit"], "request")
         self.assertEqual(point["exact"], 4)
         self.assertEqual(point["changes"]["median_ttft_s"]["geomean_pct"], 0)
+        self.assertIsNone(point["candidate"]["request_verifications_s"])
+        self.assertNotIn("request_verifications_s", point["changes"])
         self.assertNotIn("bootstrap_95_pct", point["changes"]["output_tok_s"])
 
     def test_report_first_difference_and_optional_gate(self):

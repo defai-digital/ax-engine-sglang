@@ -107,6 +107,13 @@ restarts of the same build on the same host. They reuse observations and
 are excluded from resampling. Check the actual builds, hardware, server
 settings and launch order separately.
 
+When the server returns verification counts, `request_verifications_s`
+is the sum of `spec_verify_ct` over all requests divided by elapsed
+client time. A single batched GPU step can contribute several counts.
+Multiplying this rate by `tokens_per_verify` gives output tokens per
+second. Check both factors when a throughput change coincides with
+different outputs or batch composition. Neither measures kernel time.
+
 ### GDN tree kernels on Jetson Thor
 
 Run these in the same Torch and Triton environment as the server. They
