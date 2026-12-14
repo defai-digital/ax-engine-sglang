@@ -17,7 +17,7 @@ below can run independently.
   `AX_GDN_TREE_FINISH` or `AX_GDN_TREE_SNAPSHOT` to `0` to restore its
   original launch. The invalid-slot guards remain in effect.
 
-The decisions below summarize ten read-only reviews. Each linked brief
+The decisions below summarize ten design reviews and two follow-up reviews. Each linked brief
 lists the inputs the reviewers could see. The answers include hypotheses
 that need upstream or hardware checks.
 
@@ -187,3 +187,60 @@ only the warm case. The host page cache is left alone. Following
 tokens arrived in the first nonempty response chunk. The timing protocol
 uses a fresh process per backend and a shuffled block of workloads per
 repeat, with the same order on both sides of a pair.
+
+## Retesting changed answers
+
+The [quality review](../reviews/2026-12-14-tree-quality-qa-brief.md)
+followed one newly incorrect numerical answer. The first 134 tokens
+matched. The new response reported 12 years to break even. Positive
+profit starts in year 13. A separate run with a higher output limit
+answered this question correctly and missed a different question.
+The two tests reused the same questions.
+
+[Kimi Code](../reviews/2026-12-14-tree-quality-qa-kimi.md)
+and [agy](../reviews/2026-12-14-tree-quality-qa-agy.md) asked us to inspect
+the focal requests themselves. The earlier state checks on other inputs
+could miss errors when requests leave a group. [Grok](../reviews/2026-12-14-tree-quality-qa-grok.md)
+proposed holding the group together by ignoring EOS. We used a separate
+672-token control to keep every request active through the two positions
+of interest and excluded it from scoring. [Muse](../reviews/2026-12-14-tree-quality-qa-muse.md)
+proposed disabling the launch changes under the same schedule. The
+test switches off all three new tree options. The existing chain ring
+options stay the same as in the original build. In particular,
+`AX_GDN_VERIFY_TILES=0` alone would leave the three tree options enabled.
+
+The four reviewers agreed that a changed answer does not identify a
+cause. Two implementation details matter. The Triton path uses the
+host reservation to allocate space, and each request's actual GPU
+length determines the active mask offsets. A longer reservation can be
+valid. Also, changing the output tile does not by itself prove that
+reduction order or results changed. We compared actual masks, GDN
+outputs and committed states. We also captured the target scores at the
+first difference and compared matched request layouts across builds.
+
+The [102 prefill orders](../reports/data/2026-12-14-thor-tree-verify/answers-focus.json)
+produced identical output IDs and verification counts for all 816 requests
+between builds. Both builds also reproduced the two wrong answers.
+Reading full target scores during the test
+[changed the observed schedules](../reports/data/2026-12-14-thor-tree-verify/answers-marked.json)
+for ten of 21 concert groups. We kept the relevant rows on the GPU
+and [deferred the reads](../reports/data/2026-12-14-thor-tree-verify/answers-deferred.json)
+until the end. That recovered the original passive schedules on both
+builds and confirmed identical score vectors within each order.
+
+The [blinded review](../reviews/2026-12-14-tree-answers-qa-brief.md)
+gave all 17 distinct open-answer pairs a tie. The
+[majority](../reports/data/2026-12-14-thor-tree-verify/blind-results.json)
+passed both sides of R07.
+[Grok](../reviews/2026-12-14-tree-answers-qa-grok.md) identified a real
+error about one-element tuples missed by
+[Kimi Code](../reviews/2026-12-14-tree-answers-qa-kimi.md),
+[agy](../reviews/2026-12-14-tree-answers-qa-agy.md) and
+[Muse](../reviews/2026-12-14-tree-answers-qa-muse.md).
+Both sides made the same error. We retained all votes and count R07
+as a failure for both in our assessment.
+
+We kept the current scope of the tree changes. The
+[original scores](../reports/data/2026-12-14-thor-tree-verify/answers.json)
+include all misses. A result from one schedule cannot qualify the tree
+route for the verified profile. Sampled decoding needs separate evidence.

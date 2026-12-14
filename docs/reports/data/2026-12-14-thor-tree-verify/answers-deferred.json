@@ -1,0 +1,59 @@
+{
+  "method": "Concert question on host 2. Repeat the 102 ordered groups, logging the worker batches just as in the passive runs. In the first two tree rounds for item 55 only, keep the scores for the candidate row that can produce the third token. Read the selected vector, acceptance count and prefix length after all 102 groups, using a separate request. No synchronous score reads in a measured group. Compare SHA-256 of the full 248320 float32 values and all token IDs and verification counts in each 8-request group. Score columns use the original token followed by the integrated token.",
+  "arms": {
+    "original": {
+      "vs_passive": {"groups": 21, "total": 168, "same_schedule": 21, "same_answers": 21, "exact_and_counts": 168},
+      "vs_sync": {"groups": 21, "total": 168, "same_schedule": 11, "same_answers": 12, "exact_and_counts": 134},
+      "answers": {"10": 14, "11": 7},
+      "sample_count": 9,
+      "initial_groups": {"initial_original_group": [87, 88, 89], "initial_integrated_group": [81, 82, 83, 84, 85, 86]}
+    },
+    "integrated": {
+      "vs_passive": {"groups": 21, "total": 168, "same_schedule": 21, "same_answers": 21, "exact_and_counts": 168},
+      "vs_sync": {"groups": 21, "total": 168, "same_schedule": 11, "same_answers": 12, "exact_and_counts": 134},
+      "answers": {"10": 14, "11": 7},
+      "sample_count": 9,
+      "initial_groups": {"initial_original_group": [87, 88, 89], "initial_integrated_group": [81, 82, 83, 84, 85, 86]}
+    }
+  },
+  "paired": {
+    "groups": 21,
+    "total": 168,
+    "same_schedule": 21,
+    "same_answers": 21,
+    "exact_and_counts": 168,
+    "same_scores": 21,
+    "examples": [
+      {
+        "ix": 87,
+        "ordered_indices": [48, 49, 50, 51, 55, 52, 53, 54],
+        "prefill": [[4, 360], [3, 304], [1, 109]],
+        "bs": 7,
+        "row": 4,
+        "scores": [27.0, 27.0],
+        "margin": 0.0,
+        "logits_sha256": "373db15afb88170f579c8d18e350619f675f81f11881050adb3b4a6179e5ad51",
+        "answer": "11",
+        "length": 186,
+        "verify": 23,
+        "initial_original_group": true,
+        "initial_integrated_group": false
+      },
+      {
+        "ix": 81,
+        "ordered_indices": [48, 49, 50, 52, 55, 51, 53, 54],
+        "prefill": [[4, 328], [3, 336], [1, 109]],
+        "bs": 7,
+        "row": 4,
+        "scores": [27.875, 28.5],
+        "margin": 0.625,
+        "logits_sha256": "2b79cef41bf83ccffeeb62ab9e4624d6b33d810c5482d1cd5e4f22de1574da38",
+        "answer": "10",
+        "length": 211,
+        "verify": 22,
+        "initial_original_group": false,
+        "initial_integrated_group": true
+      }
+    ]
+  }
+}

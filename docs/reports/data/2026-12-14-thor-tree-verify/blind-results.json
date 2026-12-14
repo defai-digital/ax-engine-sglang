@@ -1,0 +1,168 @@
+{
+  "method": "Shuffle all distinct prompt and unordered text pairs with Python random.Random(20261214) and randomize A/B for each pair. Assignments identify the reference. A response passes only when complete and correct under the supplied rubric. Each reviewer awards the pair to the only passing side or calls a tie if the responses have the same pass status. At least three out of four votes must agree on each status or pair decision. The two majorities can differ. The same pair can contribute to more than one cohort. This is a small panel of model judgments on eight prompts. Generated code was never run.",
+  "panel": ["kimi", "agy", "grok", "muse"],
+  "original_brief_sha256": "401611e36e7c03e1bf4e71adf904c4daadd6d5e581f5c7ec1e103217ce865651",
+  "inconsistencies": [],
+  "summary": {
+    "initial_host_2": {"pairs": 8, "identical": 5, "reference": {"PASS": 7, "INCOMPLETE": 1}, "candidate": {"PASS": 7, "INCOMPLETE": 1}, "verdict": {"TIE": 8}},
+    "longer_host_1": {"pairs": 8, "identical": 8, "reference": {"PASS": 8}, "candidate": {"PASS": 8}, "verdict": {"TIE": 8}},
+    "longer_host_2": {"pairs": 8, "identical": 8, "reference": {"PASS": 8}, "candidate": {"PASS": 8}, "verdict": {"TIE": 8}},
+    "initial_host_1": {"pairs": 8, "identical": 6, "reference": {"INCOMPLETE": 1, "PASS": 7}, "candidate": {"INCOMPLETE": 1, "PASS": 7}, "verdict": {"TIE": 8}}
+  },
+  "by_pair": {
+    "R01": {
+      "prompt_id": "open-03",
+      "identical": false,
+      "assignments": {"initial_host_2": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R02": {
+      "prompt_id": "open-03",
+      "identical": true,
+      "assignments": {"longer_host_1": "B", "longer_host_2": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R03": {
+      "prompt_id": "open-02",
+      "identical": true,
+      "assignments": {"longer_host_1": "B", "longer_host_2": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R04": {
+      "prompt_id": "open-05",
+      "identical": false,
+      "assignments": {"initial_host_1": "A"},
+      "majority": {"A": "INCOMPLETE", "B": "INCOMPLETE", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R05": {
+      "prompt_id": "open-08",
+      "identical": true,
+      "assignments": {"initial_host_1": "B", "longer_host_1": "B", "initial_host_2": "B", "longer_host_2": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R06": {
+      "prompt_id": "open-01",
+      "identical": true,
+      "assignments": {"longer_host_1": "B", "longer_host_2": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R07": {
+      "prompt_id": "open-05",
+      "identical": true,
+      "assignments": {"longer_host_1": "B", "longer_host_2": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {"grok": {"A": "FAIL", "B": "FAIL"}},
+      "unanimous_on_winner": true
+    },
+    "R08": {
+      "prompt_id": "open-07",
+      "identical": true,
+      "assignments": {"longer_host_1": "B", "longer_host_2": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R09": {
+      "prompt_id": "open-07",
+      "identical": true,
+      "assignments": {"initial_host_1": "B", "initial_host_2": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R10": {
+      "prompt_id": "open-04",
+      "identical": true,
+      "assignments": {"longer_host_1": "B", "longer_host_2": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R11": {
+      "prompt_id": "open-05",
+      "identical": false,
+      "assignments": {"initial_host_2": "B"},
+      "majority": {"A": "INCOMPLETE", "B": "INCOMPLETE", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R12": {
+      "prompt_id": "open-02",
+      "identical": true,
+      "assignments": {"initial_host_1": "A", "initial_host_2": "A"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R13": {
+      "prompt_id": "open-01",
+      "identical": true,
+      "assignments": {"initial_host_1": "A", "initial_host_2": "A"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R14": {
+      "prompt_id": "open-06",
+      "identical": false,
+      "assignments": {"initial_host_1": "B", "initial_host_2": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R15": {
+      "prompt_id": "open-04",
+      "identical": true,
+      "assignments": {"initial_host_1": "B", "initial_host_2": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R16": {
+      "prompt_id": "open-06",
+      "identical": true,
+      "assignments": {"longer_host_1": "A", "longer_host_2": "A"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    },
+    "R17": {
+      "prompt_id": "open-03",
+      "identical": true,
+      "assignments": {"initial_host_1": "B"},
+      "majority": {"A": "PASS", "B": "PASS", "verdict": "TIE"},
+      "votes": {"TIE": 4},
+      "dissent": {},
+      "unanimous_on_winner": true
+    }
+  },
+  "manual_check": {"R07": "The minority objection is correct. A single-element tuple literal requires a trailing comma here. Both answers make the same incorrect statement. Counting both as failures leaves the pair tied and gives 7/8 on each side in each longer cohort."}
+}
