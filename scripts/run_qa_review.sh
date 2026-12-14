@@ -7,7 +7,8 @@
 #   DATE   output date prefix, default: today (YYYY-MM-DD)
 #
 # Panel: codex, grok, claude, agy, MiniMax-M4 and glm-5.4 (override with QA_TOOLS="codex grok").
-# QA_TOOLS also accepts muse and qwen4-max; MiniMax-M4, glm-5.4 and qwen4-max use ax-code.
+# QA_TOOLS also accepts kimi (Kimi Code CLI), muse and qwen4-max.
+# MiniMax-M4, glm-5.4 and qwen4-max use ax-code.
 # Each tool reviews the brief and its answer is written to
 # docs/reviews/DATE-TOPIC-TOOL.md. Existing files are kept unless FORCE=1.
 set -euo pipefail
@@ -30,7 +31,7 @@ PROMPT="$(cat "$BRIEF")"
 # Validate the whole selection before a background review creates any files.
 for tool in $QA_TOOLS; do
   case "$tool" in
-    codex|grok|claude|agy|muse|MiniMax-M4|glm-5.4|qwen4-max) ;;
+    codex|grok|claude|agy|kimi|muse|MiniMax-M4|glm-5.4|qwen4-max) ;;
     *) echo "unknown QA tool: $tool" >&2; exit 2 ;;
   esac
 done
@@ -41,7 +42,8 @@ run_tool() {
     codex)  codex exec -s read-only --ephemeral -C "$ROOT" "$PROMPT" ;;
     grok)   grok -p "$PROMPT" --cwd "$ROOT" --no-memory ;;
     claude) claude -p "$PROMPT" --allowedTools "Read,Grep,Glob" ;;
-    agy)    agy --sandbox --print="$PROMPT" ;;
+    agy)    (cd "$ROOT" && agy --sandbox --print="$PROMPT") ;;
+    kimi)   (cd "$ROOT" && kimi --prompt "$PROMPT") ;;
     muse)   (cd "$ROOT" && muse exec --disable-write --disable-shell "$PROMPT") ;;
     MiniMax-M4|glm-5.4|qwen4-max)
       ax-code run --sandbox read-only --dir "$ROOT" --model "defai-01-ax-trust-com/$tool" -- "$PROMPT" ;;

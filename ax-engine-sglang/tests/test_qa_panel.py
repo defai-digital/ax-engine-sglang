@@ -51,6 +51,16 @@ class ReviewPanelTests(unittest.TestCase):
         self.assertEqual(answer.read_text(), "complete\n")
         self.assertFalse(list(self.reviews.glob("*.tmp.*")))
 
+    def test_kimi_and_agy_review_the_brief_from_the_repository_root(self):
+        for tool in ("kimi", "agy"):
+            self.stub(tool, 'pwd; printf "%s\\n" "$@"')
+        self.assertEqual(self.panel("kimi agy", str(self.brief), "review", "today"), 0)
+        for tool, args in (("kimi", ["--prompt", "Review the change."]),
+                           ("agy", ["--sandbox", "--print=Review the change."])):
+            output = (self.reviews / f"today-review-{tool}.md").read_text().splitlines()
+            self.assertEqual(Path(output[0]).resolve(), self.root.resolve())
+            self.assertEqual(output[1:], args)
+
     def test_validates_selection_and_dispatches_ax_models(self):
         argv = [str(self.brief), "review", "today"]
         self.assertEqual(self.panel("grok"), 2)
