@@ -68,6 +68,23 @@ class ArgumentTests(unittest.TestCase):
         command, _, _ = bench.launch_config(self.lanes[0], "tree32")
         self.assertNotIn("--attention-backend", command)
 
+    def test_prefill_size_reaches_all_throughput_lanes(self):
+        for expected, options in (("512", ()), ("2048", ("--chunked-prefill-size", "2048")),
+                                  ("-1", ("--chunked-prefill-size", "-1"))):
+            self.assertEqual(self.run_main(*options)[0], 0)
+            for lane in ("ar", "stock8", "replay8", "tree32"):
+                command, _, _ = bench.launch_config(self.lanes[-1], lane)
+                self.assertEqual(command.count("--chunked-prefill-size"), 1)
+                self.assertEqual(command[command.index("--chunked-prefill-size") + 1], expected)
+
+    def test_invalid_chunk_and_parity_overrides_are_rejected_before_launch(self):
+        for option in (("0",), ("-2",), ("512", "--verify-parity"), ("512", "--ax-draft-parity"),
+                       ("512", "--verified-profile")):
+            code, message = self.run_main("--chunked-prefill-size", *option)
+            self.assertEqual(code, 2)
+            self.assertIn("error: --chunked-prefill-size", message)
+        self.assertFalse(self.lanes)
+
     def test_stream_probe_counts_and_capacity(self):
         for clients, tokens, repeat in ((0, 8, 1), (3, 8, 1), (1, 0, 1), (1, 8, 0), (1, 2048, 1), (2, 1024, 1)):
             with self.subTest(clients=clients, tokens=tokens, repeat=repeat):
@@ -193,6 +210,19 @@ class ArgumentTests(unittest.TestCase):
 
 
 class HotpathPassTests(unittest.TestCase):
+    def test_prefill_mismatch_stops_server_before_measurement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = SimpleNamespace(out=Path(directory), target=Path("target"), port=1234,
+                                   chunked_prefill_size=2048)
+            with patch.object(bench, "launch_config", return_value=([], {}, None)), \
+                    patch.object(bench.subprocess, "Popen") as start, patch.object(bench, "stop_server") as stop, \
+                    patch.object(bench, "wait_for_server", return_value={"chunked_prefill_size": 512}), \
+                    patch.object(bench, "run_pass") as measure:
+                with self.assertRaisesRegex(RuntimeError, "requested prefill chunk 2048"):
+                    bench.run_lane(args, "ar", [[1]])
+            stop.assert_called_once_with(start.return_value)
+            measure.assert_not_called()
+
     def test_probes_preserve_order_and_exclude_warmup(self):
         def record(prompts, indices, clients, url, model, *, length, seed):
             self.assertEqual(url, "http://mock/v1/completions")

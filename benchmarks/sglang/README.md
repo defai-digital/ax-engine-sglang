@@ -38,6 +38,13 @@ Report the two submission methods separately. Fixed groups report batch
 latency, and a server can still combine or split work internally. This
 option preserves the selected route, precision, graphs and prefill size.
 
+For a separate experiment with long prompts, set `--chunked-prefill-size`
+to the same number of tokens in both throughput runs. The driver defaults
+to 512, and checks an explicit size against the running server. A value
+of `-1` disables chunking. Different chunk sizes can change generated
+tokens and the arrival time of the first token for neighboring requests.
+Parity tests and the verified profile keep their own prefill settings.
+
 To compare two builds on the same host, run the same command twice with
 different output directories and pass the two lane directories to
 

@@ -68,7 +68,8 @@ def launch_config(args, lane):
         return verified_launch(args, lane)
     # Fit the entire frozen prompt in one prefill pass for the parity comparison.
     ax_parity = getattr(args, "ax_draft_parity", False)
-    prefill_size = "4096" if args.verify_parity or ax_parity else "512"
+    chunk = getattr(args, "chunked_prefill_size", None)
+    prefill_size = "4096" if args.verify_parity or ax_parity else str(chunk if chunk is not None else 512)
     command = [
         sys.executable, "-m", "sglang.launch_server", "--model-path", str(args.target.resolve()),
         "--host", "127.0.0.1", "--port", str(args.port),
@@ -320,6 +321,9 @@ def run_lane(args, lane, prompts):
         process = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         try:
             info = wait_for_server(process, base_url, args.target, algorithm)
+            chunk = getattr(args, "chunked_prefill_size", None)
+            if chunk is not None and info.get("chunked_prefill_size") != chunk:
+                raise RuntimeError(f"requested prefill chunk {chunk}, server reported {info.get('chunked_prefill_size')}")
             if lane in REPLAY_LANES and not info.get("enable_linear_replayssm_spec"):
                 raise RuntimeError(f"ReplaySSM is required for {lane}")
             measure(base_url, [max(prompts, key=len)], 1, 32, speculative)
@@ -370,6 +374,8 @@ def main():
     parser.add_argument("--kv-tokens", type=int, default=4096)
     parser.add_argument("--context-length", type=int, default=4096)
     parser.add_argument("--output-tokens", type=int, default=128, help="tokens generated per request")
+    parser.add_argument("--chunked-prefill-size", type=int,
+                        help="override the 512-token prefill chunk in throughput runs (-1 disables chunking)")
     parser.add_argument("--attention-backend", default="flashinfer",
                         help="use auto to leave backend and associated tree sizing to the launcher")
     parser.add_argument("--fp4-gemm-backend", default="flashinfer_cutlass")
@@ -386,6 +392,11 @@ def main():
     parser.add_argument("--mem-fraction-static", type=float, default=0.94)
     parser.add_argument("--port", type=int, default=30517)
     args = parser.parse_args()
+    if args.chunked_prefill_size is not None:
+        if args.chunked_prefill_size < 1 and args.chunked_prefill_size != -1:
+            parser.error("--chunked-prefill-size must be positive or -1")
+        if args.verify_parity or args.ax_draft_parity or args.verified_profile:
+            parser.error("--chunked-prefill-size cannot override a parity or verified profile")
     if any(not 1 <= value <= args.slots for value in args.concurrency or ()):
         parser.error("--concurrency values must be between 1 and --slots")
     args.concurrent_passes = [(value, args.repeat) for value in args.concurrency or (args.slots, args.slots)]
