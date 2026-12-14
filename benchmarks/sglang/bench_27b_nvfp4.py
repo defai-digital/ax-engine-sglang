@@ -307,6 +307,7 @@ def run_lane(args, lane, prompts):
     fixed = getattr(args, "ax_draft_parity", False) or getattr(args, "fixed_groups", False)
     write_json(out / "launch.json", {"command": command, "flags": flags,
                                     "fixed_groups": fixed,
+                                    "stream_probes": getattr(args, "stream_probe", []),
                                     "prompt_sha256": getattr(args, "prompt_sha256", PROMPT_SHA256)})
     env = {key: value for key, value in os.environ.items() if not key.startswith(("FC1_", "AX_", "SGLANG_"))}
     env.update(flags, HF_HUB_OFFLINE="1",

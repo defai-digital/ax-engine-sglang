@@ -67,6 +67,56 @@ class PairedRuns(unittest.TestCase):
         self.assertEqual(point["exact"], 3)
         self.assertEqual(point["differences"], [{"pass": 1, "row": 0, "first_token": 1}])
         self.assertEqual(point["changed_verify_counts"], 1)
+        self.assertEqual(point["reference"]["repeat_vs_first"], [{"requests": 2, "exact": 2}])
+        self.assertEqual(point["candidate"]["repeat_vs_first"], [{"requests": 2, "exact": 1}])
+
+    def streams(self, folder, schedule):
+        self.save(folder, fixed=True, stream_probes=schedule)
+        probes = []
+        for c, length, repeat in schedule:
+            rows = [dict(index=i, tokens=length, output_ids=[i] * length, ttft_s=.1 + .2 * i, seconds=.5)
+                    for i in [0, 1] * repeat]
+            probes.append(dict(c=c, max_tokens=length, prompt_sha256="a" * 64, seed=None, requests=rows, wall_s=2))
+        (folder / "stream-probes.json").write_text(json.dumps(probes))
+        return probes
+
+    def test_streams_separate_lengths_repeats_and_group_latency(self):
+        plan = [[2, 8, 1], [2, 128, 1], [2, 8, 2], [2, 8, 1]]
+        self.streams(self.base, plan)
+        passes = self.streams(self.new, plan)
+        passes[-1]["requests"][1]["output_ids"][7] = 5
+        (self.new / "stream-probes.json").write_text(json.dumps(passes))
+        output = io.StringIO()
+        argv = ["compare", str(self.base), str(self.new), "--require-exact", "--stream"]
+        with patch.object(sys, "argv", argv), contextlib.redirect_stdout(output), \
+                self.assertRaisesRegex(SystemExit, "output token"):
+            compare.main()
+        data = json.loads(output.getvalue())
+        self.assertEqual(data["latency_unit"], "batch")
+        short, long, repeated = data["stream"]
+        self.assertEqual(short["differences"], [{"pass": 3, "row": 1, "first_token": 7}])
+        self.assertEqual(short["candidate"]["repeat_vs_first"], [{"requests": 2, "exact": 1}])
+        self.assertAlmostEqual(short["candidate"]["median_ttft_s"], .2)
+        self.assertAlmostEqual(short["candidate"]["p95_ttft_s"], .3)
+        self.assertEqual(short["candidate"]["output_tok_s"], 8)
+        self.assertEqual(long["exact"], 2)
+        self.assertEqual(repeated["exact"], 4)
+
+    def test_streams_reject_incomplete_or_reordered_results(self):
+        plan = [[1, 2, 1], [2, 3, 1]]
+        self.streams(self.base, plan)
+        for change in (lambda p: p.pop(), lambda p: p.reverse(), lambda p: p[0].update(seed=42),
+                       lambda p: p[0].update(prompt_sha256="b" * 64), lambda p: p[0]["requests"].reverse(),
+                       lambda p: p[0]["requests"][0].update(output_ids=[False, 1]),
+                       lambda p: p[0]["requests"][0].update(ttft_s=.7)):
+            passes = self.streams(self.new, plan)
+            change(passes)
+            (self.new / "stream-probes.json").write_text(json.dumps(passes))
+            with self.assertRaises(ValueError):
+                compare.compare_runs(self.base, self.new, stream=True)
+        self.streams(self.new, plan[::-1])
+        with self.assertRaisesRegex(ValueError, "mismatched streaming"):
+            compare.compare_runs(self.base, self.new, stream=True)
 
     def test_different_workloads_are_not_pooled(self):
         self.save(self.base)

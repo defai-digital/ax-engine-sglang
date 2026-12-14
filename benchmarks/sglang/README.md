@@ -53,6 +53,23 @@ token indices start at zero. `--require-exact` prints the comparison and
 exits nonzero if any output IDs differ. Check repeat launches of the same
 build to measure variation from restarts and dynamic batching.
 
+For time to first token, add ordered `--stream-probe CLIENTS TOKENS REPEAT`
+options to both benchmark commands. For example, `--stream-probe 8 8 2
+--stream-probe 8 128 4 --stream-probe 8 128 4` sends 20 short requests,
+then two passes of 40 longer requests each. These probes use continuous
+submission to `/v1/completions` after the timed `/generate` workload, even
+with `--fixed-groups`. They record the arrival of the first token-bearing
+chunk. Each probe starts again at the first input.
+
+Add `--stream` to the comparison command to include those results and
+apply `--require-exact` to the stream as well. The report groups probes by
+client count, output length and requests per pass. It gives per-request
+median, mean and p95 time to first token in seconds. Within each build,
+`repeat_vs_first` compares token IDs from each equal-sized repeat against
+the first pass of that workload. This helps distinguish variation within
+a build from differences across paired runs. Earlier launches lack a
+declared probe schedule, so only the observed pass order can be checked.
+
 ## Qwen4 native MTP3 reference run
 
 `bench_qwen4_mtp3.py` compares native MTP3 on stock SGLang, AX Engine and
