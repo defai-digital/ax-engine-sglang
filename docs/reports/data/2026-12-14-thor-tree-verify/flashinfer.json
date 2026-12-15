@@ -1,0 +1,245 @@
+{
+  "method": "FlashInfer attention with Triton GDN, 32 tree nodes, no prefix cache. Grouped requests with 128 output tokens and exact host offsets. The diagnostic path compares the planned and committed slots with an extra reference. It uses 32-token continuous submissions and includes additional host synchronization. No speed comparison on the diagnostic run.",
+  "grouped": {
+    "1": {
+      "prompt_sha256": "e2b5edfeb7a18b4b01c2a67501a6659fe06eeb3ff2f98e95ef3cd957e17a7fe0",
+      "fixed_groups": true,
+      "latency_unit": "batch",
+      "by_clients": {
+        "1": {
+          "reference": {
+            "wall_s": 74.418315,
+            "output_tokens": 2560,
+            "output_tok_s": 34.400134,
+            "pass_output_tok_s": [34.426054, 34.374253],
+            "median_s": 3.665228,
+            "p95_s": 5.760413,
+            "verify_rounds": 664,
+            "tokens_per_verify": 3.855422,
+            "repeat_vs_first": [{"requests": 10, "exact": 10}]
+          },
+          "candidate": {
+            "wall_s": 72.817289,
+            "output_tokens": 2560,
+            "output_tok_s": 35.156486,
+            "pass_output_tok_s": [35.099769, 35.213386],
+            "median_s": 3.592308,
+            "p95_s": 5.614359,
+            "verify_rounds": 664,
+            "tokens_per_verify": 3.855422,
+            "repeat_vs_first": [{"requests": 10, "exact": 10}]
+          },
+          "requests": 20,
+          "exact": 20,
+          "differences": [],
+          "changed_verify_counts": 0,
+          "throughput_change_pct": 2.198689
+        },
+        "2": {
+          "reference": {
+            "wall_s": 102.460342,
+            "output_tokens": 5120,
+            "output_tok_s": 49.970554,
+            "pass_output_tok_s": [49.970554],
+            "median_s": 5.496242,
+            "p95_s": 6.230036,
+            "verify_rounds": 1324,
+            "tokens_per_verify": 3.867069
+          },
+          "candidate": {
+            "wall_s": 98.486374,
+            "output_tokens": 5120,
+            "output_tok_s": 51.986887,
+            "pass_output_tok_s": [51.986887],
+            "median_s": 5.30441,
+            "p95_s": 5.972796,
+            "verify_rounds": 1324,
+            "tokens_per_verify": 3.867069
+          },
+          "requests": 40,
+          "exact": 40,
+          "differences": [],
+          "changed_verify_counts": 0,
+          "throughput_change_pct": 4.035044
+        },
+        "4": {
+          "reference": {
+            "wall_s": 51.290111,
+            "output_tokens": 5120,
+            "output_tok_s": 99.824312,
+            "pass_output_tok_s": [99.824312],
+            "median_s": 4.854173,
+            "p95_s": 6.735569,
+            "verify_rounds": 1122,
+            "tokens_per_verify": 4.56328
+          },
+          "candidate": {
+            "wall_s": 48.810733,
+            "output_tokens": 5120,
+            "output_tok_s": 104.894962,
+            "pass_output_tok_s": [104.894962],
+            "median_s": 4.61634,
+            "p95_s": 6.421351,
+            "verify_rounds": 1122,
+            "tokens_per_verify": 4.56328
+          },
+          "requests": 40,
+          "exact": 40,
+          "differences": [],
+          "changed_verify_counts": 0,
+          "throughput_change_pct": 5.079574
+        },
+        "8": {
+          "reference": {
+            "wall_s": 40.135139,
+            "output_tokens": 5120,
+            "output_tok_s": 127.569011,
+            "pass_output_tok_s": [127.569011],
+            "median_s": 8.152095,
+            "p95_s": 8.459747,
+            "verify_rounds": 1226,
+            "tokens_per_verify": 4.176183
+          },
+          "candidate": {
+            "wall_s": 37.714578,
+            "output_tokens": 5120,
+            "output_tok_s": 135.756524,
+            "pass_output_tok_s": [135.756524],
+            "median_s": 7.67701,
+            "p95_s": 7.94056,
+            "verify_rounds": 1226,
+            "tokens_per_verify": 4.176183
+          },
+          "requests": 40,
+          "exact": 40,
+          "differences": [],
+          "changed_verify_counts": 0,
+          "throughput_change_pct": 6.418105
+        }
+      }
+    },
+    "2": {
+      "prompt_sha256": "e2b5edfeb7a18b4b01c2a67501a6659fe06eeb3ff2f98e95ef3cd957e17a7fe0",
+      "fixed_groups": true,
+      "latency_unit": "batch",
+      "by_clients": {
+        "1": {
+          "reference": {
+            "wall_s": 74.11356,
+            "output_tokens": 2560,
+            "output_tok_s": 34.541587,
+            "pass_output_tok_s": [34.490595, 34.59273],
+            "median_s": 3.653273,
+            "p95_s": 5.72545,
+            "verify_rounds": 664,
+            "tokens_per_verify": 3.855422,
+            "repeat_vs_first": [{"requests": 10, "exact": 10}]
+          },
+          "candidate": {
+            "wall_s": 71.986078,
+            "output_tokens": 2560,
+            "output_tok_s": 35.562432,
+            "pass_output_tok_s": [35.568926, 35.55594],
+            "median_s": 3.561604,
+            "p95_s": 5.532829,
+            "verify_rounds": 664,
+            "tokens_per_verify": 3.855422,
+            "repeat_vs_first": [{"requests": 10, "exact": 10}]
+          },
+          "requests": 20,
+          "exact": 20,
+          "differences": [],
+          "changed_verify_counts": 0,
+          "throughput_change_pct": 2.955407
+        },
+        "2": {
+          "reference": {
+            "wall_s": 102.118975,
+            "output_tokens": 5120,
+            "output_tok_s": 50.137597,
+            "pass_output_tok_s": [50.137597],
+            "median_s": 5.471927,
+            "p95_s": 6.221664,
+            "verify_rounds": 1324,
+            "tokens_per_verify": 3.867069
+          },
+          "candidate": {
+            "wall_s": 97.922557,
+            "output_tokens": 5120,
+            "output_tok_s": 52.286216,
+            "pass_output_tok_s": [52.286216],
+            "median_s": 5.254657,
+            "p95_s": 5.955097,
+            "verify_rounds": 1324,
+            "tokens_per_verify": 3.867069
+          },
+          "requests": 40,
+          "exact": 40,
+          "differences": [],
+          "changed_verify_counts": 0,
+          "throughput_change_pct": 4.285445
+        },
+        "4": {
+          "reference": {
+            "wall_s": 51.229646,
+            "output_tokens": 5120,
+            "output_tok_s": 99.942131,
+            "pass_output_tok_s": [99.942131],
+            "median_s": 4.846193,
+            "p95_s": 6.734055,
+            "verify_rounds": 1122,
+            "tokens_per_verify": 4.56328
+          },
+          "candidate": {
+            "wall_s": 48.597325,
+            "output_tokens": 5120,
+            "output_tok_s": 105.355594,
+            "pass_output_tok_s": [105.355594],
+            "median_s": 4.59331,
+            "p95_s": 6.394798,
+            "verify_rounds": 1122,
+            "tokens_per_verify": 4.56328
+          },
+          "requests": 40,
+          "exact": 40,
+          "differences": [],
+          "changed_verify_counts": 0,
+          "throughput_change_pct": 5.416597
+        },
+        "8": {
+          "reference": {
+            "wall_s": 40.086686,
+            "output_tokens": 5120,
+            "output_tok_s": 127.723205,
+            "pass_output_tok_s": [127.723205],
+            "median_s": 8.141591,
+            "p95_s": 8.451501,
+            "verify_rounds": 1226,
+            "tokens_per_verify": 4.176183
+          },
+          "candidate": {
+            "wall_s": 37.628591,
+            "output_tokens": 5120,
+            "output_tok_s": 136.066749,
+            "pass_output_tok_s": [136.066749],
+            "median_s": 7.659725,
+            "p95_s": 7.91804,
+            "verify_rounds": 1226,
+            "tokens_per_verify": 4.176183
+          },
+          "requests": 40,
+          "exact": 40,
+          "differences": [],
+          "changed_verify_counts": 0,
+          "throughput_change_pct": 6.53252
+        }
+      }
+    }
+  },
+  "diagnostic_3db49b8": {
+    "1": {"requests": 20, "exact": 20, "differences": [], "changed_verify_counts": 0},
+    "2": {"requests": 10, "exact": 10, "differences": [], "changed_verify_counts": 0},
+    "4": {"requests": 10, "exact": 9, "differences": [{"pass": 2, "row": 6, "first_token": 0}], "changed_verify_counts": 1},
+    "8": {"requests": 10, "exact": 9, "differences": [{"pass": 3, "row": 6, "first_token": 0}], "changed_verify_counts": 1}
+  }
+}

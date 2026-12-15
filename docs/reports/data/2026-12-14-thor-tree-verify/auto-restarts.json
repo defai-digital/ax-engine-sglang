@@ -1,0 +1,274 @@
+{
+  "prompt_sha256": "e2b5edfeb7a18b4b01c2a67501a6659fe06eeb3ff2f98e95ef3cd957e17a7fe0",
+  "mode": "standard",
+  "pairs_by_host": {"1": 4, "2": 4},
+  "seed": 20261214,
+  "resamples": 20000,
+  "groups": {
+    "C1": {
+      "latency_unit": "request",
+      "requests": 160,
+      "exact": 160,
+      "changed_verify_counts": 0,
+      "reference": {
+        "wall_s": 493.046834,
+        "output_tokens": 20480,
+        "output_tok_s": 41.537636,
+        "median_s": 2.811698,
+        "p95_s": 5.333937,
+        "verify_rounds": 4464,
+        "tokens_per_verify": 4.587814,
+        "request_verifications_s": 9.053907,
+        "within_build": {"exact": 240, "requests": 240}
+      },
+      "candidate": {
+        "wall_s": 488.261271,
+        "output_tokens": 20480,
+        "output_tok_s": 41.944756,
+        "median_s": 2.772209,
+        "p95_s": 5.276704,
+        "verify_rounds": 4464,
+        "tokens_per_verify": 4.587814,
+        "request_verifications_s": 9.142646,
+        "within_build": {"exact": 240, "requests": 240}
+      },
+      "changes": {
+        "output_tok_s": {
+          "geomean_pct": 0.980693,
+          "pair_pct": [1.544792, 1.056194, 0.991426, 0.362678, 0.765833, 1.03903, 1.38643, 0.7041],
+          "bootstrap_95_pct": [0.730014, 1.222117],
+          "geomean_pct_by_host": {"1": 0.987898, "2": 0.973489}
+        },
+        "median_s": {
+          "geomean_pct": -1.001714,
+          "pair_pct": [-1.458016, -0.769331, -1.017335, -0.276964, -0.859189, -1.158219, -1.655302, -0.812817],
+          "bootstrap_95_pct": [-1.269075, -0.74235],
+          "geomean_pct_by_host": {"1": -0.88133, "2": -1.121952}
+        },
+        "p95_s": {
+          "geomean_pct": -1.030354,
+          "pair_pct": [-1.505392, -1.227804, -1.039217, -0.469708, -0.606933, -1.195983, -1.315777, -0.877526],
+          "bootstrap_95_pct": [-1.249153, -0.79095],
+          "geomean_pct_by_host": {"1": -1.061256, "2": -0.999443}
+        },
+        "tokens_per_verify": {"geomean_pct": 0.0, "pair_pct": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "bootstrap_95_pct": [0.0, 0.0], "geomean_pct_by_host": {"1": 0.0, "2": 0.0}},
+        "request_verifications_s": {
+          "geomean_pct": 0.980693,
+          "pair_pct": [1.544792, 1.056194, 0.991426, 0.362678, 0.765833, 1.03903, 1.38643, 0.7041],
+          "bootstrap_95_pct": [0.730014, 1.222117],
+          "geomean_pct_by_host": {"1": 0.987898, "2": 0.973489}
+        }
+      }
+    },
+    "C2": {
+      "latency_unit": "request",
+      "requests": 320,
+      "exact": 320,
+      "changed_verify_counts": 0,
+      "reference": {
+        "wall_s": 603.223058,
+        "output_tokens": 40960,
+        "output_tok_s": 67.901914,
+        "median_s": 3.290339,
+        "p95_s": 6.457643,
+        "verify_rounds": 8928,
+        "tokens_per_verify": 4.587814,
+        "request_verifications_s": 14.800495,
+        "within_build": {"exact": 480, "requests": 480}
+      },
+      "candidate": {
+        "wall_s": 575.26717,
+        "output_tokens": 40960,
+        "output_tok_s": 71.201699,
+        "median_s": 3.124988,
+        "p95_s": 6.148637,
+        "verify_rounds": 8928,
+        "tokens_per_verify": 4.587814,
+        "request_verifications_s": 15.519745,
+        "within_build": {"exact": 480, "requests": 480}
+      },
+      "changes": {
+        "output_tok_s": {
+          "geomean_pct": 4.859807,
+          "pair_pct": [4.952003, 4.945191, 5.179295, 4.204624, 5.478955, 4.1841, 4.79241, 5.148922],
+          "bootstrap_95_pct": [4.549183, 5.144124],
+          "geomean_pct_by_host": {"1": 4.819632, "2": 4.899998}
+        },
+        "median_s": {
+          "geomean_pct": -5.047867,
+          "pair_pct": [-5.069605, -5.181659, -5.772952, -4.462569, -5.579512, -4.075417, -4.932895, -5.296818],
+          "bootstrap_95_pct": [-5.391485, -4.678748],
+          "geomean_pct_by_host": {"1": -5.122836, "2": -4.97284}
+        },
+        "p95_s": {
+          "geomean_pct": -4.824403,
+          "pair_pct": [-4.803773, -5.101571, -5.040612, -4.260329, -5.506652, -4.082943, -4.636106, -5.154829],
+          "bootstrap_95_pct": [-5.121204, -4.511192],
+          "geomean_pct_by_host": {"1": -4.802148, "2": -4.846653}
+        },
+        "tokens_per_verify": {"geomean_pct": 0.0, "pair_pct": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "bootstrap_95_pct": [0.0, 0.0], "geomean_pct_by_host": {"1": 0.0, "2": 0.0}},
+        "request_verifications_s": {
+          "geomean_pct": 4.859807,
+          "pair_pct": [4.952003, 4.945191, 5.179295, 4.204624, 5.478955, 4.1841, 4.79241, 5.148922],
+          "bootstrap_95_pct": [4.549183, 5.144124],
+          "geomean_pct_by_host": {"1": 4.819632, "2": 4.899998}
+        }
+      }
+    },
+    "C4": {
+      "latency_unit": "request",
+      "requests": 320,
+      "exact": 316,
+      "changed_verify_counts": 4,
+      "reference": {
+        "wall_s": 366.787023,
+        "output_tokens": 40960,
+        "output_tok_s": 111.672435,
+        "median_s": 4.208401,
+        "p95_s": 6.870292,
+        "verify_rounds": 8362,
+        "tokens_per_verify": 4.89835,
+        "request_verifications_s": 22.797971,
+        "within_build": {"exact": 477, "requests": 480}
+      },
+      "candidate": {
+        "wall_s": 347.44735,
+        "output_tokens": 40960,
+        "output_tok_s": 117.888365,
+        "median_s": 4.003027,
+        "p95_s": 6.443346,
+        "verify_rounds": 8360,
+        "tokens_per_verify": 4.899522,
+        "request_verifications_s": 24.0612,
+        "within_build": {"exact": 471, "requests": 480}
+      },
+      "changes": {
+        "output_tok_s": {
+          "geomean_pct": 5.566363,
+          "pair_pct": [5.899798, 5.587107, 5.401873, 4.818819, 6.340547, 4.987846, 5.858679, 5.644402],
+          "bootstrap_95_pct": [5.249251, 5.867547],
+          "geomean_pct_by_host": {"1": 5.426164, "2": 5.706749}
+        },
+        "median_s": {
+          "geomean_pct": -4.893193,
+          "pair_pct": [-4.956404, -4.911611, -4.777165, -4.733086, -5.174573, -4.502087, -5.073492, -5.015434],
+          "bootstrap_95_pct": [-5.006806, -4.743318],
+          "geomean_pct_by_host": {"1": -4.844611, "2": -4.941751}
+        },
+        "p95_s": {
+          "geomean_pct": -6.26975,
+          "pair_pct": [-6.17876, -6.406422, -6.160699, -6.145922, -6.579348, -5.731839, -6.563409, -6.388722],
+          "bootstrap_95_pct": [-6.41485, -6.075866],
+          "geomean_pct_by_host": {"1": -6.223011, "2": -6.316465}
+        },
+        "tokens_per_verify": {
+          "geomean_pct": 0.024201,
+          "pair_pct": [0.576923, 0.0, -0.380952, -0.573614, 0.576923, 0.0, 0.0, 0.0],
+          "bootstrap_95_pct": [-0.214807, 0.288047],
+          "geomean_pct_by_host": {"1": -0.095374, "2": 0.14392}
+        },
+        "request_verifications_s": {
+          "geomean_pct": 5.540821,
+          "pair_pct": [5.292342, 5.587107, 5.804939, 5.423543, 5.730563, 4.987846, 5.858679, 5.644402],
+          "bootstrap_95_pct": [5.338581, 5.708785],
+          "geomean_pct_by_host": {"1": 5.526809, "2": 5.554835}
+        }
+      }
+    },
+    "C8": {
+      "latency_unit": "request",
+      "requests": 320,
+      "exact": 255,
+      "changed_verify_counts": 63,
+      "reference": {
+        "wall_s": 247.536826,
+        "output_tokens": 40960,
+        "output_tok_s": 165.470329,
+        "median_s": 5.439392,
+        "p95_s": 7.866519,
+        "verify_rounds": 9544,
+        "tokens_per_verify": 4.291702,
+        "request_verifications_s": 38.555879,
+        "within_build": {"exact": 349, "requests": 480}
+      },
+      "candidate": {
+        "wall_s": 237.283541,
+        "output_tokens": 40960,
+        "output_tok_s": 172.620485,
+        "median_s": 5.199391,
+        "p95_s": 7.499167,
+        "verify_rounds": 9523,
+        "tokens_per_verify": 4.301166,
+        "request_verifications_s": 40.13342,
+        "within_build": {"exact": 373, "requests": 480}
+      },
+      "changes": {
+        "output_tok_s": {
+          "geomean_pct": 4.31191,
+          "pair_pct": [7.395195, 3.451791, 1.532636, 4.004293, 4.495555, 4.898165, 1.721282, 7.155353],
+          "bootstrap_95_pct": [2.928506, 5.77304],
+          "geomean_pct_by_host": {"1": 4.074647, "2": 4.549714}
+        },
+        "median_s": {
+          "geomean_pct": -4.029094,
+          "pair_pct": [-4.563643, -3.234871, -4.249651, -4.255377, -4.637081, -3.722755, -4.66723, -2.885549],
+          "bootstrap_95_pct": [-4.442893, -3.56418],
+          "geomean_pct_by_host": {"1": -4.077194, "2": -3.98097}
+        },
+        "p95_s": {
+          "geomean_pct": -4.674933,
+          "pair_pct": [-4.718181, -3.570881, -5.017498, -4.285962, -4.696268, -5.044813, -4.871072, -5.184736],
+          "bootstrap_95_pct": [-4.935835, -4.381943],
+          "geomean_pct_by_host": {"1": -4.399674, "2": -4.949399}
+        },
+        "tokens_per_verify": {
+          "geomean_pct": 0.219162,
+          "pair_pct": [0.167926, -0.755668, -0.997506, 0.0, 0.0, 0.252951, -0.167645, 3.313509],
+          "bootstrap_95_pct": [-0.366906, 1.049709],
+          "geomean_pct_by_host": {"1": -0.397524, "2": 0.839666}
+        },
+        "request_verifications_s": {
+          "geomean_pct": 4.083798,
+          "pair_pct": [7.215152, 4.239495, 2.555634, 4.004293, 4.495555, 4.633493, 1.892099, 3.718627],
+          "bootstrap_95_pct": [3.135255, 5.092085],
+          "geomean_pct_by_host": {"1": 4.49002, "2": 3.679156}
+        }
+      }
+    }
+  },
+  "order": [
+    {"host": 1, "index": 0, "first": "reference"},
+    {"host": 1, "index": 1, "first": "candidate"},
+    {"host": 1, "index": 2, "first": "reference"},
+    {"host": 1, "index": 3, "first": "candidate"},
+    {"host": 2, "index": 0, "first": "candidate"},
+    {"host": 2, "index": 1, "first": "reference"},
+    {"host": 2, "index": 2, "first": "candidate"},
+    {"host": 2, "index": 3, "first": "reference"}
+  ],
+  "settings": {
+    "context_length": 4096,
+    "kv_cache_dtype": "bfloat16",
+    "max_running_requests": 8,
+    "max_total_tokens": 8192,
+    "chunked_prefill_size": 512,
+    "disable_radix_cache": true,
+    "disable_overlap_schedule": false,
+    "random_seed": 42,
+    "attention_backend": "triton",
+    "fp4_gemm_runner_backend": "flashinfer_cutlass",
+    "disable_cuda_graph": false,
+    "speculative_algorithm": "FC1_DFLASH_TREE",
+    "speculative_num_draft_tokens": 32,
+    "linear_attn_backend": "triton",
+    "enable_linear_replayssm_spec": true,
+    "mamba_ssm_dtype": "float32",
+    "cuda_graph_max_bs_decode": 8,
+    "disable_flashinfer_autotune": true
+  },
+  "reference": "9f4f023242f56f112b4698ce35a3ce7e813bfc1e76adcb0388824d32ad27684c",
+  "candidate": "cb23ac50c952dcc47135779c64187d45b0da8e3a223db0464ecffd7f4f536f0c",
+  "clients": [1, 2, 4, 8, 8, 4, 2, 1],
+  "requests_per_pass": [10, 20, 20, 20, 20, 20, 20, 10],
+  "method": "No explicit attention backend. Same tree32 launch, 32 nodes up to 4 active requests and 16 from 5 to 8. Triton effective. 128 greedy tokens per request. These independent restart pairs were selected after observing a spread in the initial C8 estimates. The initial comparison is excluded. The driver differs only by an empty stream_probes entry in the candidate launch metadata. Neither side ran stream probes. Use the same paired, host-stratified procedure as the 32-node test."
+}

@@ -1,0 +1,81 @@
+{
+  "plugin_sources_sha256": "cb23ac50c952dcc47135779c64187d45b0da8e3a223db0464ecffd7f4f536f0c",
+  "method": "AX_CHECK and AX_FORCE_SYNC disabled, no prefix cache. Warmup, 80 greedy requests for 64 tokens, ten serial references for 48 tokens repeated before and after stress, 240 mixed-length requests at 16 clients with cancellation probability 0.24 and a mixed API check. Three diagnostics asynchronously copy prefix lengths and request indices into pinned host buffers, then check them after event completion against the plan and current request slots. No explicit synchronization in the observer. Counts use the last ten-plan checkpoint. Slot reuse counts distinct request IDs observed consecutively in the same slot during tree rounds. pressauto uses the original plugin alone with automatic attention selection.",
+  "results": {
+    "audittri": {
+      "host": 1,
+      "backend": "triton",
+      "overlap": true,
+      "seed": 73,
+      "stress": {"ok": 240, "aborted_sent": 54, "aborted_seen": 54, "errors": 0, "finish": {"abort": 54, "length": 131, "stop": 55}},
+      "identical_serial_references": 10,
+      "probe_before": [0.0, 0.0, 0.0],
+      "probe_after": [0.0, 0.0, 0.0],
+      "mixed": {"greedy_matches": 6, "modes": ["greedy", "sampled", "default_params", "json_schema", "logprobs"], "requests": 35, "errors": []},
+      "device_length_checks": {"plans": 1050, "reservation_bs1_n32": 607, "reservation_bs2_n32": 151, "reservation_bs3_n32": 33, "reservation_bs4_n32": 53, "reservation_bs5_n32": 9, "reservation_bs6_n32": 11, "reservation_bs7_n32": 37, "reservation_bs8_n32": 149, "reservation_slot_reuse": 274, "rows": 2782}
+    },
+    "auditserial": {
+      "host": 1,
+      "backend": "triton",
+      "overlap": false,
+      "seed": 73,
+      "stress": {"ok": 240, "aborted_sent": 55, "aborted_seen": 55, "errors": 0, "finish": {"abort": 55, "length": 130, "stop": 55}},
+      "identical_serial_references": 10,
+      "probe_before": [0.0, 0.0, 0.0],
+      "probe_after": [0.0, 0.0, 0.0],
+      "mixed": {"greedy_matches": 6, "modes": ["greedy", "sampled", "default_params", "json_schema", "logprobs"], "requests": 35, "errors": []},
+      "device_length_checks": {"exact_bs1_n32": 580, "exact_bs2_n32": 146, "exact_bs3_n32": 25, "exact_bs4_n32": 53, "exact_bs5_n32": 6, "exact_bs6_n32": 6, "exact_bs7_n32": 6, "exact_bs8_n32": 168, "exact_slot_reuse": 274, "plans": 990, "rows": 2611}
+    },
+    "auditfi": {
+      "host": 2,
+      "backend": "flashinfer",
+      "overlap": true,
+      "seed": 101,
+      "stress": {"ok": 240, "aborted_sent": 50, "aborted_seen": 50, "errors": 0, "finish": {"length": 133, "abort": 50, "stop": 57}},
+      "identical_serial_references": 10,
+      "probe_before": [0.0, 0.0, 0.0],
+      "probe_after": [0.0, 0.0, 0.0],
+      "mixed": {"greedy_matches": 6, "modes": ["greedy", "sampled", "default_params", "json_schema", "logprobs"], "requests": 35, "errors": []},
+      "device_length_checks": {
+        "exact_bs1_n32": 22,
+        "exact_bs2_n32": 21,
+        "exact_bs3_n32": 11,
+        "exact_bs4_n32": 9,
+        "exact_bs5_n32": 3,
+        "exact_bs6_n32": 9,
+        "exact_bs7_n32": 34,
+        "exact_bs8_n32": 85,
+        "exact_slot_reuse": 216,
+        "handoff_bs1_n32": 658,
+        "handoff_bs2_n32": 157,
+        "handoff_bs3_n32": 22,
+        "handoff_bs4_n32": 54,
+        "handoff_bs5_n32": 7,
+        "handoff_bs6_n32": 9,
+        "handoff_bs7_n32": 3,
+        "handoff_bs8_n32": 146,
+        "handoff_slot_reuse": 66,
+        "plans": 1250,
+        "rows": 3652
+      }
+    },
+    "pressauto": {
+      "host": 2,
+      "backend": "triton",
+      "overlap": true,
+      "seed": 59,
+      "stress": {"ok": 240, "aborted_sent": 50, "aborted_seen": 48, "errors": 0, "finish": {"abort": 48, "length": 143, "stop": 49}},
+      "identical_serial_references": 10,
+      "probe_before": [0.0, 0.0, 0.0],
+      "probe_after": [0.0, 0.0, 0.0],
+      "mixed": {"greedy_matches": 6, "modes": ["greedy", "sampled", "default_params", "json_schema", "logprobs"], "requests": 35, "errors": []}
+    }
+  },
+  "overlap_reference_match": 10,
+  "overlap_token_agreement": {
+    "1": {"exact": 20, "requests": 20, "changed_verify_counts": 0},
+    "2": {"exact": 20, "requests": 20, "changed_verify_counts": 0},
+    "4": {"exact": 20, "requests": 20, "changed_verify_counts": 0},
+    "8": {"exact": 12, "requests": 20, "changed_verify_counts": 8}
+  }
+}

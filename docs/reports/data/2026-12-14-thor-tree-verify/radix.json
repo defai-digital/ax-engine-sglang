@@ -1,0 +1,61 @@
+{
+  "method": "AX_CHECK enabled, Triton attention and radix caching. Every tracking launch has a separate reference allocation. The hook compares every FP32 state bit and rejects any active checkpoint destination that aliases a working slot or another active checkpoint. Counts are from the last complete periodic checkpoint, including warmups. Cache statistics use prefill log entries. No timing claims.",
+  "runs": [
+    {
+      "host": 2,
+      "plugin_sources_sha256": "cb23ac50c952dcc47135779c64187d45b0da8e3a223db0464ecffd7f4f536f0c",
+      "counts": {
+        "append": 840,
+        "bounded_plan": 840,
+        "conv_0_bs1_n32": 17280,
+        "conv_1_bs2_n32": 12768,
+        "conv_1_bs3_n32": 1728,
+        "conv_1_bs4_n32": 5280,
+        "conv_1_bs5_n32": 432,
+        "conv_1_bs6_n32": 480,
+        "conv_1_bs7_n32": 864,
+        "conv_1_bs8_n32": 2256,
+        "gdn_0_bs1_n32": 17280,
+        "gdn_1_bs2_n32": 12768,
+        "gdn_1_bs3_n32": 1728,
+        "gdn_1_bs4_n32": 5280,
+        "gdn_1_bs5_n32": 432,
+        "gdn_1_bs6_n32": 480,
+        "gdn_1_bs7_n32": 864,
+        "gdn_1_bs8_n32": 2256,
+        "single_tree": 358,
+        "state_bs1_n32": 358,
+        "state_bs2_n32": 264,
+        "state_bs3_n32": 34,
+        "state_bs4_n32": 108,
+        "state_bs5_n32": 7,
+        "state_bs6_n32": 8,
+        "state_bs7_n32": 16,
+        "state_bs8_n32": 45,
+        "track_launch": 840,
+        "tracked_rows": 16,
+        "tree_bs2_n32": 264,
+        "tree_bs3_n32": 34,
+        "tree_bs4_n32": 108,
+        "tree_bs5_n32": 7,
+        "tree_bs6_n32": 8,
+        "tree_bs7_n32": 16,
+        "tree_bs8_n32": 45,
+        "working_alias": 0
+      },
+      "layer_executions": 41088,
+      "config": {
+        "max_mamba_cache_size": 40,
+        "track_interval": 256,
+        "strategy": "extra_buffer",
+        "concurrency": [1, 2, 4, 8, 1],
+        "prompts": 10,
+        "requests": [10, 40, 40, 40, 10],
+        "tokens": 64
+      },
+      "repeated_c1_identical": 10,
+      "nonempty_cache_log_entries": 15,
+      "max_cached_tokens_per_log_entry": 2240
+    }
+  ]
+}

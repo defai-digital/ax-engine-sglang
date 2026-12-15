@@ -1,0 +1,193 @@
+{
+  "notes": "Diagnostic only. Ten passes per server at C8, each with 40 requests x 128 output tokens. First eight refill on completion, final two send five successive waves of eight independent streams. All comparison counts reuse the same prompts. Pair counts are descriptive and dependent. No timing claims.",
+  "grouping": "Compare all logged worker forward batches in order. ordered includes client index, prompt length, host-visible output length and extend length in row order. sets ignores within-batch row order. members compares unordered input indices per batch. shapes compares batch size and total prefill length. Each includes the forward mode.",
+  "trace": "Only the launch command includes the diagnostic plugin. Request identifiers are deterministic. Observed schedules can change with instrumentation.",
+  "host_1": {
+    "reference": [
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "c5fb3fc79a1563b7", "sets": "aa48b312eccae269", "members": "03a5e450f9eca435", "shapes": "dce294feea26e477", "decode_batches": 146, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "8b76a952d25ec106", "sets": "84c86468c32eed43", "members": "9448c6accf718960", "shapes": "0c5f58b785773099", "decode_batches": 260, "max_batch": 8},
+      {"ordered": "7324ec2451f350bd", "sets": "3bbfa56a76ca530a", "members": "f4cf53168877d00d", "shapes": "c75fe8a7e1103cbe", "decode_batches": 260, "max_batch": 8}
+    ],
+    "candidate": [
+      {"ordered": "387de148042cd3db", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "fb1f732eb3f1091b", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "4ecb370b933ed5d4", "sets": "d8351391de3a2ffd", "members": "ddd725d6ec1ea0a2", "shapes": "8d97a0a9fa62d0d3", "decode_batches": 162, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "1629e849a25d9983", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "06265f57a85e5bf6", "sets": "d0a24622dbebc562", "members": "4255e9bef71eb77c", "shapes": "7cb86fb8655fc003", "decode_batches": 260, "max_batch": 8},
+      {"ordered": "5c06c32769b88a46", "sets": "1691f8f99717b65f", "members": "c8aaf800ad4e5b20", "shapes": "bd3e46563122d880", "decode_batches": 259, "max_batch": 8}
+    ],
+    "refill": {
+      "reference_repeats": {
+        "all": {"pairs": 28, "exact": 952, "requests": 1120},
+        "ordered": {"pairs": 21, "exact": 840, "requests": 840},
+        "sets": {"pairs": 21, "exact": 840, "requests": 840},
+        "members": {"pairs": 21, "exact": 840, "requests": 840},
+        "shapes": {"pairs": 21, "exact": 840, "requests": 840},
+        "different_members": {"pairs": 7, "exact": 112, "requests": 280}
+      },
+      "candidate_repeats": {
+        "all": {"pairs": 28, "exact": 924, "requests": 1120},
+        "ordered": {"pairs": 6, "exact": 240, "requests": 240},
+        "sets": {"pairs": 21, "exact": 840, "requests": 840},
+        "members": {"pairs": 21, "exact": 840, "requests": 840},
+        "shapes": {"pairs": 21, "exact": 840, "requests": 840},
+        "different_members": {"pairs": 7, "exact": 84, "requests": 280}
+      },
+      "same_index": {
+        "all": {"pairs": 8, "exact": 268, "requests": 320},
+        "ordered": {"pairs": 3, "exact": 120, "requests": 120},
+        "sets": {"pairs": 6, "exact": 240, "requests": 240},
+        "members": {"pairs": 6, "exact": 240, "requests": 240},
+        "shapes": {"pairs": 6, "exact": 240, "requests": 240},
+        "different_members": {"pairs": 2, "exact": 28, "requests": 80}
+      },
+      "cross": {
+        "all": {"pairs": 64, "exact": 2172, "requests": 2560},
+        "ordered": {"pairs": 28, "exact": 1120, "requests": 1120},
+        "sets": {"pairs": 49, "exact": 1960, "requests": 1960},
+        "members": {"pairs": 49, "exact": 1960, "requests": 1960},
+        "shapes": {"pairs": 49, "exact": 1960, "requests": 1960},
+        "different_members": {"pairs": 15, "exact": 212, "requests": 600}
+      }
+    },
+    "waves": {
+      "reference_repeats": {
+        "all": {"pairs": 1, "exact": 38, "requests": 40},
+        "ordered": {"pairs": 0, "exact": 0, "requests": 0},
+        "sets": {"pairs": 0, "exact": 0, "requests": 0},
+        "members": {"pairs": 0, "exact": 0, "requests": 0},
+        "shapes": {"pairs": 0, "exact": 0, "requests": 0},
+        "different_members": {"pairs": 1, "exact": 38, "requests": 40}
+      },
+      "candidate_repeats": {
+        "all": {"pairs": 1, "exact": 36, "requests": 40},
+        "ordered": {"pairs": 0, "exact": 0, "requests": 0},
+        "sets": {"pairs": 0, "exact": 0, "requests": 0},
+        "members": {"pairs": 0, "exact": 0, "requests": 0},
+        "shapes": {"pairs": 0, "exact": 0, "requests": 0},
+        "different_members": {"pairs": 1, "exact": 36, "requests": 40}
+      },
+      "same_index": {
+        "all": {"pairs": 2, "exact": 74, "requests": 80},
+        "ordered": {"pairs": 0, "exact": 0, "requests": 0},
+        "sets": {"pairs": 0, "exact": 0, "requests": 0},
+        "members": {"pairs": 0, "exact": 0, "requests": 0},
+        "shapes": {"pairs": 0, "exact": 0, "requests": 0},
+        "different_members": {"pairs": 2, "exact": 74, "requests": 80}
+      },
+      "cross": {
+        "all": {"pairs": 4, "exact": 150, "requests": 160},
+        "ordered": {"pairs": 0, "exact": 0, "requests": 0},
+        "sets": {"pairs": 0, "exact": 0, "requests": 0},
+        "members": {"pairs": 0, "exact": 0, "requests": 0},
+        "shapes": {"pairs": 0, "exact": 0, "requests": 0},
+        "different_members": {"pairs": 4, "exact": 150, "requests": 160}
+      }
+    }
+  },
+  "host_2": {
+    "reference": [
+      {"ordered": "d0b875f47ac8f71e", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "387de148042cd3db", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "db11b9ddccca6726", "sets": "3d3a6ab40993c0a1", "members": "34ba5ed642aae383", "shapes": "4d538d2b996185f0", "decode_batches": 164, "max_batch": 8},
+      {"ordered": "5a1df489a40907de", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "129d3fbe060b65a7", "sets": "12e8ae2205bcdf3f", "members": "66dc8be9da081b4c", "shapes": "4c8988dadbf13e8e", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "db11b9ddccca6726", "sets": "3d3a6ab40993c0a1", "members": "34ba5ed642aae383", "shapes": "4d538d2b996185f0", "decode_batches": 164, "max_batch": 8},
+      {"ordered": "6a4ba935e1d66efe", "sets": "b4c104d27aef7a51", "members": "aaed476da5bfd077", "shapes": "884e08868b6d2e21", "decode_batches": 260, "max_batch": 8},
+      {"ordered": "7a5aab54b5e6f566", "sets": "5312979ab5073a1e", "members": "902647d385799d8b", "shapes": "acb35a9f80673dfc", "decode_batches": 260, "max_batch": 8}
+    ],
+    "candidate": [
+      {"ordered": "c04020fb537caf25", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "d0b875f47ac8f71e", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "f0ce50e0175bff1f", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "77245961eb3ec747", "sets": "77245961eb3ec747", "members": "ed6bd5ac24a7d41f", "shapes": "fea9f64458debd24", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "d4f236cea684d206", "sets": "e1e3b1f1517307b5", "members": "88201cb935266f35", "shapes": "e5bb7932af3865cd", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "f2b3be10cb66070f", "sets": "f2b3be10cb66070f", "members": "4da3ce6ce0a34eaf", "shapes": "7482f80656532f44", "decode_batches": 163, "max_batch": 8},
+      {"ordered": "10acb759b6c6f3ae", "sets": "12e8ae2205bcdf3f", "members": "66dc8be9da081b4c", "shapes": "4c8988dadbf13e8e", "decode_batches": 161, "max_batch": 8},
+      {"ordered": "d98597b225ae98ee", "sets": "cf9e96f029a4ab53", "members": "22b149890362a0c7", "shapes": "b41fed2be5bb9006", "decode_batches": 259, "max_batch": 8},
+      {"ordered": "96aef5cc594398f9", "sets": "d3c51a3b436ece04", "members": "723cea5b2ee5c6ae", "shapes": "55f7851e59abeaca", "decode_batches": 260, "max_batch": 8}
+    ],
+    "refill": {
+      "reference_repeats": {
+        "all": {"pairs": 28, "exact": 803, "requests": 1120},
+        "ordered": {"pairs": 2, "exact": 80, "requests": 80},
+        "sets": {"pairs": 11, "exact": 440, "requests": 440},
+        "members": {"pairs": 11, "exact": 440, "requests": 440},
+        "shapes": {"pairs": 11, "exact": 440, "requests": 440},
+        "different_members": {"pairs": 17, "exact": 363, "requests": 680}
+      },
+      "candidate_repeats": {
+        "all": {"pairs": 28, "exact": 766, "requests": 1120},
+        "ordered": {"pairs": 1, "exact": 40, "requests": 40},
+        "sets": {"pairs": 10, "exact": 400, "requests": 400},
+        "members": {"pairs": 10, "exact": 400, "requests": 400},
+        "shapes": {"pairs": 10, "exact": 400, "requests": 400},
+        "different_members": {"pairs": 18, "exact": 366, "requests": 720}
+      },
+      "same_index": {
+        "all": {"pairs": 8, "exact": 214, "requests": 320},
+        "ordered": {"pairs": 0, "exact": 0, "requests": 0},
+        "sets": {"pairs": 4, "exact": 160, "requests": 160},
+        "members": {"pairs": 4, "exact": 160, "requests": 160},
+        "shapes": {"pairs": 4, "exact": 160, "requests": 160},
+        "different_members": {"pairs": 4, "exact": 54, "requests": 160}
+      },
+      "cross": {
+        "all": {"pairs": 64, "exact": 1816, "requests": 2560},
+        "ordered": {"pairs": 5, "exact": 200, "requests": 200},
+        "sets": {"pairs": 26, "exact": 1040, "requests": 1040},
+        "members": {"pairs": 26, "exact": 1040, "requests": 1040},
+        "shapes": {"pairs": 26, "exact": 1040, "requests": 1040},
+        "different_members": {"pairs": 38, "exact": 776, "requests": 1520}
+      }
+    },
+    "waves": {
+      "reference_repeats": {
+        "all": {"pairs": 1, "exact": 38, "requests": 40},
+        "ordered": {"pairs": 0, "exact": 0, "requests": 0},
+        "sets": {"pairs": 0, "exact": 0, "requests": 0},
+        "members": {"pairs": 0, "exact": 0, "requests": 0},
+        "shapes": {"pairs": 0, "exact": 0, "requests": 0},
+        "different_members": {"pairs": 1, "exact": 38, "requests": 40}
+      },
+      "candidate_repeats": {
+        "all": {"pairs": 1, "exact": 37, "requests": 40},
+        "ordered": {"pairs": 0, "exact": 0, "requests": 0},
+        "sets": {"pairs": 0, "exact": 0, "requests": 0},
+        "members": {"pairs": 0, "exact": 0, "requests": 0},
+        "shapes": {"pairs": 0, "exact": 0, "requests": 0},
+        "different_members": {"pairs": 1, "exact": 37, "requests": 40}
+      },
+      "same_index": {
+        "all": {"pairs": 2, "exact": 72, "requests": 80},
+        "ordered": {"pairs": 0, "exact": 0, "requests": 0},
+        "sets": {"pairs": 0, "exact": 0, "requests": 0},
+        "members": {"pairs": 0, "exact": 0, "requests": 0},
+        "shapes": {"pairs": 0, "exact": 0, "requests": 0},
+        "different_members": {"pairs": 2, "exact": 72, "requests": 80}
+      },
+      "cross": {
+        "all": {"pairs": 4, "exact": 145, "requests": 160},
+        "ordered": {"pairs": 0, "exact": 0, "requests": 0},
+        "sets": {"pairs": 0, "exact": 0, "requests": 0},
+        "members": {"pairs": 0, "exact": 0, "requests": 0},
+        "shapes": {"pairs": 0, "exact": 0, "requests": 0},
+        "different_members": {"pairs": 4, "exact": 145, "requests": 160}
+      }
+    }
+  }
+}

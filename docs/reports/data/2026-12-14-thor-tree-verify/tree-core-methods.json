@@ -1,0 +1,311 @@
+{
+  "runtime": {
+    "sglang": "1.0.0",
+    "ax-engine-sglang": "1.0.0",
+    "torch": "2.14.1+cu130",
+    "flashinfer-python": "0.7.4",
+    "triton": "3.8.0",
+    "gpu": "NVIDIA Thor",
+    "python": "3.12.16",
+    "sm": [11, 0],
+    "cuda": "13.0"
+  },
+  "ax_source": "cb23ac50c952dcc47135779c64187d45b0da8e3a223db0464ecffd7f4f536f0c",
+  "note": "TreeCore method wall and thread CPU times include adapter and instrumentation costs. Timed from entry to exit with perf_counter_ns and thread_time_ns, one service process, excluding nested calls. Only public Python methods reached directly on the core and wholly within the client window are included. The interval spans the concurrent group, so work may overlap device or client work. Boundary calls are excluded and their full wall durations are reported separately. No synchronization was added to individual calls. Separate from uninstrumented speed measurements. Same C1/C8 schedules in both builds with 8 output tokens only, 3 trials of 8 per configuration. Shared inputs include 1024 cached tokens. Cold inputs validate zero cached tokens. Flush and prime outside each window. Seed 42.",
+  "hosts": {
+    "1": {
+      "python": {
+        "cold_C1": {
+          "calls": 6058,
+          "total_us": 23099.622,
+          "thread_us": 18150.481,
+          "median_us": 1.4905,
+          "median_thread_us": 0.88,
+          "requests": 24,
+          "boundary_events": 0,
+          "boundary_max_total_us": 0,
+          "n_threads": 1,
+          "client_span_s": 18.216088,
+          "thread_pct_of_span": 0.09964,
+          "wall_pct_of_span": 0.126809,
+          "match_prefix": {"calls": 24, "total_us": 3093.589, "thread_us": 3067.045, "median_us": 67.6435, "median_thread_us": 66.852},
+          "top_three_by_thread_us": {"begin_insert": {"calls": 24, "thread_us": 4555.963}, "match_prefix": {"calls": 24, "thread_us": 3067.045}, "full_evictable_size": {"calls": 2196, "thread_us": 2774.494}}
+        },
+        "cold_C8": {
+          "calls": 2615,
+          "total_us": 14656.838,
+          "thread_us": 12085.11,
+          "median_us": 1.639,
+          "median_thread_us": 0.981,
+          "requests": 24,
+          "boundary_events": 0,
+          "boundary_max_total_us": 0,
+          "n_threads": 1,
+          "client_span_s": 10.353752,
+          "thread_pct_of_span": 0.116722,
+          "wall_pct_of_span": 0.141561,
+          "match_prefix": {"calls": 33, "total_us": 2066.729, "thread_us": 2034.35, "median_us": 79.694, "median_thread_us": 78.537},
+          "top_three_by_thread_us": {"begin_insert": {"calls": 24, "thread_us": 3633.111}, "match_prefix": {"calls": 33, "thread_us": 2034.35}, "full_evictable_size": {"calls": 952, "thread_us": 1484.441}}
+        },
+        "shared_C1": {
+          "calls": 4190,
+          "total_us": 12976.034,
+          "thread_us": 9913.412,
+          "median_us": 1.454,
+          "median_thread_us": 0.862,
+          "requests": 24,
+          "boundary_events": 0,
+          "boundary_max_total_us": 0,
+          "n_threads": 1,
+          "client_span_s": 7.665541,
+          "thread_pct_of_span": 0.129324,
+          "wall_pct_of_span": 0.169277,
+          "match_prefix": {"calls": 25, "total_us": 2170.639, "thread_us": 2148.675, "median_us": 89.278, "median_thread_us": 88.194},
+          "top_three_by_thread_us": {"match_prefix": {"calls": 25, "thread_us": 2148.675}, "dec_lock_ref": {"calls": 48, "thread_us": 1703.26}, "full_evictable_size": {"calls": 1530, "thread_us": 1648.635}}
+        },
+        "shared_C8": {
+          "calls": 1866,
+          "total_us": 5730.241,
+          "thread_us": 4388.411,
+          "median_us": 1.491,
+          "median_thread_us": 0.879,
+          "requests": 24,
+          "boundary_events": 0,
+          "boundary_max_total_us": 0,
+          "n_threads": 1,
+          "client_span_s": 2.181142,
+          "thread_pct_of_span": 0.201198,
+          "wall_pct_of_span": 0.262717,
+          "match_prefix": {"calls": 24, "total_us": 1121.356, "thread_us": 1092.664, "median_us": 26.727, "median_thread_us": 25.8885},
+          "top_three_by_thread_us": {"match_prefix": {"calls": 24, "thread_us": 1092.664}, "dec_lock_ref": {"calls": 48, "thread_us": 703.59}, "full_evictable_size": {"calls": 686, "thread_us": 676.968}}
+        }
+      },
+      "rust": {
+        "cold_C1": {
+          "calls": 5277,
+          "total_us": 20815.611,
+          "thread_us": 16227.765,
+          "median_us": 1.722,
+          "median_thread_us": 1.102,
+          "requests": 24,
+          "boundary_events": 1,
+          "boundary_max_total_us": 1.435,
+          "n_threads": 1,
+          "client_span_s": 18.190608,
+          "thread_pct_of_span": 0.08921,
+          "wall_pct_of_span": 0.114431,
+          "match_prefix": {"calls": 24, "total_us": 2197.919, "thread_us": 2173.452, "median_us": 45.056, "median_thread_us": 44.2365},
+          "top_three_by_thread_us": {
+            "mamba_evictable_size": {"calls": 1744, "thread_us": 3422.626},
+            "begin_insert": {"calls": 24, "thread_us": 2958.804},
+            "full_evictable_size": {"calls": 1912, "thread_us": 2332.594}
+          }
+        },
+        "cold_C8": {
+          "calls": 2278,
+          "total_us": 13480.6,
+          "thread_us": 11022.508,
+          "median_us": 1.88,
+          "median_thread_us": 1.185,
+          "requests": 24,
+          "boundary_events": 2,
+          "boundary_max_total_us": 3.333,
+          "n_threads": 1,
+          "client_span_s": 10.376485,
+          "thread_pct_of_span": 0.106226,
+          "wall_pct_of_span": 0.129915,
+          "match_prefix": {"calls": 33, "total_us": 1576.158, "thread_us": 1544.073, "median_us": 60.019, "median_thread_us": 59.037},
+          "top_three_by_thread_us": {"begin_insert": {"calls": 24, "thread_us": 2441.02}, "mamba_evictable_size": {"calls": 620, "thread_us": 1726.322}, "match_prefix": {"calls": 33, "thread_us": 1544.073}}
+        },
+        "shared_C1": {
+          "calls": 3537,
+          "total_us": 11019.659,
+          "thread_us": 8292.686,
+          "median_us": 1.666,
+          "median_thread_us": 1.065,
+          "requests": 24,
+          "boundary_events": 0,
+          "boundary_max_total_us": 0,
+          "n_threads": 1,
+          "client_span_s": 7.605213,
+          "thread_pct_of_span": 0.109039,
+          "wall_pct_of_span": 0.144896,
+          "match_prefix": {"calls": 25, "total_us": 1187.005, "thread_us": 1155.388, "median_us": 48.148, "median_thread_us": 47.324},
+          "top_three_by_thread_us": {
+            "mamba_evictable_size": {"calls": 1172, "thread_us": 1916.493},
+            "full_evictable_size": {"calls": 1292, "thread_us": 1256.146},
+            "match_prefix": {"calls": 25, "thread_us": 1155.388}
+          }
+        },
+        "shared_C8": {
+          "calls": 1550,
+          "total_us": 4700.818,
+          "thread_us": 3518.016,
+          "median_us": 1.694,
+          "median_thread_us": 1.074,
+          "requests": 24,
+          "boundary_events": 0,
+          "boundary_max_total_us": 0,
+          "n_threads": 1,
+          "client_span_s": 2.173111,
+          "thread_pct_of_span": 0.161888,
+          "wall_pct_of_span": 0.216317,
+          "match_prefix": {"calls": 24, "total_us": 562.735, "thread_us": 542.331, "median_us": 11.1665, "median_thread_us": 10.2225},
+          "top_three_by_thread_us": {
+            "mamba_evictable_size": {"calls": 450, "thread_us": 689.814},
+            "collect_full_device_indices": {"calls": 24, "thread_us": 548.172},
+            "match_prefix": {"calls": 24, "thread_us": 542.331}
+          }
+        }
+      },
+      "sequences": {"cold_C1": [24, 24], "cold_C8": [18, 24], "shared_C1": [24, 24], "shared_C8": [24, 24]}
+    },
+    "2": {
+      "python": {
+        "cold_C1": {
+          "calls": 6280,
+          "total_us": 24006.01,
+          "thread_us": 18761.842,
+          "median_us": 1.5,
+          "median_thread_us": 0.889,
+          "requests": 24,
+          "boundary_events": 0,
+          "boundary_max_total_us": 0,
+          "n_threads": 1,
+          "client_span_s": 18.228205,
+          "thread_pct_of_span": 0.102928,
+          "wall_pct_of_span": 0.131697,
+          "match_prefix": {"calls": 24, "total_us": 3125.429, "thread_us": 3081.869, "median_us": 65.237, "median_thread_us": 64.0785},
+          "top_three_by_thread_us": {"begin_insert": {"calls": 24, "thread_us": 4674.788}, "match_prefix": {"calls": 24, "thread_us": 3081.869}, "full_evictable_size": {"calls": 2276, "thread_us": 2968.787}}
+        },
+        "cold_C8": {
+          "calls": 2226,
+          "total_us": 14545.338,
+          "thread_us": 12143.607,
+          "median_us": 1.713,
+          "median_thread_us": 1.0,
+          "requests": 24,
+          "boundary_events": 0,
+          "boundary_max_total_us": 0,
+          "n_threads": 1,
+          "client_span_s": 10.337895,
+          "thread_pct_of_span": 0.117467,
+          "wall_pct_of_span": 0.140699,
+          "match_prefix": {"calls": 33, "total_us": 1933.695, "thread_us": 1892.24, "median_us": 67.474, "median_thread_us": 66.259},
+          "top_three_by_thread_us": {"begin_insert": {"calls": 24, "thread_us": 3888.362}, "match_prefix": {"calls": 33, "thread_us": 1892.24}, "full_evictable_size": {"calls": 811, "thread_us": 1455.026}}
+        },
+        "shared_C1": {
+          "calls": 4241,
+          "total_us": 13290.219,
+          "thread_us": 10141.436,
+          "median_us": 1.463,
+          "median_thread_us": 0.87,
+          "requests": 24,
+          "boundary_events": 0,
+          "boundary_max_total_us": 0,
+          "n_threads": 1,
+          "client_span_s": 7.668726,
+          "thread_pct_of_span": 0.132244,
+          "wall_pct_of_span": 0.173304,
+          "match_prefix": {"calls": 25, "total_us": 2154.111, "thread_us": 2131.185, "median_us": 88.196, "median_thread_us": 87.148},
+          "top_three_by_thread_us": {"match_prefix": {"calls": 25, "thread_us": 2131.185}, "dec_lock_ref": {"calls": 48, "thread_us": 1780.804}, "full_evictable_size": {"calls": 1547, "thread_us": 1713.106}}
+        },
+        "shared_C8": {
+          "calls": 1783,
+          "total_us": 5722.211,
+          "thread_us": 4397.481,
+          "median_us": 1.482,
+          "median_thread_us": 0.87,
+          "requests": 24,
+          "boundary_events": 1,
+          "boundary_max_total_us": 1.296,
+          "n_threads": 1,
+          "client_span_s": 2.181342,
+          "thread_pct_of_span": 0.201595,
+          "wall_pct_of_span": 0.262325,
+          "match_prefix": {"calls": 24, "total_us": 1109.165, "thread_us": 1082.733, "median_us": 27.384, "median_thread_us": 26.4305},
+          "top_three_by_thread_us": {"match_prefix": {"calls": 24, "thread_us": 1082.733}, "dec_lock_ref": {"calls": 48, "thread_us": 734.0}, "full_evictable_size": {"calls": 654, "thread_us": 670.687}}
+        }
+      },
+      "rust": {
+        "cold_C1": {
+          "calls": 5923,
+          "total_us": 21858.578,
+          "thread_us": 16969.538,
+          "median_us": 1.686,
+          "median_thread_us": 1.093,
+          "requests": 24,
+          "boundary_events": 2,
+          "boundary_max_total_us": 3.499,
+          "n_threads": 1,
+          "client_span_s": 18.239302,
+          "thread_pct_of_span": 0.093038,
+          "wall_pct_of_span": 0.119843,
+          "match_prefix": {"calls": 24, "total_us": 2191.049, "thread_us": 2158.925, "median_us": 43.3615, "median_thread_us": 42.532},
+          "top_three_by_thread_us": {
+            "mamba_evictable_size": {"calls": 1979, "thread_us": 3706.952},
+            "begin_insert": {"calls": 24, "thread_us": 2941.343},
+            "full_evictable_size": {"calls": 2146, "thread_us": 2629.197}
+          }
+        },
+        "cold_C8": {
+          "calls": 2058,
+          "total_us": 12730.582,
+          "thread_us": 10347.573,
+          "median_us": 1.9395,
+          "median_thread_us": 1.227,
+          "requests": 24,
+          "boundary_events": 0,
+          "boundary_max_total_us": 0,
+          "n_threads": 1,
+          "client_span_s": 10.213655,
+          "thread_pct_of_span": 0.101311,
+          "wall_pct_of_span": 0.124643,
+          "match_prefix": {"calls": 33, "total_us": 1472.917, "thread_us": 1432.082, "median_us": 51.547, "median_thread_us": 50.658},
+          "top_three_by_thread_us": {"begin_insert": {"calls": 24, "thread_us": 2261.333}, "mamba_evictable_size": {"calls": 540, "thread_us": 1570.103}, "match_prefix": {"calls": 33, "thread_us": 1432.082}}
+        },
+        "shared_C1": {
+          "calls": 3735,
+          "total_us": 11318.088,
+          "thread_us": 8534.691,
+          "median_us": 1.657,
+          "median_thread_us": 1.056,
+          "requests": 24,
+          "boundary_events": 0,
+          "boundary_max_total_us": 0,
+          "n_threads": 1,
+          "client_span_s": 7.667278,
+          "thread_pct_of_span": 0.111313,
+          "wall_pct_of_span": 0.147615,
+          "match_prefix": {"calls": 25, "total_us": 1152.127, "thread_us": 1126.481, "median_us": 47.593, "median_thread_us": 46.602},
+          "top_three_by_thread_us": {
+            "mamba_evictable_size": {"calls": 1244, "thread_us": 2027.424},
+            "full_evictable_size": {"calls": 1364, "thread_us": 1396.08},
+            "collect_full_device_indices": {"calls": 24, "thread_us": 1136.76}
+          }
+        },
+        "shared_C8": {
+          "calls": 1564,
+          "total_us": 4652.74,
+          "thread_us": 3504.863,
+          "median_us": 1.649,
+          "median_thread_us": 1.055,
+          "requests": 24,
+          "boundary_events": 1,
+          "boundary_max_total_us": 1.787,
+          "n_threads": 1,
+          "client_span_s": 2.177854,
+          "thread_pct_of_span": 0.160932,
+          "wall_pct_of_span": 0.213639,
+          "match_prefix": {"calls": 24, "total_us": 560.312, "thread_us": 538.251, "median_us": 11.8475, "median_thread_us": 10.7085},
+          "top_three_by_thread_us": {
+            "mamba_evictable_size": {"calls": 454, "thread_us": 691.764},
+            "match_prefix": {"calls": 24, "thread_us": 538.251},
+            "collect_full_device_indices": {"calls": 24, "thread_us": 515.753}
+          }
+        }
+      },
+      "sequences": {"cold_C1": [24, 24], "cold_C8": [22, 24], "shared_C1": [24, 24], "shared_C8": [24, 24]}
+    }
+  }
+}

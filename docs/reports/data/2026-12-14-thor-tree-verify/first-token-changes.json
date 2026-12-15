@@ -1,0 +1,22 @@
+{
+  "method": "Segment uninstrumented /generate logs at the cumulative prompt lengths of the two warmups and each full pass. Example prefill batches are pairs of request count and new-token count. The server log has no identities. The examples show the first eight prefill forwards for a pass regardless of where a request first differed. The first token comes from prefill. Counts across occurrences do not isolate a cause.",
+  "examples": [
+    {
+      "host": 1,
+      "restart_index": 3,
+      "clients": 8,
+      "pass_index": 4,
+      "row": 6,
+      "prompt_index": 6,
+      "reference_prefill": [[7, 512], [1, 512], [1, 512], [1, 512], [2, 406], [1, 24], [1, 44], [1, 27]],
+      "candidate_prefill": [[6, 512], [1, 512], [1, 512], [1, 512], [3, 406], [1, 24], [1, 44], [1, 27]]
+    }
+  ],
+  "by_clients": {
+    "1": {"differences": 0, "by_prompt": {}, "requests": 240},
+    "2": {"differences": 0, "by_prompt": {}, "requests": 960},
+    "4": {"differences": 0, "by_prompt": {}, "requests": 960},
+    "8": {"differences": 7, "by_prompt": {"6": 7}, "requests": 960}
+  },
+  "lengths": [27, 26, 27, 35, 24, 23, 2266, 26, 24, 44]
+}

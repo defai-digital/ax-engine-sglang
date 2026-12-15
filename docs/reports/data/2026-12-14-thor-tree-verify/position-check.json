@@ -1,0 +1,62 @@
+{
+  "pairs_by_host": {"1": 6, "2": 6},
+  "groups": {
+    "C1": {
+      "paired": {"exact": 240, "requests": 240},
+      "cross_product": {"exact": 1440, "requests": 1440},
+      "within_original": {"exact": 600, "requests": 600},
+      "within_integrated": {"exact": 600, "requests": 600},
+      "first_different_token": {},
+      "unseen": {},
+      "rate_change_pct": 0.746339,
+      "verifications_per_second_change_pct": 0.746339,
+      "tokens_per_verification_change_pct": 0.0,
+      "exact_pairs": {"count": 12, "throughput_change_pct": 0.746339},
+      "exact_passes": {"count": 24, "throughput_change_pct": 0.746351},
+      "exact_passes_and_counts": {"count": 24, "throughput_change_pct": 0.746351}
+    },
+    "C2": {
+      "paired": {"exact": 960, "requests": 960},
+      "cross_product": {"exact": 5760, "requests": 5760},
+      "within_original": {"exact": 2400, "requests": 2400},
+      "within_integrated": {"exact": 2400, "requests": 2400},
+      "first_different_token": {},
+      "unseen": {},
+      "rate_change_pct": 4.560898,
+      "verifications_per_second_change_pct": 4.560898,
+      "tokens_per_verification_change_pct": 0.0,
+      "exact_pairs": {"count": 12, "throughput_change_pct": 4.560898},
+      "exact_passes": {"count": 24, "throughput_change_pct": 4.560909},
+      "exact_passes_and_counts": {"count": 24, "throughput_change_pct": 4.560909}
+    },
+    "C4": {
+      "paired": {"exact": 946, "requests": 960},
+      "cross_product": {"exact": 5684, "requests": 5760},
+      "within_original": {"exact": 2354, "requests": 2400},
+      "within_integrated": {"exact": 2380, "requests": 2400},
+      "first_different_token": {"later": 14},
+      "unseen": {"original_unseen_in_other_original": 6, "integrated_unseen_in_other_integrated": 4, "original_unseen_in_other_integrated": 6},
+      "rate_change_pct": 5.561804,
+      "verifications_per_second_change_pct": 5.498399,
+      "tokens_per_verification_change_pct": 0.0601,
+      "exact_pairs": {"count": 5, "throughput_change_pct": 5.566835},
+      "exact_passes": {"count": 17, "throughput_change_pct": 5.574528},
+      "exact_passes_and_counts": {"count": 17, "throughput_change_pct": 5.574528}
+    },
+    "C8": {
+      "paired": {"exact": 686, "requests": 960},
+      "cross_product": {"exact": 4370, "requests": 5760},
+      "within_original": {"exact": 1910, "requests": 2400},
+      "within_integrated": {"exact": 1780, "requests": 2400},
+      "first_different_token": {"later": 267, "first": 7},
+      "unseen": {"original_unseen_in_other_original": 48, "integrated_unseen_in_other_original": 139, "integrated_unseen_in_other_integrated": 34, "original_unseen_in_other_integrated": 79},
+      "rate_change_pct": 7.769973,
+      "verifications_per_second_change_pct": 6.950049,
+      "tokens_per_verification_change_pct": 0.766642,
+      "exact_pairs": {"count": 1, "throughput_change_pct": 6.86614},
+      "exact_passes": {"count": 11, "throughput_change_pct": 6.995386},
+      "exact_passes_and_counts": {"count": 11, "throughput_change_pct": 6.995386}
+    }
+  },
+  "method": "Pair equal positions in the 128-token /generate trials. Cross product compares every original to every integrated launch on each host. Within a build use unordered restart pairs. All counts reuse the same inputs. Unseen counts compare each sequence to all other restart indices on that host for one build at the same pass and row. They exclude both launches of the focal pair. Verification counts sum per-request spec_verify_ct, including requests that share a round. Throughput equals per-request verifications per second times tokens per verification. Changes are geometric means over pairs. Exact subsets are post-hoc, either both passes at one concurrency or individual passes. They condition on observed outcomes and are not speed estimates for the entire workload."
+}
