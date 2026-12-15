@@ -17,7 +17,7 @@ below can run independently.
   `AX_GDN_TREE_FINISH` or `AX_GDN_TREE_SNAPSHOT` to `0` to restore its
   original launch. The invalid-slot guards remain in effect.
 
-The decisions below summarize ten design reviews and two follow-up reviews. Each linked brief
+The decisions below summarize ten design reviews and three follow-up reviews. Each linked brief
 lists the inputs the reviewers could see. The answers include hypotheses
 that need upstream or hardware checks.
 
@@ -244,3 +244,38 @@ We kept the current scope of the tree changes. The
 [original scores](../reports/data/2026-12-14-thor-tree-verify/answers.json)
 include all misses. A result from one schedule cannot qualify the tree
 route for the verified profile. Sampled decoding needs separate evidence.
+
+## Reviewing the measurements
+
+The [results panel](../reviews/2026-12-14-native-results-qa-brief.md)
+checked the first version of the serving and Rust reports at `6f619e6`.
+All four reviewers favored keeping the current prefix index selection
+on this workload. The fixed cache experiment had 768 matched outputs
+and counts, with throughput changes below 0.10% in magnitude.
+
+- [Kimi Code](../reviews/2026-12-14-native-results-qa-kimi.md) distinguished
+  request verifications per second from the speed of a GPU kernel.
+  We kept the primary comparison at 12 restart pairs and distinguished
+  nonstreaming HTTP throughput (+7.77% at C8) from separate C8 streams
+  at the same output budget (+7.08%).
+- [agy](../reviews/2026-12-14-native-results-qa-agy.md) and
+  [Muse](../reviews/2026-12-14-native-results-qa-muse.md) proposed
+  including the initial, more dispersed automatic-sizing trials. We
+  computed the [sensitivity to those trials](../reports/data/2026-12-14-thor-tree-verify/sensitivity.json).
+  The estimate changes from +4.31% to +4.37% at C8. The measured pass
+  order was the same as with 32 nodes. The shorter passes sent 20
+  requests at concurrency above one. We corrected the recipe.
+- [Grok](../reviews/2026-12-14-native-results-qa-grok.md) and Muse
+  asked for the paired latency interval. For the short 20-request run,
+  host-level changes in median first-token time went in opposite directions.
+  We report both the pooled medians and the paired ratios. Grok also
+  found that the verification counts in the 128-token shared-prefix
+  test moved differently on the two hosts. We added that breakdown.
+
+Muse proposed using only the fixed-group speedup to describe the cost of
+verification. We report both submission methods. Grouping controls some
+variation in outputs and counts but changes queueing and utilization.
+Neither estimate isolates kernel time. Checking the timestamps also
+showed that both initial fixed-group runs started the original build
+first, with other trials before the integrated runs. We corrected the
+initial order in the report.

@@ -109,13 +109,18 @@ per verification gives throughput. The same identity holds for paired
 geometric mean ratios. It describes the work the server completed,
 including prefill and waits. It cannot identify kernel speed by itself.
 
-For cold C8 with 128 output tokens, tokens per verification rose **1.94%**
-and verifications per second fell **0.32%**. For shared C8 the respective
-changes were **+0.68%** and **−0.02%**. In both cases a change in how
-many tokens the server produced per verification accounts for the
-observed direction and size of the throughput difference. “Changed
-counts” gives the number of responses with a different verification
-count out of 192.
+At C8 with 128 output tokens each backend produced 24,576 tokens per
+layout. With cold inputs, verification counts fell from 4,112 to 4,034.
+Tokens per verification rose **1.94%** and verifications per second fell
+**0.32%**. With shared inputs, counts fell from 5,920 to 5,881. Across
+both hosts the paired changes were **+0.68%** and **−0.02%**.
+
+The two hosts reached the shared result differently. At 128 tokens,
+tokens per verification rose 2.36% on host 1 and fell 0.98% on host 2.
+Verifications per second fell 1.52% on host 1 and rose 1.50% on host 2.
+These are aggregate observations. They do not isolate an effect of
+faster lookups. “Changed counts” gives the number of responses with a
+different verification count out of 192.
 
 | Workload | Tokens/verify | Change | Verifications/s | Change | 95% interval for rate | Changed counts |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -165,7 +170,8 @@ response delivery, so only compare the two backends within a row.
 
 All **768 output sequences and verification counts** matched. Every
 throughput change was within 0.10% of zero. In the cold 128-token case,
-the change was **+0.02%** overall, +0.06% on host 1 and −0.03% on host 2.
+both backends took 4,032 request verifications. The throughput change
+was **+0.02%** overall, +0.06% on host 1 and −0.03% on host 2.
 The streaming difference did not carry over to this control. A real
 change in scheduling can matter to a service. These measurements give
 little evidence that replacing CPU index operations would deliver the

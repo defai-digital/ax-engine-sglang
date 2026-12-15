@@ -1,10 +1,11 @@
 # Faster AX tree verification on Jetson Thor
 
-**With eight clients and a 32-node tree, throughput rose from 162.81 to
-175.45 output tokens/s (+7.77%).** The 95th percentile of request
-completion time fell from 10.43 to 9.88 seconds. Every launch pair improved
-throughput, six on each host. With AX choosing tree size by
-batch, eight clients gained **4.31%**. The 32-node gain at one client was **0.75%**.
+**With eight clients and a 32-node tree, AX gained 7.77% in output
+throughput across twelve pairs of server restarts.** The pooled rate
+rose from 162.81 to 175.45 tokens/s and the 95th percentile of request
+completion time fell from 10.43 to 9.88 seconds. With AX choosing tree
+size by batch, eight clients gained **4.31%**. The 32-node gain at one
+client was **0.75%**.
 
 The new code avoids a CPU wait before GPU verification and changes how
 Triton computes Gated DeltaNet (GDN) outputs and saves accepted states.
@@ -23,7 +24,7 @@ new B200 performance result.
 We ran six pairs of fresh processes on each of two hosts. Startup order
 alternated by pair and was reversed on the second host. The first
 comparison on each host is part of this series. Each arm served **3,120**
-timed requests through `/generate` and **5,040** additional streaming
+timed nonstreaming requests through `/generate` and **5,040** streaming
 probes. Each rate below pools output tokens and wall time in seconds.
 "Original" and "integrated" refer to AX before and after the changes.
 
@@ -31,7 +32,8 @@ probes. Each rate below pools output tokens and wall time in seconds.
 use the geometric mean of 12 within-pair ratios. For each 95% interval
 we resampled whole launch pairs within each host 20,000 times with seed
 20261214. These descriptive intervals cover restart variability for the
-same prompts on the same hardware. They cannot tell us how the estimates
+same prompts on the same hardware, with no correction for multiple
+metrics. They cannot tell us how the estimates
 would change on other machines, models or prompts. The exact count
 compares full output sequences by pass and position.
 
@@ -51,7 +53,10 @@ verification gives throughput. This identity also holds for the geometric
 means of the paired ratios. “Changed counts” records how many requests
 had different verification counts.
 
-At C8 the server completed **6.95%** more request verifications per
+At C8 both arms produced 122,880 tokens. Request verification counts fell
+from 25,338 to 25,146 and total timed wall time from 754.74 to 700.37
+seconds. The pooled rate increased 7.76%. In the paired comparisons the
+server completed **6.95%** more request verifications per
 second while producing **0.77%** more tokens per verification. These
 figures include scheduling, prefill and client overhead. In 11 of the
 24 C8 passes all 40 responses and counts matched. Throughput rose
@@ -102,17 +107,18 @@ loss in accuracy across restarts and cannot establish a general quality gain.
 
 When we omitted the explicit attention backend, AX selected Triton and
 applied its SM110 rule for batched verification. It uses 32 nodes with
-two to four active requests and 16 with five to eight. We kept the
-other benchmark settings, including the tree route. This comparison
-uses a shorter workload, one pass at each concurrency in the order
-1, 2, 4, 8, 1.
+two to four active requests and 16 with five to eight. Each launch
+used the same concurrency order as the 32-node test (1, 2, 4, 8, 8,
+4, 2, 1) with 20 requests per concurrent pass instead of 40. The C1
+passes still contained ten requests each.
 
 In the first comparison, C8 throughput rose 1.52% on host 1 and 7.77%
-on host 2. To check that spread, we ran [four additional launch pairs
-per host](../../docs/reports/data/2026-12-14-thor-tree-verify/auto-restarts.json),
-with the same resampling procedure as above. The table excludes the
-initial pair on each host. An empty stream schedule was recorded only
-on the integrated runs. Neither side sent streaming probes.
+on host 2. Both hosts ran the original first. More than an hour of
+other work separated the two launches on each host. We then ran
+[four new pairs of adjacent launches per host](../../docs/reports/data/2026-12-14-thor-tree-verify/auto-restarts.json)
+with balanced startup order. The table covers those eight pairs.
+The only change to the driver was an empty stream schedule in the
+integrated launch metadata. Neither side ran stream probes.
 
 | Clients | Original | Integrated | Change | 95% interval | p95 request seconds | Exact IDs |
 |---|---:|---:|---:|---:|---:|---:|
@@ -124,8 +130,10 @@ on the integrated runs. Neither side sent streaming probes.
 All eight pairs improved at each concurrency. At C8, throughput rose
 4.07% on host 1 and 4.55% on host 2. The paired results include
 **+4.08%** in request verifications per second and **+0.22%** in tokens
-per verification. The shorter workload and different tree sizes make
-this a separate baseline. We did not change the node selection rule.
+per verification. [Including the initial two comparisons](../../docs/reports/data/2026-12-14-thor-tree-verify/sensitivity.json)
+with equal weight gives **+4.37%** at C8 (3.08% to 5.72%), close to
+the eight-pair estimate. The shorter workload and different tree sizes
+make this a separate baseline. We did not change the node selection rule.
 
 ## A second workload with shorter prompts
 
@@ -164,12 +172,14 @@ truncated responses or test stock for quality in this sweep.
 
 Here each HTTP call contains one complete group, and no client refills
 its slot while a group is running. The server can still split a group
-internally. We ran one [pair per host](../../docs/reports/data/2026-12-14-thor-tree-verify/throughput.json)
-using a 32-node tree, in opposite launch order. **All 280 output
-sequences and all 280 verification counts agreed** across the two
-builds. This is a useful check on speed at matched output and
-verification count. Waiting for the slowest member of a group reduces
-utilization compared with continuous submission.
+internally. Waiting for the slowest member of a group reduces utilization.
+These rates apply only to grouped submission.
+
+The [initial comparison](../../docs/reports/data/2026-12-14-thor-tree-verify/throughput.json)
+used a 32-node tree and one process per build and host. Both hosts ran
+the original build first. The gap between processes was 150 minutes on
+host 1 and 139 minutes on host 2. **All 280 output sequences and all 280
+verification counts agreed** across the two builds.
 
 | Host | Clients | Original | Integrated | Change | Exact IDs |
 |---|---|---:|---:|---:|---:|
@@ -181,6 +191,12 @@ utilization compared with continuous submission.
 | 2 | C2 | 62.53 | 64.43 | +3.04% | 40/40 |
 | 2 | C4 | 87.75 | 91.63 | +4.42% | 40/40 |
 | 2 | C8 | 129.05 | 136.65 | +5.89% | 40/40 |
+
+After each initial fixed trial, we measured 30 passes of 20 independent
+C8 streams of eight output tokens. The pooled median time to first token
+rose from 364 to 385 ms on host 1 and 366 to 386 ms on host 2. P95 fell
+from 1,093 to 1,072 ms and 1,095 to 1,073 ms. Each series shared one
+server per build and host.
 
 ### When the scheduler groups different requests
 
@@ -241,13 +257,19 @@ all observations of that workload.
 | C1 | 128 | 10 | 241 → 241 | 189 → 188 | 892 → 891 | 5335 → 5290 | 240/240 |
 | C8 | 128 | 40 | 472 → 455 | 413 → 386 | 1105 → 1027 | 10577 → 9804 | 877/960 |
 
-A shorter average can hide a higher median. At C8 with 20 short
-requests, the median TTFT increased 16 ms even though the mean and
-p95 fell. In 30 further passes of 20 independent streams after the
-fixed groups, the median rose from 364 to 385 ms on host 1 and 366
-to 386 ms on host 2. P95 fell from 1,093 to 1,072 ms and 1,095 to
-1,073 ms. These additional passes shared one server per build and host.
-For 128-token replies the main C8 median fell from 413 to 386 ms.
+The table reports pooled quantiles. In the 20-request C8 test, the
+pooled median rose by 16 ms while the mean and p95 fell. The paired
+change in **per-launch medians** was +1.89% (95% interval −1.04% to
++4.84%), with −1.89% on host 1 and +5.83% on host 2. With 40 short
+requests, the pooled medians differed by about −4.8%, while the paired
+change was −16.32% (−26.89% to −4.16%). Taking a percentile of all
+requests and comparing percentiles for each restart can give different
+answers. Request arrival times matter in both cases.
+
+The 128-token C8 streams improved by **7.08%** in throughput (7.00%
+to 7.16%). The paired change in median TTFT was −6.47% (−6.73% to
+−6.10%). These independent streaming requests differ from the primary
+nonstreaming `/generate` calls.
 
 ### Why a faster run can have a later first token
 
@@ -493,9 +515,10 @@ to `compare_27b_restarts.py --mode stream`. Keep the reference first in
 each command argument regardless of run order.
 
 For automatic selection, change `--attention-backend triton` to
-`--attention-backend auto`, set `--concurrency 2 4 8` and omit streaming
-probes. The benchmark's default is FlashInfer. For the chunk trials, use
-`--chunked-prefill-size` with the explicit Triton backend.
+`--attention-backend auto`, keep `--concurrency 2 4 8 8 4 2`, use
+`--repeat 2` and omit streaming probes. The benchmark's default is FlashInfer.
+For the chunk trials, use `--chunked-prefill-size` with the explicit
+Triton backend.
 
 The [kernel benchmark commands](../../benchmarks/sglang/README.md#gdn-tree-kernels-on-jetson-thor)
 need the same GPU and software stack but no model weights. The local raw
