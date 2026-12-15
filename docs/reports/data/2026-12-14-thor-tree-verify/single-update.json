@@ -1,0 +1,67 @@
+{
+  "revision": "7b4cc9d625d6d79650e99e62835a0a0248a51115",
+  "plugin_sha256": "cb23ac50c952dcc47135779c64187d45b0da8e3a223db0464ecffd7f4f536f0c",
+  "flags": "AX_GDN_TREE_SNAPSHOT=0 to AX_GDN_TREE_SNAPSHOT=1. Only this setting changes between the two builds.",
+  "prompt_sha256": "e2b5edfeb7a18b4b01c2a67501a6659fe06eeb3ff2f98e95ef3cd957e17a7fe0",
+  "host": 1,
+  "first": ["off", "on", "off", "on"],
+  "settings": {
+    "context_length": 4096,
+    "kv_cache_dtype": "bfloat16",
+    "max_running_requests": 8,
+    "max_total_tokens": 8192,
+    "chunked_prefill_size": 512,
+    "disable_radix_cache": true,
+    "disable_overlap_schedule": false,
+    "random_seed": 42,
+    "attention_backend": "triton",
+    "fp4_gemm_runner_backend": "flashinfer_cutlass",
+    "disable_cuda_graph": false,
+    "speculative_algorithm": "FC1_DFLASH_TREE",
+    "speculative_num_draft_tokens": 32,
+    "linear_attn_backend": "triton",
+    "enable_linear_replayssm_spec": true,
+    "mamba_ssm_dtype": "float32",
+    "cuda_graph_max_bs_decode": 8,
+    "disable_flashinfer_autotune": true
+  },
+  "seed": 20261214,
+  "groups": {
+    "C1": {
+      "latency_unit": "batch",
+      "requests": 200,
+      "exact": 200,
+      "changed_verify_counts": 0,
+      "reference": {
+        "wall_s": 611.728517,
+        "output_tokens": 25600,
+        "output_tok_s": 41.848629,
+        "median_s": 2.78054,
+        "p95_s": 5.292298,
+        "verify_rounds": 5580,
+        "tokens_per_verify": 4.587814,
+        "request_verifications_s": 9.121693,
+        "within_build": {"exact": 300, "requests": 300}
+      },
+      "candidate": {
+        "wall_s": 607.932781,
+        "output_tokens": 25600,
+        "output_tok_s": 42.109919,
+        "median_s": 2.76808,
+        "p95_s": 5.24987,
+        "verify_rounds": 5580,
+        "tokens_per_verify": 4.587814,
+        "request_verifications_s": 9.178646,
+        "within_build": {"exact": 300, "requests": 300}
+      },
+      "changes": {
+        "output_tok_s": {"geomean_pct": 0.62445, "pair_pct": [1.412193, 0.813232, 0.229688, 0.048363], "bootstrap_95_pct": [0.138985, 1.115265]},
+        "median_s": {"geomean_pct": -0.676169, "pair_pct": [-1.696011, -0.837044, -0.067967, -0.094703], "bootstrap_95_pct": [-1.298106, -0.081336]},
+        "p95_s": {"geomean_pct": -0.68913, "pair_pct": [-1.436699, -0.88576, -0.391309, -0.037152], "bootstrap_95_pct": [-1.176385, -0.214388]},
+        "tokens_per_verify": {"geomean_pct": 0.0, "pair_pct": [0.0, 0.0, 0.0, 0.0], "bootstrap_95_pct": [0.0, 0.0]},
+        "request_verifications_s": {"geomean_pct": 0.62445, "pair_pct": [1.412193, 0.813232, 0.229688, 0.048363], "bootstrap_95_pct": [0.138985, 1.115265]}
+      }
+    }
+  },
+  "method": "Diagnostic following small negative C1 changes on the earlier build. One Thor. Four adjacent pairs of the integrated build, 32 nodes, same ten inputs used in the main comparison, five consecutive C1 passes per process, 128 tokens per response, EOS ignored. Eight available slots. Group size one as in the fixed control. No stream probes. Percentile interval from 20000 resamples of whole launch pairs. The server seed is 42."
+}

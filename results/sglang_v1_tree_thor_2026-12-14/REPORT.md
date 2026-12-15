@@ -21,6 +21,13 @@ independent clients can receive different answers. The results apply to
 They do not qualify the tree route for strict output parity. We have no
 new B200 performance result.
 
+[Throughput](#repeated-server-launches) ·
+[Grouped requests](#fixed-groups-with-triton-attention) ·
+[First-token latency](#streaming-latency) ·
+[Individual changes](#changing-one-setting-at-a-time) ·
+[State checks](#correctness-checks) ·
+[Reproduction](#reproduction)
+
 ## Repeated server launches
 
 We ran six pairs of fresh processes on each of two hosts. Startup order
@@ -380,6 +387,79 @@ The median time for the accepted-state update at batch four fell from
 6.536 to 4.997 ms. These times describe profiled runs and overlap
 different parts of the serving pipeline. They cannot be added together
 to predict a throughput gain.
+
+### Changing one setting at a time
+
+We measured [individual switches](../../docs/reports/data/2026-12-14-thor-tree-verify/controls.json)
+with the same ten inputs and 128 output tokens in fixed groups. Each
+comparison uses one process per setting per host, with the order
+reversed on the second host. All four rate columns are relative changes
+in output tokens/s when enabling the indicated optimization. Exact IDs
+and changed verification counts cover all client levels in each row.
+
+- **Remove forced wait** compares the integrated build with and without
+  `AX_FORCE_SYNC=1`. This diagnostic forces a full device wait after
+  building the mask, including on single-request rounds. The original
+  implementation already had a fast path for single requests. This
+  experiment measures the effect of a barrier in the integrated build.
+- **State update** enables `AX_GDN_TREE_SNAPSHOT` on `b1685ee`.
+  **Convolution** enables `AX_GDN_TREE_CONV` on `7b4cc9d`.
+  Both tests and the forced wait test use C1, C8, C4, C2, C2, C4, C8, C1,
+  with 80 inputs per concurrent pass and ten per serial pass.
+  The convolution-on server also serves as the control without the
+  forced wait.
+- **GDN projection** enables `AX_GDN_TREE_FINISH` on `3db49b8` with
+  the chain tile, convolution and view optimizations off. At four or
+  more requests it processes 128 value columns at once for a 32-node
+  tree. The 64-only variant keeps the smaller tile at every batch size.
+  Both compare with the same untuned projection in the shorter fixed
+  schedule of 140 requests. Each trial uses the same precision.
+
+These controls share some observations, use different source revisions
+and vary settings that can interact. Their percentages do not add up to
+the integrated result.
+
+| Host | Change | C1 | C2 | C4 | C8 | Exact IDs | Changed counts |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Remove forced wait | +2.70% | +2.62% | +2.35% | +2.02% | 500/500 | 0 |
+| 1 | State update | -0.34% | +0.50% | +0.58% | +0.89% | 500/500 | 0 |
+| 1 | Convolution | -0.08% | +0.07% | +0.30% | +0.48% | 500/500 | 0 |
+| 1 | GDN projection | +1.52% | +1.36% | +1.58% | +2.45% | 140/140 | 0 |
+| 1 | GDN projection, 64 only | +1.50% | +1.39% | +1.39% | +2.13% | 140/140 | 0 |
+| 2 | Remove forced wait | +3.26% | +2.68% | +2.35% | +2.10% | 500/500 | 0 |
+| 2 | State update | -0.36% | +0.53% | +1.07% | +1.08% | 500/500 | 0 |
+| 2 | Convolution | +1.54% | +1.23% | +0.97% | +0.96% | 500/500 | 0 |
+| 2 | GDN projection | +0.33% | +0.63% | +1.03% | +2.07% | 140/140 | 0 |
+| 2 | GDN projection, 64 only | -0.12% | +0.45% | +1.08% | +1.86% | 140/140 | 0 |
+
+### Checking the small single-client changes
+
+Both earlier state-update trials were slightly slower at C1. We repeated
+the switch in [four fresh pairs on host 1](../../docs/reports/data/2026-12-14-thor-tree-verify/single-update.json)
+using the integrated build. Startup order alternated. Each process served
+five consecutive C1 passes of the ten frozen inputs. The earlier decrease
+did not recur. Throughput rose from 41.85 to 42.11 tokens/s, a paired
+change of +0.62% (0.14% to 1.12%). All 200 outputs matched, with 5,580
+request verifications on each side. The individual differences ranged
+from +0.05% to +1.41%. This is a one-host follow-up on a different build.
+
+We also tested the projection alone on `3db49b8` with the same chain
+settings as in the table. We ran six launch pairs per host with 24
+shorter prompts, independent HTTP requests and 128 generated tokens per
+request. Each launch ran C1 then C8. Pair zero used the rotating task
+order. The remaining five pairs used shuffle seeds 43 to 47. Startup
+order alternated within a host and was reversed on the second host.
+
+| Clients | Original projection | Tuned projection | Change | 95% interval | Exact IDs | Changed counts |
+|---|---:|---:|---:|---:|---:|---:|
+| C1 | 60.06 | 60.35 | +0.49% | +0.14% to +0.85% | 288/288 | 0 |
+| C8 | 209.69 | 215.26 | +2.66% | +2.58% to +2.73% | 277/288 | 8 |
+
+All twelve C8 pairs improved. All eleven differing sequences came from
+one pair. The measured change in request verifications per second was
++2.69%. A separate host 1 trace at C1 compared the trees, accepted
+lengths and full outputs of the 24 prompts over 480 rounds per setting.
+No differences appeared in that trace.
 
 ## Correctness checks
 
