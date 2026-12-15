@@ -13,6 +13,8 @@ We kept the Python plugin interface. The [Rust cache trial](../sglang_v1_radix_c
 and [GPU instruction tests](../sglang_v1_tree_gpu_thor_2026-12-14/REPORT.md)
 support concentrating on these changes.
 
+The separate fixed-group test gained **6.17%** at eight clients with
+all 1,120 sequences and verification counts matching across client counts.
 Two limits matter for deployment. Short responses can start later, and
 independent clients can receive different answers. The results apply to
 **SGLang 1.0.0, Qwen3.8-27B NVFP4 and DFlash2** on one Thor per server.
@@ -175,28 +177,26 @@ its slot while a group is running. The server can still split a group
 internally. Waiting for the slowest member of a group reduces utilization.
 These rates apply only to grouped submission.
 
-The [initial comparison](../../docs/reports/data/2026-12-14-thor-tree-verify/throughput.json)
-used a 32-node tree and one process per build and host. Both hosts ran
-the original build first. The gap between processes was 150 minutes on
-host 1 and 139 minutes on host 2. **All 280 output sequences and all 280
-verification counts agreed** across the two builds.
+We ran [four new pairs of adjacent launches on each host](../../docs/reports/data/2026-12-14-thor-tree-verify/fixed-restarts.json),
+alternating the launch order and reversing it between hosts. Both sides
+used the same benchmark driver and a 32-node tree. **All 1,120 sequences
+and verification counts agreed**. C8 throughput rose **6.17%** with
+9,080 request verifications per build. Each C8 p95 covers 40 whole HTTP
+calls, each serving eight requests.
 
-| Host | Clients | Original | Integrated | Change | Exact IDs |
-|---|---|---:|---:|---:|---:|
-| 1 | C1 | 41.45 | 41.86 | +0.98% | 20/20 |
-| 1 | C2 | 62.20 | 64.31 | +3.40% | 40/40 |
-| 1 | C4 | 87.73 | 91.60 | +4.41% | 40/40 |
-| 1 | C8 | 129.28 | 136.55 | +5.63% | 40/40 |
-| 2 | C1 | 41.83 | 41.89 | +0.14% | 20/20 |
-| 2 | C2 | 62.53 | 64.43 | +3.04% | 40/40 |
-| 2 | C4 | 87.75 | 91.63 | +4.42% | 40/40 |
-| 2 | C8 | 129.05 | 136.65 | +5.89% | 40/40 |
+| Clients | Original | Integrated | Change | 95% interval | p95 group seconds | Exact IDs |
+|---|---:|---:|---:|---:|---:|---:|
+| C1 | 41.51 | 41.94 | +1.03% | +0.67% to +1.39% | 5.36 → 5.29 | 160/160 |
+| C2 | 62.21 | 64.46 | +3.62% | +3.34% to +3.87% | 5.99 → 5.79 | 320/320 |
+| C4 | 87.44 | 91.85 | +5.04% | +4.87% to +5.21% | 7.16 → 6.84 | 320/320 |
+| C8 | 128.84 | 136.79 | +6.17% | +6.05% to +6.29% | 8.53 → 8.00 | 320/320 |
 
-After each initial fixed trial, we measured 30 passes of 20 independent
-C8 streams of eight output tokens. The pooled median time to first token
-rose from 364 to 385 ms on host 1 and 366 to 386 ms on host 2. P95 fell
-from 1,093 to 1,072 ms and 1,095 to 1,073 ms. Each series shared one
-server per build and host.
+We ran this series after checking the timestamps of the
+[initial comparison](../../docs/reports/data/2026-12-14-thor-tree-verify/throughput.json).
+Both hosts had run the original build first, with gaps of 150 and 139
+minutes. In those initial trials the C8 gains were 5.63% and 5.89%, and
+all 280 sequences and counts agreed. [Including those trials](../../docs/reports/data/2026-12-14-thor-tree-verify/sensitivity.json)
+gives a C8 gain of **6.09%** (5.94% to 6.23%).
 
 ### When the scheduler groups different requests
 
@@ -270,6 +270,22 @@ The 128-token C8 streams improved by **7.08%** in throughput (7.00%
 to 7.16%). The paired change in median TTFT was −6.47% (−6.73% to
 −6.10%). These independent streaming requests differ from the primary
 nonstreaming `/generate` calls.
+
+### A repeat with more short streams
+
+After the fixed groups, the same servers handled **independent streams**
+at C8. Each launch ran 30 passes of 20 requests with eight output tokens.
+In the initial comparison the pooled median TTFT rose from 364 to 385 ms
+and 366 to 386 ms on the two hosts. We kept the same probes in the
+eight additional pairs. These streams run after a different workload
+from the main series, so we report them separately.
+
+For the **4,800 streams per build** in those eight pairs, pooled median
+TTFT increased from **366 to 383 ms**. All eight launch medians rose,
+a paired change of **+4.63%** (4.29% to 4.96%). Mean TTFT fell from
+557 to 554 ms, p95 TTFT fell from 1,095 to 1,073 ms and p95 completion
+fell from 1,447 to 1,432 ms. Output IDs matched for 4,700 of the 4,800
+requests. A throughput win can still cost users time at the median.
 
 ### Why a faster run can have a later first token
 
@@ -468,7 +484,7 @@ and cache settings fixed.
 ## Reproduction
 
 Install each AX revision in the same SGLang 1.0.0 environment. Use the
-benchmark tools from `7361758` or later for both. Set `TARGET` and `DRAFT`
+benchmark tools from `15026e7` or later for both. Set `TARGET` and `DRAFT`
 to local checkpoints and `PROMPTS` to the frozen input file above. Choose
 a separate `OUT` for each build and host. The commands below reproduce the
 request order, token budgets and streaming probes. Earlier measurements
@@ -512,7 +528,11 @@ each launch. Reverse the order within a pair on the second host. Switch
 which build starts first on each subsequent pair. Pass all pairs in
 [host and restart order](../../benchmarks/sglang/README.md#matched-server-restarts)
 to `compare_27b_restarts.py --mode stream`. Keep the reference first in
-each command argument regardless of run order.
+each command argument regardless of run order. The fixed-group repeat
+uses the same comparison mode and four new pairs per host. Check that
+the startup log records the expected server settings on both sides.
+The initial diagnostic drivers also recorded the server information
+returned by SGLang.
 
 For automatic selection, change `--attention-backend triton` to
 `--attention-backend auto`, keep `--concurrency 2 4 8 8 4 2`, use

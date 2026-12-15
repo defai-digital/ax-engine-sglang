@@ -278,4 +278,9 @@ variation in outputs and counts but changes queueing and utilization.
 Neither estimate isolates kernel time. Checking the timestamps also
 showed that both initial fixed-group runs started the original build
 first, with other trials before the integrated runs. We corrected the
-initial order in the report.
+initial order in the report. We repeated the same requests using
+[eight balanced launch pairs](../reports/data/2026-12-14-thor-tree-verify/fixed-restarts.json).
+Each pair ran back to back on one host. All 1,120 grouped outputs and
+counts matched and C8 throughput rose 6.17%. The subsequent 4,800 short
+independent streams per build reproduced the increase in median TTFT,
+with all eight paired changes above zero.

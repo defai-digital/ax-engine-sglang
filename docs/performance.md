@@ -214,12 +214,15 @@ that configuration in a separate series of eight launch pairs.
 Rates pool output and elapsed time. Percentages use the geometric mean
 of paired ratios. Automatic sizing used 20 requests per concurrent pass
 and the 32-node test used 40. Compare revisions within a series. At C8
-with 32 nodes, p95 completion fell from 10.43 to 9.88 seconds. In a
-separate test with 20 short streaming requests, the pooled median time
-to first token rose from 372 to 388 ms. The paired change in medians
-varied by host and arrival time. At C8, 686 of 960 nonstreaming
-outputs matched. In the separate fixed-group control all 280 outputs
-matched across concurrency levels. The [complete-answer study](../results/sglang_v1_tree_quality_thor_2026-12-14/REPORT.md)
+with 32 nodes, p95 completion fell from 10.43 to 9.88 seconds and
+686 of 960 nonstreaming outputs matched. In a separate fixed-group
+comparison C8 throughput rose **6.17%**, with all 1,120 sequences and
+verification counts matching across concurrency levels.
+
+In 4,800 short C8 streams per build after those fixed groups, median time
+to first token rose from 366 to 383 ms while p95 fell from 1,095 to
+1,073 ms. The direction of the change depended on when requests arrived.
+The [complete-answer study](../results/sglang_v1_tree_quality_thor_2026-12-14/REPORT.md)
 found no consistent loss of numerical accuracy across restarts.
 
 [GPU traces](../results/sglang_v1_tree_gpu_thor_2026-12-14/REPORT.md)
