@@ -194,6 +194,42 @@ is small. Replay has the strongest quality evidence here. These results do
 not qualify `AX_QUALITY_PROFILE=verified` on SGLang 1.0.0.
 [Quality report and judge reviews](../results/sglang_v1_quality_thor_2026-12-10/REPORT.md) · [Quality data](reports/data/2026-12-10-sglang-v1-thor/quality.json)
 
+### Tree verification changes on Thor
+
+We compared AX `194721900035` and `7b4cc9d625d6` on two independent
+Thor servers running SGLang 1.0.0, Qwen3.8-27B NVFP4 and DFlash2. Each
+client sent a new request as soon as its previous request finished.
+The 32-node test used Triton attention and twelve pairs of fresh server
+launches. With automatic attention selection, AX also selected Triton
+and reduced the tree to 16 nodes from five active requests. We measured
+that configuration in a separate series of eight launch pairs.
+
+| Clients | 32 nodes, output tok/s | Change | Automatic sizing, output tok/s | Change |
+|---|---:|---:|---:|---:|
+| 1 | 41.56 → 41.87 | +0.75% | 41.54 → 41.94 | +0.98% |
+| 2 | 68.22 → 71.33 | +4.56% | 67.90 → 71.20 | +4.86% |
+| 4 | 115.94 → 122.39 | +5.56% | 111.67 → 117.89 | +5.57% |
+| 8 | 162.81 → 175.45 | +7.77% | 165.47 → 172.62 | +4.31% |
+
+Rates pool output and elapsed time. Percentages use the geometric mean
+of paired ratios. Automatic sizing used 20 requests per concurrent pass
+and the 32-node test used 40. Compare revisions within a series. At C8
+with 32 nodes, p95 completion fell from 10.43 to 9.88 seconds. In a
+separate test with 20 short streaming requests, the pooled median time
+to first token rose from 372 to 388 ms. The paired change in medians
+varied by host and arrival time. At C8, 686 of 960 nonstreaming
+outputs matched. In the separate fixed-group control all 280 outputs
+matched across concurrency levels. The [complete-answer study](../results/sglang_v1_tree_quality_thor_2026-12-14/REPORT.md)
+found no consistent loss of numerical accuracy across restarts.
+
+[GPU traces](../results/sglang_v1_tree_gpu_thor_2026-12-14/REPORT.md)
+showed fewer synchronization points and shorter GDN operations.
+The [Rust prefix index](../results/sglang_v1_radix_core_thor_2026-12-14/REPORT.md)
+reduced CPU lookup time but changed throughput by less than 0.10%
+in each fixed eight-request comparison. See the
+[serving report and replication commands](../results/sglang_v1_tree_thor_2026-12-14/REPORT.md)
+for workloads, latency distributions and limitations.
+
 ## Earlier serving studies
 
 The per-family NVFP4 comparisons use 128 greedy tokens and report code / math /

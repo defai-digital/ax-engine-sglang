@@ -43,4 +43,30 @@
 [Codex](../reviews/2026-12-13-native-performance-qa-codex.md)、[MiniMax](../reviews/2026-12-13-native-performance-qa-MiniMax-M4.md) 和 [GLM](../reviews/2026-12-13-native-performance-qa-glm-5.4.md) 都列出預填相容性和批次回讀。
 [Claude](../reviews/2026-12-13-native-performance-qa-claude.md) 提出 Triton 上界路徑，[AGY](../reviews/2026-12-13-native-performance-qa-agy.md) 著重樹節點數，[Grok](../reviews/2026-12-13-native-performance-qa-grok.md) 建議分離快照核心。B200 已有啟動失敗紀錄，而批次樹有明確的同步點，因此建議先處理這兩處。節點數會改變接受率，需與語言實驗分開。
 
-本次僅評審與隔離實驗。執行 `python -m unittest discover -s ax-engine-sglang/tests`，671 項通過、9 項跳過，wheel 建置成功。未改動服務程式、預設值或依賴，未在 NVIDIA GPU 上執行新的端到端測試。
+12 月 13 日僅評審與隔離實驗。執行 `python -m unittest discover -s ax-engine-sglang/tests`，671 項通過、9 項跳過，wheel 建置成功。當日未改動服務程式、預設值或依賴，未在 NVIDIA GPU 上執行新的端到端測試。
+
+## 12 月 14 日在兩台 Jetson AGX Thor 上的驗證
+
+**維持原建議。** 這次直接比較 SGLang 1.0.0 隨附的 Rust 前綴快取索引和
+Python 實作。AX 的候選樹仍由 GPU 建立及驗證。另以相同模型、精度和樹大小
+比較 AX 原始碼 `194721900035` 和 `7b4cc9d625d6`。
+
+- [Rust 索引](../../results/sglang_v1_radix_core_thor_2026-12-14/REPORT.md)在八人共享前綴時，
+  將查找的 CPU 時間中位數從約 26 降到 10 微秒。所有受測索引方法省下的
+  CPU 時間相當於用戶端耗時的約 0.04%。冷快取下的 128 token 串流快了
+  1.62%，每次驗證的產出也增加 1.94%。固定每批八筆後，同一情境只快
+  0.02%，四種情境共 768 筆輸出及驗證次數全數一致。保留現行後端選擇。
+  若日後有更大索引或大量淘汰，應在該負載重新量測。
+- [GPU 追蹤與指令比較](../../results/sglang_v1_tree_gpu_thor_2026-12-14/REPORT.md)中，
+  驗證遮罩建立前的主機同步從 69 輪全部發生降至零輪。針對暫存器溢出的
+  28 種變體中，4 種結果有差異，另外 24 種沒有速度優勢。此次保留 Triton
+  及既有矩陣乘法後端。尚無值得手寫 CPU 組合語言或 GPU SASS 的量測依據。
+- [端到端服務](../../results/sglang_v1_tree_thor_2026-12-14/REPORT.md)在八人並行、
+  固定 32 節點下提高 7.77%，自動選擇樹大小提高 4.31%。固定 32 節點的
+  單人增幅只有 0.75%。部分短回覆的首 token 延遲增加。動態排程下的
+  [完整答案測試](../../results/sglang_v1_tree_quality_thor_2026-12-14/REPORT.md)
+  沒有觀察到穩定的正確率退步，仍無法保證逐 token 一致。
+
+這些數據只適用於受測的 Thor、Qwen3.8-27B NVFP4 和 DFlash2。B200 的
+AX 預填圖已改為需明確啟用。Thor 驗證了狀態路由及重播流程，最後一道
+FlashInfer 運算使用替代測試，仍需在 SM100 上實測。

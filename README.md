@@ -982,6 +982,14 @@ consistent quality regression. It does not establish token-for-token parity
 or general quality improvement.
 [Throughput and latency report](results/sglang_v1_stock_vs_ax_thor_2026-12-10/REPORT.md) · [Quality report](results/sglang_v1_quality_thor_2026-12-10/REPORT.md)
 
+**Later AX source comparison.** On two Thor systems running independently,
+the [tree verification changes](results/sglang_v1_tree_thor_2026-12-14/REPORT.md)
+raised C8 throughput from **162.81 to 175.45 output tok/s (+7.77%)** with
+32 nodes. The gain was **4.31%** when AX selected tree size by batch and
+**0.75%** at C1 with 32 nodes. These runs compare AX revisions on a
+separate workload. Short replies could start later and [answers varied
+with scheduling](results/sglang_v1_tree_quality_thor_2026-12-14/REPORT.md).
+
 Earlier Qwen3.8-27B and Tendem measurements, including per-host tables and charts, are in [Serving performance](docs/performance.md#jetson-thor-qwen38-27b).
 
 #### MiniMax M2.7 NVFP4 on two Thor hosts
