@@ -112,7 +112,7 @@ def tree_arrays(parent_full, conv_width=4):
     P[:, 1:, :].scatter_(2, parent_full[:, 1:, None].clamp(min=0), 1.0)
     eye = torch.eye(N, device=dev).expand(B, N, N)
     anc, pk = eye + P, P @ P
-    for _ in range(4):                    # ancestors up to depth 2**5 - 1
+    for _ in range(max(0, (N - 1).bit_length() - 1)):
         anc = anc @ (eye + pk)
         pk = pk @ pk
     anc = (anc > 0.5).float()

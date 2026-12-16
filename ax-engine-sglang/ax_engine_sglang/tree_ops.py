@@ -86,7 +86,7 @@ def tree_struct(parent_full, Kc):
     P[ar[1:], parent_full[1:].clamp(min=0)] = torch.ones_like(ar[1:], dtype=P.dtype)
     I = torch.eye(N, device=dev)
     Anc, Pk = (I + P, P @ P)
-    for _ in range(4):
+    for _ in range(max(0, (N - 1).bit_length() - 1)):
         Anc = Anc @ (I + Pk)
         Pk = Pk @ Pk
     Anc = (Anc > 0.5).float()

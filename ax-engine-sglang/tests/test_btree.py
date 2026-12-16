@@ -60,6 +60,18 @@ class BatchedTreeTests(unittest.TestCase):
         for name, want in zip(fields, self.single_topology(obj), strict=True):
             torch.testing.assert_close(getattr(obj, name), want, rtol=0, atol=0)
 
+    def test_tree_struct_covers_deep_chains(self):
+        for nodes in (33, 64):
+            with self.subTest(nodes=nodes):
+                parent = torch.arange(-1, nodes - 1)
+                anc, depth, _ = self.tree_ops.tree_struct(parent, 4)
+                expected = torch.tril(torch.ones((nodes, nodes), dtype=anc.dtype))
+                self.assertTrue(torch.equal(anc, expected))
+                self.assertTrue(torch.equal(depth, torch.arange(nodes)))
+                batched_anc, batched_depth, *_ = self.btree.tree_arrays(parent[None], 4)
+                self.assertTrue(torch.equal(batched_anc[0], expected))
+                self.assertTrue(torch.equal(batched_depth[0], torch.arange(nodes)))
+
     def test_single_builder_keeps_original_tokens_topology_and_index_types(self):
         from ax_engine_sglang.ax_lattice import LatticeBuilder
         for nodes, spine, lmax, dtype in ((16, False, 99, torch.int32), (32, True, 99, torch.int64),

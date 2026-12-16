@@ -404,7 +404,6 @@ class PluginConfig:
             if value < minimum:
                 raise ValueError(f"{name} must be at least {minimum}")
         if self.tree64 and self.draft_block > 32:
-            # tree_ops.tree_struct closes ancestors up to distance 31; deeper paths would lose them.
             raise ValueError("FC1_DRAFT_BLOCK must be at most 32 with FC1_TREE64=1")
         if self.qsa_ring and (self.qsa_ring < 4 or self.qsa_ring % 4):
             raise ValueError("AX_QSA_RING must be 0 or a positive multiple of 4")
