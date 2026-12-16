@@ -39,6 +39,8 @@ class WorkerRuntime:
     node_seen: dict = field(default_factory=dict)     # FC1_TREE_N rounds to the next counted one, per group
     stats: dict = field(default_factory=lambda: {
         "tree": 0, "btree": 0, "chain": 0, "chain_width": {}, "btree_nodes": {},
+        # Rounds the policy chose a tree for, and those verified as a chain instead, by reason.
+        "tree_eligible": 0, "tree_fallback": {},
         "hook_tree": 0, "hook_btree": 0, "hook_chain": 0,
         "alloc_checked": 0, "alloc_short": 0, "alloc_shrunk": 0, "replay": {},
     })

@@ -628,7 +628,8 @@ class DoctorTests(unittest.TestCase):
                          ["AX_SSM_POSITIONS without FC1_FUSED=1 requires --disable-radix-cache"])
         self.assertEqual(self.report(self.TREE_ARGV + ["--disable-radix-cache"], recurrent)["errors"], [])
         ranks = self.report(self.TREE_ARGV + ["--tp-size", "2"], environ)       # validated on one rank
-        self.assertIn("supports one GPU", ranks["errors"][0])
+        # The fused tree refuses TP before the radix-cache rule suggests a fix that cannot help.
+        self.assertIn("FC1_FUSED=1 (the fused tree) supports TP1 and PP1", ranks["errors"][0])
 
     def test_the_ssm_cap_sees_the_radix_cache_the_launcher_turns_off(self):
         environ = {"AX_NVFP4_VERIFY_PARITY": "1", "AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8"}

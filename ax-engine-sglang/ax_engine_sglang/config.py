@@ -499,6 +499,11 @@ def server_args_error(config: PluginConfig, server_args) -> str | None:
     if config.ssm_positions and config.gdn_recurrent_verify and (getattr(server_args, "pp_size", 1) or 1) != 1:
         # verify() collapses every request's snapshot rows into one; PP stable-row commits index them separately.
         return "AX_SSM_POSITIONS with AX_GDN_RECURRENT_VERIFY requires PP1"
+    if config.fused and config.tree and any((getattr(server_args, name, 1) or 1) != 1 for name in ("tp_size", "pp_size")):
+        # The fused tree kernels index every Gated-DeltaNet layer and value head of the target
+        # (AX_GDN_LAYERS / AX_GDN_HEADS) in one rank's state pool; a TP or PP rank holds a part.
+        # Chain-only launches (AX_TREE=0) never run them.
+        return "FC1_FUSED=1 (the fused tree) supports TP1 and PP1; it indexes every Gated-DeltaNet head on one GPU"
     if config.ssm_positions and not getattr(server_args, "disable_radix_cache", False):
         # The fused tree writes the radix cache's state checkpoints itself (fc1_fused.track_checkpoint);
         # the recurrent verify path has no checkpoint write under the cap.

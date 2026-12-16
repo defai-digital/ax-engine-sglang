@@ -395,9 +395,12 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("does not support --enable-pdmux", server_args_error(config, SimpleNamespace(enable_pdmux=True)))
         # the margin belongs to the adaptive setting: a launch without it does not read the variable
         self.assertEqual(PluginConfig.from_env({**BTREE_ENV, "AX_BTREE_NODES_MARGIN": "typo"}).btree_nodes_margin, 0.03)
-        for name in ("tp_size", "pp_size", "dp_size"):
-            self.assertIn("AX_BTREE_NODES_BY_BATCH=adaptive supports one GPU",
+        # The fused tree itself refuses TP and PP before the adaptive rule is reached.
+        for name in ("tp_size", "pp_size"):
+            self.assertIn("FC1_FUSED=1 (the fused tree) supports TP1 and PP1",
                           server_args_error(config, SimpleNamespace(**{name: 2})))
+        self.assertIn("AX_BTREE_NODES_BY_BATCH=adaptive supports one GPU",
+                      server_args_error(config, SimpleNamespace(dp_size=2)))
         # Launch defaults that leave AX_BTREE off refuse the setting, as they refuse a table.
         self.assertIsNone(unresolved_table_error(config, env))
         off = PluginConfig.from_env({key: value for key, value in env.items() if key != "AX_BTREE_NODES_BY_BATCH"})
@@ -860,8 +863,31 @@ class RoutingTests(unittest.TestCase):
                 self.assertEqual(chain.choose(worker, self.batch(requests, **kw), draft_features_ready=ready), kind)
         stats = chain.current_runtime().stats
         self.assertEqual((stats["tree"], stats["btree"], stats["chain"]), (1, 2, 4))
+        # Four rounds wanted a tree; the one whose draft features were not ready ran as a chain.
+        self.assertEqual((stats["tree_eligible"], stats["tree_fallback"]), (4, {"no_sampler": 1}))
         chain.current_runtime().kind = "btree"
         self.assertFalse(chain.is_tree())     # the fused one-request hooks decline a batched round
+
+    def test_tree_fallback_is_counted_by_reason_and_logged_once(self):
+        chain = self.chain
+        worker = SimpleNamespace(target_worker=SimpleNamespace(model_runner=SimpleNamespace(attn_backend=None)),
+                                 _draft_sampler=object())
+        with patch("builtins.print") as printed:
+            for _ in range(3):
+                self.assertEqual(chain.choose(worker, self.batch(1), draft_features_ready=False), "chain")
+            worker._draft_sampler = None
+            self.assertEqual(chain.choose(worker, self.batch(2), draft_features_ready=False), "chain")
+            # A round the policy keeps on the chain is not a fallback.
+            self.assertEqual(chain.choose(worker, self.batch(5), draft_features_ready=False), "chain")
+        stats = chain.current_runtime().stats
+        self.assertEqual(stats["tree_eligible"], 4)
+        self.assertEqual(stats["tree_fallback"], {"eager_draft": 3, "no_sampler": 1})
+        self.assertEqual((stats["tree"], stats["btree"], stats["chain"]), (0, 0, 5))
+        messages = [call.args[0] for call in printed.call_args_list]
+        self.assertEqual(len(messages), 2)
+        self.assertIn("without its CUDA graph", messages[0])
+        self.assertIn("no folded sampler", messages[1])
+        self.assertIn("(round 1, 1 requests)", messages[0])     # the round number dumps and traces use
 
     def test_choose_selects_the_node_count_with_the_round_kind(self):
         from ax_engine_sglang.config import PluginConfig

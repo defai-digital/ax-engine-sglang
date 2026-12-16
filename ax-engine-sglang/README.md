@@ -367,7 +367,7 @@ The tree is refused on Qwen4-Exp targets. If the target's or drafter's `config.j
 | `AX_LATTICE=1` | build the tree from the DFlash2 selector lattice (needs a DFlash2 drafter). With `AX_TREE=0` (chain rounds only) and no `AX_LATTICE_TRACE`, nothing reads the lattice, so the drafter graph is captured without it: the same greedy draft without the full-vocabulary partition (0.31 ms per round on a B200 trace) |
 | `AX_FAST=1` | avoid reading prefix lengths back from the GPU on eligible [tree verification](#tree-verification-lengths) rounds |
 | `AX_GDN_LAYERS`, `AX_GDN_HEADS` | Gated-DeltaNet shape of the target: 48 / 48 for Qwen3.8-27B, 24 / 32 for Qwen3.5-9B |
-| `FC1_FUSED=1` | fused tree verifier; `0` uses SGLang's own tree verify (slower, a reference) |
+| `FC1_FUSED=1` | fused tree verifier; `0` uses SGLang's own tree verify (slower, a reference). Supports TP1 and PP1 only: it indexes every Gated-DeltaNet layer and head in one GPU's state, so a TP or PP launch with tree rounds is refused (`AX_TREE=0` chain-only launches are not). Each GDN layer's shapes are checked against `AX_GDN_LAYERS` / `AX_GDN_HEADS` before its first tree kernel, and each state pool before its first commit |
 | `FC1_NGRAM_PATH` | n-gram table of the DForkTree release, used to score trees with a DFlash (v1) drafter; lattice trees (`AX_LATTICE=1`) do not use it. The measured runs set it, so the example does too |
 | `AX_CHECK=1` | validation only: checks the mask and length bound every round (synchronous, slow) |
 | `AX_BTREE=K` | a greedy decode batch of 2..K requests (K at most 8) gets one DFlash2 lattice tree per request (`FC1_TREE_N` nodes each), verified in one target forward, instead of a chain round. Off (`0`) unless the [launch defaults](#launch-defaults) set it: on SM120, with replay chain rounds, K is `--max-running-requests` up to 8. Needs `AX_LATTICE=1`, `FC1_TREE64=1` and `FC1_BRANCH_PILOT=1`. With `FC1_FUSED=1`, `FC1_TREE_N` is 16, 32 or 64, so the 32-node default can serve one request and a batch of 2..K. With `AX_SSM_POSITIONS=P` the fused kernels commit the accepted state in place, as for the one-request tree, so the intermediate SSM cache keeps P positions per slot (needed on a 32 GB RTX 5090); `AX_BTREE_NATIVE=1` leaves the rounds to SGLang's native GDN tree verify and then needs the radix cache off when `AX_SSM_POSITIONS` is set. On SM120 a fused `AX_BTREE` launch takes the replay default for its chain rounds. The earlier RTX PRO 6000 study used 16-node trees (`results/rtx_pro_6000_tree_width/REPORT.md`): +17% at two requests and +26% at four over the chain rounds, while the native kernels gain 0-2%. |
@@ -828,6 +828,12 @@ The adaptive policy stays experimental and the default stays `static`. On the
 with four (its two sweeps differed by 3%) and 0.6% below width 8 with eight. Its
 choices appear under `adaptive` in the round statistics the worker prints every
 1,000 rounds.
+
+The same statistics count `tree_eligible`, the rounds the policy chose a tree
+for, and `tree_fallback`, those verified as a chain because the drafter had no
+folded sampler (`no_sampler`) or drafted without its CUDA graph
+(`eager_draft`). The first fallback of each reason is also logged. A speed run
+whose `tree + btree` falls short of `tree_eligible` did not measure the tree.
 
 With the radix cache on, SGLang may run fewer requests than
 `--max-running-requests`: it logs `max_running_requests is capped to N by the

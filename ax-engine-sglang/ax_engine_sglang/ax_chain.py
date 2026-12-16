@@ -830,6 +830,23 @@ def _set_topk(w, chain):
         b.topk = 1 if chain else tree_topk
 
 
+_FALLBACK_REASONS = {
+    "no_sampler": "the drafter has no folded sampler",
+    "eager_draft": "the draft ran without its CUDA graph",
+}
+
+
+def _record_tree_fallback(w, batch):
+    """A round the policy chose a tree for verifies as a chain: count it by reason, and log the first of each."""
+    reason = "no_sampler" if getattr(w, "_draft_sampler", None) is None else "eager_draft"
+    counts = current_runtime().stats["tree_fallback"]
+    counts[reason] = counts.get(reason, 0) + 1
+    if counts[reason] == 1:
+        print(f"[ax_chain] tree round verified as a chain: {_FALLBACK_REASONS[reason]} "
+              f"(round {current_runtime().round_index + 1}, {len(batch.reqs)} requests); "
+              f"later ones are counted in tree_fallback", flush=True)
+
+
 def choose(w, batch, *, draft_features_ready):
     """Kind of this decode round; resets the single-request tree plan state for chain rounds."""
 
@@ -839,6 +856,10 @@ def choose(w, batch, *, draft_features_ready):
     # The builder reads this round's logits or lattice from the folded sampler.
     is_tree = wants_tree and draft_features_ready
     current_runtime().round_info["draft_graph"] = bool(draft_features_ready)
+    if wants_tree:
+        current_runtime().stats["tree_eligible"] += 1
+        if not draft_features_ready:
+            _record_tree_fallback(w, batch)
     if is_tree and getattr(w, "_ax_draft_width", None) is not None:
         raise RuntimeError("ax-engine: tree round after drafting at a chain width")   # begin_round disagreed
     if is_tree:

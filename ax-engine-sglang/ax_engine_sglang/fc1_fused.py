@@ -23,6 +23,38 @@ import triton.language as tl
 import tree_kernels as TK
 from ax_btree_kernels import snapshot_block, snapshot_grid
 
+_CHECKED_STATE = None
+_SHAPE_HINT = "it supports TP1 and PP1 with AX_GDN_LAYERS / AX_GDN_HEADS from the target config"
+
+
+def _check_layer(layers, q, v, pool):
+    """First sight of a GDN layer (graph capture or the first eager round), before its kernels write the
+    GL x GH aux buffers: the layer count, value heads and head widths must be the ones they are sized for."""
+    if len(layers) >= GL:
+        raise RuntimeError(f"ax-engine: the fused tree sizes its buffers for {GL} Gated-DeltaNet layers "
+                           f"(AX_GDN_LAYERS), but this rank runs more; {_SHAPE_HINT}")
+    if (v.shape[2] != GH or q.shape[3] != 128 or v.shape[3] != 128
+            or pool.dim() != 4 or tuple(pool.shape[1:]) != (GH, 128, 128)):
+        raise RuntimeError(f"ax-engine: the fused tree indexes {GH} Gated-DeltaNet value heads of 128 x 128 "
+                           f"(AX_GDN_HEADS), but this layer has value {list(v.shape)}, query {list(q.shape)} "
+                           f"and state {list(pool.shape)}; {_SHAPE_HINT}")
+
+
+def _spec_state(pool):
+    """SGLang's speculative GDN state. The first call on each state pool checks that it holds the GL
+    layers and GH value heads of 128 x 128 the fused kernels index: a TP or PP rank's part, or a wrong
+    AX_GDN_LAYERS / AX_GDN_HEADS override, would otherwise be written out of bounds without an error."""
+    global _CHECKED_STATE
+    state = pool.mamba_pool.get_speculative_mamba2_params_all_layers()
+    if state.temporal is not _CHECKED_STATE:     # once per state pool: another worker's pool is checked again
+        shape = tuple(state.temporal.shape)
+        if len(shape) != 5 or shape[0] != GL or shape[2] != GH or shape[3:] != (128, 128):
+            raise RuntimeError(
+                f"ax-engine: the fused tree indexes {GL} Gated-DeltaNet layers x {GH} heads of 128 x 128, "
+                f"but this rank's state is {list(shape)} (layers, slots, heads, value, key); {_SHAPE_HINT}")
+        _CHECKED_STATE = state.temporal
+    return state
+
 class BatchedContext:
 
     def __init__(self, nodes):
@@ -150,6 +182,7 @@ def install():
         ensure_context()
         key = A_log.data_ptr()
         if key not in context().layers:
+            _check_layer(context().layers, q, v, kw['ssm_states'])
             context().layers[key] = (len(context().layers), -A_log.float().exp())
         li, neg = context().layers[key]
         assert li < GL and q.shape[0] == 1 and (q.shape[1] == NN)
@@ -179,6 +212,7 @@ def install():
         ctx = ensure_batched_context(nodes)
         key = A_log.data_ptr()
         if key not in ctx.layers:
+            _check_layer(ctx.layers, q, v, kw['ssm_states'])
             ctx.layers[key] = (len(ctx.layers), -A_log.float().exp())
         li, neg = ctx.layers[key]
         bs = q.shape[1] // nodes
@@ -240,7 +274,7 @@ def install():
                 ends = torch.cat((last, track if track is not None else torch.full_like(last, -1))).contiguous()
             bs = accept_index.shape[0]
             pool = target_worker.model_runner.req_to_token_pool
-            state = pool.mamba_pool.get_speculative_mamba2_params_all_layers()
+            state = _spec_state(pool)
             slots = target_worker.model_runner.attn_backend.forward_state_slots(
                 accept_index.shape[0], batch.mamba_track_indices).working
             import ax_state_cap
@@ -275,7 +309,7 @@ def install():
                 # state (same values the commit would copy from the intermediate), then roll back only
                 # the conv windows, which keep one position per node
                 pool = target_worker.model_runner.req_to_token_pool
-                state = pool.mamba_pool.get_speculative_mamba2_params_all_layers()
+                state = _spec_state(pool)
                 slots = target_worker.model_runner.attn_backend.forward_state_slots(
                     accept_index.shape[0], batch.mamba_track_indices).working
                 if batch.mamba_track_indices is not None:
@@ -303,7 +337,7 @@ def install():
                     track = torch.full_like(last, -1)
                 ends = torch.cat((last, track)).contiguous()
             pool = target_worker.model_runner.req_to_token_pool
-            state = pool.mamba_pool.get_speculative_mamba2_params_all_layers()
+            state = _spec_state(pool)
             slots = target_worker.model_runner.attn_backend.forward_state_slots(
                 accept_index.shape[0], batch.mamba_track_indices).working
             snapshots[GL * GH, 4, ax_q](state.temporal, context().keys, context().values, context().gains, context().anc, accept_index, ends, slots, context().inter_indices, state.intermediate_ssm, NN, accept_index.shape[1], *state.temporal.stride(), *state.intermediate_ssm.stride(), GH=GH, num_warps=4)
