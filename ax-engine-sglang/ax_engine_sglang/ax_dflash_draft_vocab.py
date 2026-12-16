@@ -21,7 +21,6 @@ LEADING_ROWS = 148_352
 TAIL_START = 247_936
 SUBSET_SIZE = LEADING_ROWS + VOCAB_SIZE - TAIL_START
 HISTORY = 64
-RECHECK = 8
 
 logger = logging.getLogger(__name__)
 _capture_subset = ContextVar("ax_dflash_vocab_capture", default=None)
@@ -41,26 +40,27 @@ def history_in_subset(prompt_ids, output_ids):
 
 
 class History:
-    """Position of a request's latest excluded token, updated from new outputs only."""
+    """Position of a request's latest excluded token in its recent history."""
 
-    __slots__ = ("prompt", "outputs", "scanned", "last_excluded")
+    __slots__ = ("prompt", "outputs", "scanned", "prompt_excluded", "last_excluded")
 
     def __init__(self, prompt_ids, output_ids):
         self.prompt, self.outputs, self.scanned = prompt_ids, output_ids, 0
-        self.last_excluded = -HISTORY - 1
+        self.prompt_excluded = -HISTORY - 1
         start = max(0, len(prompt_ids) - HISTORY)
         for index in range(len(prompt_ids) - 1, start - 1, -1):
             if not in_subset(prompt_ids[index]):
-                self.last_excluded = index
+                self.prompt_excluded = index
                 break
+        self.last_excluded = self.prompt_excluded
 
     def eligible(self, prompt_ids, output_ids):
         count = len(output_ids)
         if prompt_ids is not self.prompt or output_ids is not self.outputs or count < self.scanned:
             self.__init__(prompt_ids, output_ids)
-        # Recheck the latest committed slots in case a pop was refilled between
-        # checks. Tokens older than the window cannot change the result.
-        for index in range(max(min(self.scanned, count) - RECHECK, count - HISTORY, 0), count):
+        # A truncation refilled between checks is invisible to a length-based cursor.
+        self.last_excluded = self.prompt_excluded
+        for index in range(max(count - HISTORY, 0), count):
             if not in_subset(output_ids[index]):
                 self.last_excluded = len(prompt_ids) + index
         self.scanned = count

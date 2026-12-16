@@ -48,6 +48,15 @@ class DraftVocabularyTests(unittest.TestCase):
         req.output_ids.append(LEADING_ROWS)
         self.assertFalse(request_in_subset(req))
 
+    def test_large_truncation_refilled_between_checks_matches_full_rescan(self):
+        req = SimpleNamespace(origin_input_ids=array("q", [1]), output_ids=array("q", [3] * HISTORY))
+        self.assertTrue(request_in_subset(req))
+        del req.output_ids[-20:]
+        req.output_ids.append(LEADING_ROWS)
+        req.output_ids.extend([3] * 19)
+        self.assertFalse(request_in_subset(req))
+        self.assertEqual(request_in_subset(req), history_in_subset(req.origin_input_ids, req.output_ids))
+
     def test_batch_requires_greedy_and_all_recent_histories_in_subset(self):
         mode = SimpleNamespace(is_idle=lambda: False, is_extend=lambda: False)
         greedy = SimpleNamespace(is_all_greedy=True)
