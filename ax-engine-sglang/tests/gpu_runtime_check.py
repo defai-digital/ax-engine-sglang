@@ -2,6 +2,7 @@
 
     AX_QSA_RING=16 FC1_TREE64=1 FC1_BRANCH_PILOT=1 FC1_FUSED=1 \
     FC1_TREE_N=16 FC1_DRAFT_BLOCK=16 AX_CHAIN_WIDTH=8 AX_SSM_POSITIONS=8 \
+    AX_GDN_CHAIN_REPLAY=1 AX_LATTICE=1 AX_BTREE=4 \
     python ax-engine-sglang/tests/gpu_runtime_check.py
 """
 import os
@@ -13,6 +14,7 @@ from unittest.mock import Mock, patch
 import torch
 
 from ax_engine_sglang.plugin import register
+from ax_engine_sglang.config import get_config
 from ax_engine_sglang.runtime import activate_worker
 
 
@@ -102,6 +104,14 @@ class GpuRuntimeTests(unittest.TestCase):
         second_context = fc1_fused.ensure_context()
         self.assertNotEqual(first_context.keys.data_ptr(), second_context.keys.data_ptr())
         batch.reqs.append(SimpleNamespace())
+        # A two-request greedy batch is tree-eligible on the Thor profile.
+        # Force the chain using a batch above the configured tree capacity.
+        capacity = get_config().btree
+        if capacity >= 2:
+            self.assertEqual(ax_chain.choose(second, batch, draft_features_ready=True), "btree")
+            ax_chain.begin_round(second)
+            batch.reqs.extend(SimpleNamespace() for _ in range(capacity - 1))
+        second._ax_runtime.host_kv_len = 456
         self.assertEqual(ax_chain.choose(second, batch, draft_features_ready=True), "chain")
         self.assertIsNone(second._ax_runtime.host_kv_len)
         activate_worker(first)

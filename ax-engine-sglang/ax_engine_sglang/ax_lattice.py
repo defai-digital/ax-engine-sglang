@@ -193,35 +193,44 @@ class LatticeBuilder:
 
     def __init__(self, sampler, compile_build=False):
         self.sampler = sampler
+        from ax_engine_sglang.ax_btree import LatticeBuffers
         from ax_engine_sglang.config import get_config
 
         self.n = get_config().tree_nodes
         self.chain_first = os.environ.get("FC1_CHAIN_FIRST", "0") == "1"
         self.shape = tree_shape()
-        cand, lat, tail = sampler.fc1_cand[0], sampler.fc1_lat[0], sampler.fc1_tail[0]
-        self.cand = torch.zeros_like(cand)
-        self.lat = torch.zeros_like(lat)
-        self.tail = torch.zeros_like(tail)
-        self.root = torch.zeros(1, device=cand.device, dtype=torch.long)
+        # Draft and tree graphs run in order. Both warmup and replay read the
+        # first live row without writing into the draft sampler's storage.
+        self.inputs = LatticeBuffers(sampler, 1)
+        self.cand, self.lat, self.tail = (buffer[0] for buffer in self.inputs.buffers)
+        self.root = torch.zeros(1, device=self.cand.device, dtype=torch.long)
+        self.retrieve_index = torch.arange(self.n, device=self.cand.device)[None]
+        self.fused_build = False
         if compile_build:
             self.run = torch.compile(self.run, fullgraph=True, mode="default")
         self._dbg, self._lat_ptr = 0, sampler.fc1_lat.data_ptr()
-        self.lat.normal_()                                            # any finite values for warmup
-        self.run()
+        self.run(check_search=not compile_build and get_config().btree_fused_build)
         torch.cuda.synchronize()
         self.graph = torch.cuda.CUDAGraph()
         with torch.cuda.graph(self.graph):
             self.run()
 
-    def run(self):
-        from ax_engine_sglang.ax_btree import build_trees
+    def check_sampler(self, sampler):
+        self.inputs.check_sampler(sampler)
+
+    def run(self, *, check_search=False):
+        from ax_engine_sglang.ax_btree import build_trees, warmup_search
 
         temp, penalty, use_tail, lmax = self.shape
         c0, logc = lattice_logc(self.lat, self.tail, temp, penalty, use_tail)
         # One row of the batched search has the same top-k order. The legacy
         # n-gram search also carries predecessor and spine state at each depth.
-        tokens, parent, anc, depth, nxt, sib, cidx = build_trees(
-            self.cand[None], c0[None], logc[None], self.root, self.n, self.chain_first, lmax=lmax)
+        args = self.cand[None], c0[None], logc[None], self.root, self.n, self.chain_first
+        if check_search:
+            outputs, self.fused_build = warmup_search(*args, lmax=lmax)
+        else:
+            outputs = build_trees(*args, lmax=lmax, fused=getattr(self, "fused_build", False))
+        tokens, parent, anc, depth, nxt, sib, cidx = outputs
         self.tokens = tokens[0].long()  # the original cat promoted the candidates to the root dtype
         self.parent, self.anc, self.depth = parent[0], anc[0], depth[0]
         self.nxt, self.sib, self.cidx = nxt[0], sib[0], cidx[0]
@@ -230,9 +239,7 @@ class LatticeBuilder:
         # The lattice already encodes the transitions. The n-gram argument is
         # kept in the shared builder interface for the legacy overlay.
         s = self.sampler
-        self.cand.copy_(s.fc1_cand[0])
-        self.lat.copy_(s.fc1_lat[0])
-        self.tail.copy_(s.fc1_tail[0])
+        self.inputs.check()
         self.root.copy_(root)
         self.graph.replay()
         if _DUPCHECK:

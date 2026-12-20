@@ -69,9 +69,13 @@ def check_backend(backend, log, info):
     return cores[0]
 
 
-def checked_row(result, elapsed, prompt, tokens, expected_cached):
-    row = bench.generation_row(result, elapsed, tokens, True)
+def checked_row(result, elapsed, prompt, tokens, expected_cached, *, speculative=True):
+    row = bench.generation_row(result, elapsed, tokens, speculative)
     meta = result["meta_info"]
+    if "completion_tokens" in meta:
+        count = meta["completion_tokens"]
+        if type(count) is not int or count != tokens:
+            raise ValueError(f"expected {tokens} completion tokens, got {count}")
     if meta.get("prompt_tokens") != len(prompt) or meta.get("cached_tokens") != expected_cached:
         raise ValueError(f"prompt/cache mismatch: expected {len(prompt)}/{expected_cached}, "
                          f"got {meta.get('prompt_tokens')}/{meta.get('cached_tokens')}")
@@ -79,7 +83,7 @@ def checked_row(result, elapsed, prompt, tokens, expected_cached):
     return row
 
 
-def stream(base_url, prompt, tokens, expected_cached):
+def stream(base_url, prompt, tokens, expected_cached, *, speculative=True, group_start=None):
     body = dict(input_ids=prompt, stream=True,
                 sampling_params=dict(temperature=0, max_new_tokens=tokens, ignore_eos=True))
     request = Request(base_url + "/generate", data=json.dumps(body).encode(),
@@ -97,6 +101,7 @@ def stream(base_url, prompt, tokens, expected_cached):
             if data == b"[DONE]":
                 break
             last = json.loads(data)
+            last_time = now
             current = last.get("output_ids")
             if not isinstance(current, list) or current[:len(ids)] != ids:
                 raise ValueError("expected cumulative output IDs from /generate")
@@ -109,8 +114,12 @@ def stream(base_url, prompt, tokens, expected_cached):
     elapsed = time.perf_counter() - started
     if last is None or ttft is None:
         raise ValueError("stream returned no tokens")
-    row = checked_row(last, elapsed, prompt, tokens, expected_cached)
+    row = checked_row(last, elapsed, prompt, tokens, expected_cached, speculative=speculative)
     row.update(ttft_s=ttft, first_chunk_tokens=first_chunk)
+    if group_start is not None:
+        # Use the last data event, independent of how long [DONE] took.
+        offset = started - group_start
+        row.update(start_s=offset, first_s=offset + ttft, last_s=offset + last_time)
     return row
 
 

@@ -274,7 +274,7 @@ def install():
     if config.qsa_short_context and not (checking or config.qsa_stable_topk):
         from ax_engine_sglang import qsa_short_context
         qsa_short_context.install(qi)
-        print("ax-engine-sglang: short-context QSA enabled for eligible SM120 request tables",
+        print("ax-engine-sglang: short-context QSA enabled for eligible SM110 and SM120 request tables",
               file=sys.stderr)
     if config.qsa_stable_topk:
         from ax_engine_sglang.qsa_topk import stable_topk

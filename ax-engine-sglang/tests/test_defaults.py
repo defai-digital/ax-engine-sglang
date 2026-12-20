@@ -186,6 +186,38 @@ class TreeDefaultsTests(unittest.TestCase):
                     args(None, enable_deterministic_inference=True, **outside), {},
                     QWEN4_35B, None, capability=(12, 0)).env)
 
+    def test_thor_deterministic_dflash_avoids_fa3_and_deepgemm(self):
+        name = "SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM"
+
+        def select(target=QWEN4_35B, sm=(11, 0), env=None, algorithm="DFLASH", **kw):
+            kw.setdefault("enable_deterministic_inference", True)
+            return plan(args(algorithm, **kw), env or {}, target, DFLASH2, capability=sm)
+
+        result = select()
+        self.assertEqual(result.args["attention_backend"][0], "flashinfer")
+        self.assertEqual(result.args["moe_runner_backend"][0], "flashinfer_cutlass")
+        self.assertEqual(env_of(result), {name: "0"})
+        implied = select(enable_deterministic_inference=False, rl_on_policy_target="fsdp")
+        self.assertEqual(implied.args, result.args)
+        self.assertEqual(env_of(implied), {name: "0"})
+        for flag in ("attention_backend", "prefill_attention_backend", "decode_attention_backend"):
+            with self.subTest(flag=flag):
+                custom = select(**{flag: "triton"})
+                self.assertNotIn("attention_backend", custom.args)
+                self.assertEqual(env_of(custom), {name: "0"})
+        for value in ("0", "1"):
+            explicit = select(env={name: value})
+            self.assertNotIn(name, explicit.env)
+            self.assertEqual(any(name in note for note in explicit.notes), value == "1")
+        for changes in ({"enable_deterministic_inference": False}, {"device": "cpu"}, {"sm": (12, 0)},
+                        {"sm": (11, 1)}, {"sm": None}, {"tp_size": 2}, {"dp_size": 2}, {"pp_size": 2},
+                        {"algorithm": None}, {"env": {"AX_AUTO_DEFAULTS": "0"}},
+                        {"target": QWEN38_27B_NVFP4}, {"target": {**QWEN4_35B, "quantization_config": {}}}):
+            with self.subTest(changes=changes):
+                other = select(**changes)
+                self.assertNotIn(name, other.env)
+                self.assertNotIn("attention_backend", other.args)
+
     def test_qwen4_dflash_defaults_draft_kv_without_legacy_tuning(self):
         for capability in ((10, 0), (12, 0)):
             result = plan(args("DFLASH", max_running_requests=8, chunked_prefill_size=4096), {},
@@ -196,6 +228,63 @@ class TreeDefaultsTests(unittest.TestCase):
             self.assertEqual({name: value for name, (value, _) in result.args.items()}, expected)
             self.assertEqual(result.env, {})
         self.assertEqual(plan(args("DFLASH"), {"AX_AUTO_DEFAULTS": "0"}, QWEN4_35B, DFLASH2).args, {})
+
+    def test_thor_qwen4_draft_vocabulary_keeps_native_verification(self):
+        env = {"AX_QWEN4_STABLE_HC": "1", "AX_DFLASH_DRAFT_VOCAB": "1"}
+        result = plan(args("DFLASH"), env, QWEN4_35B, DFLASH2, capability=(11, 0))
+        self.assertEqual(result.args["moe_runner_backend"][0], "flashinfer_cutlass")
+        self.assertNotIn("AX_GDN_CHAIN_REPLAY", result.env)
+        self.assertNotIn("speculative_num_draft_tokens", result.args)
+        for launch, draft, capability in (
+            (args("FC1_DFLASH_TREE"), DFLASH2, (11, 0)),
+            (args("DFLASH", enable_deterministic_inference=True), DFLASH2, (11, 0)),
+            (args("DFLASH", rl_on_policy_target="fsdp"), DFLASH2, (11, 0)),
+            (args("DFLASH"), DFLASH, (11, 0)), (args("DFLASH"), DFLASH2, (12, 0)),
+        ):
+            with self.subTest(launch=launch, draft=draft, sm=capability):
+                with self.assertRaisesRegex(LaunchConfigError, "AX_DFLASH_DRAFT_VOCAB"):
+                    plan(launch, env, QWEN4_35B, draft, capability=capability)
+
+    def test_explicit_draft_subset_is_validated_even_with_defaults_disabled(self):
+        env = {"AX_QWEN4_STABLE_HC": "1", "AX_DFLASH_DRAFT_VOCAB": "1", "AX_AUTO_DEFAULTS": "0"}
+        configs = {("target", "config.json"): QWEN4_35B, ("draft", "config.json"): DFLASH2}
+
+        def select(**flags):
+            launch = args("DFLASH", model_path="target", speculative_draft_model_path="draft", **flags)
+            return resolve(launch, environ=env, capability=(11, 0),
+                           load=lambda path, name, revision: configs.get((path, name)))
+
+        result = select()
+        self.assertEqual(result.args, {})
+        self.assertEqual(result.env, {})
+        with self.assertRaisesRegex(LaunchConfigError, "AX_DFLASH_DRAFT_VOCAB"):
+            select(enable_deterministic_inference=True)
+
+    def test_thor_qwen4_dflash2_selects_cutlass_for_the_target_only(self):
+        launch = args("DFLASH", speculative_num_draft_tokens=4)
+        for backend in (None, "auto"):
+            launch.moe_runner_backend = backend
+            result = plan(launch, {}, QWEN4_35B, DFLASH2, capability=(11, 0))
+            self.assertEqual(result.args["moe_runner_backend"][0], "flashinfer_cutlass")
+            self.assertNotIn("speculative_moe_runner_backend", result.args)
+            self.assertEqual(result.args["speculative_draft_kv_cache_dtype"][0], "bf16")
+            self.assertEqual(result.env, {})
+        for override in ({"moe_runner_backend": "flashinfer_trtllm"}, {"tp_size": 2},
+                         {"pp_size": 2}, {"dp_size": 2}, {"device": "cpu"}):
+            with self.subTest(override=override):
+                result = plan(args("DFLASH", **override), {}, QWEN4_35B, DFLASH2, capability=(11, 0))
+                self.assertNotIn("moe_runner_backend", result.args)
+        for draft in (None, DFLASH):
+            result = plan(launch, {}, QWEN4_35B, draft, capability=(11, 0))
+            self.assertEqual(result.args["moe_runner_backend"][0], "flashinfer_cutlass")
+            self.assertNotIn("speculative_moe_runner_backend", result.args)
+        for env, target, draft, sm in (
+            ({"AX_AUTO_DEFAULTS": "0"}, QWEN4_35B, DFLASH2, (11, 0)),
+            ({}, {**QWEN4_35B, "quantization_config": {}}, DFLASH2, (11, 0)),
+            ({}, QWEN4_35B, DFLASH2, (11, 1)),
+            ({}, QWEN4_35B, DFLASH2, (12, 0)),
+        ):
+            self.assertNotIn("moe_runner_backend", plan(launch, env, target, draft, capability=sm).args)
 
     def test_qwen4_dflash_admits_each_prefill_for_the_measured_route(self):
         launch = dict(max_running_requests=8, speculative_num_draft_tokens=None)
@@ -760,6 +849,45 @@ class StockRouteDefaultsTests(unittest.TestCase):
         sixty_four = plan(args(**launch), {**tree_env, "FC1_TREE_N": "64"}, QWEN38_27B, DFLASH2, capability=(11, 0))
         self.assertEqual(env_of(sixty_four)["AX_GDN_CHAIN_REPLAY"], "1")    # replay yes, batched 64-node trees no
         self.assertNotIn("AX_BTREE", sixty_four.env)
+
+    def test_thor_tendem_reports_the_batched_tree_recipe_without_changing_the_launch(self):
+        def choose(sm=(11, 0), env=None, **overrides):
+            return plan(args(**{"max_running_requests": 4, **overrides}), env or {},
+                        QWEN38_27B_NVFP4, DFLASH2, capability=sm)
+
+        for slots in (4, 8):
+            result = choose(max_running_requests=slots)
+            note = next(item for item in result.notes if "Thor Tendem" in item)
+            for name in ("AX_CHAIN_WIDTH", "AX_CHAIN_GRAPH_WIDTHS", "AX_CHAIN_DRAFT_WIDTHS", "AX_SSM_POSITIONS"):
+                self.assertIn(name + "=8", note)
+                self.assertNotIn(name, result.env)
+            self.assertNotIn("attention_backend", result.args)
+            self.assertNotIn("AX_BTREE", result.env)
+        for custom in ({"sm": (12, 0)}, {"max_running_requests": 1}, {"tp_size": 2},
+                       {"speculative_num_draft_tokens": 8}, {"attention_backend": "flashinfer"},
+                       {"env": {"AX_CHAIN_WIDTH": "8"}}, {"env": {"AX_GDN_CHAIN_REPLAY": "0"}},
+                       {"env": {"AX_BTREE": "0"}}, {"env": {"AX_AUTO_DEFAULTS": "0"}}):
+            with self.subTest(custom=custom):
+                self.assertFalse(any("Thor Tendem" in item for item in choose(**custom).notes))
+
+    def test_thor_tree_deterministic_matmul_is_independent_of_attention(self):
+        name = "SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM"
+
+        def select(target=QWEN38_27B_NVFP4, sm=(11, 0), env=None, algorithm="FC1_DFLASH_TREE", **kw):
+            kw.setdefault("enable_deterministic_inference", True)
+            return plan(args(algorithm, **kw), env or {}, target, DFLASH2, capability=sm)
+
+        for backend in (None, "triton", "flashinfer"):
+            with self.subTest(backend=backend):
+                self.assertEqual(env_of(select(attention_backend=backend))[name], "0")
+        self.assertEqual(env_of(select(enable_deterministic_inference=False, rl_on_policy_target="fsdp"))[name], "0")
+        for changes in ({"enable_deterministic_inference": False}, {"device": "cpu"}, {"sm": (12, 0)},
+                        {"sm": (11, 1)}, {"sm": None}, {"tp_size": 2}, {"dp_size": 2}, {"pp_size": 2},
+                        {"algorithm": "DFLASH"}, {"env": {"AX_AUTO_DEFAULTS": "0"}}, {"env": {"AX_TREE": "0"}},
+                        {"env": {name: "0"}}, {"env": {name: "1"}}, {"target": QWEN38_27B},
+                        {"target": {**QWEN38_27B_NVFP4, "architectures": ["Other"]}}):
+            with self.subTest(changes=changes):
+                self.assertNotIn(name, select(**changes).env)
 
     def test_sm110_nvfp4_tree_server_defaults_to_triton_attention(self):
         # Jetson Thor, Qwen3.8-27B NVFP4 with DFlash2: the measured launch only.

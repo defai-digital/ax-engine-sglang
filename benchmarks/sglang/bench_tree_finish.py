@@ -2,7 +2,8 @@
 
     python benchmarks/sglang/bench_tree_finish.py --out /tmp/finish.json
 
-CUDA events cover preparation, inverse and finish. Only the finish launch varies.
+CUDA events cover preparation, inverse and finish. The default varies the finish launch.
+Use --compare-inverse to hold the selected finish fixed and change the inverse.
 The reported unit is microseconds per layer, with no server, model weights or HTTP.
 """
 import argparse
@@ -73,6 +74,28 @@ def verify_layer(inputs, launch):
     return (out, *aux)
 
 
+def verify_with_inverse(inputs, launch):
+    """Retain the actual intermediate at capture without adding GPU copies."""
+    from unittest.mock import patch
+    import fc1_block_inverse
+
+    invert = fc1_block_inverse.invert_blocks
+    matrices = []
+
+    def record(matrix, nodes, *, direct_rows):
+        if direct_rows != launch.get("direct_rows", False):
+            raise ValueError("GDN did not dispatch the requested inverse")
+        invert(matrix, nodes, direct_rows=direct_rows)
+        matrices.append(matrix)
+
+    # Both production callers import invert_blocks inside their launch.
+    # The hook lives only in this single-threaded benchmark during capture.
+    with patch.object(fc1_block_inverse, "invert_blocks", record):
+        result = verify_layer(inputs, launch)
+    matrix, = matrices
+    return (*result, matrix)
+
+
 def time_graph(graph):
     start, stop = (torch.cuda.Event(enable_timing=True) for _ in range(2))
     start.record()
@@ -83,8 +106,46 @@ def time_graph(graph):
     return start.elapsed_time(stop) * 1000 / (LAYERS * REPLAYS)
 
 
+def check_inverse(batch, nodes):
+    """Compare every bit of the in-place FP32 matrices after changing graph inputs."""
+    from fc1_block_inverse import invert_blocks
+
+    original = torch.empty(batch * VALUES, nodes, nodes, device="cuda", dtype=torch.float32)
+    candidate = torch.empty_like(original)
+
+    def run():
+        invert_blocks(original, nodes)
+        invert_blocks(candidate, nodes, direct_rows=True)
+
+    original.zero_()
+    candidate.zero_()
+    run()
+    graph = torch.cuda.CUDAGraph()
+    with torch.cuda.graph(graph, stream=torch.cuda.current_stream()):
+        run()
+    for trial in range(CHANGES):
+        original.normal_(std=0.125).tril_(-1)
+        if trial % 2:
+            original.masked_fill_(torch.rand_like(original) < 0.6, 0.0)
+        if trial == 0:
+            for offset in range(0, nodes, 16):
+                original[:, offset + 2, offset] = -0.0
+                original[:, offset + 3, offset + 1] = -2.0 ** -149
+                original[:, offset + 4, offset + 2] = 2.0 ** -149
+        if trial == 1:
+            original.zero_().neg_()
+        candidate.copy_(original)
+        graph.replay()
+        if not torch.isfinite(original).all():
+            raise ValueError(f"non-finite inverse reference {batch=} {nodes=} {trial=}")
+        if not torch.equal(original.view(torch.uint8), candidate.view(torch.uint8)):
+            count = (original.view(torch.int32) != candidate.view(torch.int32)).sum().item()
+            raise ValueError(f"unequal inverse bits {batch=} {nodes=} {trial=} {count=}")
+    return CHANGES * original.numel()
+
+
 @torch.inference_mode()
-def measure(seed, batch, nodes):
+def measure(seed, batch, nodes, *, compare_inverse=False):
     from ax_engine_sglang.ax_gdn_verify_tiles import tree_finish_launch
 
     rng = random.Random(seed)
@@ -96,13 +157,19 @@ def measure(seed, batch, nodes):
     selected = tree_finish_launch(torch.cuda.get_device_capability(), nodes, q, v, pool, torch)
     if not selected:
         raise RuntimeError(f"No tuned launch for batch={batch}, nodes={nodes} on this device")
-    launches = {"stock": {}, "bv64": {"BV": 64, "finish_warps": 4}, "bv128": {"BV": 128, "finish_warps": 4}}
+    if compare_inverse:
+        launches = {"reference": selected, "direct": dict(selected, direct_rows=True)}
+        words = check_inverse(batch, nodes)
+    else:
+        launches = {"stock": {}, "bv64": {"BV": 64, "finish_warps": 4}, "bv128": {"BV": 128, "finish_warps": 4}}
+    baseline, *variants = launches
+    capture = verify_with_inverse if compare_inverse else verify_layer
     graphs, results = {}, {}
     for name, config in launches.items():
         verify_layer(inputs[0], config)
         graph = torch.cuda.CUDAGraph()
         with torch.cuda.graph(graph, stream=torch.cuda.current_stream()):
-            results[name] = [verify_layer(row, config) for row in inputs]
+            results[name] = [capture(row, config) for row in inputs]
         graphs[name] = graph
 
     for change in range(CHANGES + 1):
@@ -110,16 +177,19 @@ def measure(seed, batch, nodes):
             for y, a, b, _, _, pool, slots, *_ in inputs:
                 for tensor in (y, a, b, pool):
                     tensor.normal_()
+                if compare_inverse and change == 1:
+                    # Large positive activations force some negative decays to underflow.
+                    a[:, ::2] = 1000
                 slots.copy_(torch.randperm(8, device="cuda", dtype=slots.dtype)[:batch] + 1)
                 if change % 2 and batch > 1:
                     slots[-1] = -1
         for graph in graphs.values():
             graph.replay()
-        for layer, reference in enumerate(results["stock"]):
+        for layer, reference in enumerate(results[baseline]):
             for field, want in enumerate(reference):
                 if not torch.isfinite(want).all():
                     raise ValueError(f"non-finite reference {batch=} {nodes=} {change=} {layer=} {field=}")
-                for name in ("bv64", "bv128"):
+                for name in variants:
                     got = results[name][layer][field]
                     if not torch.equal(want.view(torch.uint8), got.view(torch.uint8)):
                         raise ValueError(f"unequal bits {batch=} {nodes=} {name=} {change=} {layer=} {field=}")
@@ -135,20 +205,25 @@ def measure(seed, batch, nodes):
         rng.shuffle(order)
         for name in order:
             samples[name].append(time_graph(graphs[name]))
-    return dict(batch=batch, nodes=nodes, seed=seed, selected=selected, checks=LAYERS * (CHANGES + 1),
-                median_us={name: round(statistics.median(x), 3) for name, x in samples.items()}, samples_us=samples)
+    result = dict(batch=batch, nodes=nodes, seed=seed, selected=selected, checks=LAYERS * (CHANGES + 1),
+                  median_us={name: round(statistics.median(x), 3) for name, x in samples.items()}, samples_us=samples)
+    if compare_inverse:
+        result["inverse_words"] = words
+        result["pipeline_inverse_words"] = (CHANGES + 1) * sum(row[-1].numel() for row in results[baseline])
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--compare-inverse", action="store_true", help="Compare direct row loads at fixed finish tiles")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     rows = []
     with torch.cuda.stream(torch.cuda.Stream()):
         for nodes in (16, 32):
             for batch in range(1, 9):
-                result = measure(args.seed + batch + nodes, batch, nodes)
+                result = measure(args.seed + batch + nodes, batch, nodes, compare_inverse=args.compare_inverse)
                 rows.append(result)
                 print(nodes, batch, result["median_us"], flush=True)
     data = dict(gpu=torch.cuda.get_device_name(), torch=torch.__version__, compiler=compiler_info(),

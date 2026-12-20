@@ -78,7 +78,7 @@ class MixedRequestTests(unittest.TestCase):
 
 
 class StressTests(unittest.TestCase):
-    def run_stress(self, post, abort=0, usage=(0, 0.1, 0.1)):
+    def run_stress(self, post, abort=0, usage=(0, 0.1, 0.1), live=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             inputs, log, out = (root / name for name in ("ids.json", "server.log", "out.json"))
@@ -86,12 +86,62 @@ class StressTests(unittest.TestCase):
             log.touch()
             argv = ["stress", "--input-ids", str(inputs), "--server-log", str(log), "--out", str(out),
                     "--n-ref", "1", "--n-stress", "1", "--abort", str(abort)]
+            if live:
+                argv.append("--abort-after-first-chunk")
             with (patch.object(sys, "argv", argv), patch.object(stress, "post", post),
                   patch.object(stress, "last_usage", return_value=usage), patch.object(stress.time, "sleep"),
                   patch.object(stress.random.Random, "uniform", return_value=0), redirect_stdout(io.StringIO())):
                 with self.assertRaises(SystemExit) as finished:
                     stress.main()
             return finished.exception.code, json.loads(out.read_text())
+
+    @staticmethod
+    def chunk(ids, finish=None):
+        meta = {"finish_reason": {"type": finish} if finish else None}
+        return b"data: " + json.dumps(dict(output_ids=ids, meta_info=meta)).encode() + b"\n\n"
+
+    def test_live_abort_waits_for_progress_and_drains_the_stream(self):
+        prefix = b": keepalive\n" + self.chunk([]) + self.chunk([10, 11])
+        body = prefix + self.chunk([10, 11, 12]) + self.chunk([10, 11, 12], "abort") + b"data: [DONE]\n"
+        stream = io.BytesIO(body)
+        observed = []
+
+        def post(url, data, **kwargs):
+            if url.endswith("/abort_request"):
+                observed.append((data["rid"], stream.tell()))
+                return {}
+            return {"output_ids": [12], "meta_info": {"finish_reason": {"type": "stop"}}}
+
+        with patch.object(stress.urllib.request, "urlopen", return_value=stream) as opened:
+            code, report = self.run_stress(post, abort=1, live=True)
+        self.assertEqual(code, 0, report)
+        sent = json.loads(opened.call_args.args[0].data)
+        self.assertTrue(sent["stream"])
+        self.assertEqual(sent["sampling_params"]["max_new_tokens"], 512)
+        self.assertTrue(sent["sampling_params"]["ignore_eos"])
+        self.assertEqual(observed, [(sent["rid"], len(prefix) - 1)])
+        self.assertTrue(stream.closed)
+        self.assertTrue(report["abort_after_first_chunk"])
+        self.assertEqual(report["client_abort_probability"], 1)
+        self.assertEqual((report["requests"], report["workers"], report["seed"]), (1, 24, 0))
+        self.assertEqual(report["stress"]["selected"], 1)
+        self.assertEqual(report["stress"]["aborted_sent"], 1)
+        self.assertEqual(report["stress"]["aborted_seen"], 1)
+
+    def test_live_abort_rejects_early_finish_missed_abort_and_incomplete_stream(self):
+        done = b"data: [DONE]\n"
+        for data, sent in ((done, 0), (self.chunk([1], "stop") + done, 0),
+                           (b"data: []\n" + done, 0), (self.chunk([True]) + done, 0),
+                           (self.chunk([-1]) + done, 0),
+                           (b'data: {"output_ids":[1],"meta_info":{"id":"other"}}\n' + done, 0),
+                           (self.chunk([1]) + self.chunk([1], "stop") + done, 1),
+                           (self.chunk([1]) + self.chunk([2], "abort") + done, 1),
+                           (self.chunk([1]) + self.chunk([1], "abort"), 1)):
+            calls = []
+            with self.subTest(data=data), patch.object(stress.urllib.request, "urlopen", return_value=io.BytesIO(data)):
+                with self.assertRaises(ValueError):
+                    stress.cancel_live_stream("http://test", [123], "live", 512, lambda: calls.append(True))
+                self.assertEqual(len(calls), sent)
 
     def test_an_aborted_request_may_carry_its_last_accept_run(self):
         aborted = {"output_ids": list(range(70)), "meta_info": {"finish_reason": {"type": "abort"}}}

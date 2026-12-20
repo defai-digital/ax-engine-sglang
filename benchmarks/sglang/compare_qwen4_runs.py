@@ -27,6 +27,18 @@ def timing(result):
         durations.append(seconds)
     summary = dict(wall_s=wall, output_tok_s=tokens / wall, mean_request_s=mean(durations))
     rows = result["requests"]
+    if ("request_verifications" in result or "tokens_per_verify" in result
+            or any("spec_verify_ct" in row for row in rows)):
+        counts = [row.get("spec_verify_ct") for row in rows]
+        if any(type(n) is not int or n <= 0 for n in counts):
+            raise ValueError("invalid or missing per-request verification count")
+        total = sum(counts)
+        if type(result.get("request_verifications")) is not int or result["request_verifications"] != total:
+            raise ValueError("inconsistent request_verifications")
+        ratio = result.get("tokens_per_verify")
+        if type(ratio) not in (int, float) or not math.isclose(ratio, tokens / total):
+            raise ValueError("inconsistent tokens_per_verify")
+        summary.update(request_verifications=total, tokens_per_verify=tokens / total)
     if any("ttft_s" in row for row in rows):
         ttft = [row.get("ttft_s") for row in rows]
         if any(type(t) not in (int, float) or not 0 <= t <= s for t, s in zip(ttft, durations)):
@@ -79,6 +91,9 @@ def compare_runs(reference, candidate, concurrency, candidate_concurrency=None):
         if "p95_ttft_s" in row["reference"] and "p95_ttft_s" in row["candidate"]:
             row["median_paired_ttft_delta_s"] = median(
                 b["ttft_s"] - a["ttft_s"] for a, b in zip(ref["requests"], cand["requests"]))
+        if "request_verifications" in row["reference"] and "request_verifications" in row["candidate"]:
+            row["median_paired_verification_delta"] = median(
+                b["spec_verify_ct"] - a["spec_verify_ct"] for a, b in zip(ref["requests"], cand["requests"]))
         passes.append(row)
     return dict(prompt_sha256=sha, max_tokens=length, seed=seed, passes=passes)
 

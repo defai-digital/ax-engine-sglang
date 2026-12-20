@@ -66,6 +66,8 @@ def register():
     with installation():
         from . import defaults   # ax-engine-sglang: model/GPU-derived launch defaults (AX_AUTO_DEFAULTS=0 disables)
         hooks_installed = defaults.install()
+        if config.dflash_mixed_greedy and not hooks_installed:
+            raise RuntimeError("AX_DFLASH_MIXED_GREEDY=1 requires SGLang launch resolution hooks")
         if config.qwen4_mtp3:
             if not hooks_installed:
                 raise RuntimeError("AX_QWEN4_MTP3=1 requires SGLang launch resolution hooks")
@@ -94,6 +96,9 @@ def _install_fixes(config):
     if config.gdn_chain_replay:
         from . import ax_gdn_chain_replay
         ax_gdn_chain_replay.install()
+        if not config.tree_requested and not config.ax_draft_model:
+            from . import tendem
+            tendem.install()
     if config.qwen4_stable_hc:
         from . import ax_qwen4_stable_hc
         ax_qwen4_stable_hc.install()
@@ -111,7 +116,10 @@ def _install_fixes(config):
         ax_dflash_plan.install()
     if config.dflash_draft_vocab:
         from . import ax_dflash_draft_vocab
-        ax_dflash_draft_vocab.install()
+        ax_dflash_draft_vocab.install(qwen4=config.qwen4_stable_hc)
+    if config.dflash_mixed_greedy:
+        from . import ax_dflash_mixed
+        ax_dflash_mixed.install()
     if config.nvfp4_b12x_down128:
         from . import ax_nvfp4_b12x
         ax_nvfp4_b12x.install()
@@ -142,7 +150,7 @@ def _install_fixes(config):
     if config.gdn_prefill_graph:
         from . import ax_gdn_prefill_graph
         ax_gdn_prefill_graph.install()
-    if config.gdn_chain_replay:
+    if config.gdn_chain_replay or config.qwen4_stable_hc:
         from . import ax_dflash_activity
         ax_dflash_activity.install()
     if config.nvfp4_verify_parity:
@@ -266,9 +274,8 @@ def _install_tree_fa3():
 
 def _install_tree_hooks(config):
     if config.lattice:
-        from sglang.srt.models import dflash
-        from .tendem import enable_tendem_quantization
-        enable_tendem_quantization(getattr(dflash, "DFlash2DraftModel", None))
+        from . import tendem
+        tendem.install()
     if config.dflash_joint_sampling:
         from . import ax_dflash_sampling
         ax_dflash_sampling.install()

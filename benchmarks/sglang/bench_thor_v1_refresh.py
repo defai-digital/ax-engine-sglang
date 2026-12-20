@@ -104,6 +104,8 @@ def launch_config(args, lane):
         expected.update(attention_backend="triton", fp4_gemm_runner_backend="flashinfer_cutlass")
         if not stock:
             # TreeSpec resolves the served verify shape to 32 without changing the 16-position draft block.
+            # Preserve the refresh baseline. The four-slot Thor auto policy
+            # can keep 32 nodes at B2–B4 instead of forcing 16 here.
             expected.update(speculative_num_draft_tokens=32)
             env.update(
                 FC1_DRAFT_BLOCK="16", AX_CHAIN_WIDTH="8", AX_CHAIN_GRAPH_WIDTHS="8", AX_CHAIN_DRAFT_WIDTHS="8",
@@ -144,8 +146,9 @@ def validate_server(info, expected, qwen4):
                   for key, value in expected.items() if info.get(key) != value}
     if qwen4:
         graph = info.get("cuda_graph_config") or {}
+        decode_sizes = list(range(1, expected.get("max_running_requests", 4) + 1))
         for phase, backend, buckets in (
-            ("prefill", "breakable", [32, 64, 128, 256]), ("decode", "full", [1, 2, 3, 4]),
+            ("prefill", "breakable", [32, 64, 128, 256]), ("decode", "full", decode_sizes),
         ):
             resolved = graph.get(phase, {})
             if (resolved.get("backend"), resolved.get("bs")) != (backend, buckets):

@@ -81,3 +81,45 @@ def invert32(P, N: tl.constexpr):
 def invert16(P, N: tl.constexpr):
     P += tl.program_id(0) * N * N
     store_block(P, N, diagonal_inverse(load_block(P, N, 0, 0)), 0, 0)
+
+
+@triton.jit
+def _diagonal_rows(P, N: tl.constexpr, bi: tl.constexpr):
+    r = tl.arange(0, 16)
+    a = load_block(P, N, bi, bi)
+    inv = -tl.where(r[:, None] > r[None, :], a, 0.0)
+    for i in range(2, 16):
+        # The masked reduction in diagonal_inverse adds +0 to the
+        # selected value. Preserve that operation for negative zero.
+        row = -(tl.load(P + (bi * 16 + i) * N + bi * 16 + r) + 0.0)
+        row = tl.where(r < i, row, 0.0)
+        row = row + tl.sum(row[:, None] * inv, axis=0)
+        inv = tl.where((r == i)[:, None], row[None, :], inv)
+    return inv + (r[:, None] == r[None, :]).to(tl.float32)
+
+
+@triton.jit
+def _invert_rows(P, N: tl.constexpr):
+    # One program owns the entire head. Finish all reads of each block
+    # before replacing its values in place.
+    tl.static_assert(N == 16 or N == 32)
+    P += tl.program_id(0) * N * N
+    d0 = _diagonal_rows(P, N, 0)
+    if N == 32:
+        d1 = _diagonal_rows(P, N, 1)
+        b10 = -mm(d1, mm(load_block(P, N, 1, 0), d0))
+    # A row can be read by a different warp from the one that stores it.
+    # Do not depend on layout conversions to synchronize the four warps.
+    tl.debug_barrier()
+    if N == 32:
+        store_block(P, N, d1, 1, 1)
+        store_block(P, N, b10, 1, 0)
+        store_block(P, N, tl.full((16, 16), 0.0, tl.float32), 0, 1)
+    store_block(P, N, d0, 0, 0)
+
+
+def invert_blocks(matrix, nodes, *, direct_rows=False):
+    """Invert the contiguous head matrices allocated by the GDN preparation kernel."""
+    kernel = (_invert_rows if direct_rows and nodes in (16, 32)
+              else {16: invert16, 32: invert32, 64: invert64}[nodes])
+    kernel[matrix.shape[0],](matrix, nodes, num_warps=4, num_stages=1)

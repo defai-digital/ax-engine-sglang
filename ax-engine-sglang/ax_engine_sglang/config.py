@@ -40,6 +40,7 @@ class PluginConfig:
     lattice_trace: str | None = None
     btree: int = 0
     btree_native: bool = False
+    btree_fused_build: bool = False
     btree_nodes_table: tuple[tuple[int, int], ...] = ()   # (first batched request count, nodes), ascending
     btree_nodes_adaptive: bool = False                    # AX_BTREE_NODES_BY_BATCH=adaptive
     btree_nodes_margin: float = 0.03
@@ -65,6 +66,7 @@ class PluginConfig:
     dflash_kv_direct: bool = False
     dflash_plan_reuse: bool = False
     dflash_draft_vocab: bool = False
+    dflash_mixed_greedy: bool = False
     nvfp4_b12x_down128: bool = False
     nvfp4_humming: bool = False
     norm_fp4: bool = False
@@ -73,6 +75,7 @@ class PluginConfig:
     gdn_verify_tiles: bool = False
     gdn_tree_conv: bool = False
     gdn_tree_finish: bool = False
+    gdn_tree_inverse: bool = False
     gdn_tree_snapshot: bool = False
     gdn_verify_views: bool = False
     gdn_verify_conv: bool = False
@@ -193,6 +196,7 @@ class PluginConfig:
             chain_check=flag("AX_CHAIN_CHECK"), round_dump=env.get("AX_ROUND_DUMP") or None,
             lattice_trace=env.get("AX_LATTICE_TRACE") or None,
             btree=integer("AX_BTREE", 0), btree_native=flag("AX_BTREE_NATIVE"),
+            btree_fused_build=flag("AX_BTREE_FUSED_BUILD"),
             btree_nodes_table=tuple(btree_nodes), btree_nodes_adaptive=nodes_adaptive,
             btree_nodes_margin=number("AX_BTREE_NODES_MARGIN", 0.03) if nodes_adaptive else 0.03,
             tree_temp=number("AX_TREE_TEMP", 1.0), tree_branch_penalty=number("AX_TREE_BRANCH_PENALTY", 0.0),
@@ -214,6 +218,7 @@ class PluginConfig:
             dflash_kv_direct=flag("AX_DFLASH_KV_DIRECT"),
             dflash_plan_reuse=flag("AX_DFLASH_PLAN_REUSE"),
             dflash_draft_vocab=flag("AX_DFLASH_DRAFT_VOCAB"),
+            dflash_mixed_greedy=flag("AX_DFLASH_MIXED_GREEDY"),
             nvfp4_b12x_down128=flag("AX_NVFP4_B12X_DOWN128"),
             nvfp4_humming=flag("AX_NVFP4_HUMMING"),
             norm_fp4=flag("AX_NORM_FP4"),
@@ -222,6 +227,7 @@ class PluginConfig:
             gdn_verify_tiles=flag("AX_GDN_VERIFY_TILES"),
             gdn_tree_conv=flag("AX_GDN_TREE_CONV"),
             gdn_tree_finish=flag("AX_GDN_TREE_FINISH"),
+            gdn_tree_inverse=flag("AX_GDN_TREE_INVERSE"),
             gdn_tree_snapshot=flag("AX_GDN_TREE_SNAPSHOT"),
             gdn_verify_views=flag("AX_GDN_VERIFY_VIEWS"),
             gdn_verify_conv=flag("AX_GDN_VERIFY_CONV"),
@@ -248,6 +254,13 @@ class PluginConfig:
     def validate(self):
         if self.quality_profile not in (None, "verified", "fast"):
             raise ValueError(f"AX_QUALITY_PROFILE must be verified or fast, got {self.quality_profile!r}")
+        if self.dflash_mixed_greedy and (
+                self.tree_requested or self.qwen4_mtp3 or self.dflash_draft_vocab or self.ax_draft_model
+                or self.dflash_kv_graph or self.dflash_kv_direct or self.dflash_plan_reuse
+                or self.qwen4_stable_hc or self.qsa_short_context or self.qsa_stable_topk
+                or self.nvfp4_verify_parity or self.quality_profile == "verified"):
+            raise ValueError("AX_DFLASH_MIXED_GREEDY requires standalone deterministic Qwen4 DFlash2 "
+                             "or Tendem DFlash2 replay with full draft vocabulary and native draft KV")
         if self.qwen4_stable_hc and self.quality_profile == "verified":
             raise ValueError("AX_QWEN4_STABLE_HC is not covered by AX_QUALITY_PROFILE=verified")
         if self.minimax_attention_w8a16 and self.quality_profile == "verified":
@@ -356,8 +369,13 @@ class PluginConfig:
             raise ValueError("AX_DFLASH_KV_DIRECT and AX_DFLASH_KV_GRAPH are separate experiments")
         if self.dflash_plan_reuse and not self.gdn_chain_replay:
             raise ValueError("AX_DFLASH_PLAN_REUSE requires AX_GDN_CHAIN_REPLAY=1")
-        if self.dflash_draft_vocab and not self.gdn_chain_replay:
-            raise ValueError("AX_DFLASH_DRAFT_VOCAB requires AX_GDN_CHAIN_REPLAY=1")
+        if self.dflash_draft_vocab:
+            if not (self.gdn_chain_replay or self.qwen4_stable_hc):
+                raise ValueError("AX_DFLASH_DRAFT_VOCAB requires AX_GDN_CHAIN_REPLAY=1 or "
+                                 "AX_QWEN4_STABLE_HC=1 on Thor")
+            if (self.tree_requested or self.qwen4_mtp3 or self.nvfp4_verify_parity
+                    or (self.gdn_chain_replay and self.qwen4_stable_hc)):
+                raise ValueError("AX_DFLASH_DRAFT_VOCAB requires standalone DFlash2 with a single draft route")
         if self.nvfp4_b12x_down128 and not self.gdn_chain_replay:
             raise ValueError("AX_NVFP4_B12X_DOWN128 requires AX_GDN_CHAIN_REPLAY=1")
         if self.nvfp4_humming and (self.nvfp4_verify_parity or self.nvfp4_b12x_down128):

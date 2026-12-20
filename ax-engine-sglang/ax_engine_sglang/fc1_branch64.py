@@ -139,7 +139,7 @@ def _verify_batched(w, batch, tokens, prefix, positions, n, on_publish):
                 if not torch.equal(mask[:ref.numel()], ref):
                     raise RuntimeError("ax_btree: GPU mask differs from exact prefix mask")
         vi = EagleVerifyInput(
-            draft_token=tree.flatten(), custom_mask=mask, positions=(prefix[:, None] + depth).flatten(),
+            draft_token=tree.flatten().long(), custom_mask=mask, positions=(prefix[:, None] + depth).flatten(),
             retrieve_index=builder.retrieve_index, retrieve_next_token=nxt.long(), retrieve_next_sibling=sib.long(),
             retrieve_cum_len=None, spec_steps=min(w.block_size - 1, n - 1), topk=2, draft_token_num=n,
             capture_hidden_mode=CaptureHiddenMode.FULL, seq_lens_sum=batch.seq_lens_sum,
@@ -200,7 +200,11 @@ def verify_branch(w, batch, tokens, prefix, positions, on_publish):
                          if use_lattice else Builder(logits, compile_build=os.environ.get('FC1_COMPILE_BUILD') == '1'))
     import ax_chain   # ax-engine-sglang: token before the anchor, kept per request across tree and chain rounds
     pre1 = None
-    if not use_lattice:
+    if use_lattice:
+        w.fc1_builder.check_sampler(w._draft_sampler)
+        retrieve_index = w.fc1_builder.retrieve_index
+    else:
+        retrieve_index = torch.arange(n, device=dev, dtype=torch.long)[None]
         pre1 = ax_chain.pre1_for(batch.reqs[0])
         if pre1 is None:
             pre1 = torch.tensor([batch.reqs[0].origin_input_ids[-1]], device=dev)
@@ -220,7 +224,7 @@ def verify_branch(w, batch, tokens, prefix, positions, on_publish):
             mask = torch.cat((torch.ones((n, plen), device=dev, dtype=torch.bool), anc.bool()), dim=1).flatten()
         vi = EagleVerifyInput(
             draft_token=tree.flatten(), custom_mask=mask, positions=(prefix[:, None] + depth[None]).flatten(),
-            retrieve_index=torch.arange(n, device=dev, dtype=torch.long)[None], retrieve_next_token=nxt[None].long(),
+            retrieve_index=retrieve_index, retrieve_next_token=nxt[None].long(),
             retrieve_next_sibling=sib[None].long(), retrieve_cum_len=None, spec_steps=min(w.block_size - 1, n - 1),
             topk=2, draft_token_num=n, capture_hidden_mode=CaptureHiddenMode.FULL, seq_lens_sum=batch.seq_lens_sum,
             seq_lens_cpu=batch.seq_lens_cpu, prepared_out_cache_loc=plan.write_virtual, iteration_ids=plan)

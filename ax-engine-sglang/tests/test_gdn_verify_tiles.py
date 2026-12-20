@@ -1,15 +1,17 @@
 """Offline launch selection for the GDN verify and state update kernels."""
 from concurrent.futures import ThreadPoolExecutor
+import importlib.util
 from pathlib import Path
 import sys
 import threading
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang.ax_gdn_verify_tiles import (
     CONV_TILE, RING_BLOCK_V, ConvUpdateKernel, _select_with_ring_tile, _wrap_ring, ring_verify_call,
-    tree_conv_tile, tree_finish_launch, tree_snapshot_tile,
+    tree_conv_tile, tree_finish_launch, tree_gdn_launch, tree_snapshot_tile,
 )
 from ax_engine_sglang.config import PluginConfig
 
@@ -24,6 +26,38 @@ def ring_kwargs(**extra):
     return {"cache_ring": True, "initial_state_source": tensor(), "v": tensor(), "is_kda": False, **extra}
 
 
+class InverseBenchmark(unittest.TestCase):
+    def test_keeps_real_intermediate_and_detects_a_missed_launch(self):
+        path = Path(__file__).resolve().parents[2] / "benchmarks/sglang/bench_tree_finish.py"
+        spec = importlib.util.spec_from_file_location("bench_tree_finish", path)
+        bench = importlib.util.module_from_spec(spec)
+        fake_torch = SimpleNamespace(inference_mode=lambda: lambda fn: fn)
+        calls = []
+
+        def invert(matrix, nodes, *, direct_rows):
+            calls.append((matrix, nodes, direct_rows))
+
+        module = SimpleNamespace(invert_blocks=invert)
+        with patch.object(sys, "path", sys.path.copy()), patch.dict(
+            sys.modules, {"torch": fake_torch, "fc1_block_inverse": module}
+        ):
+            spec.loader.exec_module(bench)
+
+            def verify(matrix, launch):
+                module.invert_blocks(matrix, 32, direct_rows=True)
+                return ("output",)
+
+            bench.verify_layer = verify
+            matrix = object()
+            self.assertEqual(bench.verify_with_inverse(matrix, {"direct_rows": True}), ("output", matrix))
+            self.assertEqual(calls, [(matrix, 32, True)])
+            self.assertIs(module.invert_blocks, invert)
+            with self.assertRaisesRegex(ValueError, "dispatch"):
+                bench.verify_with_inverse(matrix, {})
+            self.assertIs(module.invert_blocks, invert)
+            self.assertEqual(len(calls), 1)
+
+
 class TreeFinish(unittest.TestCase):
     def select(self, capability=(11, 0), nodes=32, batch=4, **extra):
         rows = batch * nodes
@@ -36,6 +70,31 @@ class TreeFinish(unittest.TestCase):
             for batch in range(1, 9):
                 width = 128 if nodes == 32 and batch >= 4 else 64
                 self.assertEqual(self.select(nodes=nodes, batch=batch), {"BV": width, "finish_warps": 4})
+
+    def test_direct_inverse_is_independent_and_scoped_to_measured_tree_shapes(self):
+        self.assertFalse(PluginConfig.from_env({}).gdn_tree_inverse)
+        config = PluginConfig.from_env({"AX_GDN_TREE_INVERSE": "1"})
+        self.assertTrue(config.gdn_tree_inverse)
+        self.assertFalse(config.gdn_tree_finish)
+
+        def launch(sm=(11, 0), nodes=32, batch=4, dtype="bf16", finish=False, inverse=True):
+            rows = batch * nodes
+            return tree_gdn_launch(sm, nodes, tensor(dtype, (1, rows, 16, 128)),
+                                   tensor(dtype, (1, rows, 48, 128)), tensor("fp32", (9, 48, 128, 128)),
+                                   torch, finish=finish, inverse=inverse)
+
+        for nodes in (16, 32):
+            for batch in range(1, 9):
+                opts = dict(nodes=nodes, batch=batch)
+                reference = self.select(**opts)
+                self.assertEqual(launch(**opts), {"direct_rows": True})
+                self.assertEqual(launch(**opts, inverse=False), {})
+                self.assertEqual(launch(**opts, finish=True, inverse=False), reference)
+                self.assertEqual(launch(**opts, finish=True), dict(reference, direct_rows=True))
+        for sm in (None, (10, 0), (11, 1), (12, 0)):
+            self.assertEqual(launch(sm=sm), {})
+        for override in (dict(nodes=64), dict(batch=9), dict(batch=0), dict(dtype="fp16")):
+            self.assertEqual(launch(**override), {})
 
     def test_disabled_and_unmeasured_launches_keep_callers_warp_count(self):
         for capability in (None, (10, 0), (11, 1), (12, 0)):

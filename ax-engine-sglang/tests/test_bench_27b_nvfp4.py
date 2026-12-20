@@ -389,6 +389,101 @@ class MixedWidthPassTests(unittest.TestCase):
 
 
 class DraftVocabularyPassTests(unittest.TestCase):
+    def arguments(self, *extra):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        prompts = root / "ids.json"
+        prompts.write_text(json.dumps([[1, 2, 3]] * 8))
+        with patch.object(vocab, "compare") as compare:
+            vocab.main(["--target", "t", "--draft", "d", "--input-ids", str(prompts),
+                        "--out", str(root / "comparison"), *extra])
+        return compare.call_args.args[0]
+
+    def test_legacy_replay_launch_has_backend_arguments(self):
+        args = self.arguments()
+        command, flags, algorithm = vocab.launch_config(args)
+        self.assertEqual(algorithm, "DFLASH")
+        self.assertEqual(command[command.index("--attention-backend") + 1], "flashinfer")
+        self.assertEqual(command[command.index("--fp4-gemm-backend") + 1], "flashinfer_cutlass")
+        self.assertNotIn("--kv-cache-dtype", command)
+        self.assertEqual(flags["AX_GDN_CHAIN_REPLAY"], "1")
+        self.assertEqual((args.context_length, args.mem_fraction_static), (4096, 0.82))
+        vocab.check_server(args, {"enable_linear_replayssm_spec": True})
+        with self.assertRaisesRegex(RuntimeError, "accepted-prefix"):
+            vocab.check_server(args, {"enable_linear_replayssm_spec": False})
+
+    def test_thor_qwen4_runs_the_width_launcher_without_replay(self):
+        args = self.arguments("--thor-qwen4-width", "6", "--concurrency", "1", "4")
+        command, flags, algorithm = vocab.launch_config(args)
+        self.assertEqual((algorithm, command[-1]), ("DFLASH", "ax-tune"))
+        self.assertTrue(Path(command[1]).is_file())
+        self.assertEqual(flags["QWEN4_TUNE_WIDTH"], "6")
+        self.assertEqual(flags["QWEN4_TUNE_SLOTS"], "4")
+        self.assertEqual(flags["QWEN4_TUNE_DRAFT_ATTENTION"], "auto")
+        self.assertEqual(flags["QWEN4_BENCH_PROFILE"], "thor")
+        self.assertEqual(flags["AX_QWEN4_STABLE_HC"], "1")
+        self.assertNotIn("AX_GDN_CHAIN_REPLAY", flags)
+        self.assertNotIn(vocab.FEATURE, flags)
+        self.assertEqual((args.context_length, args.mem_fraction_static), (1792, 0.60))
+        info = dict(speculative_num_draft_tokens=6, speculative_draft_model_path=flags["DRAFT"],
+                    speculative_dflash_block_size=6, attention_backend="flashinfer", kv_cache_dtype="bf16",
+                    cuda_graph_config={"decode": {"backend": "full", "bs": [1, 2, 3, 4]},
+                                       "prefill": {"backend": "breakable", "bs": [32, 64, 128, 256]}},
+                    enable_linear_replayssm_spec=False, speculative_draft_attention_backend="flashinfer",
+                    speculative_draft_kv_cache_dtype="bf16", moe_runner_backend="flashinfer_cutlass",
+                    max_running_requests=4, max_total_tokens=8192, context_length=1792, disable_radix_cache=True)
+        vocab.check_server(args, info)
+        with self.assertRaisesRegex(RuntimeError, "speculative_num_draft_tokens"):
+            vocab.check_server(args, dict(info, speculative_num_draft_tokens=8))
+        args = self.arguments("--thor-qwen4-width", "6", "--thor-draft-attention", "triton")
+        _, flags, _ = vocab.launch_config(args)
+        self.assertEqual(flags["QWEN4_TUNE_DRAFT_ATTENTION"], "triton")
+        with self.assertRaisesRegex(RuntimeError, "speculative_draft_attention_backend"):
+            vocab.check_server(args, info)
+        vocab.check_server(args, dict(info, speculative_draft_attention_backend="triton"))
+        args = self.arguments("--thor-qwen4-width", "6", "--thor-qwen4-slots", "8", "--concurrency", "8")
+        _, flags, _ = vocab.launch_config(args)
+        self.assertEqual(flags["QWEN4_TUNE_SLOTS"], "8")
+        self.assertEqual(args.kv_tokens, 16384)
+        large = dict(info, max_running_requests=8, max_total_tokens=16384, min_free_slots_delay=1)
+        with self.assertRaisesRegex(RuntimeError, "cuda_graph_config.decode"):
+            vocab.check_server(args, large)
+        large["cuda_graph_config"] = dict(info["cuda_graph_config"],
+                                           decode={"backend": "full", "bs": list(range(1, 9))})
+        vocab.check_server(args, large)
+        for field in ("min_free_slots_delay", "max_total_tokens", "context_length",
+                      "speculative_dflash_block_size", "attention_backend", "kv_cache_dtype"):
+            with self.assertRaisesRegex(RuntimeError, field):
+                vocab.check_server(args, dict(large, **{field: None}))
+
+    def test_thor_profile_rejects_ignored_overrides_and_duplicate_results(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.arguments("--thor-draft-attention", "triton")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.arguments("--thor-qwen4-slots", "8")
+        for extra in (("--context-length", "4096"), ("--kv-tokens", "4096"),
+                      ("--concurrency", "8"), ("--concurrency", "2", "2")):
+            with self.subTest(extra=extra), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.arguments("--thor-qwen4-width", "4", *extra)
+
+    def test_sampling_checks_the_live_mixed_pair_and_allows_a_greedy_tail(self):
+        item = {"output_ids": [2] * 32, "meta_info": {"finish_reason": {"type": "length"}, "spec_verify_ct": 8}}
+
+        def generate(request, timeout):
+            payload = json.loads(request.data)
+            self.assertEqual(payload["input_ids"], [[3], [4]])
+            self.assertEqual([s["temperature"] for s in payload["sampling_params"]], [0.8, 0])
+            return io.StringIO(json.dumps([item, item]))
+
+        before = dict(rounds={}, optimized={})
+        later = dict(rounds={"2": 8, "1": 1}, optimized={"draft_vocab": {"1": 1}})
+        with patch.object(vocab.urllib.request, "urlopen", side_effect=generate), \
+                patch.object(vocab.bench, "hotpath_snapshot", side_effect=[before, later, before, later]):
+            result = vocab.sampled_fallback("http://localhost", [3], [4])
+            self.assertEqual(result["1"]["subset"], 1)
+            later["optimized"]["draft_vocab"]["2"] = 1
+            with self.assertRaisesRegex(RuntimeError, "full-head sampling round"):
+                vocab.sampled_fallback("http://localhost", [3], [4])
+
     def test_batched_pass_submits_each_wave_in_one_request(self):
         def generate(request, timeout):
             payload = json.loads(request.data)
