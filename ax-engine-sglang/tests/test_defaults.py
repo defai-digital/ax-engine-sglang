@@ -200,11 +200,15 @@ class TreeDefaultsTests(unittest.TestCase):
         implied = select(enable_deterministic_inference=False, rl_on_policy_target="fsdp")
         self.assertEqual(implied.args, result.args)
         self.assertEqual(env_of(implied), {name: "0"})
-        for flag in ("attention_backend", "prefill_attention_backend", "decode_attention_backend"):
-            with self.subTest(flag=flag):
-                custom = select(**{flag: "triton"})
-                self.assertNotIn("attention_backend", custom.args)
-                self.assertEqual(env_of(custom), {name: "0"})
+        for settings in ({"attention_backend": "triton"},
+                         {"prefill_attention_backend": "triton", "decode_attention_backend": "flashinfer"}):
+            custom = select(**settings)
+            self.assertNotIn("attention_backend", custom.args)
+            self.assertEqual(env_of(custom), {name: "0"})
+        for flag in ("prefill_attention_backend", "decode_attention_backend"):
+            custom = select(**{flag: "triton"})
+            self.assertNotIn(flag, custom.args)
+            self.assertEqual(custom.args["attention_backend"][0], "flashinfer")
         for value in ("0", "1"):
             explicit = select(env={name: value})
             self.assertNotIn(name, explicit.env)
@@ -217,6 +221,30 @@ class TreeDefaultsTests(unittest.TestCase):
                 other = select(**changes)
                 self.assertNotIn(name, other.env)
                 self.assertNotIn("attention_backend", other.args)
+
+    def test_thor_deterministic_prefill_fits_one_flashinfer_split(self):
+        name = "SGLANG_FLASHINFER_PREFILL_SPLIT_TILE_SIZE"
+
+        def select(split=None, chunk=1024, sm=(11, 0), **kw):
+            kw.setdefault("enable_deterministic_inference", True)
+            env = {name: split} if split is not None else {}
+            return plan(args("DFLASH", chunked_prefill_size=chunk, **kw), env,
+                        QWEN4_35B, DFLASH2, capability=sm)
+
+        for options in ({}, {"chunk": 2048}, {"split": " "}, {"split": "invalid"}, {"split": "8192"},
+                        {"split": "0"}, {"split": "-1", "chunk": None},
+                        {"decode_attention_backend": "triton"},
+                        {"attention_backend": "flashinfer", "decode_attention_backend": "triton"},
+                        {"attention_backend": "triton", "prefill_attention_backend": "flashinfer"}):
+            with self.subTest(options=options), self.assertRaisesRegex(LaunchConfigError, name):
+                select(**options)
+        for options in ({"chunk": None}, {"chunk": -1}, {"chunk": 0}, {"chunk": 4096}, {"chunk": 6144},
+                        {"split": "1024"}, {"split": " 512 "}, {"enable_deterministic_inference": False},
+                        {"disaggregation_mode": "decode"}, {"tp_size": 2}, {"sm": (12, 0)},
+                        {"attention_backend": "flashinfer", "prefill_attention_backend": "triton"},
+                        {"prefill_attention_backend": "triton"}):
+            with self.subTest(options=options):
+                self.assertNotIn("chunked_prefill_size", select(**options).args)
 
     def test_qwen4_dflash_defaults_draft_kv_without_legacy_tuning(self):
         for capability in ((10, 0), (12, 0)):

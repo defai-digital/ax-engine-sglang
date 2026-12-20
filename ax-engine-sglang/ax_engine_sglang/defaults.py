@@ -182,6 +182,29 @@ def _plan_thor_invariant_mm(result: Plan, environ) -> None:
                        "Deterministic inference on SM110: use the batch-invariant Triton matmul")
 
 
+def _check_thor_prefill_alignment(result: Plan, args, environ) -> None:
+    """Mirror the day-0 scheduler check before loading the Qwen4 weights."""
+    chunk = getattr(args, "chunked_prefill_size", None)
+    backend = (getattr(args, "prefill_attention_backend", None)
+               or getattr(args, "attention_backend", None)
+               or result.args.get("attention_backend", (None,))[0])
+    if (backend != "flashinfer" or (chunk is not None and chunk <= 0)
+            or getattr(args, "disaggregation_mode", None) == "decode"):
+        return
+    name = "SGLANG_FLASHINFER_PREFILL_SPLIT_TILE_SIZE"
+    try:
+        alignment = int(environ.get(name, "4096"))
+    except ValueError:
+        alignment = 4096  # SGLang get_int_env_var falls back on empty or invalid strings.
+    if alignment <= 0:
+        # SGLang rounds a truncated extend down by integer division by this value.
+        raise LaunchConfigError(f"{name} must be positive for deterministic FlashInfer chunked prefill")
+    if chunk is not None and chunk < alignment:
+        raise LaunchConfigError(
+            f"Deterministic FlashInfer prefill cannot schedule a prompt longer than {chunk} tokens. "
+            f"Raise --chunked-prefill-size to at least {alignment} or lower {name} to fit the chunk.")
+
+
 def _plan_qwen4_thor(result: Plan, args, environ, target, target_quant, capability) -> None:
     """Select working target backends before the day-0 graph and deterministic passes."""
     if not _single_thor(args, capability) or not has_nvfp4_moe(target, target_quant):
@@ -191,9 +214,14 @@ def _plan_qwen4_thor(result: Plan, args, environ, target, target_quant, capabili
         result.args["moe_runner_backend"] = (
             CUTLASS, "Qwen4 NVFP4 on SM110: avoid missing g1_scale_c during TRT-LLM warmup")
     if _deterministic_requested(args):
-        if all(getattr(args, name, None) is None for name in ATTENTION_FLAGS):
+        # Phase-specific flags override the common backend. If just one
+        # phase is configured, SGLang otherwise picks FA3 for the other.
+        if (getattr(args, "attention_backend", None) is None
+                and (getattr(args, "prefill_attention_backend", None) is None
+                     or getattr(args, "decode_attention_backend", None) is None)):
             result.args["attention_backend"] = (
                 "flashinfer", "Qwen4 deterministic inference on SM110: the FA3 fallback requires SM80–90")
+        _check_thor_prefill_alignment(result, args, environ)
         _plan_thor_invariant_mm(result, environ)
 
 

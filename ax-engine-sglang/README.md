@@ -105,7 +105,8 @@ attention, stable HC, short QSA and the reduced draft vocabulary for
 eligible batches. Recheck your application's outputs before switching.
 
 For a deterministic Qwen4 launch on Thor, `--enable-deterministic-inference` selects
-FlashInfer attention if the attention flags are unset, and defaults
+FlashInfer for any unspecified phase when the common attention backend
+is unset. It defaults
 `SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM=0` to use the
 batch-invariant Triton matmul. This avoids the day-0 runtime's FA3
 and DeepGEMM failures on SM110. Explicit settings take precedence.
@@ -120,6 +121,13 @@ defaults to eight positions. Use `QWEN4_TUNE_WIDTH=4` for the
 short eight-client streaming comparison. Thor accepts widths two
 through eight. [Time complete replies](../benchmarks/sglang/README.md#normal-eos-and-numerical-answers-on-thor)
 with the application's stopping rule before choosing a width.
+
+With deterministic FlashInfer prefill on Thor, set a positive
+`--chunked-prefill-size` to at least the split size (4,096 by default).
+For a 1,024-token chunk, also set
+`SGLANG_FLASHINFER_PREFILL_SPLIT_TILE_SIZE=1024`. Recheck outputs when
+changing the split. AX catches undersized explicit chunks before
+loading weights. SGLang checks the final size when it chooses one.
 
 For clients sharing a batch with sampled requests, try
 `AX_DFLASH_MIXED_GREEDY=1` with `thor-deterministic` at width four or eight.
