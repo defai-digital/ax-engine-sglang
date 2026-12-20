@@ -36,6 +36,18 @@ class ReviewPanelTests(unittest.TestCase):
                               env={**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
                                    "QA_TOOLS": tools, "FORCE": str(int(force))}).returncode
 
+    def test_default_panel_includes_grok_agy_and_muse(self):
+        for command in ("codex", "grok", "claude", "agy", "muse", "ax-code"):
+            self.stub(command, 'printf "%s\\n" "$@"')
+        self.assertEqual(self.panel("", str(self.brief), "review", "today"), 0)
+        for tool, flags in (("grok", ["--no-memory"]), ("agy", ["--sandbox"]),
+                            ("muse", ["--disable-write", "--disable-shell"])):
+            with self.subTest(tool=tool):
+                args = (self.reviews / f"today-review-{tool}.md").read_text().splitlines()
+                self.assertIn("Review the change.", "\n".join(args))
+                for flag in flags:
+                    self.assertIn(flag, args)
+
     def test_failed_and_empty_responses_can_be_retried(self):
         argv = [str(self.brief), "review", "today"]
         answer = self.reviews / "today-review-grok.md"
