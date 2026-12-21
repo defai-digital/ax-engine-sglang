@@ -139,6 +139,16 @@ class Qwen4OptunaTests(unittest.TestCase):
                 if mixed.returncode == 0:
                     self.assertIn("AX_DFLASH_MIXED_GREEDY=1", mixed.stderr)
             self.assertEqual(invoke("thor-deterministic", AX_DFLASH_MIXED_GREEDY="yes").returncode, 2)
+            for backend, width, expected in (("triton", "4", 0), ("triton", "8", 0), ("triton", "6", 2),
+                                             ("auto", "4", 2), ("flashinfer", "8", 2)):
+                proc = invoke("thor-deterministic", backend, "8", AX_THOR_BF16_TILES="1",
+                              QWEN4_TUNE_WIDTH=width)
+                self.assertEqual(proc.returncode, expected, proc.stderr)
+            self.assertEqual(invoke("thor-deterministic", AX_THOR_BF16_TILES="true").returncode, 2)
+            self.assertEqual(invoke("thor-throughput", AX_THOR_BF16_TILES="1").returncode, 2)
+            self.assertEqual(invoke("thor-deterministic", AX_TENDEM_BF16_TILES="1").returncode, 2)
+            self.assertEqual(invoke("thor-deterministic", AX_THOR_BF16_TILES="1",
+                                    SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT="1").returncode, 2)
             for value in ("0", "false", "Off", "N", "no", "1", "True", "yes", "ON", "bad"):
                 with self.subTest(value=value):
                     proc = invoke("thor-deterministic", SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM=value)

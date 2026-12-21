@@ -15,7 +15,8 @@ from types import SimpleNamespace
 from typing import Callable, Mapping
 
 from . import __version__
-from .compat import QWEN4_DAY0_SGLANG, QWEN4_MTP3_SGLANG, TESTED_SGLANG, mixed_selector_version
+from .compat import (QWEN4_DAY0_SGLANG, QWEN4_MTP3_SGLANG, TENDEM_BF16_SGLANG, TESTED_SGLANG,
+                     mixed_selector_version)
 from .config import server_args_error, startup_config, unresolved_table_error
 from .tendem import PAIRING_SCHEMA
 from .defaults import (TREE_ALGORITHM, LaunchConfigError, Plan, _plan_gdn_chain_replay, cuda_device_name, device_capability,
@@ -229,6 +230,12 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
     if algorithm == "DFLASH" and is_qwen4(target or {}):
         warnings.append("Qwen4 DFlash2 needs the Qwen4 day-0 runtime or a later SGLang build with Qwen4 DFlash capture")
     hooks = sglang is None or sglang.split("+")[0] != "0.5.22"
+    if environ.get("AX_THOR_BF16_TILES") == "1" and sglang != QWEN4_DAY0_SGLANG:
+        errors.append(f"AX_THOR_BF16_TILES=1 requires SGLang {QWEN4_DAY0_SGLANG}, "
+                      f"found {sglang or 'no installed SGLang'}")
+    if environ.get("AX_TENDEM_BF16_TILES") == "1" and sglang != TENDEM_BF16_SGLANG:
+        errors.append(f"AX_TENDEM_BF16_TILES=1 requires SGLang {TENDEM_BF16_SGLANG}, "
+                      f"found {sglang or 'no installed SGLang'}")
     if environ.get("AX_DFLASH_MIXED_GREEDY") == "1":
         expected = mixed_selector_version(environ.get("AX_GDN_CHAIN_REPLAY") == "1")
         if sglang != expected:
@@ -328,6 +335,8 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         ("AX_DFLASH_PLAN_REUSE=1", bool(config and config.dflash_plan_reuse)),
         ("AX_DFLASH_DRAFT_VOCAB=1", bool(config and config.dflash_draft_vocab)),
         ("AX_DFLASH_MIXED_GREEDY=1", bool(config and config.dflash_mixed_greedy)),
+        ("AX_THOR_BF16_TILES=1", bool(config and config.thor_bf16_tiles)),
+        ("AX_TENDEM_BF16_TILES=1", bool(config and config.tendem_bf16_tiles)),
         ("AX_NVFP4_B12X_DOWN128=1", bool(config and config.nvfp4_b12x_down128)),
         ("AX_NVFP4_HUMMING=1", bool(config and config.nvfp4_humming)),
         ("AX_NORM_FP4=1", bool(config and config.norm_fp4)),

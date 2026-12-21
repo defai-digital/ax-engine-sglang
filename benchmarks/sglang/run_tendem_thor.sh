@@ -24,10 +24,19 @@ check_setting() {
 }
 
 for setting in AX_AUTO_DEFAULTS=1 AX_GDN_CHAIN_REPLAY=1 AX_TREE_SAMPLING=0 AX_BTREE_NATIVE=0 \
+               AX_THOR_BF16_TILES=0 \
                AX_CHAIN_ATTN= AX_CHAIN_SCHEDULE= AX_CHAIN_WIDTH_BY_BATCH= AX_POLICY_MODE=static \
                AX_GDN_RECURRENT_VERIFY=0 AX_GDN_UNPACKED_DECODE=0 AX_NVFP4_VERIFY_PARITY=0; do
   check_setting "$setting"
 done
+case "${AX_TENDEM_BF16_TILES-0}:$profile" in
+  0:*) ;;
+  1:deterministic)
+    check_setting SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT=0
+    export SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT=0 ;;
+  *) echo "Use AX_TENDEM_BF16_TILES=0, or 1 with the deterministic profile" >&2
+     exit 2 ;;
+esac
 if [[ "$profile" == mixed ]]; then
   # Keep the same verifier when sampled requests enter or leave a greedy batch.
   algorithm=DFLASH

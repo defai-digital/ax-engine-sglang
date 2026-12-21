@@ -66,6 +66,10 @@ def register():
     with installation():
         from . import defaults   # ax-engine-sglang: model/GPU-derived launch defaults (AX_AUTO_DEFAULTS=0 disables)
         hooks_installed = defaults.install()
+        if config.thor_bf16_tiles and not hooks_installed:
+            raise RuntimeError("AX_THOR_BF16_TILES=1 requires SGLang launch resolution hooks")
+        if config.tendem_bf16_tiles and not hooks_installed:
+            raise RuntimeError("AX_TENDEM_BF16_TILES=1 requires SGLang launch resolution hooks")
         if config.dflash_mixed_greedy and not hooks_installed:
             raise RuntimeError("AX_DFLASH_MIXED_GREEDY=1 requires SGLang launch resolution hooks")
         if config.qwen4_mtp3:
@@ -93,6 +97,9 @@ def _install_fixes(config):
     patch_attribute(sys, 'path', [directory, *(p for p in sys.path if p != directory)])
     import ax_rng   # ax-engine-sglang: flashinfer sampling offset reuse (sampled decoding), AX_FI_OFFSET_FIX
     ax_rng.install()
+    if config.thor_bf16_tiles or config.tendem_bf16_tiles:
+        from . import ax_thor_bf16
+        ax_thor_bf16.install(tendem=config.tendem_bf16_tiles)
     if config.gdn_chain_replay:
         from . import ax_gdn_chain_replay
         ax_gdn_chain_replay.install()

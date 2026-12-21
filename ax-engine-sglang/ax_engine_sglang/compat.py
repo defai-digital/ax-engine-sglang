@@ -9,6 +9,7 @@ import textwrap
 
 
 TESTED_SGLANG = ("1.0.0",)
+TENDEM_BF16_SGLANG = "1.0.0"
 QWEN4_DAY0_SGLANG = "0.5.24.dev1+gcd1dc28"
 QWEN4_MTP3_SGLANG = QWEN4_DAY0_SGLANG
 _missing = object()
@@ -100,6 +101,10 @@ def mixed_selector_version(replay: bool) -> str:
 
 def check_sglang(config):
     version = getattr(importlib.import_module("sglang"), "__version__", "?")
+    if config.thor_bf16_tiles and version != QWEN4_DAY0_SGLANG:
+        raise RuntimeError(f"AX_THOR_BF16_TILES=1 requires SGLang {QWEN4_DAY0_SGLANG}, found {version}")
+    if config.tendem_bf16_tiles and version != TENDEM_BF16_SGLANG:
+        raise RuntimeError(f"AX_TENDEM_BF16_TILES=1 requires SGLang {TENDEM_BF16_SGLANG}, found {version}")
     if config.dflash_mixed_greedy:
         expected = mixed_selector_version(config.gdn_chain_replay)
         if version != expected:

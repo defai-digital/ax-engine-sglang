@@ -10,6 +10,10 @@ host=127.0.0.1
 # backend or slot count only when requested on this command line.
 deterministic=0
 if [[ "$route" == thor-throughput || "$route" == thor-deterministic ]]; then
+  if [[ "${AX_TENDEM_BF16_TILES:-0}" != 0 ]]; then
+    echo "Unset AX_TENDEM_BF16_TILES for Qwen4" >&2
+    exit 2
+  fi
   if [[ "${QWEN4_BENCH_PROFILE:-thor}" != thor ]]; then
     echo "$route requires QWEN4_BENCH_PROFILE=thor or no profile" >&2
     exit 2
@@ -35,6 +39,10 @@ if [[ "$route" == thor-throughput ]]; then
   fi
   if [[ "${AX_DFLASH_MIXED_GREEDY:-0}" != 0 ]]; then
     echo "thor-throughput requires AX_DFLASH_MIXED_GREEDY=0" >&2
+    exit 2
+  fi
+  if [[ "${AX_THOR_BF16_TILES:-0}" != 0 ]]; then
+    echo "AX_THOR_BF16_TILES requires thor-deterministic" >&2
     exit 2
   fi
   # Short streaming and normal EOS can favor different widths. Ignore
@@ -66,6 +74,19 @@ elif [[ "$route" == thor-deterministic ]]; then
   QWEN4_TUNE_DRAFT_ATTENTION=${2:-triton}
   QWEN4_TUNE_SLOTS=${3:-4}
   QWEN4_TUNE_WIDTH=${QWEN4_TUNE_WIDTH:-8}
+  case "${AX_THOR_BF16_TILES-0}:$QWEN4_TUNE_DRAFT_ATTENTION:$QWEN4_TUNE_WIDTH" in
+    0:*) ;;
+    1:triton:4|1:triton:8)
+      case "${SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT:-0}" in
+        0|[Ff][Aa][Ll][Ss][Ee]|[Nn][Oo]|[Nn]|[Oo][Ff][Ff]) ;;
+        *) echo "AX_THOR_BF16_TILES requires SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT=0" >&2
+           exit 2 ;;
+      esac
+      export SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT=0
+      export SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM=0 ;;
+    *) echo "Use AX_THOR_BF16_TILES=0, or 1 with Triton draft attention and width 4 or 8" >&2
+       exit 2 ;;
+  esac
   case "${AX_DFLASH_MIXED_GREEDY-0}:$QWEN4_TUNE_WIDTH" in
     0:*|1:4|1:8) ;;
     *) echo "Use AX_DFLASH_MIXED_GREEDY=0, or 1 with QWEN4_TUNE_WIDTH=4 or 8" >&2

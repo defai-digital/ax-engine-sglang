@@ -760,6 +760,76 @@ def _thor_tree_pair(target: Mapping | None, target_quant: Mapping | None, drafte
             and drafter_kind(drafter) == "dflash2")
 
 
+def _check_tendem_tile_pairing(pairing):
+    if pairing is None:
+        return
+    if (not isinstance(pairing, Mapping) or pairing.get("schema") != PAIRING_SCHEMA
+            or pairing_block_size(pairing) != 16
+            or pairing["serve"].get("speculative_algorithm", TREE_ALGORITHM) != TREE_ALGORITHM
+            or pairing["serve"].get("tree_nodes", 32) != 32):
+        raise LaunchConfigError("AX_TENDEM_BF16_TILES requires a compatible tendem.json when present "
+                                "(FC1_DFLASH_TREE, 16 draft tokens, 32 nodes)")
+
+
+def _plan_thor_bf16_tiles(result, args, environ, target, target_quant, drafter, capability, pairing):
+    tendem = environ.get("AX_TENDEM_BF16_TILES") == "1"
+    feature = "AX_TENDEM_BF16_TILES" if tendem else "AX_THOR_BF16_TILES"
+    if tendem and environ.get("AX_THOR_BF16_TILES") == "1":
+        raise LaunchConfigError("AX_TENDEM_BF16_TILES and AX_THOR_BF16_TILES are mutually exclusive")
+    if (environ.get("AX_AUTO_DEFAULTS", "1") == "0" or not _single_thor(args, capability)
+            or not getattr(args, "enable_deterministic_inference", False)
+            or getattr(args, "rl_on_policy_target", None) is not None
+            or getattr(args, "max_running_requests", None) not in (4, 8)):
+        raise LaunchConfigError(f"{feature} requires launch defaults, one SM110 GPU, four or eight "
+                                "slots and --enable-deterministic-inference without --rl-on-policy-target")
+    for suffix in ("DEEPGEMM", "FALLBACK_VARIANT"):
+        name = "SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_" + suffix
+        if environ.get(name, "").lower() not in ("", "0", "false", "no", "n", "off"):
+            raise LaunchConfigError(f"{feature} requires {name}=0")
+        result.default_env(environ, name, "0", f"{feature} uses SGLang's batch-invariant Triton matmul")
+    text = text_config(target or {})
+    algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
+    if tendem:
+        _check_tendem_tile_pairing(pairing)
+        # The measured checkpoint lists eight in config.json. Its training
+        # record and the tree launch use 16. Check before the tree maps the
+        # draft width to the 32 target verification nodes.
+        draft_tokens = getattr(args, "speculative_num_draft_tokens", None)
+        if draft_tokens is None and getattr(args, "speculative_dflash_block_size", None) is None:
+            draft_tokens = pairing_block_size(pairing)
+        if (algorithm != TREE_ALGORITHM or route_of(algorithm, environ) != "tree"
+                or not _thor_tree_pair(target, target_quant, drafter) or gdn_head_dims(target) != (128, 128)
+                or text.get("hidden_size") != 5120 or text.get("num_hidden_layers") != 64
+                or not is_tendem_nvfp4(drafter.get("quantization_config"))
+                or drafter.get("hidden_size") != 5120 or drafter.get("num_hidden_layers") != 5
+                or drafter.get("dtype", drafter.get("torch_dtype")) != "bfloat16"
+                or dflash_block_size(None, drafter) != 8
+                or draft_tokens != 16
+                or getattr(args, "speculative_dflash_block_size", None) not in (None, 16)
+                or not getattr(args, "disable_radix_cache", False)
+                or getattr(args, "attention_backend", None) != "triton"
+                or any(getattr(args, k, None) not in (None, "triton") for k in
+                       ("prefill_attention_backend", "decode_attention_backend", "speculative_draft_attention_backend"))
+                or btree_nodes_setting(environ) or getattr(args, "enable_pdmux", False)):
+            raise LaunchConfigError("AX_TENDEM_BF16_TILES requires Qwen3.8-27B NVFP4 and a mixed Tendem "
+                                    "NVFP4 draft with FC1_DFLASH_TREE, 16 draft tokens, --disable-radix-cache, "
+                                    "Triton attention and a fixed tree without PDMux")
+        if getattr(args, "page_size", None) != 64 or getattr(args, "chunked_prefill_size", None) != 1024:
+            raise LaunchConfigError("AX_TENDEM_BF16_TILES requires --page-size 64 --chunked-prefill-size 1024")
+    elif (algorithm != "DFLASH"
+            or not is_qwen4(target or {}) or not has_nvfp4_moe(target or {}, target_quant)
+            or text.get("hidden_size") != 2048 or text.get("num_hidden_layers") != 40
+            or drafter_kind(drafter) != "dflash2" or drafter.get("hidden_size") != 2048
+            or drafter.get("dtype", drafter.get("torch_dtype")) != "bfloat16"
+            or drafter.get("quantization_config") or dflash_block_size(args, None) not in (4, 8)
+            or not getattr(args, "speculative_use_block_verification", False)
+            or getattr(args, "speculative_draft_attention_backend", None) != "triton"):
+        raise LaunchConfigError("AX_THOR_BF16_TILES requires Qwen4-35B-A3B NVFP4, a BF16 DFlash2 draft, "
+                                "width four or eight, Triton draft attention and block verification")
+    result.notes.append(f"{feature} uses smaller output tiles for selected deterministic "
+                        "BF16 matrix multiplications on Jetson Thor.")
+
+
 def _plan_mixed_selector(result, args, environ, target, target_quant, drafter, capability):
     if (environ.get("AX_AUTO_DEFAULTS", "1") == "0" or not _single_thor(args, capability)
             or (getattr(args, "speculative_algorithm", None) or "").upper() != "DFLASH"
@@ -889,6 +959,8 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     result = Plan()
     verified = verified_requested(environ)
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
+    if environ.get("AX_THOR_BF16_TILES") == "1" or environ.get("AX_TENDEM_BF16_TILES") == "1":
+        _plan_thor_bf16_tiles(result, args, environ, target, target_quant, drafter, capability, pairing)
     if environ.get("AX_DFLASH_MIXED_GREEDY") == "1":
         _plan_mixed_selector(result, args, environ, target, target_quant, drafter, capability)
     if environ.get("AX_DFLASH_DRAFT_VOCAB") == "1":
@@ -1194,6 +1266,13 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
                 result.default_env(environ, "AX_GDN_TREE_SNAPSHOT", "1",
                                    "SM110 writes all 128 value columns of the accepted state together")
     _plan_btree(result, args, environ, capability, replay and lattice == "1" and not parity)
+    if environ.get("AX_TENDEM_BF16_TILES") == "1":
+        required = {"AX_LATTICE": "1", "FC1_TREE_N": "32", "FC1_DRAFT_BLOCK": "16", "FC1_FUSED": "1",
+                    "AX_CHAIN_WIDTH": "8", "AX_SSM_POSITIONS": "8", "AX_GDN_CHAIN_REPLAY": "1",
+                    "AX_BTREE": str(args.max_running_requests)}
+        for name, value in required.items():
+            if _resolved(environ, result, name) != value:
+                raise LaunchConfigError(f"AX_TENDEM_BF16_TILES requires {name}={value}")
     if (capability is not None and capability[0] == 12 and replay and lattice == "1" and not parity
             and route_of(algorithm, environ) == "tree"):
         _plan_btree_nodes(result, args, environ, BTREE_NODES_SM120, 4)
@@ -1302,6 +1381,8 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
     if (environ.get("AX_AUTO_DEFAULTS", "1") == "0" and environ.get("AX_GDN_CHAIN_REPLAY") != "1"
             and environ.get("AX_DFLASH_DRAFT_VOCAB") != "1"
             and environ.get("AX_DFLASH_MIXED_GREEDY") != "1"
+            and environ.get("AX_THOR_BF16_TILES") != "1"
+            and environ.get("AX_TENDEM_BF16_TILES") != "1"
             and environ.get("AX_NVFP4_HUMMING") != "1"
             and environ.get("AX_QWEN4_MTP3") != "1"
             and not verified_requested(environ)):   # plan() refuses verified without the defaults
@@ -1346,6 +1427,9 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
         print(describe(result, environ), file=sys.stderr, flush=True)
     # Set the marker only after a successful plan: a caller that catches an error and reuses the
     # record must still see the defaults planned (and the error raised) at the next hook.
+    for feature in ("AX_THOR_BF16_TILES", "AX_TENDEM_BF16_TILES"):
+        if environ.get(feature) == "1":
+            server_args._ax_bf16_tiles = feature
     server_args._ax_defaults_resolved = True
     return result
 
