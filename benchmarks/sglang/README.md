@@ -243,7 +243,7 @@ baseline that enters a comparison on one version.
 | `run_trtllm_dflash2.sh` | TensorRT-LLM DFlash2 comparison |
 | `bench_thor_v1_refresh.py` | Replays the frozen Tendem and Qwen4 workloads on one Thor with stock SGLang 1.0.0 and AX Engine 1.0.0, validating the actual server settings and recording all completed and failed lanes. Run on both hosts and use `summarize_thor_refresh.py` to compute equal-weight per-host means for matched, completed lanes. [Settings and results](../../results/thor_v1_refresh/REPORT.md) |
 | `run_tendem_thor.sh` | Launch the four- or eight-slot Qwen3.8-27B NVFP4 and mixed Tendem NVFP4 benchmark. Set `TARGET` and `DRAFT`, then run `bash benchmarks/sglang/run_tendem_thor.sh doctor 4` or `serve 4`. Use `8` for eight slots. |
-| `bench_tendem.py` | Defaults to the release completions test. Use `--mode stream` for independent clients or `--mode fixed` for sequential groups on a radix-disabled server. Both use `/generate`, check cache and verification counts and save output IDs. `--family-range 32 56 --sequence 1 2 4 4 2 1` times 72 prompts per pass. Use `--autoregressive` on a target-only server. `--reference FILE` compares every pass to the file's first pass. `--require-exact` fails on any difference, using the first timed pass if no file is supplied. [Thor NVFP4 recipes](../../results/thor_nvfp4_hotpath/REPORT.md) |
+| `bench_tendem.py` | Defaults to the release completions test. Use `--mode stream` for independent clients or `--mode fixed` for sequential groups on a radix-disabled server. Both use `/generate`, check cache and verification counts and save output IDs. `--family-range 32 56 --sequence 1 2 4 4 2 1` times 72 prompts per pass. Use `--autoregressive` on a target-only server. `--reference FILE` compares every pass to the file's first pass. `--require-exact` fails on any output ID difference, using the first timed pass if no file is supplied. [Thor NVFP4 recipes](../../results/thor_nvfp4_hotpath/REPORT.md) |
 | `bench_btree_search.py` | Compares PyTorch and fused SM110 lattice search graphs on changing inputs, with optional `--trace` for a 15-position, top-16 `AX_LATTICE_TRACE` file. Only synthetic inputs contribute to CUDA event timings. |
 | `bench_thor_qsfp.py` | Measures idle interconnect goodput and RTT, then compares stock two-node PP2 AR on the management path and one dedicated QSFP lane in separate runs. Keep both Thor hosts free during either phase. [Reproduction and scope](../../results/thor_v1_refresh/REPORT.md#reproduce) |
 | `run_edgellm_thor.sh` | TensorRT Edge-LLM 0.12.0 lanes on one Jetson Thor (`trtedge serve`): 27B NVFP4 and BF16 AR, MTP3, DFlash2 chain and DDTree 32, and Flash Next NVFP4 AR and MTP3 at C1 and C4. Each lane drops the page cache, builds or reuses engines, and runs the shared speed harness from a separate client environment. [Results](../../results/edgellm_thor/REPORT.md) |
@@ -613,8 +613,13 @@ python benchmarks/sglang/bench_tendem.py "$RECEIPTS" "$WORK/fixed.json" \
 
 The first timed stream pass supplies the reference in this example.
 The client checks the response IDs of fixed batches and records the
-first differing token position for each changed reply. The files
-contain generated token IDs. Keep these receipts local. For a
+first differing token position for each changed reply. For two
+speculative passes it also records `verification_differences`, with
+the prompt index and both counts for each change. Check this list
+even if `median_paired_verification_delta` is zero. The tree size
+can change with the batch, so only ID differences fail
+`--require-exact`. The files contain generated token IDs.
+Keep these receipts local. For a
 target-only reference, see the
 [comparison commands](../../results/thor_nvfp4_hotpath/REPORT.md#comparing-greedy-outputs-to-the-target-alone).
 
@@ -890,6 +895,9 @@ interval from the first to last token message divided by the number of
 tokens delivered after the first message. It is missing when all tokens
 arrive in one message. Use the same client mode on both arms.
 
+Check that `/server_info` reports `disable_radix_cache=true` on
+each Thor server before measuring. The Qwen4 completions client
+cannot establish a cold prefix from token IDs alone.
 On a speculative SGLang server that supports
 `return_spec_tokens_details`, add `--verify-counts` to measure how
 many verification rounds each request used in the same HTTP pass.
@@ -908,6 +916,10 @@ to several requests. Use a GPU trace for individual step durations.
 `compare_qwen4_runs.py` rechecks both totals against the per-request
 counts. When both runs include counts, it also reports the median
 per-prompt change in verifications (candidate minus reference).
+Check `verification_differences` for each prompt whose count changed.
+An empty list means all counts matched. A zero median can hide opposite
+changes between prompts. The comparison omits both fields when either
+run lacks counts.
 You can still compare output IDs to a target-only run without counts.
 [Thor results at partial occupancy](../../results/thor_nvfp4_hotpath/REPORT.md#qwen4-at-half-occupancy)
 

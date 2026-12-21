@@ -76,7 +76,8 @@ def checked_row(result, elapsed, prompt, tokens, expected_cached, *, speculative
         count = meta["completion_tokens"]
         if type(count) is not int or count != tokens:
             raise ValueError(f"expected {tokens} completion tokens, got {count}")
-    if meta.get("prompt_tokens") != len(prompt) or meta.get("cached_tokens") != expected_cached:
+    if (type(meta.get("prompt_tokens")) is not int or meta["prompt_tokens"] != len(prompt)
+            or type(meta.get("cached_tokens")) is not int or meta["cached_tokens"] != expected_cached):
         raise ValueError(f"prompt/cache mismatch: expected {len(prompt)}/{expected_cached}, "
                          f"got {meta.get('prompt_tokens')}/{meta.get('cached_tokens')}")
     row.update(prompt_tokens=len(prompt), cached_tokens=meta["cached_tokens"])

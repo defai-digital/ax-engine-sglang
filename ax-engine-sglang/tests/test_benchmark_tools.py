@@ -253,6 +253,15 @@ class Qwen4OfflineTests(unittest.TestCase):
         self.assertEqual(result["reference"]["request_verifications"], 48)
         self.assertEqual(result["candidate"]["tokens_per_verify"], 4)
         self.assertEqual(result["median_paired_verification_delta"], -1)
+        self.assertEqual(len(result["verification_differences"]), 24)
+        balanced = deepcopy(ref)
+        balanced[0]["requests"][1]["spec_verify_ct"] = 3
+        balanced[0]["requests"][23]["spec_verify_ct"] = 1
+        result = compare_runs(ref, balanced, [8])["passes"][0]
+        self.assertEqual(result["tokens"]["identical"], 24)
+        self.assertEqual(result["median_paired_verification_delta"], 0)
+        self.assertEqual(result["verification_differences"], [
+            dict(index=9, reference=2, candidate=3), dict(index=31, reference=2, candidate=1)])
         plain = deepcopy(ref)
         for key in ("request_verifications", "tokens_per_verify"):
             del plain[0][key]
@@ -261,6 +270,7 @@ class Qwen4OfflineTests(unittest.TestCase):
         result = compare_runs(plain, cand, [8])["passes"][0]
         self.assertNotIn("request_verifications", result["reference"])
         self.assertNotIn("median_paired_verification_delta", result)
+        self.assertNotIn("verification_differences", result)
         for field, value in (("spec_verify_ct", True), ("spec_verify_ct", 0), ("spec_verify_ct", None),
                              ("request_verifications", 48), ("tokens_per_verify", 2.5)):
             bad = deepcopy(cand)

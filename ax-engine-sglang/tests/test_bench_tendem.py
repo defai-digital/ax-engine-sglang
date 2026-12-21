@@ -60,13 +60,18 @@ class TendemBenchTests(unittest.TestCase):
     def test_prefill_boundaries_compare_reverse_fixed_to_forward_stream(self):
         lengths = []
 
+        def varying(prompt, length):
+            item = response(prompt, length)
+            item["meta_info"]["spec_verify_ct"] = 1 + len(prompt) % 17
+            return item
+
         def generate(url, inputs, length, *, check_order):
             self.assertTrue(check_order)
             lengths.append([len(ids) for ids in inputs])
-            return [response(ids, length) for ids in inputs], 0.1
+            return [varying(ids, length) for ids in inputs], 0.1
 
         def stream(url, prompt, length, cached, *, speculative):
-            return core.checked_row(response(prompt, length), 0.1, prompt, length, cached)
+            return core.checked_row(varying(prompt, length), 0.1, prompt, length, cached)
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(generation, "request_generation", generate), \
                 patch.object(core, "stream", stream), patch.object(bench, "urlopen", side_effect=lambda *a, **kw: io.BytesIO(b"{}")):
@@ -84,6 +89,7 @@ class TendemBenchTests(unittest.TestCase):
             self.assertEqual(lengths[-4:], [list(reversed(g)) for g in reversed(bench.PREFILL_GROUPS)])
             self.assertEqual(result["prefill_boundaries"], "reverse")
             self.assertEqual(result["comparison"]["identical"], 32)
+            self.assertEqual(result["comparison"]["verification_differences"], [])
             self.assertEqual(result["prompt_ids_sha256"], first["prompt_ids_sha256"])
             self.assertEqual([r["index"] for r in result["requests"]], [r["index"] for r in first["requests"]])
             for extra in ([], ["--mode", "fixed", "--sequence", "3"], ["--family-range", "0", "8"]):
@@ -132,7 +138,10 @@ class TendemBenchTests(unittest.TestCase):
     def test_fixed_rejects_wrong_counts_cache_and_incomplete_rows(self):
         prompts = self.prompts[:2]
         good = response(prompts[0])
+        malformed = response(prompts[1])
+        malformed["meta_info"]["prompt_tokens"] = float(len(prompts[1]))
         for bad in ([good], good, [good, response(prompts[1], cached=1)],
+                    [good, response(prompts[1], cached=False)], [good, malformed],
                     [good, response(prompts[1], length=127)]):
             with patch.object(generation, "request_generation", return_value=(bad, 0.5)):
                 with self.assertRaises(ValueError):
@@ -229,13 +238,31 @@ class TendemBenchTests(unittest.TestCase):
                 b"data: " + json.dumps(item).encode() + b"\n\ndata: [DONE]\n")):
             streamed = bench.measure_ids(self.prompts, [0], 1, "http://local", "stream", 8, speculative=False)
         self.assertEqual(bench.compare_ids(result, streamed)["identical"], 1)
+        self.assertNotIn("verification_differences", bench.compare_ids(result, streamed))
 
     def test_reference_requires_matching_workload_order_cache_and_all_tokens(self):
         row = dict(index=0, output_ids=[1, 2], cached_tokens=0, prompt_tokens=2)
         first = dict(c=1, mode="stream", prompt_ids_sha256="hash", max_tokens=2, requests=[row])
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "ref.json"
+            counted = dict(first, tokens_per_verify=2, requests=[dict(row, spec_verify_ct=1)])
+            target = [dict(first, autoregressive=True, requests=[dict(row, spec_verify_ct=n)])
+                      for n in (0, None)]
+            for valid in (first, counted, *target):
+                path.write_text(json.dumps([valid]))
+                self.assertEqual(bench.load_reference(path, [0], self.prompts, "hash", 2), valid)
+            for change in (dict(index=1), dict(spec_verify_ct=True),
+                           dict(spec_verify_ct=None), dict(spec_verify_ct=0)):
+                candidate = dict(requests=[{**counted["requests"][0], **change}])
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    bench.paired_verifications(counted, candidate)
             for invalid in ([], {}, [dict(first, mode="completion")], [dict(first, max_tokens=3)],
+                            [dict(counted, tokens_per_verify=1)], [dict(first, tokens_per_verify=2)],
+                            [dict(counted, requests=[dict(row, spec_verify_ct=True)])],
+                            [dict(counted, autoregressive=True)],
+                            [dict(first, requests=[dict(row, spec_verify_ct=1)])],
+                            [dict(first, requests=[dict(row, spec_verify_ct=False)])],
+                            [dict(first, autoregressive=True, requests=[dict(row, spec_verify_ct=1)])],
                             [dict(first, prompt_ids_sha256="other")], [dict(first, requests=[])],
                             *([dict(first, requests=[dict(row, **change)])] for change in (
                                 dict(index=1), dict(index=False), dict(cached_tokens=1), dict(prompt_tokens=3),
@@ -249,6 +276,8 @@ class TendemBenchTests(unittest.TestCase):
             items = [response(prompt, length) for prompt in inputs]
             if length == 8 and len(inputs) == 4 and inputs[0] == self.prompts[0]:
                 items[2]["output_ids"][3:5] = [999, 998]
+                items[0]["meta_info"]["spec_verify_ct"] -= 1
+                items[1]["meta_info"]["spec_verify_ct"] += 1
             return items, 0.1
 
         info = dict(chunked_prefill_size=512, page_size=64, attention_backend="triton", unrelated="private")
@@ -270,6 +299,10 @@ class TendemBenchTests(unittest.TestCase):
             comparisons = [p["comparison"] for p in passes[1:]]
             self.assertEqual([c["identical"] for c in comparisons], [23, 24])
             self.assertEqual(comparisons[0]["differences"], [dict(index=120, output_position=3)])
+            self.assertEqual(comparisons[0]["median_paired_verification_delta"], 0)
+            self.assertEqual(comparisons[0]["verification_differences"], [
+                dict(index=0, reference=2, candidate=1), dict(index=60, reference=2, candidate=3)])
+            self.assertEqual(comparisons[1]["verification_differences"], [])
             self.assertEqual((comparisons[0]["reference_c"], comparisons[0]["reference_mode"]), (1, "fixed"))
             second = folder / "new.json"
             bench.main([tmp, str(second), *args[2:], "--reference", str(receipt)])

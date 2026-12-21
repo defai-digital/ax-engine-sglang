@@ -8,6 +8,7 @@ import re
 from statistics import mean, median
 
 from bench_qwen4_dflash2 import compare_tokens, validate_reference
+from bench_tendem import paired_verifications
 
 
 def timing(result):
@@ -92,8 +93,7 @@ def compare_runs(reference, candidate, concurrency, candidate_concurrency=None):
             row["median_paired_ttft_delta_s"] = median(
                 b["ttft_s"] - a["ttft_s"] for a, b in zip(ref["requests"], cand["requests"]))
         if "request_verifications" in row["reference"] and "request_verifications" in row["candidate"]:
-            row["median_paired_verification_delta"] = median(
-                b["spec_verify_ct"] - a["spec_verify_ct"] for a, b in zip(ref["requests"], cand["requests"]))
+            row.update(paired_verifications(ref, cand))
         passes.append(row)
     return dict(prompt_sha256=sha, max_tokens=length, seed=seed, passes=passes)
 

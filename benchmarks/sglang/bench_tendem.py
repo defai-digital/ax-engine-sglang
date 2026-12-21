@@ -3,7 +3,9 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import math
 from pathlib import Path
+from statistics import median
 import time
 from urllib.request import Request, urlopen
 
@@ -137,7 +139,7 @@ def load_reference(path, indices, prompts, digest, length):
     if (type(first.get("c")) is not int or first["c"] < 1
             or first.get("mode") not in ("fixed", "stream") or first.get("prompt_ids_sha256") != digest
             or type(first.get("max_tokens")) is not int or first["max_tokens"] != length
-            or not isinstance(rows, list) or len(rows) != len(indices)):
+            or not isinstance(rows, list) or not rows or len(rows) != len(indices)):
         raise ValueError("reference has a different workload or token budget")
     for index, row in zip(indices, rows, strict=True):
         if (not isinstance(row, dict) or type(row.get("index")) is not int or row["index"] != index
@@ -145,7 +147,33 @@ def load_reference(path, indices, prompts, digest, length):
                 or type(row.get("cached_tokens")) is not int or row["cached_tokens"] != 0
                 or not valid_ids(row.get("output_ids"), length)):
             raise ValueError(f"invalid reference or different request order at prompt {index}")
+    counts = [row.get("spec_verify_ct") for row in rows]
+    if first.get("autoregressive") is True:
+        if "tokens_per_verify" in first or any(n is not None and (type(n) is not int or n != 0) for n in counts):
+            raise ValueError("unexpected verification on an autoregressive reference")
+    elif "tokens_per_verify" in first or any("spec_verify_ct" in row for row in rows):
+        if any(type(n) is not int or n <= 0 for n in counts):
+            raise ValueError("invalid reference verification counts")
+        ratio = first.get("tokens_per_verify")
+        if (type(ratio) not in (int, float) or not 0 < ratio <= length
+                or not math.isclose(ratio, len(rows) * length / sum(counts))):
+            raise ValueError("inconsistent reference tokens_per_verify")
     return first
+
+
+def paired_verifications(reference, candidate):
+    """Compare validated, prompt-aligned rows even when opposite changes cancel."""
+    differences, deltas = [], []
+    for old, new in zip(reference["requests"], candidate["requests"], strict=True):
+        if old["index"] != new["index"]:
+            raise ValueError("different request order")
+        before, after = old.get("spec_verify_ct"), new.get("spec_verify_ct")
+        if type(before) is not int or type(after) is not int or min(before, after) <= 0:
+            raise ValueError(f"invalid verification counts at prompt {old['index']}")
+        deltas.append(after - before)
+        if before != after:
+            differences.append(dict(index=new["index"], reference=before, candidate=after))
+    return dict(median_paired_verification_delta=median(deltas), verification_differences=differences)
 
 
 def compare_ids(reference, result):
@@ -160,9 +188,11 @@ def compare_ids(reference, result):
                 break
     count = len(result["requests"])
     ids = [row["output_ids"] for row in reference["requests"]]
+    counts = (paired_verifications(reference, result)
+              if "tokens_per_verify" in reference and "tokens_per_verify" in result else {})
     return dict(identical=count - len(differences), total=count, differences=differences,
                 reference_c=reference["c"], reference_mode=reference["mode"],
-                reference_ids_sha256=hashlib.sha256(json.dumps(ids).encode()).hexdigest())
+                reference_ids_sha256=hashlib.sha256(json.dumps(ids).encode()).hexdigest(), **counts)
 
 
 def main(argv=None):
