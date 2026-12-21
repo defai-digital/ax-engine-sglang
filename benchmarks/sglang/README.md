@@ -300,6 +300,10 @@ records throughput, TTFT and output hashes, and checks 12 serial
 fails the run. Use `--require-exact` for a deterministic server to
 also fail if a live repeat differs from the first pass. The live
 comparison uses the same number of clients on both sides.
+`verification_counts` lists each timed request's verification count
+in prompt order. Its sum is `verifications`. Compare the list across
+passes to detect changes even when the sum and token IDs match.
+The exact check continues to use output IDs.
 `--telemetry` samples the **client host** every ten seconds. Use it
 when client and server share the same Thor. Each completed pass
 updates a new JSON file. Only a completed test has a `passed` field.

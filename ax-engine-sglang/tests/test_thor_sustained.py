@@ -56,7 +56,7 @@ class SustainedTests(unittest.TestCase):
 
     def test_live_changes_and_sentinels(self):
         for changed, strict, expected in [(None, True, True), ("live", False, True),
-                                          ("live", True, False), ("after", False, False)]:
+                                          ("live", True, False), ("counts", True, True), ("after", False, False)]:
             calls = []
 
             def stream(base, prompt, length, cached, *, speculative):
@@ -67,7 +67,10 @@ class SustainedTests(unittest.TestCase):
                 if value == 18 and ((changed == "live" and length == 128)
                                     or (changed == "after" and length == 64)):
                     value += calls.count((length, value)) - 1
-                return dict(output_ids=[value] * length, wall_s=.03, ttft_s=.01, spec_verify_ct=length // 4)
+                count = length // 4
+                if changed == "counts" and length == 128 and calls.count((length, value)) == 2:
+                    count += {18: -1, 30: 1}.get(value, 0)
+                return dict(output_ids=[value] * length, wall_s=.03, ttft_s=.01, spec_verify_ct=count)
 
             with self.subTest(changed=changed, strict=strict), patch.object(core, "stream", side_effect=stream):
                 args = self.args + (["--require-exact"] if strict else [])
@@ -85,6 +88,13 @@ class SustainedTests(unittest.TestCase):
                 self.assertEqual(result["passes"][1]["changed_indices"], [10] if changed == "live" else [])
                 self.assertEqual(result["passes"][0]["ttft_p95_ms"], 10)
                 self.assertEqual(result["passes"][0]["tokens"], 24 * 128)
+                first, second = result["passes"]
+                self.assertEqual(first["verification_counts"], [32] * 24)
+                self.assertEqual(first["verifications"], second["verifications"])
+                counts = [32] * 24
+                if changed == "counts":
+                    counts[10], counts[22] = 31, 33
+                self.assertEqual(second["verification_counts"], counts)
                 self.out.unlink()
 
     def test_server_validation_and_partial_progress(self):
