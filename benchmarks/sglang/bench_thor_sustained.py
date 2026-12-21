@@ -136,16 +136,23 @@ def measure(base, prompts, clients, passes, *, sample=False, checkpoint=None):
             if first is None:
                 first = outputs
             changed = [i for i, pair in enumerate(zip(outputs, first, strict=True)) if pair[0] != pair[1]]
-            ttft = sorted(row["ttft_s"] for row in rows)
-            latency = sorted(row["wall_s"] for row in rows)
+            # Keep timings aligned with the prompts and verification counts.
+            # A high pass p95 alone cannot identify the slow requests.
+            ttft = [row["ttft_s"] for row in rows]
+            latency = [row["wall_s"] for row in rows]
+            ordered_ttft = sorted(ttft)
             p95 = math.ceil(.95 * len(rows)) - 1
             report["passes"].append(dict(
                 start_s=round(offset, 3), seconds=round(measured["wall_s"], 6),
                 rate=round(measured["tok_s"], 4), tokens=measured["output_tokens"],
                 verifications=sum(counts), verification_counts=counts, clients=clients,
                 outputs=digest(outputs), matched=len(outputs) - len(changed), changed_indices=changed,
-                ttft_p50_ms=round(1000 * ttft[(len(rows) - 1) // 2], 2),
-                ttft_p95_ms=round(1000 * ttft[p95], 2), latency_p95_ms=round(1000 * latency[p95], 2)))
+                request_start_s=[row["start_s"] for row in rows],
+                request_ttft_s=ttft, request_wall_s=latency,
+                first_chunk_tokens=[row["first_chunk_tokens"] for row in rows],
+                ttft_p50_ms=round(1000 * ordered_ttft[(len(rows) - 1) // 2], 2),
+                ttft_p95_ms=round(1000 * ordered_ttft[p95], 2),
+                latency_p95_ms=round(1000 * sorted(latency)[p95], 2)))
             if checkpoint:
                 checkpoint(dict(report, telemetry=report["telemetry"].copy()))
     finally:

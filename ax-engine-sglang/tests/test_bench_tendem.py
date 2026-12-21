@@ -70,7 +70,7 @@ class TendemBenchTests(unittest.TestCase):
             lengths.append([len(ids) for ids in inputs])
             return [varying(ids, length) for ids in inputs], 0.1
 
-        def stream(url, prompt, length, cached, *, speculative):
+        def stream(url, prompt, length, cached, *, speculative, group_start):
             return core.checked_row(varying(prompt, length), 0.1, prompt, length, cached)
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(generation, "request_generation", generate), \
@@ -220,6 +220,11 @@ class TendemBenchTests(unittest.TestCase):
             result = bench.measure_ids(self.prompts, [2, 0, 1], 2, "http://local", "stream")
         self.assertEqual([r["output_ids"][0] for r in result["requests"]], [2, 0, 1])
         self.assertTrue(all(r["ttft_s"] > 0 for r in result["requests"]))
+        for row in result["requests"]:
+            self.assertGreaterEqual(row["start_s"], 0)
+            self.assertEqual(row["first_s"], row["start_s"] + row["ttft_s"])
+            self.assertLessEqual(row["first_s"], row["last_s"])
+            self.assertLessEqual(row["last_s"], result["wall_s"])
         self.assertEqual(result["tokens_per_verify"], 4)
 
     def test_target_only_does_not_accept_or_invent_verification(self):

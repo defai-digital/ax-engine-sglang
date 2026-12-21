@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from threading import Event
 import unittest
 from unittest.mock import patch
 
@@ -59,7 +60,7 @@ class SustainedTests(unittest.TestCase):
                                           ("live", True, False), ("counts", True, True), ("after", False, False)]:
             calls = []
 
-            def stream(base, prompt, length, cached, *, speculative):
+            def stream(base, prompt, length, cached, *, speculative, group_start):
                 self.assertTrue(speculative)
                 self.assertEqual(cached, 0)
                 value = prompt[0]
@@ -70,7 +71,8 @@ class SustainedTests(unittest.TestCase):
                 count = length // 4
                 if changed == "counts" and length == 128 and calls.count((length, value)) == 2:
                     count += {18: -1, 30: 1}.get(value, 0)
-                return dict(output_ids=[value] * length, wall_s=.03, ttft_s=.01, spec_verify_ct=count)
+                return dict(output_ids=[value] * length, start_s=.001, first_chunk_tokens=1,
+                            wall_s=.03, ttft_s=.01, spec_verify_ct=count)
 
             with self.subTest(changed=changed, strict=strict), patch.object(core, "stream", side_effect=stream):
                 args = self.args + (["--require-exact"] if strict else [])
@@ -97,13 +99,47 @@ class SustainedTests(unittest.TestCase):
                 self.assertEqual(second["verification_counts"], counts)
                 self.out.unlink()
 
+    def test_per_request_times_remain_in_prompt_order(self):
+        refilled = Event()
+        completed = []
+
+        def stream(base, prompt, length, cached, *, speculative, group_start):
+            index = prompt[0] - 8
+            self.assertIsNotNone(group_start)
+            if length == 128:
+                # Hold the first of four clients until a later request has
+                # used a freed slot. Do not depend on scheduler timing.
+                if index == 0:
+                    self.assertTrue(refilled.wait(timeout=5))
+                completed.append(index)
+                if index == 4:
+                    refilled.set()
+            return dict(output_ids=[index] * length, spec_verify_ct=index + 1,
+                        start_s=(index % 3) / 100, first_chunk_tokens=index % 2 + 1,
+                        ttft_s=(24 - index) / 1000, wall_s=(25 + index % 5) / 1000)
+
+        with patch.object(core, "stream", side_effect=stream):
+            bench.main(self.args)
+        self.assertLess(completed.index(4), completed.index(0))
+        runs = json.loads(self.out.read_text())["passes"]
+        self.assertEqual(len(runs), 2)
+        for run in runs:
+            self.assertEqual(run["verification_counts"], list(range(1, 25)))
+            self.assertEqual(run["request_start_s"], [(i % 3) / 100 for i in range(24)])
+            self.assertEqual(run["first_chunk_tokens"], [i % 2 + 1 for i in range(24)])
+            self.assertEqual(run["request_ttft_s"], [(24 - i) / 1000 for i in range(24)])
+            self.assertEqual(run["request_wall_s"], [(25 + i % 5) / 1000 for i in range(24)])
+            self.assertEqual(run["ttft_p50_ms"], 12)
+            self.assertEqual(run["ttft_p95_ms"], 23)
+            self.assertEqual(run["latency_p95_ms"], 29)
+
     def test_server_validation_and_partial_progress(self):
         for key, bad in (("speculative_algorithm", None), ("max_running_requests", 2),
                          ("random_seed", 13), ("disable_radix_cache", False)):
             with patch.dict(self.info, {key: bad}), self.assertRaises(SystemExit):
                 bench.main(self.args)
         self.assertFalse(self.out.exists())
-        row = dict(output_ids=[1] * 128, wall_s=.04, ttft_s=.01, spec_verify_ct=12)
+        row = dict(output_ids=[1] * 128, start_s=.0, first_chunk_tokens=1, wall_s=.04, ttft_s=.01, spec_verify_ct=12)
         answer = dict(requests=[row] * 24, wall_s=1., tok_s=3072., output_tokens=3072)
         serial = dict(requests=[row] * 12)
         with patch.object(bench, "measure_ids", side_effect=[{}, serial, answer, TimeoutError()]):

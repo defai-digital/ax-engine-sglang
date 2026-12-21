@@ -95,7 +95,8 @@ def measure_ids(prompts, indices, clients, base_url, mode, length=128, *, specul
         with ThreadPoolExecutor(clients) as pool:
             for offset in range(0, len(inputs), group_size):
                 group = inputs[offset:offset + group_size]
-                rows.extend(pool.map(lambda ids: stream(base_url, ids, length, 0, speculative=speculative), group))
+                rows.extend(pool.map(lambda ids: stream(base_url, ids, length, 0, speculative=speculative,
+                                                        group_start=start), group))
     elif mode == "fixed":
         rows = []
         for offset in range(0, len(inputs), clients):

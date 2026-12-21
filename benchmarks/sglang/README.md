@@ -304,6 +304,21 @@ comparison uses the same number of clients on both sides.
 in prompt order. Its sum is `verifications`. Compare the list across
 passes to detect changes even when the sum and token IDs match.
 The exact check continues to use output IDs.
+`request_start_s` records when the client started each HTTP call
+in seconds from the start of `measure_ids` timing. The pass offset
+`start_s` is recorded just before that call and rounded to milliseconds.
+`first_chunk_tokens`
+counts the IDs in the first nonempty chunk per request.
+`request_ttft_s` and `request_wall_s` use the same prompt order. They
+measure seconds from the client starting the HTTP call until
+the first nonempty token chunk and until the stream finishes,
+respectively. Worker threads refill slots independently. Prompt
+order need not match the order in which requests reach the server.
+For the pooled p95, sort all request times and use rank
+`ceil(0.95 * n)` starting at one. Each pass has its own p95
+in milliseconds. With 24 prompts this is the second slowest
+observation in that pass.
+
 `--telemetry` samples the **client host** every ten seconds. Use it
 when client and server share the same Thor. Each completed pass
 updates a new JSON file. Only a completed test has a `passed` field.
