@@ -400,18 +400,57 @@ swap that order. A group latency covers **all** replies in the group.
 
 Use a new output file for the target alone and for each speculative
 launch. Check that `prompt_sha256` and the ordered question IDs match
-before comparing the `sha256` of each output token sequence. The
+before comparing the `sha256` of each output token sequence. Also
+check `answer_key_sha256` before comparing grades. The prompt IDs
+do not include expected answers. The
 `strict` score requires the expected number plus a single `####`
 marker on the final line. A correct number elsewhere can get credit
 under the more permissive `correct` score. The client reports both
 requests per minute and tokens per second since lengths can differ.
 The count and hash cover returned IDs. An `omitted_stop` flag marks
 an EOS response whose reported count includes one unreturned token.
+The reported count must still fit the cap, and the client rejects
+an empty output even if the server omitted an immediate stop token.
 The saved `server.prefill_graph_sizes` comes from the resolved graph
 configuration when available. On Tendem, `speculative_num_draft_tokens`
 in the response counts verification nodes, typically 32. The launcher
 requests 16 draft positions.
 [Protocol, input fingerprint and results](../../results/thor_nvfp4_hotpath/REPORT.md#time-to-finish-88-questions)
+
+Compare two saved runs offline. Use the same ordered question set,
+slot count and cap. The client pairs fixed groups with fixed groups
+and refill with refill, including when one run used `--reverse`.
+
+```bash
+python benchmarks/sglang/compare_thor_answers.py "$WORK/before.json" "$WORK/after.json" \
+  --require-exact --require-counts --no-score-loss
+```
+
+With no flags, the command reports differences without failing on
+them. Invalid or misaligned inputs exit with status 2. A requested
+check that fails on either paired pass prints the comparison and
+exits with status 1.
+
+* `--require-exact` checks output token hashes, visible lengths,
+  finish reasons and omitted stop flags. The saved hashes cannot
+  locate the first changed token.
+* `--require-counts` checks each question's verification count.
+  Omit it for a target-only control.
+* `--no-score-loss` checks both scoring rules per question. An
+  improvement elsewhere cannot cancel a lost answer. Omit it
+  for unscored prompts and older receipts without an answer key
+  digest. The flag requires matching keys. New scored runs hash
+  the ordered numeric answers, treating `5` and `5.00` alike.
+  Different answer keys fail validation. An older scored run
+  still supports a descriptive comparison of recorded scores with
+  `answer_key_verified: false`. Check the original inputs first.
+
+The `fixed_to_refill` section reports differences within each run
+separately. The flags apply only to comparisons across runs.
+Check the recorded execution order for possible warmup effects.
+The rate change uses completed requests per unit time. Inspect
+token counts and changed server settings before interpreting a
+gain. A fixed-mode RPC includes a whole group of replies.
 
 For questions without a numeric answer key, use a JSON array of
 objects with `id` and `question`. The following run uses every question

@@ -21,6 +21,17 @@ NUMBER = r"([-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
 CAP = 1536
 
 
+def answer_key_digest(prompts):
+    """Hash exact numeric values without rounding to the current decimal precision."""
+    def canonical(value):
+        if not value:
+            return "0"
+        sign, digits, _ = value.as_tuple()
+        return sign, "".join(map(str, digits)).rstrip("0"), value.adjusted()
+
+    return digest([canonical(p["expected"]) for p in prompts])
+
+
 def score(text, expected):
     """Use the same permissive and strict scores as the numerical comparison."""
     text = text.strip()
@@ -126,6 +137,10 @@ def measure(base, prompts, info, reverse=False, *, cap=CAP):
     ar = algorithm is None
     record = dict(prompt_sha256=digest([p["ids"] for p in prompts]), seed=42, cap=cap, slots=slots, scored=scored,
                   server=server_settings(info), ar=ar, results=[])
+    if scored:
+        # The rendered prompts omit the expected answers. Keep the two
+        # fingerprints separate so earlier prompt digests remain comparable.
+        record["answer_key_sha256"] = answer_key_digest(prompts)
     print(json.dumps(record["server"], sort_keys=True))
     for fixed in ((False, True) if reverse else (True, False)):
         def run(items, limit):
