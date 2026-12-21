@@ -46,20 +46,13 @@ class ThorLauncherTests(unittest.TestCase):
             return subprocess.run(["bash", str(launcher), *argv], env=dict(env, **extra), text=True,
                                   capture_output=True)
 
-    def test_tendem_bf16_tiles_only_for_deterministic_trees(self):
-        for profile in ("deterministic", "deterministic-unchunked", "mixed", "throughput"):
-            for value in ("0", "1", "yes"):
-                with self.subTest(profile=profile, value=value):
-                    run = self.launch("serve", "8", profile, AX_TENDEM_BF16_TILES=value)
-                    allowed = value == "0" or (profile == "deterministic" and value == "1")
-                    self.assertEqual(run.returncode, 0 if allowed else 2, run.stderr)
-                    if allowed:
-                        self.assertIn(f"AX_TENDEM_BF16_TILES={value}\n", run.stdout)
-                        if value == "1":
-                            self.assertIn("SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT=0\n", run.stdout)
-        self.assertEqual(self.launch("doctor", "4", "deterministic", AX_THOR_BF16_TILES="1").returncode, 2)
-        self.assertEqual(self.launch("doctor", "4", "deterministic", AX_TENDEM_BF16_TILES="1",
-                                     SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT="1").returncode, 2)
+    def test_tendem_rejects_the_qwen4_tile_override(self):
+        for action in ("doctor", "serve"):
+            for profile in ("deterministic", "deterministic-unchunked", "mixed", "throughput"):
+                with self.subTest(profile=profile, action=action):
+                    run = self.launch(action, "8", profile, AX_THOR_BF16_TILES="1")
+                    self.assertEqual(run.returncode, 2)
+                    self.assertIn("AX_THOR_BF16_TILES", run.stderr)
 
     def test_profile_enables_the_existing_replay_and_batched_tree_defaults(self):
         for slots in (4, 8):

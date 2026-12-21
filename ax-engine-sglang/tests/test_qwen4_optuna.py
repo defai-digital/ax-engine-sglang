@@ -146,7 +146,6 @@ class Qwen4OptunaTests(unittest.TestCase):
                 self.assertEqual(proc.returncode, expected, proc.stderr)
             self.assertEqual(invoke("thor-deterministic", AX_THOR_BF16_TILES="true").returncode, 2)
             self.assertEqual(invoke("thor-throughput", AX_THOR_BF16_TILES="1").returncode, 2)
-            self.assertEqual(invoke("thor-deterministic", AX_TENDEM_BF16_TILES="1").returncode, 2)
             self.assertEqual(invoke("thor-deterministic", AX_THOR_BF16_TILES="1",
                                     SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT="1").returncode, 2)
             for value in ("0", "false", "Off", "N", "no", "1", "True", "yes", "ON", "bad"):

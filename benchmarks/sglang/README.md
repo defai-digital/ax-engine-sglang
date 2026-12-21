@@ -514,24 +514,11 @@ The repeatability claim covers greedy-only batches eligible for
 tree verification. A sampled request switches the batch to a chain
 and can change [a greedy request already in flight](../../results/thor_nvfp4_hotpath/REPORT.md#tendem-with-sampled-peers).
 
-To test the experimental [BF16 matrix tiles](../../results/thor_nvfp4_hotpath/REPORT.md#tendem-matrix-sizes),
-restart the same profile with `AX_TENDEM_BF16_TILES=1`. This test
-requires the 20-SM Thor, SGLang 1.0.0, PyTorch 2.14.1+cu130 and
-Triton 3.8.0. Check the logs for `AX_TENDEM_BF16_TILES selected
-tendem_tiles`. Compare complete replies with the flag set to
-`0` at the same slot count. Use a fresh process for each arm.
-
-```bash
-AX_TENDEM_BF16_TILES=1 bash benchmarks/sglang/run_tendem_thor.sh serve 8 deterministic
-```
-
-For the standalone device check, stop the server, choose a new
-output path and use the same installed wheel on the same GPU.
-
-```bash
-SGLANG_PLUGINS=benchmark-no-plugins python ax-engine-sglang/tests/gpu_thor_bf16.py \
-  --tendem --output "$NEW_RECEIPT" --seed 43
-```
+Keep the original matrix tiles on Tendem. The
+[paired comparison](../../results/thor_nvfp4_hotpath/REPORT.md#why-tendem-kernel-gains-did-not-reach-clients)
+found that most of the BF16 projection already ran alongside
+a longer CUTLASS kernel. All four eight-client runs were slower
+with smaller tiles.
 
 For clients that mix greedy and sampled requests, restart with
 `bash benchmarks/sglang/run_tendem_thor.sh serve 8 mixed`. The

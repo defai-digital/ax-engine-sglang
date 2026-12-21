@@ -509,18 +509,10 @@ to 16 nodes at batch five. All four profiles keep a 4,096-token
 context. Even with deterministic inference, the tree's greedy
 replies can differ from [target-only generation](../results/thor_nvfp4_hotpath/REPORT.md#matching-the-target-only-server).
 
-To try smaller BF16 output tiles, prefix the `deterministic` command
-with `AX_TENDEM_BF16_TILES=1`. This experiment covers the 32-node tree
-with four or eight slots on a 20-SM Jetson Thor, SGLang `1.0.0`,
-PyTorch `2.14.1+cu130` and Triton `3.8.0`. The launcher explicitly
-requests 16 draft tokens even though the measured Tendem checkpoint
-lists eight in `config.json`. For direct launches, a compatible
-`tendem.json` can supply the 16-token width. A conflicting pairing
-record is rejected. Keep the launcher's 64-token pages, 1,024-token
-chunks, replay and fixed tree settings. The worker checks the launch
-choice and kernel source before loading weights. Unset the flag and
-start a new process to restore the original tiles.
-The Qwen4 flag `AX_THOR_BF16_TILES` selects a different set of shapes.
+Use the original BF16 tiles on Tendem. The
+[smaller-tile experiment](../results/thor_nvfp4_hotpath/REPORT.md#tendem-with-smaller-bf16-tiles)
+slowed eight-client throughput. The `AX_THOR_BF16_TILES` switch
+applies only to Qwen4.
 
 Keep traffic on the deterministic tree greedy-only when repeatability
 matters. [Sampled peers](../results/thor_nvfp4_hotpath/REPORT.md#tendem-with-sampled-peers)

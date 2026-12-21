@@ -68,7 +68,6 @@ class PluginConfig:
     dflash_draft_vocab: bool = False
     dflash_mixed_greedy: bool = False
     thor_bf16_tiles: bool = False
-    tendem_bf16_tiles: bool = False
     nvfp4_b12x_down128: bool = False
     nvfp4_humming: bool = False
     norm_fp4: bool = False
@@ -222,7 +221,6 @@ class PluginConfig:
             dflash_draft_vocab=flag("AX_DFLASH_DRAFT_VOCAB"),
             dflash_mixed_greedy=flag("AX_DFLASH_MIXED_GREEDY"),
             thor_bf16_tiles=flag("AX_THOR_BF16_TILES"),
-            tendem_bf16_tiles=flag("AX_TENDEM_BF16_TILES"),
             nvfp4_b12x_down128=flag("AX_NVFP4_B12X_DOWN128"),
             nvfp4_humming=flag("AX_NVFP4_HUMMING"),
             norm_fp4=flag("AX_NORM_FP4"),
@@ -258,13 +256,6 @@ class PluginConfig:
     def validate(self):
         if self.quality_profile not in (None, "verified", "fast"):
             raise ValueError(f"AX_QUALITY_PROFILE must be verified or fast, got {self.quality_profile!r}")
-        if self.tendem_bf16_tiles and (
-                self.thor_bf16_tiles or self.quality_profile == "verified" or self.nvfp4_verify_parity
-                or self.qwen4_mtp3 or self.qwen4_stable_hc or self.qsa_short_context or self.qsa_stable_topk
-                or self.dflash_draft_vocab or self.dflash_mixed_greedy or self.ax_draft_model
-                or self.gdn_unpacked_decode or self.gdn_recurrent_verify or self.tree_sampling
-                or self.btree_native or self.btree_nodes_table or self.btree_nodes_adaptive):
-            raise ValueError("AX_TENDEM_BF16_TILES requires the deterministic Tendem tree configuration")
         if self.thor_bf16_tiles and (
                 self.quality_profile == "verified" or self.qwen4_mtp3 or self.nvfp4_verify_parity
                 or self.qwen4_stable_hc or self.qsa_short_context or self.qsa_stable_topk

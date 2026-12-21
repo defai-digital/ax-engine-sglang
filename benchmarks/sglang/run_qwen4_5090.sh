@@ -10,10 +10,6 @@ host=127.0.0.1
 # backend or slot count only when requested on this command line.
 deterministic=0
 if [[ "$route" == thor-throughput || "$route" == thor-deterministic ]]; then
-  if [[ "${AX_TENDEM_BF16_TILES:-0}" != 0 ]]; then
-    echo "Unset AX_TENDEM_BF16_TILES for Qwen4" >&2
-    exit 2
-  fi
   if [[ "${QWEN4_BENCH_PROFILE:-thor}" != thor ]]; then
     echo "$route requires QWEN4_BENCH_PROFILE=thor or no profile" >&2
     exit 2

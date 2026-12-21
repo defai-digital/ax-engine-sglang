@@ -1,8 +1,7 @@
 """Compare the installed Thor tile override with the original kernel on one GPU.
 
 Run in a fresh process on the pinned Thor image. No checkpoints or server
-are required. Test Qwen4 by default or pass --tendem for the 27B tree.
-Both cover every supported M, including graph padding.
+are required. Check every supported Qwen4 row count and graph padding.
 """
 import argparse
 from collections import Counter
@@ -20,13 +19,12 @@ import torch
 import triton
 
 from ax_engine_sglang import ax_thor_bf16 as mm
-from ax_engine_sglang.compat import QWEN4_DAY0_SGLANG, TENDEM_BF16_SGLANG, installation, patch_attribute
+from ax_engine_sglang.compat import QWEN4_DAY0_SGLANG, installation, patch_attribute
 
 
 QWEN4 = [(256, 8192), (256, 2048), (512, 2048), (640, 2048),
          (1024, 2048), (2048, 512), (2048, 2048), (2048, 4096),
          (2048, 6144), (8192, 256)]
-TENDEM = [(96, 5120, 256), (256, 5120, 128), (1280, 5120, 64)]
 BF16 = torch.bfloat16
 STOCK = (128, 128, 8)
 
@@ -208,15 +206,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=43)
-    parser.add_argument("--tendem", action="store_true")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("use a new output path")
-    version = TENDEM_BF16_SGLANG if args.tendem else QWEN4_DAY0_SGLANG
-    if sglang.__version__ != version:
-        parser.error(f"requires SGLang {version}")
-    tiles = mm.tendem_tiles if args.tendem else mm.qwen4_tiles
-    products = TENDEM if args.tendem else [(n, k, 64) for n, k in QWEN4]
+    if sglang.__version__ != QWEN4_DAY0_SGLANG:
+        parser.error(f"requires SGLang {QWEN4_DAY0_SGLANG}")
+    tiles = mm.qwen4_tiles
+    products = [(n, k, 64) for n, k in QWEN4]
     device = torch.device("cuda", torch.cuda.current_device())
     gpu = torch.cuda.get_device_properties(device)
     if (gpu.major, gpu.minor, gpu.multi_processor_count) != (11, 0, 20):
@@ -227,7 +223,7 @@ def main():
     shapes = words = 0
     transitions = Counter()
     with installation() as patches, torch.inference_mode(), torch.cuda.stream(torch.cuda.Stream()):
-        mm._install_backend(ops, device, tendem=args.tendem)
+        mm._install_backend(ops, device)
         patch_attribute(ops, "matmul_kernel_persistent", trace)
         with ops.set_batch_invariant_mode():
             for n, k, limit in products:
