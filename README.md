@@ -59,24 +59,45 @@ batched trees, or chains according to the batch and configuration.
 
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
-13-compatible driver. This source checkout is `ax-engine-sglang` 1.0.0
-and pins SGLang 1.0.0. From the repository root, install it in a fresh
-virtual environment:
+13-compatible driver. This source checkout is `ax-engine-sglang` 1.0.1
+and pins SGLang 1.0.0.
 
 ```bash
-python3.12 -m venv .venv
+git clone https://github.com/defai-digital/ax-engine-sglang.git
+cd ax-engine-sglang
+bash scripts/install.sh
 source .venv/bin/activate
-python -m pip install ./ax-engine-sglang
-ax-engine-sglang --version
+ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
 ```
 
-Use `--no-deps` only if SGLang 1.0.0 and the other dependencies are
-already installed. Keep SGLang 0.5.23 deployments on the separate
+`install.sh` checks the driver and the Python version, creates `.venv` and
+installs the package with SGLang. `--ax-auto` picks the drafter and fills in
+the speculative flags for Qwen3.8-27B, with eight request slots:
+
+| Option | Drafter |
+|---|---|
+| `--ax-auto` or `--ax-auto dflash2` | `incoai/Qwen3.8-27B-DFlash2` |
+| `--ax-auto tendem` | `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2-NVFP4` for an NVFP4 target, `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2` otherwise |
+
+The first start downloads the target and the drafter. Flags you add yourself
+are kept, so `--max-running-requests 2` or a local
+`--speculative-draft-model-path` works with it. A 32 GB card needs fewer
+slots, and no speculative route for this model has been measured there on
+SGLang 1.0.0.
+Use `ax-engine-sglang doctor` with the same arguments to see the full launch
+without loading weights.
+[What `--ax-auto` sets](ax-engine-sglang/README.md#automatic-launch)
+
+To install by hand, run `python -m pip install ./ax-engine-sglang` in a
+Python 3.11 or 3.12 virtual environment. Use `--no-deps` only if SGLang
+1.0.0 and the other dependencies are already installed. Keep SGLang 0.5.23 deployments on the separate
 [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl).
 [Install matrix](docs/README.md#installation-and-release-status) · [Upgrade from 0.8.x](docs/README.md#upgrade-from-08x)
 
-`serve` loads the AX plugin and forwards SGLang server flags. The target
-and drafter below were measured on B200, RTX PRO 6000, RTX 5090, and
+`serve` loads the AX plugin and forwards SGLang server flags. Without
+`--ax-auto` you choose the speculative flags. The launch below serves one
+request at a time unless you set `--max-running-requests`. Its target and
+drafter were measured on B200, RTX PRO 6000, RTX 5090, and
 Jetson Thor with the earlier SGLang 0.5.23 stack. At eight slots those runs
 needed about 27 GB with replay and 39 GB with the tree, or 10 GB less for
 the tree on SM100 and SM120.

@@ -7,13 +7,14 @@ hosts with NVIDIA GPUs. Install the `ax-engine-sglang` Python package and run
 
 ## Installation and release status
 
-The 1.0.0 source checkout supports Python 3.11 and 3.12 and pins SGLang
+The 1.0.1 source checkout supports Python 3.11 and 3.12 and pins SGLang
 1.0.0. Use a CUDA 13-compatible NVIDIA driver. The v0.8.3 release wheel
 is a separate legacy install that pins SGLang 0.5.23.
 
 | Environment | Install command |
 |---|---|
-| Fresh virtual environment, from the repository root | `python -m pip install ./ax-engine-sglang` |
+| New virtual environment, from the repository root | `bash scripts/install.sh` creates `.venv`, or the directory you name |
+| Your own virtual environment, from the repository root | `python -m pip install ./ax-engine-sglang` |
 | Existing SGLang 1.0.0 stack, from the repository root | `python -m pip install --no-deps ./ax-engine-sglang` |
 | Legacy SGLang 0.5.23 deployment | `python -m pip install ./ax_engine_sglang-0.8.3-py3-none-any.whl` after downloading the [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl). Add `--no-deps` if SGLang 0.5.23 is already installed. |
 
@@ -23,7 +24,7 @@ SGLang server flags, enables AX and reports a startup error if AX fails to load.
 
 ### Upgrade from 0.8.x
 
-Keep your old virtual environment for rollback and install 1.0.0 in a
+Keep your old virtual environment for rollback and install 1.0.1 in a
 new one. `--no-deps` does not upgrade an existing SGLang 0.5.23 stack.
 Check both installed versions and the dependency set before starting a
 server:
@@ -34,7 +35,7 @@ python -c 'from importlib.metadata import version; print(version("sglang"))'
 python -m pip check
 ```
 
-Both version commands should report `1.0.0`. Before reusing a launch,
+They should report `1.0.1` for AX and `1.0.0` for SGLang. Before reusing a launch,
 run `ax-engine-sglang doctor` with the same model and speculative flags.
 Some options from the older runtime do not carry over:
 
