@@ -23,8 +23,8 @@ import sys
 from typing import Callable, Mapping
 
 from .compat import patch_item
-from .config import SILU_FP4_FUSION_ENV, _decode_graph_bounds
-from .tendem import PAIRING_REASON, PAIRING_SCHEMA, pairing_block_size, pairing_notes
+from .config import SILU_FP4_FUSION_ENV, _decode_graph_bounds, btree_nodes_setting
+from .tendem import PAIRING_REASON, PAIRING_SCHEMA, is_tendem_nvfp4, pairing_block_size, pairing_notes
 
 TREE_ALGORITHM = "FC1_DFLASH_TREE"
 CUTLASS = "flashinfer_cutlass"
@@ -39,8 +39,9 @@ TREE_ENV = {
 # Lattice tree shape (DFlash2 drafter): a flatter lattice distribution picks better nodes for the same
 # FC1_TREE_N, so the verify round costs the same on any GPU. Optuna on lattice traces put the
 # temperature at 1.53-1.63; 1.55 measured +3.9% (RTX PRO 6000, tree 16), +3.0% (RTX 5090, tree 16)
-# and +2.7% (RTX 5090, tree 32) at one request (results/rtx_pro_6000_tree_width). Greedy outputs do
-# not change, only the accepted length. The parity and verified lanes were measured without it.
+# and +2.7% (RTX 5090, tree 32) at one request (results/rtx_pro_6000_tree_width). On Thor NVFP4,
+# changing the verified paths can change greedy replies (results/thor_nvfp4_hotpath).
+# The parity and verified lanes were measured without it.
 LATTICE_TREE_TEMP = "1.55"
 # Largest decode batch the SM110 or SM120 tree server serves with one tree per request (_plan_btree).
 BTREE_MAX = 8
@@ -157,6 +158,71 @@ def _plan_qwen4_dflash(result: Plan, args) -> None:
     if draft_kv in (None, "auto"):
         result.args["speculative_draft_kv_cache_dtype"] = (
             "bf16", "Qwen4 DFlash2 requires BF16 draft KV before SGLang selects the target KV dtype")
+
+
+def _deterministic_requested(args) -> bool:
+    # The SGLang deterministic hook also enables the mode for on-policy targets.
+    return (bool(getattr(args, "enable_deterministic_inference", False))
+            or getattr(args, "rl_on_policy_target", None) is not None)
+
+
+def _single_thor(args, capability) -> bool:
+    return (capability == (11, 0) and getattr(args, "device", None) in (None, "cuda")
+            and all(getattr(args, name, 1) == 1 for name in ("tp_size", "pp_size", "dp_size")))
+
+
+def _plan_thor_invariant_mm(result: Plan, environ) -> None:
+    # DeepGEMM rejects SM110 during warmup at K=8192 (Qwen4 HC) and
+    # K=5120 (27B tree). Only change the batch-invariant BF16 matmul.
+    name = "SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM"
+    if environ.get(name, "").lower() in ("1", "true", "yes", "y", "on"):
+        result.notes.append(f"{name} explicitly enabled. The tested DeepGEMM build rejects SM110 during "
+                            f"deterministic warmup. Unset {name} to use Triton.")
+    result.default_env(environ, name, "0",
+                       "Deterministic inference on SM110: use the batch-invariant Triton matmul")
+
+
+def _check_thor_prefill_alignment(result: Plan, args, environ) -> None:
+    """Mirror the day-0 scheduler check before loading the Qwen4 weights."""
+    chunk = getattr(args, "chunked_prefill_size", None)
+    backend = (getattr(args, "prefill_attention_backend", None)
+               or getattr(args, "attention_backend", None)
+               or result.args.get("attention_backend", (None,))[0])
+    if (backend != "flashinfer" or (chunk is not None and chunk <= 0)
+            or getattr(args, "disaggregation_mode", None) == "decode"):
+        return
+    name = "SGLANG_FLASHINFER_PREFILL_SPLIT_TILE_SIZE"
+    try:
+        alignment = int(environ.get(name, "4096"))
+    except ValueError:
+        alignment = 4096  # SGLang get_int_env_var falls back on empty or invalid strings.
+    if alignment <= 0:
+        # SGLang rounds a truncated extend down by integer division by this value.
+        raise LaunchConfigError(f"{name} must be positive for deterministic FlashInfer chunked prefill")
+    if chunk is not None and chunk < alignment:
+        raise LaunchConfigError(
+            f"Deterministic FlashInfer prefill cannot schedule a prompt longer than {chunk} tokens. "
+            f"Raise --chunked-prefill-size to at least {alignment} or lower {name} to fit the chunk.")
+
+
+def _plan_qwen4_thor(result: Plan, args, environ, target, target_quant, capability) -> None:
+    """Select working target backends before the day-0 graph and deterministic passes."""
+    if not _single_thor(args, capability) or not has_nvfp4_moe(target, target_quant):
+        return
+    # The target needs CUTLASS even when the draft config is unavailable.
+    if getattr(args, "moe_runner_backend", None) in (None, "auto"):
+        result.args["moe_runner_backend"] = (
+            CUTLASS, "Qwen4 NVFP4 on SM110: avoid missing g1_scale_c during TRT-LLM warmup")
+    if _deterministic_requested(args):
+        # Phase-specific flags override the common backend. If just one
+        # phase is configured, SGLang otherwise picks FA3 for the other.
+        if (getattr(args, "attention_backend", None) is None
+                and (getattr(args, "prefill_attention_backend", None) is None
+                     or getattr(args, "decode_attention_backend", None) is None)):
+            result.args["attention_backend"] = (
+                "flashinfer", "Qwen4 deterministic inference on SM110: the FA3 fallback requires SM80–90")
+        _check_thor_prefill_alignment(result, args, environ)
+        _plan_thor_invariant_mm(result, environ)
 
 
 def _plan_qwen4_width(result: Plan, args, target: Mapping | None, target_quant: Mapping | None,
@@ -686,6 +752,70 @@ def tree_rounds_as_measured(args, environ: Mapping[str, str], result: Plan) -> b
     return _resolved(environ, result, "AX_GDN_CHAIN_REPLAY") == "1" and batch.isdecimal() and int(batch) >= 2
 
 
+def _thor_tree_pair(target: Mapping | None, target_quant: Mapping | None, drafter: Mapping | None) -> bool:
+    target = target or {}
+    return (gdn_shape(target) == (48, 48)
+            and "Qwen3_5ForConditionalGeneration" in (target.get("architectures") or ())
+            and is_nvfp4(target, target_quant) and not has_nvfp4_moe(target, target_quant)
+            and drafter_kind(drafter) == "dflash2")
+
+
+def _plan_thor_bf16_tiles(result, args, environ, target, target_quant, drafter, capability):
+    if (environ.get("AX_AUTO_DEFAULTS", "1") == "0" or not _single_thor(args, capability)
+            or not getattr(args, "enable_deterministic_inference", False)
+            or getattr(args, "rl_on_policy_target", None) is not None
+            or getattr(args, "max_running_requests", None) not in (4, 8)):
+        raise LaunchConfigError("AX_THOR_BF16_TILES requires launch defaults, one SM110 GPU, four or eight "
+                                "slots and --enable-deterministic-inference without --rl-on-policy-target")
+    for suffix in ("DEEPGEMM", "FALLBACK_VARIANT"):
+        name = "SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_" + suffix
+        if environ.get(name, "").lower() not in ("", "0", "false", "no", "n", "off"):
+            raise LaunchConfigError(f"AX_THOR_BF16_TILES requires {name}=0")
+    text = text_config(target or {})
+    if ((getattr(args, "speculative_algorithm", None) or "").upper() != "DFLASH"
+            or not is_qwen4(target or {}) or not has_nvfp4_moe(target or {}, target_quant)
+            or text.get("hidden_size") != 2048 or text.get("num_hidden_layers") != 40
+            or drafter_kind(drafter) != "dflash2" or drafter.get("hidden_size") != 2048
+            or drafter.get("dtype", drafter.get("torch_dtype")) != "bfloat16"
+            or drafter.get("quantization_config") or dflash_block_size(args, None) not in (4, 8)
+            or not getattr(args, "speculative_use_block_verification", False)
+            or getattr(args, "speculative_draft_attention_backend", None) != "triton"):
+        raise LaunchConfigError("AX_THOR_BF16_TILES requires Qwen4-35B-A3B NVFP4, a BF16 DFlash2 draft, "
+                                "width four or eight, Triton draft attention and block verification")
+    result.notes.append("AX_THOR_BF16_TILES uses smaller output tiles for selected deterministic "
+                        "BF16 matrix multiplications on Jetson Thor.")
+
+
+def _plan_mixed_selector(result, args, environ, target, target_quant, drafter, capability):
+    if (environ.get("AX_AUTO_DEFAULTS", "1") == "0" or not _single_thor(args, capability)
+            or (getattr(args, "speculative_algorithm", None) or "").upper() != "DFLASH"
+            or not getattr(args, "enable_deterministic_inference", False)
+            or getattr(args, "rl_on_policy_target", None) is not None):
+        raise LaunchConfigError("AX_DFLASH_MIXED_GREEDY requires launch defaults, one SM110 GPU, native "
+                                "DFLASH and --enable-deterministic-inference without --rl-on-policy-target")
+    block_verify = getattr(args, "speculative_use_block_verification", False)
+    if environ.get("AX_GDN_CHAIN_REPLAY") == "1":
+        # Tendem's training block and pairing record name 16. Require an explicit
+        # width for the standalone chain before applying any pairing defaults.
+        if (not _thor_tree_pair(target, target_quant, drafter)
+                or not is_tendem_nvfp4(drafter.get("quantization_config"))
+                or dflash_block_size(args, None) != 8 or block_verify
+                or getattr(args, "attention_backend", None) != "triton"
+                or any(getattr(args, k, None) not in (None, "triton") for k in
+                       ("prefill_attention_backend", "decode_attention_backend", "speculative_draft_attention_backend"))
+                or not getattr(args, "disable_radix_cache", False)):
+            raise LaunchConfigError("AX_DFLASH_MIXED_GREEDY with replay requires Qwen3.8-27B NVFP4, the "
+                                    "Tendem NVFP4 draft, explicit width 8, Triton attention and "
+                                    "--disable-radix-cache without block verification")
+        _plan_thor_invariant_mm(result, environ)
+    elif (not is_qwen4(target or {}) or not has_nvfp4_moe(target or {}, target_quant)
+          or drafter_kind(drafter) != "dflash2" or not block_verify or dflash_block_size(args, drafter) not in (4, 8)):
+        raise LaunchConfigError("AX_DFLASH_MIXED_GREEDY without replay requires Qwen4 NVFP4 DFlash2, "
+                                "width 4 or 8 and --speculative-use-block-verification")
+    result.notes.append("AX_DFLASH_MIXED_GREEDY uses the greedy argmax tie order for greedy rows "
+                        "in mixed DFlash2 selector batches.")
+
+
 def tree_attention_sm110(args, environ: Mapping[str, str], target: Mapping | None,
                          target_quant: Mapping | None, drafter: Mapping | None,
                          capability: tuple[int, int] | None) -> tuple[str, str] | None:
@@ -711,12 +841,8 @@ def tree_attention_sm110(args, environ: Mapping[str, str], target: Mapping | Non
     four slots measured +5.2 / -0.5 / +9.2% at one client, -4.3 / -1.0 / +2.3% at two and -0.5 / -0.7 / -6.0%
     at four (one server each). SGLang resolves the attention backend before the steps `resolve()` hooks
     into, so `resolve_attention()` runs the same plan ahead of that step and declares the choice."""
-    target = target or {}
     if (capability is None or capability[0] != 11 or not tree_attention_candidate(args, environ)
-            or gdn_shape(target) != (48, 48)
-            or "Qwen3_5ForConditionalGeneration" not in (target.get("architectures") or ())
-            or not is_nvfp4(target, target_quant) or has_nvfp4_moe(target, target_quant)
-            or drafter_kind(drafter) != "dflash2"):
+            or not _thor_tree_pair(target, target_quant, drafter)):
         return None
     return TREE_ATTENTION_SM110
 
@@ -789,6 +915,22 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     result = Plan()
     verified = verified_requested(environ)
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
+    if environ.get("AX_THOR_BF16_TILES") == "1":
+        _plan_thor_bf16_tiles(result, args, environ, target, target_quant, drafter, capability)
+    if environ.get("AX_DFLASH_MIXED_GREEDY") == "1":
+        _plan_mixed_selector(result, args, environ, target, target_quant, drafter, capability)
+    if environ.get("AX_DFLASH_DRAFT_VOCAB") == "1":
+        if algorithm != "DFLASH":
+            raise LaunchConfigError("AX_DFLASH_DRAFT_VOCAB requires native DFLASH")
+        if environ.get("AX_QWEN4_STABLE_HC") == "1":
+            if (capability not in (None, (11, 0)) or not is_qwen4(target or {})
+                    or not has_nvfp4_moe(target or {}, target_quant) or drafter_kind(drafter) != "dflash2"
+                    or _deterministic_requested(args)):
+                raise LaunchConfigError("AX_DFLASH_DRAFT_VOCAB with stable HC requires Qwen4 NVFP4 DFlash2 "
+                                        "on SM110 without --enable-deterministic-inference or --rl-on-policy-target")
+            result.notes.append("AX_DFLASH_DRAFT_VOCAB uses the draft subset only on eligible greedy "
+                                "FlashInfer or supported Triton draft graphs. Target verification uses "
+                                "the full vocabulary.")
     if environ.get("AX_QWEN4_MTP3") == "1":
         if not is_qwen4(target or {}) or algorithm not in ("NEXTN", "EAGLE"):
             raise LaunchConfigError("AX_QWEN4_MTP3=1 requires Qwen4-35B-A3B with native NEXTN/MTP")
@@ -861,13 +1003,13 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
                                     "FC1_DFLASH_TREE does not support its QSA and hyper-connections")
         if algorithm == "DFLASH" and not parity_requested(environ) and environ.get("AX_GDN_CHAIN_REPLAY") != "1":
             _plan_qwen4_dflash(result, args)
+            _plan_qwen4_thor(result, args, environ, target, target_quant, capability)
             # The single-GPU SM120 admission A/B used the measured widths (results/qwen4_dflash2_followup).
             if _plan_qwen4_width(result, args, target, target_quant, drafter, capability) in (4, 8):
                 _plan_dflash_admission(result, args, environ)
             result.notes.append("Qwen4 DFlash2 uses native verification and requires an SGLang build "
                                 "with Qwen4 DFlash hidden-state capture")
-            # The early return leaves the MoE backend to the Qwen4 build's own resolution (its auto
-            # works on SM120); the CUTLASS override below serves the 27B NVFP4 launches.
+            # The Qwen4 build's own MoE resolution works on SM120.
             return result
     if (getattr(args, "speculative_algorithm", None) and getattr(args, "disable_prefill_cuda_graph", False)
             and not parity_requested(environ)):
@@ -1086,7 +1228,30 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     attention = tree_attention_sm110(args, environ, target, target_quant, drafter, capability)
     if attention and tree_rounds_as_measured(args, environ, result):
         result.args["attention_backend"] = attention
-        _plan_btree_nodes(result, args, environ)
+        # Switching from 32 to 16 nodes at B5 changes greedy output even
+        # under deterministic inference. Keep explicit policies intact.
+        if not _deterministic_requested(args):
+            _plan_btree_nodes(result, args, environ)
+    elif (attention and capability == (11, 0) and lattice == "1" and dflash_block_size(args, drafter) == 16
+          and getattr(args, "max_running_requests", None) in (4, 8)
+          and all(getattr(args, name, 1) == 1 for name in ("tp_size", "pp_size", "dp_size"))
+          and not any(name.startswith(("AX_CHAIN_", "AX_BTREE")) for name in environ)
+          and "AX_GDN_CHAIN_REPLAY" not in environ and "AX_SSM_POSITIONS" not in environ):
+        result.notes.append(
+            "Thor Tendem benchmark: for batched trees, set AX_CHAIN_WIDTH=8 AX_CHAIN_GRAPH_WIDTHS=8 "
+            "AX_CHAIN_DRAFT_WIDTHS=8 AX_SSM_POSITIONS=8 before launching with --disable-radix-cache. "
+            "This changes the verification path and can change greedy responses.")
+
+    if (capability == (11, 0) and _deterministic_requested(args) and lattice == "1"
+            and gdn_shape(target or {}) == (48, 48) and route_of(algorithm, environ) == "tree"):
+        if _single_thor(args, capability) and _thor_tree_pair(target, target_quant, drafter):
+            _plan_thor_invariant_mm(result, environ)
+        if btree_nodes_setting(environ):
+            result.notes.append("AX_BTREE_NODES_BY_BATCH can change greedy outputs across batch sizes "
+                                "even under deterministic inference. Set it to 0 to keep a fixed tree.")
+        if getattr(args, "chunked_prefill_size", None) != -1:
+            result.notes.append("On Thor, splitting a prompt across prefill chunks can change greedy outputs. "
+                                "Test --chunked-prefill-size -1 for repeatability and check memory headroom.")
 
     if getattr(args, "max_running_requests", None) is None:
         reason = ("tree rounds serve one request; the tree's GDN state cache is sized per slot. "
@@ -1163,6 +1328,9 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
     if getattr(server_args, "_ax_defaults_resolved", False):
         return Plan()
     if (environ.get("AX_AUTO_DEFAULTS", "1") == "0" and environ.get("AX_GDN_CHAIN_REPLAY") != "1"
+            and environ.get("AX_DFLASH_DRAFT_VOCAB") != "1"
+            and environ.get("AX_DFLASH_MIXED_GREEDY") != "1"
+            and environ.get("AX_THOR_BF16_TILES") != "1"
             and environ.get("AX_NVFP4_HUMMING") != "1"
             and environ.get("AX_QWEN4_MTP3") != "1"
             and not verified_requested(environ)):   # plan() refuses verified without the defaults
@@ -1207,6 +1375,8 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
         print(describe(result, environ), file=sys.stderr, flush=True)
     # Set the marker only after a successful plan: a caller that catches an error and reuses the
     # record must still see the defaults planned (and the error raised) at the next hook.
+    if environ.get("AX_THOR_BF16_TILES") == "1":
+        server_args._ax_bf16_tiles = "AX_THOR_BF16_TILES"
     server_args._ax_defaults_resolved = True
     return result
 
@@ -1215,10 +1385,9 @@ def resolve_attention(server_args, *, environ=None, load: Callable | None = None
                       declare: Callable | None = None) -> tuple[str, str] | None:
     """Declare the attention backend default before SGLang's attention step reads it.
 
-    `resolve()` runs at the MoE and speculative steps, after SGLang has filled in the attention backend
-    and the steps that depend on it. Only the SM110 tree default changes that backend, so this early
-    hook decides it alone, with the same `plan()`, and leaves every other default where it was. A launch
-    that `plan()` refuses, or a config file it cannot use, keeps SGLang's backend here; `resolve()` reports it."""
+    Tree launches run `resolve()` at the MoE and speculative steps. SGLang has already chosen
+    an attention backend by then, so declare the SM110 tree default separately. Deterministic
+    trees need this choice at graph configuration. Other trees wait for the attention step."""
     environ = os.environ if environ is None else environ
     load = read_json if load is None else load
     if getattr(server_args, "_ax_attention_choice", False) is not False:
@@ -1335,8 +1504,12 @@ def install():
         previous(server_args)
 
     def graph_hook(server_args, previous):
-        if ((getattr(server_args, "speculative_algorithm", None) or "").upper() == "DFLASH"
-                and os.environ.get("AX_AUTO_DEFAULTS", "1") != "0"):
+        algorithm = (getattr(server_args, "speculative_algorithm", None) or "").upper()
+        if algorithm == TREE_ALGORITHM and _deterministic_requested(server_args):
+            # SGLang 1.0 picks FA3 on SM110 before the attention hook.
+            # Reuse the existing model, hardware and explicit-backend checks.
+            resolve_attention(server_args, declare=declare_resolution)
+        elif algorithm == "DFLASH" and os.environ.get("AX_AUTO_DEFAULTS", "1") != "0":
             target = read_json(server_args.model_path, "config.json", getattr(server_args, "revision", None))
             if is_qwen4(target or {}):
                 try:
@@ -1347,7 +1520,7 @@ def install():
                 server_args._ax_qwen4_dflash_target = target
                 if not parity_requested(os.environ) and os.environ.get("AX_GDN_CHAIN_REPLAY") != "1":
                     # The measured buckets must reach SGLang before it folds the graph flags into
-                    # cuda_graph_config. The native Qwen4 plan sets no MoE or tree environment.
+                    # cuda_graph_config, before the MoE and speculative steps.
                     planned = resolve(server_args, load=read_json, declare=declare_resolution,
                                       on_env_change=get_config.cache_clear)
                     buckets = planned.args.get("cuda_graph_bs_prefill")
@@ -1361,7 +1534,7 @@ def install():
         previous(server_args)
 
     register_resolution_hook("handle_cuda_graph_config")(graph_hook)
-    # The attention step comes first in the pipeline and reads only the attention default.
+    # Both Thor builds run graph config, deterministic inference, attention, then MoE.
     register_resolution_hook("handle_attention_backend_compatibility")(attention_hook)
     # MoE backends resolve first (pipeline order), the speculative step reads the tree settings.
     register_resolution_hook("handle_moe_kernel_config")(hook)

@@ -36,7 +36,55 @@ class ShortContextTests(unittest.TestCase):
                 get_memory=lambda: SimpleNamespace(disable_radix_cache=True)),
         }):
             install(module)
-        self.enterContext(patch.object(torch.cuda, "get_device_capability", return_value=(12, 0)))
+        self.capability = self.enterContext(
+            patch.object(torch.cuda, "get_device_capability", return_value=(12, 0)))
+
+    def test_thor_uses_only_the_measured_budget_and_physical_capacity(self):
+        mode = SimpleNamespace(is_decode=lambda: True)
+        batch = SimpleNamespace(forward_mode=mode)
+        metadata = SimpleNamespace(
+            get_token_to_batch_idx=lambda: torch.arange(1), defer_block_expansion=True,
+            get_decode_mqa_inputs=lambda layer: (None, None, torch.tensor([512]), 512),
+            decode_logical_positions=torch.tensor([2047]), get_seqlens_int32=lambda: torch.tensor([2048]))
+        for sm, width, budget, active in [
+            ((11, 0), 2048, 2048, True), ((11, 0), 2049, 2048, False),
+            ((11, 0), 0, 2048, False), ((11, 0), 2048, 4096, False),
+            ((11, 1), 2048, 2048, False), ((10, 0), 2048, 2048, False),
+        ]:
+            with self.subTest(sm=sm, width=width, budget=budget):
+                self.capability.return_value = sm
+                self.pool.row_width = width
+                self.indexer.token_topk = budget
+                out = self.indexer.forward_cuda(torch.empty(1, 1), metadata.decode_logical_positions,
+                                                batch, metadata)
+                if active:
+                    self.assertEqual(out.tolist(), [list(range(512))])
+                else:
+                    self.assertEqual(out, "native")
+
+    def test_thor_paged_kernel_requires_deferred_expansion_and_a_small_graph(self):
+        fused = Mock(return_value="fused")
+        mode = SimpleNamespace(is_decode=lambda: False, is_target_verify=lambda: True)
+        batch = SimpleNamespace(forward_mode=mode)
+        with patch.dict(sys.modules, {"ax_engine_sglang.qsa_prefill": SimpleNamespace(paged_blocks=fused)}), \
+                patch.object(torch.Tensor, "is_cuda", True):
+            for sm, rows, deferred in [((11, 0), 32, True), ((11, 0), 33, True),
+                                       ((11, 0), 32, False), ((12, 0), 32, True)]:
+                self.capability.return_value = sm
+                counts = torch.arange(rows, dtype=torch.int32)
+                positions = torch.full((rows,), 2047)
+                metadata = SimpleNamespace(
+                    get_token_to_batch_idx=lambda: torch.arange(rows), defer_block_expansion=deferred,
+                    get_decode_mqa_inputs=lambda layer: (None, None, counts, 512),
+                    decode_logical_positions=positions, get_seqlens_int32=lambda: positions + 1)
+                result = self.indexer.forward_cuda(torch.empty(rows, 1), positions, batch, metadata)
+                if sm == (11, 0) and rows <= 32 and deferred:
+                    self.assertEqual(result, "fused")
+                    self.assertIs(fused.call_args.args[0], counts)
+                else:
+                    self.assertEqual(result.shape, (rows, 512))
+        fused.assert_called_once()
+        self.expand.assert_called_once()
 
     def test_packed_prefill_uses_causal_positions_and_request_mapping(self):
         mapping = torch.tensor([1, 1, 0, 0])
@@ -107,6 +155,23 @@ class ShortContextTests(unittest.TestCase):
 
 @unittest.skipUnless(torch is not None and torch.cuda.is_available(), "requires CUDA")
 class CudaPrefillTests(unittest.TestCase):
+    def test_deferred_blocks_follow_strided_graph_counts_on_replay(self):
+        from ax_engine_sglang.qsa_prefill import paged_blocks
+
+        ids = torch.arange(512, device="cuda", dtype=torch.int32)
+        for dtype in (torch.int32, torch.long):
+            counts = torch.zeros(64, device="cuda", dtype=dtype)[::2]
+            self.assertEqual(paged_blocks(counts[:0]).shape, (0, 512))
+            paged_blocks(counts)
+            graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph):
+                output = paged_blocks(counts)
+            for start in range(-1, 514, 32):
+                counts.copy_(torch.arange(start, start + 32, device="cuda", dtype=dtype))
+                graph.replay()
+                self.assertEqual(output.dtype, torch.int32)
+                self.assertTrue(torch.equal(output, torch.where(ids < counts[:, None], ids, -1)))
+
     def test_expanded_indices_match_sglang_across_graph_replay(self):
         try:
             from sglang.srt.layers.attention.qsa.kernel import expand_qsa_block_indices

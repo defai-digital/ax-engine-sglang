@@ -1,0 +1,5 @@
+**Decision: accept — no correctness defects found.**
+
+I checked the four requested sources in the current checkout. All intervals use `time.perf_counter()` differences: `started`, `ttft`, `last_time`, `elapsed` in [stream](../../benchmarks/sglang/bench_tree_core.py#L87), `start`/`elapsed` in [measure_ids](../../benchmarks/sglang/bench_tendem.py#L82), and `start`/`offset` in [measure](../../benchmarks/sglang/bench_thor_sustained.py#L107). First-token means first nonempty `output_ids`; completion (`wall_s`) includes `[DONE]`/close while `last_s` excludes it, matching the "Sustained streaming on Thor" definitions.
+
+`pool.map` preserves input order through refill, and the reverse-order path re-reverses rows before assigning `index`, so the per-request arrays align with prompts and `verification_counts`. The p95 rank `ceil(0.95·n)−1` and lower-median p50 keep their percentile-rank meaning. `group_start` is optional, so fixed, completions, tree-core, capacity, and reuse paths are unaffected.

@@ -145,10 +145,10 @@ def _finish(y_ptr, s0_ptr, anc_ptr, qn_ptr, kn_ptr, gn_ptr, beta_ptr, x_ptr, vn_
 
 
 def tree_gdn(y, aa0, bb0, A_log, dt_bias, S0, anc, batch, Hk, Hv, Dk, Dv, aux, neg_exp_A, state_indices,
-             state_slot_stride, scale=None, BV=64, num_warps=8, *, finish_warps=None):
+             state_slot_stride, scale=None, BV=64, num_warps=8, *, finish_warps=None, direct_rows=False):
     """`tree_kernels.tree_gdn_split` for `batch` requests: y (B * N, C) convolved qkv rows, anc (B, N, N),
     aux = (keys, values, gains) of shape (B * Hv, N, Dk), (B * Hv, N, Dv), (B * Hv, N)."""
-    from fc1_block_inverse import invert16, invert32, invert64
+    from fc1_block_inverse import invert_blocks
     N = y.shape[0] // batch
     BN = max(16, 1 << (int(N) - 1).bit_length())
     scale = Dk ** (-0.5) if scale is None else scale
@@ -163,7 +163,7 @@ def tree_gdn(y, aa0, bb0, A_log, dt_bias, S0, anc, batch, Hk, Hv, Dk, Dv, aux, n
                           neg_exp_A if neg_exp_A is not None else A_log, N, y.stride(0), aa0.stride(0), bb0.stride(0),
                           Hk * Dk, float(scale), HV=Hv, R=Hv // Hk, DK=Dk, BN=BN, CACHED=neg_exp_A is not None,
                           num_warps=num_warps, num_stages=1)
-    {16: invert16, 32: invert32, 64: invert64}[N][batch * Hv,](X, N, num_warps=4, num_stages=1)
+    invert_blocks(X, N, direct_rows=direct_rows)
     _finish[batch * Hv, Dv // BV](y, S0, anc, q, k, G, beta, X, values, o, state_indices, N, state_slot_stride,
                                   y.stride(0), S0.stride(0), S0.stride(1), S0.stride(2), o.stride(0), o.stride(1),
                                   Hk * Dk, HV=Hv, DK=Dk, DV=Dv, BN=BN, BV=BV, SAVE=True,

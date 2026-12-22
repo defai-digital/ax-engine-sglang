@@ -1,0 +1,932 @@
+{
+  "qprof_c1": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 671, "replays": 4, "kernels_per_replay": 1625, "mean_sum_us": 35306.43, "by_kernel_us": {"CUTLASS other": 6549.725, "_paged_blocks": 33.335, "fused_sigmoid_gating_delta_rule_update_kernel": 1327.139, "nvjet": 19330.159, "other": 8066.076}},
+      "draft": {"graph_id": 683, "replays": 4, "kernels_per_replay": 128, "mean_sum_us": 6221.75, "by_kernel_us": {"nvjet": 5874.304, "other": 347.445}}
+    },
+    "between_target_starts": [{"period_us": 42236.7, "no_activity_us": 4057.0, "max_gap_us": 554.1, "snapshot_us": 0}, {"period_us": 42036.0, "no_activity_us": 4268.7, "max_gap_us": 580.6, "snapshot_us": 0}, {"period_us": 42377.9, "no_activity_us": 4224.0, "max_gap_us": 557.9, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 123.554375, "elapsed_ms": 157.340841796875, "between_target_spans_p50_ms": 11.3419208984375},
+      {"device": 0, "stream": 483, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 107.382464, "elapsed_ms": 153.225119140625, "between_target_spans_p50_ms": 15.3068916015625},
+      {"device": 0, "stream": 484, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 1.154689, "elapsed_ms": 126.919759765625, "between_target_spans_p50_ms": 41.9376904296875}
+    ]
+  },
+  "qprof_c4": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 662, "replays": 4, "kernels_per_replay": 1595, "mean_sum_us": 51840.1, "by_kernel_us": {"CUTLASS other": 14819.491, "_paged_blocks": 32.888, "fused_sigmoid_gating_delta_rule_update_kernel": 4644.417, "nvjet": 21307.285, "other": 11036.015}},
+      "draft": {"graph_id": 674, "replays": 4, "kernels_per_replay": 130, "mean_sum_us": 6450.93, "by_kernel_us": {"nvjet": 5970.089, "other": 480.837}}
+    },
+    "between_target_starts": [{"period_us": 60457.7, "no_activity_us": 3739.6, "max_gap_us": 503.3, "snapshot_us": 0}, {"period_us": 59491.0, "no_activity_us": 3743.0, "max_gap_us": 484.2, "snapshot_us": 0}, {"period_us": 59440.8, "no_activity_us": 3804.1, "max_gap_us": 497.7, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 189.06656700000002, "elapsed_ms": 227.48348046875, "between_target_spans_p50_ms": 12.826107421875},
+      {"device": 0, "stream": 474, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 171.761538, "elapsed_ms": 223.40193359375, "between_target_spans_p50_ms": 16.919814453125},
+      {"device": 0, "stream": 475, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 2.275388, "elapsed_ms": 180.0553134765625, "between_target_spans_p50_ms": 58.9806494140625}
+    ]
+  },
+  "qtraceDetNative_c1": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 683, "replays": 4, "kernels_per_replay": 1685, "mean_sum_us": 43191.14, "by_kernel_us": {"CUTLASS other": 6732.354, "fused_sigmoid_gating_delta_rule_update_kernel": 1340.145, "other": 35118.636}},
+      "draft": {"graph_id": 707, "replays": 4, "kernels_per_replay": 167, "mean_sum_us": 6700.25, "by_kernel_us": {"nvjet": 2.32, "other": 6697.93}}
+    },
+    "between_target_starts": [{"period_us": 45155.3, "no_activity_us": 99.0, "max_gap_us": 5.2, "snapshot_us": 0}, {"period_us": 45664.5, "no_activity_us": 107.3, "max_gap_us": 6.3, "snapshot_us": 0}, {"period_us": 45229.4, "no_activity_us": 99.0, "max_gap_us": 5.0, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 150.807907, "elapsed_ms": 173.9650009765625, "between_target_spans_p50_ms": 7.7534638671875},
+      {"device": 0, "stream": 495, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 3.651779, "elapsed_ms": 136.9620390625, "between_target_spans_p50_ms": 44.316646484375},
+      {"device": 0, "stream": 496, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 131.82239, "elapsed_ms": 168.9068818359375, "between_target_spans_p50_ms": 12.3899140625}
+    ],
+    "src": "qdetprobe2",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": null,
+    "draft_subset": "0"
+  },
+  "qtraceDetNative_c4": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 674, "replays": 4, "kernels_per_replay": 1685, "mean_sum_us": 58030.03, "by_kernel_us": {"CUTLASS other": 14154.267, "fused_sigmoid_gating_delta_rule_update_kernel": 4579.786, "other": 39295.973}},
+      "draft": {"graph_id": 698, "replays": 4, "kernels_per_replay": 189, "mean_sum_us": 7199.29, "by_kernel_us": {"nvjet": 2.368, "other": 7196.917}}
+    },
+    "between_target_starts": [{"period_us": 60239.7, "no_activity_us": 86.2, "max_gap_us": 5.2, "snapshot_us": 0}, {"period_us": 62917.1, "no_activity_us": 84.9, "max_gap_us": 5.6, "snapshot_us": 0}, {"period_us": 63062.5, "no_activity_us": 88.8, "max_gap_us": 5.7, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 211.38501799999997, "elapsed_ms": 241.12773046875, "between_target_spans_p50_ms": 9.8992724609375},
+      {"device": 0, "stream": 486, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 5.542033999999999, "elapsed_ms": 187.7104970703125, "between_target_spans_p50_ms": 61.534859375},
+      {"device": 0, "stream": 487, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 191.48096399999997, "elapsed_ms": 236.16660546875, "between_target_spans_p50_ms": 14.9071494140625}
+    ],
+    "src": "qdetprobe2",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": null,
+    "draft_subset": "0"
+  },
+  "qtraceDetNative_c8": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 662, "replays": 4, "kernels_per_replay": 1685, "mean_sum_us": 74453.34, "by_kernel_us": {"CUTLASS other": 20510.716, "fused_sigmoid_gating_delta_rule_update_kernel": 9999.236, "other": 43943.39}},
+      "draft": {"graph_id": 686, "replays": 4, "kernels_per_replay": 189, "mean_sum_us": 8486.66, "by_kernel_us": {"nvjet": 3.616, "other": 8483.041}}
+    },
+    "between_target_starts": [{"period_us": 78106.6, "no_activity_us": 91.9, "max_gap_us": 5.8, "snapshot_us": 0}, {"period_us": 83378.8, "no_activity_us": 95.2, "max_gap_us": 11.0, "snapshot_us": 0}, {"period_us": 83761.9, "no_activity_us": 86.3, "max_gap_us": 6.1, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 277.046912, "elapsed_ms": 317.545326171875, "between_target_spans_p50_ms": 13.5169326171875},
+      {"device": 0, "stream": 474, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 7.253727, "elapsed_ms": 247.191513671875, "between_target_spans_p50_ms": 81.487369140625},
+      {"device": 0, "stream": 475, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 255.81049299999998, "elapsed_ms": 312.2867890625, "between_target_spans_p50_ms": 18.858734375}
+    ],
+    "src": "qdetprobe2",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": null,
+    "draft_subset": "0"
+  },
+  "qtraceDetSkip_c1": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 683, "replays": 4, "kernels_per_replay": 1585, "mean_sum_us": 41713.19, "by_kernel_us": {"CUTLASS other": 6746.81, "_paged_blocks": 78.961, "fused_sigmoid_gating_delta_rule_update_kernel": 1330.81, "other": 33556.61}},
+      "draft": {"graph_id": 707, "replays": 4, "kernels_per_replay": 167, "mean_sum_us": 6659.33, "by_kernel_us": {"nvjet": 2.336, "other": 6656.996}}
+    },
+    "between_target_starts": [{"period_us": 44777.3, "no_activity_us": 101.7, "max_gap_us": 5.0, "snapshot_us": 0}, {"period_us": 45526.4, "no_activity_us": 101.3, "max_gap_us": 4.8, "snapshot_us": 0}, {"period_us": 45337.8, "no_activity_us": 99.6, "max_gap_us": 5.1, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 150.12151, "elapsed_ms": 173.0386748046875, "between_target_spans_p50_ms": 7.619384765625},
+      {"device": 0, "stream": 495, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 3.673668, "elapsed_ms": 136.5854296875, "between_target_spans_p50_ms": 44.4210205078125},
+      {"device": 0, "stream": 496, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 131.48683400000002, "elapsed_ms": 168.3972314453125, "between_target_spans_p50_ms": 12.2997734375}
+    ],
+    "src": "qdetprobe2",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": 1863,
+    "draft_subset": "0"
+  },
+  "qtraceDetSkip_c4": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 674, "replays": 4, "kernels_per_replay": 1585, "mean_sum_us": 56750.73, "by_kernel_us": {"CUTLASS other": 14136.535, "_paged_blocks": 49.129, "fused_sigmoid_gating_delta_rule_update_kernel": 4603.972, "other": 37961.091}},
+      "draft": {"graph_id": 698, "replays": 4, "kernels_per_replay": 189, "mean_sum_us": 7331.31, "by_kernel_us": {"nvjet": 2.392, "other": 7328.913}}
+    },
+    "between_target_starts": [{"period_us": 60505.0, "no_activity_us": 83.4, "max_gap_us": 5.3, "snapshot_us": 0}, {"period_us": 63002.2, "no_activity_us": 82.1, "max_gap_us": 5.5, "snapshot_us": 0}, {"period_us": 63272.4, "no_activity_us": 87.9, "max_gap_us": 5.8, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 211.87530299999997, "elapsed_ms": 242.1207822265625, "between_target_spans_p50_ms": 10.1038857421875},
+      {"device": 0, "stream": 486, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 5.517427, "elapsed_ms": 188.2402939453125, "between_target_spans_p50_ms": 61.6089287109375},
+      {"device": 0, "stream": 487, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 191.85632999999999, "elapsed_ms": 236.915908203125, "between_target_spans_p50_ms": 15.036435546875}
+    ],
+    "src": "qdetprobe2",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": 1863,
+    "draft_subset": "0"
+  },
+  "qtraceDetSkip_c8": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 662, "replays": 4, "kernels_per_replay": 1585, "mean_sum_us": 72928.12, "by_kernel_us": {"CUTLASS other": 20481.202, "_paged_blocks": 64.625, "fused_sigmoid_gating_delta_rule_update_kernel": 10012.303, "other": 42369.991}},
+      "draft": {"graph_id": 686, "replays": 4, "kernels_per_replay": 189, "mean_sum_us": 8564.79, "by_kernel_us": {"nvjet": 3.64, "other": 8561.148}}
+    },
+    "between_target_starts": [{"period_us": 78165.0, "no_activity_us": 85.6, "max_gap_us": 5.2, "snapshot_us": 0}, {"period_us": 82964.1, "no_activity_us": 87.7, "max_gap_us": 5.4, "snapshot_us": 0}, {"period_us": 83769.0, "no_activity_us": 84.1, "max_gap_us": 6.8, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 276.602312, "elapsed_ms": 317.1873603515625, "between_target_spans_p50_ms": 13.4825361328125},
+      {"device": 0, "stream": 474, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 7.210273999999999, "elapsed_ms": 246.85317578125, "between_target_spans_p50_ms": 81.1206025390625},
+      {"device": 0, "stream": 475, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 255.30825700000003, "elapsed_ms": 311.7694306640625, "between_target_spans_p50_ms": 18.78248046875}
+    ],
+    "src": "qdetprobe2",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": 1863,
+    "draft_subset": "0"
+  },
+  "qtraceFastFull_c1": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 683, "replays": 4, "kernels_per_replay": 1625, "mean_sum_us": 35407.71, "by_kernel_us": {"CUTLASS other": 6588.738, "_paged_blocks": 38.704, "fused_sigmoid_gating_delta_rule_update_kernel": 1325.563, "nvjet": 19423.8, "other": 8030.907}},
+      "draft": {"graph_id": 707, "replays": 4, "kernels_per_replay": 133, "mean_sum_us": 6461.24, "by_kernel_us": {"nvjet": 5973.048, "other": 488.195}}
+    },
+    "between_target_starts": [{"period_us": 38455.5, "no_activity_us": 80.9, "max_gap_us": 3.7, "snapshot_us": 0}, {"period_us": 38261.0, "no_activity_us": 80.2, "max_gap_us": 4.1, "snapshot_us": 0}, {"period_us": 38484.3, "no_activity_us": 80.3, "max_gap_us": 3.9, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 124.030427, "elapsed_ms": 145.8303671875, "between_target_spans_p50_ms": 7.2273828125},
+      {"device": 0, "stream": 495, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 107.45643700000001, "elapsed_ms": 141.8622392578125, "between_target_spans_p50_ms": 11.558873046875},
+      {"device": 0, "stream": 496, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 1.2125299999999999, "elapsed_ms": 115.47156640625, "between_target_spans_p50_ms": 38.132361328125}
+    ],
+    "src": "qwheel19",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": false,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": 1863,
+    "draft_subset": "0"
+  },
+  "qtraceFastFull_c4": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 674, "replays": 4, "kernels_per_replay": 1595, "mean_sum_us": 51972.5, "by_kernel_us": {"CUTLASS other": 14844.776, "_paged_blocks": 40.008, "fused_sigmoid_gating_delta_rule_update_kernel": 4614.122, "nvjet": 21446.24, "other": 11027.358}},
+      "draft": {"graph_id": 698, "replays": 4, "kernels_per_replay": 135, "mean_sum_us": 6949.44, "by_kernel_us": {"nvjet": 5970.519, "other": 978.92}}
+    },
+    "between_target_starts": [{"period_us": 56485.8, "no_activity_us": 65.0, "max_gap_us": 4.4, "snapshot_us": 0}, {"period_us": 56451.7, "no_activity_us": 64.2, "max_gap_us": 4.7, "snapshot_us": 0}, {"period_us": 57103.6, "no_activity_us": 65.6, "max_gap_us": 4.0, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 189.366909, "elapsed_ms": 218.0610546875, "between_target_spans_p50_ms": 9.5719794921875},
+      {"device": 0, "stream": 486, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 170.951625, "elapsed_ms": 213.996318359375, "between_target_spans_p50_ms": 14.3854892578125},
+      {"device": 0, "stream": 487, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 2.457116, "elapsed_ms": 170.64310546875, "between_target_spans_p50_ms": 55.92550390625}
+    ],
+    "src": "qwheel19",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": false,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": 1863,
+    "draft_subset": "0"
+  },
+  "qtraceFastFull_c8": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 662, "replays": 4, "kernels_per_replay": 1584, "mean_sum_us": 67810.65, "by_kernel_us": {"CUTLASS other": 20448.02, "_paged_blocks": 205.345, "fused_sigmoid_gating_delta_rule_update_kernel": 10133.527, "nvjet": 21888.211, "other": 15135.542}},
+      "draft": {"graph_id": 686, "replays": 4, "kernels_per_replay": 135, "mean_sum_us": 8257.03, "by_kernel_us": {"nvjet": 6042.84, "other": 2214.193}}
+    },
+    "between_target_starts": [{"period_us": 73108.5, "no_activity_us": 63.7, "max_gap_us": 5.9, "snapshot_us": 0}, {"period_us": 75016.8, "no_activity_us": 65.6, "max_gap_us": 5.3, "snapshot_us": 0}, {"period_us": 77796.9, "no_activity_us": 62.5, "max_gap_us": 4.1, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 253.948387, "elapsed_ms": 293.43598828125, "between_target_spans_p50_ms": 13.1731904296875},
+      {"device": 0, "stream": 474, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 235.67127899999997, "elapsed_ms": 288.0975126953125, "between_target_spans_p50_ms": 17.4922646484375},
+      {"device": 0, "stream": 475, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 3.131618, "elapsed_ms": 226.790947265625, "between_target_spans_p50_ms": 74.2891279296875}
+    ],
+    "src": "qwheel19",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": false,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": 1863,
+    "draft_subset": "0"
+  },
+  "qtraceFastVocab_c1": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 683, "replays": 4, "kernels_per_replay": 1625, "mean_sum_us": 35196.25, "by_kernel_us": {"CUTLASS other": 6540.894, "_paged_blocks": 36.313, "fused_sigmoid_gating_delta_rule_update_kernel": 1323.197, "nvjet": 19273.991, "other": 8021.857}},
+      "draft": {"graph_id": 731, "replays": 4, "kernels_per_replay": 139, "mean_sum_us": 4840.38, "by_kernel_us": {"nvjet": 4336.044, "other": 504.34}}
+    },
+    "between_target_starts": [{"period_us": 36516.6, "no_activity_us": 86.0, "max_gap_us": 4.8, "snapshot_us": 0}, {"period_us": 36764.1, "no_activity_us": 80.1, "max_gap_us": 5.3, "snapshot_us": 0}, {"period_us": 36674.8, "no_activity_us": 77.4, "max_gap_us": 5.2, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 123.268871, "elapsed_ms": 140.489201171875, "between_target_spans_p50_ms": 5.6909892578125},
+      {"device": 0, "stream": 495, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 107.402148, "elapsed_ms": 136.5402724609375, "between_target_spans_p50_ms": 9.659822265625},
+      {"device": 0, "stream": 496, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 1.202768, "elapsed_ms": 110.2390947265625, "between_target_spans_p50_ms": 36.3671171875}
+    ],
+    "src": "qwheel19",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": false,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": 1863,
+    "draft_subset": "1"
+  },
+  "qtraceFastVocab_c4": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 674, "replays": 4, "kernels_per_replay": 1595, "mean_sum_us": 51455.97, "by_kernel_us": {"CUTLASS other": 14907.603, "_paged_blocks": 38.48, "fused_sigmoid_gating_delta_rule_update_kernel": 4631.837, "nvjet": 20923.803, "other": 10954.244}},
+      "draft": {"graph_id": 713, "replays": 4, "kernels_per_replay": 141, "mean_sum_us": 5451.56, "by_kernel_us": {"nvjet": 4411.275, "other": 1040.29}}
+    },
+    "between_target_starts": [{"period_us": 54332.3, "no_activity_us": 65.9, "max_gap_us": 5.4, "snapshot_us": 0}, {"period_us": 54413.8, "no_activity_us": 67.4, "max_gap_us": 4.4, "snapshot_us": 0}, {"period_us": 55091.7, "no_activity_us": 72.4, "max_gap_us": 5.7, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 187.654772, "elapsed_ms": 211.92446875, "between_target_spans_p50_ms": 8.0857607421875},
+      {"device": 0, "stream": 486, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 171.390445, "elapsed_ms": 207.8590595703125, "between_target_spans_p50_ms": 12.158689453125},
+      {"device": 0, "stream": 487, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 2.3828110000000002, "elapsed_ms": 164.445166015625, "between_target_spans_p50_ms": 53.823865234375}
+    ],
+    "src": "qwheel19",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": false,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": 1863,
+    "draft_subset": "1"
+  },
+  "qtraceFastVocab_c8": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 662, "replays": 4, "kernels_per_replay": 1584, "mean_sum_us": 67475.8, "by_kernel_us": {"CUTLASS other": 20468.99, "_paged_blocks": 204.616, "fused_sigmoid_gating_delta_rule_update_kernel": 10061.111, "nvjet": 21631.877, "other": 15109.211}},
+      "draft": {"graph_id": 689, "replays": 4, "kernels_per_replay": 141, "mean_sum_us": 6779.61, "by_kernel_us": {"nvjet": 4502.445, "other": 2277.163}}
+    },
+    "between_target_starts": [{"period_us": 71541.8, "no_activity_us": 67.5, "max_gap_us": 5.9, "snapshot_us": 0}, {"period_us": 73582.0, "no_activity_us": 65.3, "max_gap_us": 4.1, "snapshot_us": 0}, {"period_us": 76404.4, "no_activity_us": 65.9, "max_gap_us": 4.9, "snapshot_us": 0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 252.55130599999998, "elapsed_ms": 287.783486328125, "between_target_spans_p50_ms": 11.7383310546875},
+      {"device": 0, "stream": 474, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 235.304636, "elapsed_ms": 283.470203125, "between_target_spans_p50_ms": 16.0809970703125},
+      {"device": 0, "stream": 475, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 3.10352, "elapsed_ms": 222.39766015625, "between_target_spans_p50_ms": 72.8855009765625}
+    ],
+    "src": "qwheel19",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": false,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": 1863,
+    "draft_subset": "1"
+  },
+  "tprof2_c1": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 5861, "replays": 4, "kernels_per_replay": 1179, "mean_sum_us": 81498.89, "by_kernel_us": {"CUTLASS FlashInfer": 42021.904, "CUTLASS other": 30586.938, "_conv": 832.397, "invert32": 584.426, "nvjet": 450.149, "other": 7023.072}},
+      "draft": {"graph_id": 5873, "replays": 4, "kernels_per_replay": 176, "mean_sum_us": 9755.41, "by_kernel_us": {"CUTLASS FlashInfer": 6040.227, "PyTorch top-k and sort": 23.121, "nvjet": 2757.213, "other": 934.853}},
+      "tree": {"graph_id": 5900, "replays": 4, "kernels_per_replay": 104, "mean_sum_us": 356.1, "by_kernel_us": {"PyTorch top-k and sort": 230.251, "other": 125.85}}
+    },
+    "between_target_starts": [{"period_us": 91745.9, "no_activity_us": 118.1, "max_gap_us": 8.8, "snapshot_us": 1334.8}, {"period_us": 95971.5, "no_activity_us": 101.7, "max_gap_us": 9.1, "snapshot_us": 1338.9}, {"period_us": 91519.3, "no_activity_us": 93.5, "max_gap_us": 5.4, "snapshot_us": 1283.2}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 317.408679, "elapsed_ms": 357.802087890625, "between_target_spans_p50_ms": 13.267443359375},
+      {"device": 0, "stream": 3538, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 297.317336, "elapsed_ms": 352.77632421875, "between_target_spans_p50_ms": 18.248181640625}
+    ]
+  },
+  "tprof2_c4": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 5852, "replays": 4, "kernels_per_replay": 1179, "mean_sum_us": 98202.5, "by_kernel_us": {"CUTLASS FlashInfer": 44661.858, "CUTLASS other": 32679.046, "_conv": 2765.341, "_finish": 4621.439, "_prepare": 1510.948, "invert32": 1638.766, "nvjet": 361.396, "other": 9963.706}},
+      "tree": {"graph_id": 5903, "replays": 4, "kernels_per_replay": 261, "mean_sum_us": 746.55, "by_kernel_us": {"PyTorch top-k and sort": 259.123, "other": 487.423}},
+      "draft": {"graph_id": 5864, "replays": 4, "kernels_per_replay": 173, "mean_sum_us": 10977.78, "by_kernel_us": {"CUTLASS FlashInfer": 6087.658, "PyTorch top-k and sort": 27.721, "nvjet": 2862.014, "other": 2000.387}}
+    },
+    "between_target_starts": [{"period_us": 115638.1, "no_activity_us": 105.2, "max_gap_us": 5.7, "snapshot_us": 5118.9}, {"period_us": 115729.9, "no_activity_us": 105.6, "max_gap_us": 5.0, "snapshot_us": 5207.9}, {"period_us": 115539.5, "no_activity_us": 107.4, "max_gap_us": 6.0, "snapshot_us": 5100.0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 384.388971, "elapsed_ms": 443.02905078125, "between_target_spans_p50_ms": 19.478595703125},
+      {"device": 0, "stream": 3532, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 359.123797, "elapsed_ms": 436.734341796875, "between_target_spans_p50_ms": 25.80172265625}
+    ]
+  },
+  "tprofile4_c1": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 5861, "replays": 4, "kernels_per_replay": 1179, "mean_sum_us": 78388.34, "by_kernel_us": {"CUTLASS FlashInfer": 41275.408, "CUTLASS other": 28832.392, "_conv": 807.216, "invert32": 575.452, "nvjet": 454.498, "other": 6443.373}},
+      "draft": {"graph_id": 5873, "replays": 4, "kernels_per_replay": 176, "mean_sum_us": 9438.84, "by_kernel_us": {"CUTLASS FlashInfer": 5810.027, "PyTorch top-k and sort": 23.217, "nvjet": 2709.318, "other": 896.274}},
+      "tree": {"graph_id": 5900, "replays": 4, "kernels_per_replay": 104, "mean_sum_us": 349.36, "by_kernel_us": {"PyTorch top-k and sort": 226.085, "other": 123.275}}
+    },
+    "between_target_starts": [{"period_us": 89854.4, "no_activity_us": 109.7, "max_gap_us": 5.4, "snapshot_us": 1360.0}, {"period_us": 89502.7, "no_activity_us": 111.9, "max_gap_us": 4.9, "snapshot_us": 1343.2}, {"period_us": 89739.1, "no_activity_us": 114.1, "max_gap_us": 6.3, "snapshot_us": 1351.9}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 306.834699, "elapsed_ms": 345.79928125, "between_target_spans_p50_ms": 12.97741015625},
+      {"device": 0, "stream": 3538, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 286.772712, "elapsed_ms": 340.761951171875, "between_target_spans_p50_ms": 17.98305859375}
+    ]
+  },
+  "tprofile4_c4": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 5852, "replays": 4, "kernels_per_replay": 1179, "mean_sum_us": 98542.23, "by_kernel_us": {"CUTLASS FlashInfer": 44997.813, "CUTLASS other": 32698.357, "_conv": 2764.591, "_finish": 4592.985, "_prepare": 1518.657, "invert32": 1635.41, "nvjet": 360.234, "other": 9974.179}},
+      "draft": {"graph_id": 5864, "replays": 4, "kernels_per_replay": 173, "mean_sum_us": 10972.83, "by_kernel_us": {"CUTLASS FlashInfer": 6086.905, "PyTorch top-k and sort": 27.816, "nvjet": 2860.737, "other": 1997.372}},
+      "tree": {"graph_id": 5903, "replays": 4, "kernels_per_replay": 68, "mean_sum_us": 454.07, "by_kernel_us": {"PyTorch top-k and sort": 249.797, "_expand": 18.448, "_tree": 142.723, "other": 43.105}}
+    },
+    "between_target_starts": [{"period_us": 115409.8, "no_activity_us": 92.3, "max_gap_us": 4.4, "snapshot_us": 5125.2}, {"period_us": 115768.8, "no_activity_us": 93.0, "max_gap_us": 5.2, "snapshot_us": 5174.7}, {"period_us": 115535.4, "no_activity_us": 92.7, "max_gap_us": 4.8, "snapshot_us": 5135.8}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 385.576685, "elapsed_ms": 443.13554296875, "between_target_spans_p50_ms": 19.2114384765625},
+      {"device": 0, "stream": 3532, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 360.09547299999997, "elapsed_ms": 436.776072265625, "between_target_spans_p50_ms": 25.5081240234375}
+    ]
+  },
+  "tkinvtrace0_c1": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 5861, "replays": 4, "kernels_per_replay": 1179, "mean_sum_us": 78253.37, "by_kernel_us": {"CUTLASS FlashInfer": 41141.604, "CUTLASS other": 28796.372, "_conv": 809.457, "invert32": 579.493, "nvjet": 447.707, "other": 6478.742}},
+      "draft": {"graph_id": 5873, "replays": 4, "kernels_per_replay": 176, "mean_sum_us": 9301.71, "by_kernel_us": {"CUTLASS FlashInfer": 5728.747, "PyTorch top-k and sort": 22.921, "nvjet": 2656.925, "other": 893.113}},
+      "tree": {"graph_id": 5900, "replays": 4, "kernels_per_replay": 104, "mean_sum_us": 350.75, "by_kernel_us": {"PyTorch top-k and sort": 226.396, "other": 124.355}}
+    },
+    "between_target_starts": [{"period_us": 89274.6, "no_activity_us": 113.3, "max_gap_us": 9.3, "snapshot_us": 1322.2}, {"period_us": 89537.2, "no_activity_us": 111.5, "max_gap_us": 9.1, "snapshot_us": 1378.4}, {"period_us": 89230.1, "no_activity_us": 112.0, "max_gap_us": 5.5, "snapshot_us": 1275.4}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 306.174715, "elapsed_ms": 344.8520576171875, "between_target_spans_p50_ms": 12.941087890625},
+      {"device": 0, "stream": 3538, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 286.40875399999993, "elapsed_ms": 339.9648896484375, "between_target_spans_p50_ms": 17.8330263671875}
+    ]
+  },
+  "tkinvtrace0_c4": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 5852, "replays": 4, "kernels_per_replay": 1179, "mean_sum_us": 98505.74, "by_kernel_us": {"CUTLASS FlashInfer": 44615.913, "CUTLASS other": 33064.095, "_conv": 2759.2, "_finish": 4626.114, "_prepare": 1521.822, "invert32": 1637.816, "nvjet": 361.808, "other": 9918.973}},
+      "tree": {"graph_id": 5903, "replays": 4, "kernels_per_replay": 261, "mean_sum_us": 747.36, "by_kernel_us": {"PyTorch top-k and sort": 258.397, "other": 488.961}},
+      "draft": {"graph_id": 5864, "replays": 4, "kernels_per_replay": 173, "mean_sum_us": 11005.55, "by_kernel_us": {"CUTLASS FlashInfer": 6099.999, "PyTorch top-k and sort": 28.545, "nvjet": 2878.592, "other": 1998.417}}
+    },
+    "between_target_starts": [{"period_us": 116005.6, "no_activity_us": 103.8, "max_gap_us": 5.3, "snapshot_us": 5085.6}, {"period_us": 116343.0, "no_activity_us": 100.6, "max_gap_us": 5.2, "snapshot_us": 5164.6}, {"period_us": 116025.6, "no_activity_us": 104.3, "max_gap_us": 5.2, "snapshot_us": 5053.1}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 385.656381, "elapsed_ms": 444.9158251953125, "between_target_spans_p50_ms": 19.675173828125},
+      {"device": 0, "stream": 3532, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 360.143649, "elapsed_ms": 438.6538115234375, "between_target_spans_p50_ms": 26.09667578125}
+    ]
+  },
+  "tkinvtrace1_c1": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 5861, "replays": 4, "kernels_per_replay": 1179, "mean_sum_us": 77566.38, "by_kernel_us": {"CUTLASS FlashInfer": 40792.676, "CUTLASS other": 28611.369, "_conv": 812.183, "_invert_rows": 420.482, "nvjet": 452.119, "other": 6477.554}},
+      "draft": {"graph_id": 5873, "replays": 4, "kernels_per_replay": 176, "mean_sum_us": 9383.22, "by_kernel_us": {"CUTLASS FlashInfer": 5795.496, "PyTorch top-k and sort": 23.096, "nvjet": 2670.172, "other": 894.457}},
+      "tree": {"graph_id": 5900, "replays": 4, "kernels_per_replay": 104, "mean_sum_us": 349.4, "by_kernel_us": {"PyTorch top-k and sort": 225.724, "other": 123.674}}
+    },
+    "between_target_starts": [{"period_us": 89022.7, "no_activity_us": 110.6, "max_gap_us": 5.0, "snapshot_us": 1320.5}, {"period_us": 88837.7, "no_activity_us": 111.9, "max_gap_us": 5.4, "snapshot_us": 1316.7}, {"period_us": 88650.4, "no_activity_us": 112.7, "max_gap_us": 5.6, "snapshot_us": 1283.9}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 303.27338000000003, "elapsed_ms": 342.06839453125, "between_target_spans_p50_ms": 12.9247587890625},
+      {"device": 0, "stream": 3538, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 283.543944, "elapsed_ms": 336.9480400390625, "between_target_spans_p50_ms": 17.7898779296875}
+    ]
+  },
+  "tkinvtrace1_c4": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 5852, "replays": 4, "kernels_per_replay": 1179, "mean_sum_us": 97286.57, "by_kernel_us": {"CUTLASS FlashInfer": 44474.19, "CUTLASS other": 32528.347, "_conv": 2761.964, "_finish": 4584.192, "_invert_rows": 1128.724, "_prepare": 1508.159, "nvjet": 361.494, "other": 9939.505}},
+      "tree": {"graph_id": 5903, "replays": 4, "kernels_per_replay": 261, "mean_sum_us": 746.27, "by_kernel_us": {"PyTorch top-k and sort": 259.437, "other": 486.833}},
+      "draft": {"graph_id": 5864, "replays": 4, "kernels_per_replay": 173, "mean_sum_us": 10964.83, "by_kernel_us": {"CUTLASS FlashInfer": 6075.941, "PyTorch top-k and sort": 27.696, "nvjet": 2861.066, "other": 2000.131}}
+    },
+    "between_target_starts": [{"period_us": 114584.2, "no_activity_us": 101.6, "max_gap_us": 4.4, "snapshot_us": 5099.3}, {"period_us": 114619.7, "no_activity_us": 103.4, "max_gap_us": 4.9, "snapshot_us": 5162.6}, {"period_us": 114699.6, "no_activity_us": 105.9, "max_gap_us": 5.9, "snapshot_us": 5194.9}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 380.754751, "elapsed_ms": 439.098333984375, "between_target_spans_p50_ms": 19.452693359375},
+      {"device": 0, "stream": 3532, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 355.597244, "elapsed_ms": 432.79939453125, "between_target_spans_p50_ms": 25.71201171875}
+    ]
+  },
+  "ttraceStable_c1": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 2558, "replays": 4, "kernels_per_replay": 1307, "mean_sum_us": 91002.25, "by_kernel_us": {"CUTLASS FlashInfer": 40981.444, "CUTLASS other": 28868.577, "_conv": 819.502, "invert32": 575.003, "other": 19757.726}},
+      "draft": {"graph_id": 2582, "replays": 4, "kernels_per_replay": 220, "mean_sum_us": 9702.71, "by_kernel_us": {"CUTLASS FlashInfer": 5775.522, "PyTorch top-k and sort": 22.904, "nvjet": 2.44, "other": 3901.844}},
+      "tree": {"graph_id": 2633, "replays": 4, "kernels_per_replay": 115, "mean_sum_us": 431.23, "by_kernel_us": {"PyTorch top-k and sort": 228.028, "other": 203.203}}
+    },
+    "between_target_starts": [{"period_us": 89656.3, "no_activity_us": 126.1, "max_gap_us": 8.7, "snapshot_us": 1289.8}, {"period_us": 90027.5, "no_activity_us": 125.2, "max_gap_us": 6.2, "snapshot_us": 1327.4}, {"period_us": 90183.1, "no_activity_us": 125.3, "max_gap_us": 8.8, "snapshot_us": 1325.7}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 306.46121600000004, "elapsed_ms": 346.4084189453125, "between_target_spans_p50_ms": 13.3545615234375},
+      {"device": 0, "stream": 1577, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 286.765231, "elapsed_ms": 341.5075986328125, "between_target_spans_p50_ms": 18.3082138671875}
+    ],
+    "src": "twheel17",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 32768,
+      "chunked_prefill_size": -1,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 1024,
+      "page_size": 1,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 4096,
+      "kv_cache_dtype": "auto",
+      "speculative_draft_kv_cache_dtype": null,
+      "speculative_algorithm": "FC1_DFLASH_TREE",
+      "speculative_num_draft_tokens": 32,
+      "speculative_dflash_block_size": null,
+      "attention_backend": "triton",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": "triton",
+      "moe_runner_backend": "auto",
+      "fp4_gemm_runner_backend": "flashinfer_cutlass",
+      "cuda_graph_bs_prefill": [32, 64, 128, 192, 256, 320, 384, 448, 512, 640, 768, 896, 1024],
+      "enable_linear_replayssm_spec": true,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": null,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": null,
+    "draft_subset": "0"
+  },
+  "ttraceStable_c4": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 2549, "replays": 4, "kernels_per_replay": 1371, "mean_sum_us": 109446.76, "by_kernel_us": {"CUTLASS FlashInfer": 44645.465, "CUTLASS other": 32808.84, "_conv": 2752.862, "_finish": 4616.183, "_prepare": 1514.907, "invert32": 1637.755, "other": 21470.749}},
+      "tree": {"graph_id": 2636, "replays": 4, "kernels_per_replay": 261, "mean_sum_us": 806.56, "by_kernel_us": {"PyTorch top-k and sort": 258.548, "other": 548.009}},
+      "draft": {"graph_id": 2573, "replays": 4, "kernels_per_replay": 242, "mean_sum_us": 11278.06, "by_kernel_us": {"CUTLASS FlashInfer": 6078.664, "PyTorch top-k and sort": 27.697, "nvjet": 3.896, "other": 5167.799}}
+    },
+    "between_target_starts": [{"period_us": 115852.7, "no_activity_us": 119.1, "max_gap_us": 6.6, "snapshot_us": 5136.1}, {"period_us": 116112.3, "no_activity_us": 117.5, "max_gap_us": 6.5, "snapshot_us": 5278.1}, {"period_us": 116062.2, "no_activity_us": 121.2, "max_gap_us": 5.9, "snapshot_us": 5002.6}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 384.628873, "elapsed_ms": 444.3100390625, "between_target_spans_p50_ms": 19.7989248046875},
+      {"device": 0, "stream": 1571, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 359.009752, "elapsed_ms": 437.87940234375, "between_target_spans_p50_ms": 26.222361328125}
+    ],
+    "src": "twheel17",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 32768,
+      "chunked_prefill_size": -1,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 1024,
+      "page_size": 1,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 4096,
+      "kv_cache_dtype": "auto",
+      "speculative_draft_kv_cache_dtype": null,
+      "speculative_algorithm": "FC1_DFLASH_TREE",
+      "speculative_num_draft_tokens": 32,
+      "speculative_dflash_block_size": null,
+      "attention_backend": "triton",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": "triton",
+      "moe_runner_backend": "auto",
+      "fp4_gemm_runner_backend": "flashinfer_cutlass",
+      "cuda_graph_bs_prefill": [32, 64, 128, 192, 256, 320, 384, 448, 512, 640, 768, 896, 1024],
+      "enable_linear_replayssm_spec": true,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": null,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": null,
+    "draft_subset": "0"
+  },
+  "ttraceStable_c8": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 2537, "replays": 4, "kernels_per_replay": 1371, "mean_sum_us": 128193.38, "by_kernel_us": {"CUTLASS FlashInfer": 48704.505, "CUTLASS other": 34599.943, "_conv": 5631.999, "_finish": 9406.099, "_prepare": 3453.357, "invert32": 3076.22, "other": 23321.26}},
+      "tree": {"graph_id": 2645, "replays": 4, "kernels_per_replay": 259, "mean_sum_us": 835.86, "by_kernel_us": {"PyTorch top-k and sort": 266.26, "other": 569.602}},
+      "draft": {"graph_id": 2561, "replays": 4, "kernels_per_replay": 242, "mean_sum_us": 13401.89, "by_kernel_us": {"CUTLASS FlashInfer": 6414.237, "PyTorch top-k and sort": 37.937, "nvjet": 5.824, "other": 6943.893}}
+    },
+    "between_target_starts": [{"period_us": 159122.3, "no_activity_us": 11393.6, "max_gap_us": 2497.3, "snapshot_us": 10426.2}, {"period_us": 147842.0, "no_activity_us": 114.0, "max_gap_us": 5.2, "snapshot_us": 10216.2}, {"period_us": 148034.0, "no_activity_us": 115.1, "max_gap_us": 5.9, "snapshot_us": 10094.0}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 480.8948050000001, "elapsed_ms": 576.6422177734376, "between_target_spans_p50_ms": 28.2612470703125},
+      {"device": 0, "stream": 1563, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=8": 4}, "target_span_sum_ms": 446.36480900000004, "elapsed_ms": 566.9391083984375, "between_target_spans_p50_ms": 36.5109560546875}
+    ],
+    "src": "twheel17",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 32768,
+      "chunked_prefill_size": -1,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 1024,
+      "page_size": 1,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 4096,
+      "kv_cache_dtype": "auto",
+      "speculative_draft_kv_cache_dtype": null,
+      "speculative_algorithm": "FC1_DFLASH_TREE",
+      "speculative_num_draft_tokens": 32,
+      "speculative_dflash_block_size": null,
+      "attention_backend": "triton",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": "triton",
+      "moe_runner_backend": "auto",
+      "fp4_gemm_runner_backend": "flashinfer_cutlass",
+      "cuda_graph_bs_prefill": [32, 64, 128, 192, 256, 320, 384, 448, 512, 640, 768, 896, 1024],
+      "enable_linear_replayssm_spec": true,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": null,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": null,
+    "draft_subset": "0"
+  },
+  "ttraceSpeed_c1": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 5873, "replays": 4, "kernels_per_replay": 1179, "mean_sum_us": 77811.43, "by_kernel_us": {"CUTLASS FlashInfer": 40964.504, "CUTLASS other": 28668.544, "_conv": 813.652, "invert32": 576.97, "nvjet": 442.246, "other": 6345.515}},
+      "draft": {"graph_id": 5897, "replays": 4, "kernels_per_replay": 176, "mean_sum_us": 9235.69, "by_kernel_us": {"CUTLASS FlashInfer": 5714.041, "PyTorch top-k and sort": 21.985, "nvjet": 2639.292, "other": 860.375}},
+      "tree": {"graph_id": 5948, "replays": 4, "kernels_per_replay": 104, "mean_sum_us": 351.05, "by_kernel_us": {"PyTorch top-k and sort": 227.044, "other": 124.01}}
+    },
+    "between_target_starts": [{"period_us": 88895.5, "no_activity_us": 109.5, "max_gap_us": 5.6, "snapshot_us": 1315.8}, {"period_us": 88945.1, "no_activity_us": 112.5, "max_gap_us": 8.1, "snapshot_us": 1349.0}, {"period_us": 89151.3, "no_activity_us": 118.3, "max_gap_us": 11.0, "snapshot_us": 1333.3}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 304.55776099999997, "elapsed_ms": 343.11668359375, "between_target_spans_p50_ms": 12.74219921875},
+      {"device": 0, "stream": 3546, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=1": 4}, "target_span_sum_ms": 284.521837, "elapsed_ms": 338.1497490234375, "between_target_spans_p50_ms": 17.8897744140625}
+    ],
+    "src": "twheel17",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 32768,
+      "chunked_prefill_size": 512,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 1,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 4096,
+      "kv_cache_dtype": "auto",
+      "speculative_draft_kv_cache_dtype": null,
+      "speculative_algorithm": "FC1_DFLASH_TREE",
+      "speculative_num_draft_tokens": 32,
+      "speculative_dflash_block_size": null,
+      "attention_backend": "triton",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": "triton",
+      "moe_runner_backend": "auto",
+      "fp4_gemm_runner_backend": "flashinfer_cutlass",
+      "cuda_graph_bs_prefill": null,
+      "enable_linear_replayssm_spec": true,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": false,
+      "ple_offload_embedding": null,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": null,
+    "draft_subset": "0"
+  },
+  "ttraceSpeed_c4": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 5864, "replays": 4, "kernels_per_replay": 1179, "mean_sum_us": 97986.76, "by_kernel_us": {"CUTLASS FlashInfer": 44671.743, "CUTLASS other": 32584.699, "_conv": 2756.727, "_finish": 4585.575, "_prepare": 1519.305, "invert32": 1638.595, "nvjet": 360.102, "other": 9870.012}},
+      "tree": {"graph_id": 5951, "replays": 4, "kernels_per_replay": 261, "mean_sum_us": 738.2, "by_kernel_us": {"PyTorch top-k and sort": 253.901, "other": 484.304}},
+      "draft": {"graph_id": 5888, "replays": 4, "kernels_per_replay": 173, "mean_sum_us": 10875.83, "by_kernel_us": {"CUTLASS FlashInfer": 6060.808, "PyTorch top-k and sort": 27.456, "nvjet": 2824.103, "other": 1963.458}}
+    },
+    "between_target_starts": [{"period_us": 115227.1, "no_activity_us": 104.8, "max_gap_us": 4.5, "snapshot_us": 5161.5}, {"period_us": 115553.0, "no_activity_us": 104.9, "max_gap_us": 5.6, "snapshot_us": 5129.7}, {"period_us": 115606.5, "no_activity_us": 107.0, "max_gap_us": 5.9, "snapshot_us": 5145.6}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 383.55696, "elapsed_ms": 442.2649599609375, "between_target_spans_p50_ms": 19.6388271484375},
+      {"device": 0, "stream": 3540, "steps": 4, "scheduler_batch_sizes": {"VERIFY bs=4": 4}, "target_span_sum_ms": 358.369907, "elapsed_ms": 435.915091796875, "between_target_spans_p50_ms": 25.9067431640625}
+    ],
+    "src": "twheel17",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 32768,
+      "chunked_prefill_size": 512,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 1,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 4096,
+      "kv_cache_dtype": "auto",
+      "speculative_draft_kv_cache_dtype": null,
+      "speculative_algorithm": "FC1_DFLASH_TREE",
+      "speculative_num_draft_tokens": 32,
+      "speculative_dflash_block_size": null,
+      "attention_backend": "triton",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": "triton",
+      "moe_runner_backend": "auto",
+      "fp4_gemm_runner_backend": "flashinfer_cutlass",
+      "cuda_graph_bs_prefill": null,
+      "enable_linear_replayssm_spec": true,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": false,
+      "ple_offload_embedding": null,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": null,
+    "draft_subset": "0"
+  },
+  "ttraceSpeed_c8": {
+    "graph_kernel_durations": {
+      "target": {"graph_id": 5852, "replays": 3, "kernels_per_replay": 1179, "mean_sum_us": 101151.89, "by_kernel_us": {"CUTLASS FlashInfer": 44696.911, "CUTLASS other": 32648.066, "_conv": 2787.663, "_finish": 6387.757, "_prepare": 1659.112, "invert16": 1390.507, "nvjet": 362.758, "other": 11219.113}},
+      "tree": {"graph_id": 5960, "replays": 3, "kernels_per_replay": 254, "mean_sum_us": 644.5, "by_kernel_us": {"PyTorch top-k and sort": 213.456, "other": 431.046}},
+      "draft": {"graph_id": 5876, "replays": 3, "kernels_per_replay": 173, "mean_sum_us": 13024.52, "by_kernel_us": {"CUTLASS FlashInfer": 6405.912, "PyTorch top-k and sort": 42.593, "nvjet": 2986.993, "other": 3589.021}}
+    },
+    "between_target_starts": [{"period_us": 136302.2, "no_activity_us": 10238.2, "max_gap_us": 1826.5, "snapshot_us": 10269.7}, {"period_us": 125609.5, "no_activity_us": 101.6, "max_gap_us": 5.4, "snapshot_us": 10187.3}],
+    "stream_spans": [
+      {"device": 0, "stream": 13, "steps": 3, "scheduler_batch_sizes": {"VERIFY bs=8": 3}, "target_span_sum_ms": 298.644187, "elapsed_ms": 362.3498740234375, "between_target_spans_p50_ms": 31.85284326171875},
+      {"device": 0, "stream": 3532, "steps": 3, "scheduler_batch_sizes": {"VERIFY bs=8": 3}, "target_span_sum_ms": 277.888827, "elapsed_ms": 354.384458984375, "between_target_spans_p50_ms": 38.24781640625}
+    ],
+    "src": "twheel17",
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 32768,
+      "chunked_prefill_size": 512,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 1,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 4096,
+      "kv_cache_dtype": "auto",
+      "speculative_draft_kv_cache_dtype": null,
+      "speculative_algorithm": "FC1_DFLASH_TREE",
+      "speculative_num_draft_tokens": 32,
+      "speculative_dflash_block_size": null,
+      "attention_backend": "triton",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": "triton",
+      "moe_runner_backend": "auto",
+      "fp4_gemm_runner_backend": "flashinfer_cutlass",
+      "cuda_graph_bs_prefill": null,
+      "enable_linear_replayssm_spec": true,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": false,
+      "ple_offload_embedding": null,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "qsa_table": null,
+    "draft_subset": "0"
+  }
+}

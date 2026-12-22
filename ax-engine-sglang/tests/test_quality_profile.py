@@ -235,8 +235,8 @@ class VerifiedProfileTests(unittest.TestCase):
         self.assertEqual((len(reached), nodes), (1, ()))
 
     def test_the_attention_default_is_declared_before_sglang_resolves_the_backend(self):
-        # SGLang fills in the attention backend in handle_attention_backend_compatibility, before the steps
-        # resolve() wraps: the default has to be declared ahead of the built-in step.
+        # Deterministic inference runs between graph config and attention.
+        import os
         import sys
         from types import ModuleType
         from unittest.mock import patch
@@ -261,11 +261,53 @@ class VerifiedProfileTests(unittest.TestCase):
             self.assertTrue(defaults.install())
             self.assertEqual(set(hooks), {"handle_attention_backend_compatibility", "handle_moe_kernel_config",
                                           "handle_speculative_decoding", "handle_cuda_graph_config"})
+            hooks["handle_cuda_graph_config"](launch, lambda _: None)
+            self.assertEqual(events, [])
+            for flag in ({"enable_deterministic_inference": True}, {"rl_on_policy_target": "fsdp"}):
+                for backend in (None, "triton", "flashinfer"):
+                    opts = args(model_path="target", speculative_draft_model_path="draft",
+                                max_running_requests=8, attention_backend=backend, **flag)
+                    with self.subTest(flag=flag, backend=backend), patch.dict(
+                            os.environ, {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8"}):
+                        hooks["handle_cuda_graph_config"](opts, lambda _: events.append("graph"))
+                        if backend is None:
+                            self.assertEqual(events, [("declare", {"attention_backend": "triton"}), "graph"])
+                        else:
+                            self.assertEqual(events, ["graph"])
+                        events.clear()
+                        opts.attention_backend = backend or "triton"
+                        hooks["handle_attention_backend_compatibility"](opts, lambda _: None)
+                        self.assertEqual(events, [])
+                        result = defaults.resolve(opts, load=defaults.read_json, capability=(11, 0), device_name="Thor")
+                        self.assertEqual(os.environ["SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM"], "0")
+                        self.assertNotIn("AX_BTREE_NODES_BY_BATCH", os.environ)
+                        if backend is None:
+                            self.assertEqual(result.args["attention_backend"][0], "triton")
+                        else:
+                            self.assertNotIn("attention_backend", result.args)
             hooks["handle_attention_backend_compatibility"](launch, lambda server_args: events.append("built-in"))
             qwen = args("DFLASH", model_path="qwen4", speculative_draft_model_path="draft",
                         max_running_requests=4, speculative_num_draft_tokens=None)
             with patch.object(defaults, "device_capability", return_value=RTX):
                 hooks["handle_cuda_graph_config"](qwen, lambda _: events.append("graph built-in"))
+            name = "SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM"
+            for backend, deepgemm in ((None, None), ("triton", "1"), ("fa3", "0")):
+                with self.subTest(backend=backend), patch.dict(os.environ, {} if deepgemm is None else {name: deepgemm}):
+                    thor = args("DFLASH", model_path="qwen4", speculative_draft_model_path="draft",
+                                max_running_requests=4, speculative_num_draft_tokens=None,
+                                attention_backend=backend, enable_deterministic_inference=True)
+                    hooks["handle_cuda_graph_config"](thor, lambda _: None)
+                    event, declared = events.pop()
+                    self.assertEqual(event, "declare")
+                    self.assertEqual(declared["moe_runner_backend"], "flashinfer_cutlass")
+                    self.assertEqual(os.environ[name], deepgemm or "0")
+                    if backend is None:
+                        self.assertEqual(declared["attention_backend"], "flashinfer")
+                    else:
+                        self.assertNotIn("attention_backend", declared)
+                    # The following attention step must leave this decision alone.
+                    thor.attention_backend = backend or declared["attention_backend"]
+                    hooks["handle_attention_backend_compatibility"](thor, lambda _: None)
         self.assertEqual(events, [("declare", {"attention_backend": "triton"}), "built-in",
                                   ("declare", {"speculative_draft_kv_cache_dtype": "bf16",
                                                "speculative_dflash_block_size": 4,
@@ -396,6 +438,61 @@ class DoctorTests(unittest.TestCase):
         report = self.report(self.TREE_ARGV + ["--max-running-requests", "4"], {**table, **replay})
         self.assertEqual((report["errors"], report["derived"]["env"]["AX_BTREE"]["value"]), ([], "4"), report)
 
+    def test_deterministic_thor_uses_static_nodes_and_explains_explicit_overrides(self):
+        name = "SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM"
+        replay = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        argv = self.TREE_ARGV + ["--max-running-requests", "8", "--enable-deterministic-inference"]
+        for extra in ([], ["--attention-backend", "triton"]):
+            with self.subTest(extra=extra):
+                report = self.report(argv + extra, replay, capability=(11, 0))
+                self.assertEqual(report["errors"], [])
+                self.assertEqual(report["derived"]["env"][name]["value"], "0")
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", report["derived"]["env"])
+                self.assertIn("--chunked-prefill-size -1", doctor.render(report))
+                settings = report["derived"]["args"]
+                if extra:
+                    self.assertNotIn("attention_backend", settings)
+                else:
+                    self.assertEqual(settings["attention_backend"]["value"], "triton")
+                forced = self.report(argv + extra + ["--chunked-prefill-size", "-1"],
+                                     {**replay, name: "1", "AX_BTREE_NODES_BY_BATCH": "2:32,5:16"}, capability=(11, 0))
+                self.assertEqual(forced["errors"], [])
+                self.assertNotIn(name, forced["derived"]["env"])
+                self.assertIn(f"{name} explicitly enabled", doctor.render(forced))
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", forced["derived"]["env"])
+                self.assertIn("AX_BTREE_NODES_BY_BATCH can change greedy outputs", doctor.render(forced))
+                self.assertNotIn("splitting a prompt", doctor.render(forced))
+
+    def test_doctor_distinguishes_prefill_budget_and_graph_size(self):
+        argv = self.TREE_ARGV + ["--chunked-prefill-size", "-1", "--max-prefill-tokens", "4096"]
+        launch = self.report(argv + ["--cuda-graph-bs-prefill", "32", "256", "512"], {}, capability=(11, 0))
+        self.assertEqual(launch["unchecked_flags"], [])
+        self.assertIn("4096 tokens per prefill batch", doctor.render(launch))
+        self.assertIn("Largest requested prefill graph covers 512 tokens", doctor.render(launch))
+        control = self.report(argv, {}, capability=(11, 0))
+        self.assertNotIn("Largest requested prefill graph", doctor.render(control))
+        self.assertNotIn("tokens per prefill batch", doctor.render(self.report(self.TREE_ARGV, {})))
+
+    def test_doctor_recognizes_prefill_limit_and_token_units(self):
+        for count, expected in (("4Ki", 4096), ("4.096k", 4096), ("1M", 1000000)):
+            argv = self.TREE_ARGV + ["--prefill-max-requests", "1", "--max-prefill-tokens", count]
+            report = self.report(argv, {}, capability=(11, 0))
+            self.assertEqual(report["unchecked_flags"], [])
+            self.assertIn(f"{expected} tokens per prefill batch", doctor.render(report))
+            self.assertIn("Prefill request limit per batch is 1", doctor.render(report))
+        for limit in ("-1", "0"):
+            invalid = self.report(self.TREE_ARGV + ["--prefill-max-requests", limit], {})
+            self.assertIn("--prefill-max-requests must be positive", " ".join(invalid["errors"]))
+
+    def test_doctor_records_requested_page_size_separately_from_the_prefill_budget(self):
+        report = self.report(self.TREE_ARGV + ["--page-size", "64", "--chunked-prefill-size", "1024"], {},
+                             capability=(11, 0))
+        self.assertEqual(report["unchecked_flags"], [])
+        self.assertIn("Requested 64 tokens per KV page", doctor.render(report))
+        self.assertNotIn("tokens per prefill batch", doctor.render(report))
+        invalid = self.report(self.TREE_ARGV + ["--page-size", "0"], {})
+        self.assertIn("--page-size must be positive", invalid["errors"])
+
     def test_doctor_reports_the_thor_node_table_default(self):
         # Jetson Thor, eight slots: the launch defaults write the table, unless the decode graph list
         # would give four requests the graph of a larger batch.
@@ -404,6 +501,10 @@ class DoctorTests(unittest.TestCase):
         report = self.report(argv, replay, capability=(11, 0))
         self.assertEqual((report["errors"], report["derived"]["env"]["AX_BTREE_NODES_BY_BATCH"]["value"]),
                          ([], "2:32,5:16"), report)
+        self.assertFalse(report["gdn_chain_replay"]["requested"])
+        self.assertTrue(report["gdn_chain_replay"]["automatic"])
+        self.assertIn("GDN chain replay: eligible (selected automatically)", doctor.render(report))
+        self.assertNotIn("(set AX_GDN_CHAIN_REPLAY=1)", doctor.render(report))
         self.assertIn("AX_BTREE_NODES_BY_BATCH", report["experimental_features"])
         self.assertEqual(doctor.parse(argv + ["--cuda-graph-bs-decode", "1", "8"]).cuda_graph_bs_decode, [1, 8])
         self.assertIsNone(doctor.parse(argv).cuda_graph_bs_decode)
@@ -439,6 +540,8 @@ class DoctorTests(unittest.TestCase):
         self.assertIn("Use the chain route", refused["errors"][0])
         self.assertEqual(report["target"]["qualified_as"], "qwen3.8-27b-nvfp4")
         self.assertTrue(report["gdn_chain_replay"]["eligible"])
+        self.assertFalse(report["gdn_chain_replay"]["automatic"])
+        self.assertIn("(set AX_GDN_CHAIN_REPLAY=1)", doctor.render(report))
         json.dumps(report)
 
     def test_verified_on_an_unmeasured_gpu_is_unsupported(self):
@@ -447,6 +550,21 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(len(report["errors"]), 1)
         self.assertIn("SM100", report["errors"][0])
         self.assertEqual(report["quality"]["exact_output"]["status"], UNSUPPORTED)
+
+    def test_doctor_lists_the_thor_search_and_index_experiments(self):
+        replay = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        result = self.report(self.TREE_ARGV + ["--max-running-requests", "4"],
+                             {**replay, "AX_BTREE_FUSED_BUILD": "1"}, capability=(11, 0))
+        self.assertFalse(result["errors"])
+        self.assertIn("AX_BTREE_FUSED_BUILD=1", result["experimental_features"])
+        qwen4 = {"model_type": "qwen4_moe", "text_config": {"num_experts": 256},
+                 "quantization_config": QWEN38_27B_NVFP4["quantization_config"]}
+        result = self.report(["target", "--speculative-algorithm", "DFLASH",
+                              "--speculative-draft-model-path", "draft", "--disable-radix-cache"],
+                             {"AX_QSA_SHORT_CONTEXT": "1"}, capability=(11, 0), target=qwen4)
+        self.assertFalse(result["errors"])
+        self.assertIn("AX_QSA_SHORT_CONTEXT=1", result["experimental_features"])
+        self.assertFalse(result["quality"]["claims_exact_output"])
 
     def test_experimental_features_and_untested_sglang_are_flagged(self):
         adaptive = self.report(self.TREE_ARGV + ["--max-running-requests", "8"],
@@ -564,6 +682,9 @@ class DoctorTests(unittest.TestCase):
         for radix in ([], ["--disable-radix-cache"]):      # with or without the radix cache
             ready = self.report(argv + ["8"] + radix, {"AX_GDN_CHAIN_REPLAY": "1"})
             self.assertEqual((ready["status"], ready["gdn_chain_replay"]["eligible"]), ("experimental", True))
+            self.assertTrue(ready["gdn_chain_replay"]["requested"])
+            self.assertFalse(ready["gdn_chain_replay"]["automatic"])
+            self.assertNotIn("(set AX_GDN_CHAIN_REPLAY=1)", doctor.render(ready))
 
     def test_b12x_down128_is_experimental_on_a_qualified_replay_launch(self):
         argv = ["target", "--speculative-algorithm", "DFLASH", "--speculative-draft-model-path", "draft",

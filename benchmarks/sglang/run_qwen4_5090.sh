@@ -6,6 +6,92 @@ route=${1:-}
 port=${PORT:-31857}
 python=${PYTHON:-python}
 host=127.0.0.1
+# A speed sweep can leave settings in the environment. Change the draft
+# backend or slot count only when requested on this command line.
+deterministic=0
+if [[ "$route" == thor-throughput || "$route" == thor-deterministic ]]; then
+  if [[ "${QWEN4_BENCH_PROFILE:-thor}" != thor ]]; then
+    echo "$route requires QWEN4_BENCH_PROFILE=thor or no profile" >&2
+    exit 2
+  fi
+  if [[ "${AX_AUTO_DEFAULTS:-1}" == 0 ]]; then
+    echo "$route needs the Thor backend defaults. Unset AX_AUTO_DEFAULTS." >&2
+    exit 2
+  fi
+  if [[ "${AX_GDN_CHAIN_REPLAY:-0}" != 0 || "${AX_QUALITY_PROFILE:-}" == verified ||
+        "${AX_NVFP4_VERIFY_PARITY:-0}" != 0 ]]; then
+    echo "$route requires native Qwen4 verification. Unset AX_GDN_CHAIN_REPLAY, AX_QUALITY_PROFILE and AX_NVFP4_VERIFY_PARITY." >&2
+    exit 2
+  fi
+  QWEN4_BENCH_PROFILE=thor
+  QWEN4_TUNE_PREFILL=bounded
+  export AX_QSA_STABLE_TOPK=0
+fi
+if [[ "$route" == thor-throughput ]]; then
+  if [[ ( $# -ge 2 && "$2" != 4 && "$2" != 8 ) ||
+        ( $# -gt 2 && ( $# -ne 4 || "$3" != --width || "$4" != [2-8] ) ) ]]; then
+    echo "Usage: $0 thor-throughput [4|8 [--width 2..8]]" >&2
+    exit 2
+  fi
+  if [[ "${AX_DFLASH_MIXED_GREEDY:-0}" != 0 ]]; then
+    echo "thor-throughput requires AX_DFLASH_MIXED_GREEDY=0" >&2
+    exit 2
+  fi
+  if [[ "${AX_THOR_BF16_TILES:-0}" != 0 ]]; then
+    echo "AX_THOR_BF16_TILES requires thor-deterministic" >&2
+    exit 2
+  fi
+  # Short streaming and normal EOS can favor different widths. Ignore
+  # inherited sweep values even when the caller selects a slot count.
+  QWEN4_TUNE_SLOTS=${2:-4}
+  QWEN4_TUNE_WIDTH=6
+  if [[ "$QWEN4_TUNE_SLOTS" == 8 ]]; then QWEN4_TUNE_WIDTH=4; fi
+  if [[ $# -eq 4 ]]; then QWEN4_TUNE_WIDTH=$4; fi
+  QWEN4_TUNE_DRAFT_ATTENTION=triton
+  export AX_QWEN4_STABLE_HC=1 AX_QSA_SHORT_CONTEXT=1 AX_DFLASH_DRAFT_VOCAB=1
+  route=ax-tune
+elif [[ "$route" == thor-deterministic ]]; then
+  if [[ $# -gt 3 || ( $# -ge 2 && "$2" != auto && "$2" != triton && "$2" != flashinfer ) ||
+        ( $# -eq 3 && "$3" != 4 && "$3" != 8 ) ]]; then
+    echo "Usage: $0 thor-deterministic [auto|flashinfer|triton] [4|8]" >&2
+    exit 2
+  fi
+  if [[ "${AX_DFLASH_DRAFT_VOCAB:-0}" != 0 ]]; then
+    echo "thor-deterministic requires AX_DFLASH_DRAFT_VOCAB=0" >&2
+    exit 2
+  fi
+  case "${SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM:-0}" in
+    0|[Ff][Aa][Ll][Ss][Ee]|[Nn][Oo]|[Nn]|[Oo][Ff][Ff]) ;;
+    *) echo "thor-deterministic requires SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM=0" >&2
+       exit 2 ;;
+  esac
+  # Match the measured deterministic profile even after a speed sweep.
+  export AX_QWEN4_STABLE_HC=0 AX_QSA_SHORT_CONTEXT=0
+  QWEN4_TUNE_DRAFT_ATTENTION=${2:-triton}
+  QWEN4_TUNE_SLOTS=${3:-4}
+  QWEN4_TUNE_WIDTH=${QWEN4_TUNE_WIDTH:-8}
+  case "${AX_THOR_BF16_TILES-0}:$QWEN4_TUNE_DRAFT_ATTENTION:$QWEN4_TUNE_WIDTH" in
+    0:*) ;;
+    1:triton:4|1:triton:8)
+      case "${SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT:-0}" in
+        0|[Ff][Aa][Ll][Ss][Ee]|[Nn][Oo]|[Nn]|[Oo][Ff][Ff]) ;;
+        *) echo "AX_THOR_BF16_TILES requires SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT=0" >&2
+           exit 2 ;;
+      esac
+      export SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_FALLBACK_VARIANT=0
+      export SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM=0 ;;
+    *) echo "Use AX_THOR_BF16_TILES=0, or 1 with Triton draft attention and width 4 or 8" >&2
+       exit 2 ;;
+  esac
+  case "${AX_DFLASH_MIXED_GREEDY-0}:$QWEN4_TUNE_WIDTH" in
+    0:*|1:4|1:8) ;;
+    *) echo "Use AX_DFLASH_MIXED_GREEDY=0, or 1 with QWEN4_TUNE_WIDTH=4 or 8" >&2
+       exit 2 ;;
+  esac
+  echo "thor-deterministic width=$QWEN4_TUNE_WIDTH AX_DFLASH_MIXED_GREEDY=${AX_DFLASH_MIXED_GREEDY:-0}" >&2
+  deterministic=1
+  route=ax-tune
+fi
 case "${QWEN4_BENCH_PROFILE:-rtx5090}" in
   rtx5090)
     slots=4
@@ -13,7 +99,15 @@ case "${QWEN4_BENCH_PROFILE:-rtx5090}" in
     ;;
   thor)
     slots=4
-    capacity=(--context-length 1792 --mem-fraction-static 0.60 --max-total-tokens 8192)
+    case "$route" in
+      ax-tune|bench|bench-restart)
+        slots=${QWEN4_TUNE_SLOTS:-4}
+        if [[ "$slots" != 4 && "$slots" != 8 ]]; then
+          echo "QWEN4_TUNE_SLOTS must be 4 or 8" >&2
+          exit 2
+        fi ;;
+    esac
+    capacity=(--context-length 1792 --mem-fraction-static 0.60 --max-total-tokens "$((2048 * slots))")
     ;;
   rtx-pro-6000-hc)
     slots=4
@@ -52,7 +146,7 @@ case "$route" in
       --stream-token-ids --seed 42 --max-tokens 128 --concurrency "${clients[@]}"
     ;;
   stock|stock-matched|ar|ax|ax-defaults|ax-tune|ax-moe|ax-hc|vllm|vllm-dflash|trt) ;;
-  *) echo "Usage: $0 {stock|stock-matched|ar|ax|ax-defaults|ax-tune|ax-moe|ax-hc|vllm|vllm-dflash|trt|bench|bench-restart}" >&2; exit 2 ;;
+  *) echo "Usage: $0 {stock|stock-matched|ar|ax|ax-defaults|ax-tune|thor-throughput|thor-deterministic|ax-moe|ax-hc|vllm|vllm-dflash|trt|bench|bench-restart}" >&2; exit 2 ;;
 esac
 
 : "${TARGET:?Set TARGET to the NVFP4 target checkpoint}"
@@ -61,18 +155,52 @@ case "$route" in
     flags=(
       --host "$host" --port "$port" --served-model-name qwen --trust-remote-code
       --tp-size 1 --max-running-requests "$slots" "${capacity[@]}" --disable-radix-cache
-      --disable-flashinfer-autotune --skip-server-warmup --random-seed 42 --kv-cache-dtype bf16
+      --disable-flashinfer-autotune --random-seed 42 --kv-cache-dtype bf16
       --cuda-graph-max-bs-decode "$slots"
     )
+    # On the Thor day-0 build, skipping warmup can send /freeze_gc
+    # before the listener starts. Keep the other benchmark controls as run.
+    if [[ "${QWEN4_BENCH_PROFILE:-rtx5090}" != thor || "$route" != ax-tune ]]; then
+      flags+=(--skip-server-warmup)
+    fi
     if [[ "$route" == ax-tune ]]; then
-      case "${QWEN4_TUNE_WIDTH:-}" in
-        4|8) flags+=(--speculative-dflash-block-size "$QWEN4_TUNE_WIDTH") ;;
-        *) echo "QWEN4_TUNE_WIDTH must be 4 or 8" >&2; exit 2 ;;
-      esac
+      if (( deterministic )); then
+        flags+=(--enable-deterministic-inference)
+      fi
+      width=${QWEN4_TUNE_WIDTH:-}
+      if [[ "$width" != 4 && "$width" != 8 &&
+            ( "${QWEN4_BENCH_PROFILE:-rtx5090}" != thor || "$width" != [2-8] ) ]]; then
+        echo "QWEN4_TUNE_WIDTH must be 4 or 8, or 2 through 8 on Thor" >&2
+        exit 2
+      fi
+      flags+=(--speculative-dflash-block-size "$width")
+      if [[ "${QWEN4_BENCH_PROFILE:-rtx5090}" == thor ]]; then
+        flags+=(--cuda-graph-backend-prefill breakable)
+        if [[ "$slots" == 8 ]]; then
+          # Admit one waiting request as soon as a slot opens on a full server.
+          flags+=(--min-free-slots-delay 1)
+        fi
+        case "${QWEN4_TUNE_DRAFT_ATTENTION:-auto}" in
+          auto) ;;
+          flashinfer|triton)
+            flags+=(--speculative-draft-attention-backend "$QWEN4_TUNE_DRAFT_ATTENTION") ;;
+          *) echo "QWEN4_TUNE_DRAFT_ATTENTION must be auto, flashinfer or triton" >&2; exit 2 ;;
+        esac
+      elif [[ "${QWEN4_TUNE_DRAFT_ATTENTION:-auto}" != auto || -n "${QWEN4_TUNE_SLOTS:-}" ]]; then
+        echo "Draft attention and slot overrides require QWEN4_BENCH_PROFILE=thor" >&2
+        exit 2
+      fi
       case "${QWEN4_TUNE_PREFILL:-}" in
         small) flags+=(--cuda-graph-bs-prefill 32 64 128) ;;
         bounded) flags+=(--cuda-graph-bs-prefill 32 64 128 256) ;;
-        *) echo "QWEN4_TUNE_PREFILL must be small or bounded" >&2; exit 2 ;;
+        1024|2048)
+          if [[ "${QWEN4_BENCH_PROFILE:-rtx5090}" != thor ]]; then
+            echo "Larger prefill graphs require QWEN4_BENCH_PROFILE=thor" >&2
+            exit 2
+          fi
+          flags+=(--cuda-graph-bs-prefill 32 64 128 256 512 1024)
+          if [[ "$QWEN4_TUNE_PREFILL" == 2048 ]]; then flags+=(2048); fi ;;
+        *) echo "QWEN4_TUNE_PREFILL must be small or bounded, or 1024 or 2048 on Thor" >&2; exit 2 ;;
       esac
     elif [[ "$route" == ax-moe ]]; then
       case "${QWEN4_MOE_BACKEND:-auto}" in

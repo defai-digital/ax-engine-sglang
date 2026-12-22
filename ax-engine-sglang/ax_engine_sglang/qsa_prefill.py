@@ -1,8 +1,28 @@
-"""Build expanded QSA indices for the bounded SM120 prefill shortcut."""
+"""Construct QSA indices when all request tables fit the native top-k budget."""
 
 import torch
 import triton
 import triton.language as tl
+
+
+@triton.jit
+def _paged_blocks(counts, out, stride, BLOCKS: tl.constexpr):
+    row = tl.program_id(0)
+    ids = tl.arange(0, BLOCKS)
+    count = tl.load(counts + row * stride)
+    tl.store(out + row * BLOCKS + ids, tl.where(ids < count, ids, -1))
+
+
+def paged_blocks(counts):
+    """The fused BF16 KV path consumes 512 relative block IDs per query."""
+    if counts.ndim != 1 or counts.dtype not in (torch.int32, torch.int64):
+        raise ValueError("QSA decode requires one integer block count per query")
+    rows = counts.numel()
+    output = torch.empty((rows, 512), dtype=torch.int32, device=counts.device)
+    if rows:
+        with torch.cuda.device(counts.device):
+            _paged_blocks[(rows,)](counts, output, counts.stride(0), 512, num_warps=4)
+    return output
 
 
 @triton.jit

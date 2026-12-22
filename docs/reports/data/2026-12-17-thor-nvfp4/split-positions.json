@@ -1,0 +1,109 @@
+{
+  "tdetpre": {
+    "nodes": 32,
+    "deterministic": true,
+    "chunk": 512,
+    "max_requests": null,
+    "max_prefill_tokens": 16384,
+    "stream_1_ids_sha256": "b6310165a6f18f19dfae8291e6dd3d24c0234ac8f468b66da7be815f5c6659f3",
+    "stream": {"1": {"equal": 24, "first_difference": []}, "4": {"equal": 24, "first_difference": []}, "8": {"equal": 23, "first_difference": [[6, 46]]}},
+    "fixed": {"1": {"equal": 24, "first_difference": []}, "4": {"equal": 24, "first_difference": []}, "8": {"equal": 21, "first_difference": [[6, 46], [14, 0], [20, 4]]}}
+  },
+  "prompt_lengths": [104, 74, 105, 67, 98, 24, 80, 104, 84, 61, 79, 88, 61, 129, 33, 74, 141, 107, 96, 90, 96, 58, 75, 114],
+  "prompt_ids_sha256": "a7790d0d8a20861c3f55f811edd6578aed8d787e4564ae340563ba02a66edaaa",
+  "input_order": [0, 60, 120, 1, 61, 121, 2, 62, 122, 3, 63, 123, 4, 64, 124, 5, 65, 125, 6, 66, 126, 7, 67, 127],
+  "tdetall16": {
+    "nodes": 16,
+    "deterministic": true,
+    "chunk": 512,
+    "max_requests": null,
+    "max_prefill_tokens": 16384,
+    "stream_1_ids_sha256": "32c1839e258b5625f8716b9a44623003a6024eb8f9fe5008b3ff58bbecad4237",
+    "stream": {"1": {"equal": 24, "first_difference": []}, "4": {"equal": 24, "first_difference": []}, "8": {"equal": 23, "first_difference": [[6, 46]]}},
+    "fixed": {"1": {"equal": 24, "first_difference": []}, "4": {"equal": 24, "first_difference": []}, "8": {"equal": 21, "first_difference": [[6, 46], [14, 0], [20, 4]]}}
+  },
+  "tdetsplit1024": {
+    "nodes": 32,
+    "deterministic": true,
+    "chunk": 1024,
+    "max_requests": null,
+    "max_prefill_tokens": 16384,
+    "stream_1_ids_sha256": "b6310165a6f18f19dfae8291e6dd3d24c0234ac8f468b66da7be815f5c6659f3",
+    "stream": {"1": {"equal": 24, "first_difference": []}, "4": {"equal": 24, "first_difference": []}, "8": {"equal": 24, "first_difference": []}},
+    "fixed": {"1": {"equal": 24, "first_difference": []}, "4": {"equal": 24, "first_difference": []}, "8": {"equal": 24, "first_difference": []}}
+  },
+  "tdetsplitoff": {
+    "nodes": 32,
+    "deterministic": true,
+    "chunk": -1,
+    "max_requests": null,
+    "max_prefill_tokens": 16384,
+    "stream_1_ids_sha256": "b6310165a6f18f19dfae8291e6dd3d24c0234ac8f468b66da7be815f5c6659f3",
+    "stream": {"1": {"equal": 24, "first_difference": []}, "4": {"equal": 24, "first_difference": []}, "8": {"equal": 24, "first_difference": []}},
+    "fixed": {"1": {"equal": 24, "first_difference": []}, "4": {"equal": 24, "first_difference": []}, "8": {"equal": 24, "first_difference": []}}
+  },
+  "tdetsplitone": {
+    "nodes": 32,
+    "deterministic": true,
+    "chunk": 512,
+    "max_requests": 1,
+    "max_prefill_tokens": 16384,
+    "stream_1_ids_sha256": "b6310165a6f18f19dfae8291e6dd3d24c0234ac8f468b66da7be815f5c6659f3",
+    "stream": {"1": {"equal": 24, "first_difference": []}, "4": {"equal": 24, "first_difference": []}, "8": {"equal": 24, "first_difference": []}},
+    "fixed": {"1": {"equal": 24, "first_difference": []}, "4": {"equal": 24, "first_difference": []}, "8": {"equal": 24, "first_difference": []}}
+  },
+  "tnativesplit1024": {
+    "nodes": 32,
+    "deterministic": false,
+    "chunk": 1024,
+    "max_requests": null,
+    "max_prefill_tokens": 16384,
+    "stream_1_ids_sha256": "74d326d3a952730d94c42b52a4c63ed7e5ddc2b85fb483ac00e584c31f62b81d",
+    "stream": {
+      "1": {"equal": 24, "first_difference": []},
+      "4": {"equal": 4, "first_difference": [[0, 49], [2, 7], [3, 39], [4, 10], [5, 24], [6, 30], [8, 13], [9, 37], [11, 48], [12, 110], [13, 12], [14, 15], [15, 27], [16, 18], [17, 10], [18, 91], [20, 31], [21, 28], [22, 59], [23, 36]]},
+      "8": {"equal": 5, "first_difference": [[0, 49], [2, 7], [3, 39], [4, 10], [5, 22], [6, 71], [8, 13], [9, 79], [11, 48], [12, 110], [13, 12], [14, 15], [15, 27], [16, 18], [17, 3], [18, 91], [20, 31], [21, 28], [23, 36]]}
+    },
+    "fixed": {
+      "1": {"equal": 24, "first_difference": []},
+      "4": {"equal": 2, "first_difference": [[0, 49], [2, 7], [3, 39], [4, 4], [5, 0], [6, 34], [7, 14], [8, 13], [9, 37], [10, 16], [11, 18], [12, 7], [13, 11], [14, 15], [15, 36], [16, 18], [17, 3], [18, 15], [19, 10], [20, 30], [21, 28], [23, 33]]},
+      "8": {"equal": 3, "first_difference": [[0, 49], [2, 7], [3, 39], [4, 10], [5, 22], [6, 71], [8, 13], [9, 37], [10, 16], [11, 18], [12, 7], [13, 11], [14, 15], [15, 36], [16, 43], [17, 3], [18, 28], [19, 53], [20, 29], [21, 28], [23, 37]]}
+    }
+  },
+  "group_sums_8": [[104, 178, 283, 350, 448, 472, 552, 656], [84, 145, 224, 312, 373, 502, 535, 609], [141, 248, 344, 434, 530, 588, 663, 777]],
+  "projected_splits_512": [6, 14, 20],
+  "fresh_72": {
+    "prompt_lengths": [79, 78, 91, 71, 92, 93, 124, 135, 76, 74, 67, 102, 73, 71, 55, 62, 101, 66, 66, 105, 95, 63, 72, 132, 123, 107, 23, 78, 97, 115, 97, 92, 109, 97, 77, 101, 71, 69, 111, 66, 74, 102, 110, 88, 25, 114, 87, 106, 78, 72, 27, 79, 85, 79, 150, 137, 24, 119, 96, 89, 63, 105, 38, 68, 109, 98, 78, 90, 34, 65, 83, 56],
+    "prompt_ids_sha256": "a27b7b1151012d44c27c0a1e645825b8efae08f83643e311d1ef16265dbc4528",
+    "projected_splits_512": {"1": [], "4": [], "6": [11, 23, 29, 35, 47, 58], "8": [6, 14, 22, 29, 37, 45, 54, 62, 70]},
+    "tsteady32d": {
+      "fixed": [
+        {"c": 1, "first_diff": []},
+        {"c": 4, "first_diff": []},
+        {"c": 6, "first_diff": [[11, 11], [23, 0], [29, 80], [35, 15], [47, 14], [58, 7]]},
+        {"c": 8, "first_diff": [[6, 111], [14, 22], [22, 47], [29, 80], [37, 11], [45, 23], [54, 49], [62, 16], [70, 20]]},
+        {"c": 8, "first_diff": [[6, 111], [14, 22], [22, 47], [29, 80], [37, 11], [45, 23], [54, 49], [62, 16], [70, 20]]},
+        {"c": 8, "first_diff": [[6, 111], [14, 22], [22, 47], [29, 80], [37, 11], [45, 23], [54, 49], [62, 16], [70, 20]]},
+        {"c": 8, "first_diff": [[6, 111], [14, 22], [22, 47], [29, 80], [37, 11], [45, 23], [54, 49], [62, 16], [70, 20]]},
+        {"c": 8, "first_diff": [[6, 111], [14, 22], [22, 47], [29, 80], [37, 11], [45, 23], [54, 49], [62, 16], [70, 20]]},
+        {"c": 8, "first_diff": [[6, 111], [14, 22], [22, 47], [29, 80], [37, 11], [45, 23], [54, 49], [62, 16], [70, 20]]},
+        {"c": 8, "first_diff": [[6, 111], [14, 22], [22, 47], [29, 80], [37, 11], [45, 23], [54, 49], [62, 16], [70, 20]]},
+        {"c": 8, "first_diff": [[6, 111], [14, 22], [22, 47], [29, 80], [37, 11], [45, 23], [54, 49], [62, 16], [70, 20]]}
+      ],
+      "stream": [{"c": 1, "first_diff": []}, {"c": 4, "first_diff": []}, {"c": 6, "first_diff": []}, {"c": 8, "first_diff": [[6, 13]]}, {"c": 8, "first_diff": [[6, 13]]}, {"c": 8, "first_diff": [[6, 13]]}, {"c": 8, "first_diff": [[7, 0]]}, {"c": 8, "first_diff": [[6, 13]]}, {"c": 8, "first_diff": [[6, 13]]}, {"c": 8, "first_diff": [[6, 13]]}, {"c": 8, "first_diff": [[6, 13]]}]
+    },
+    "tsteady32dr": {
+      "fixed": [{"c": 8, "first_diff": [[6, 111], [14, 22], [22, 47], [29, 80], [37, 11], [45, 23], [54, 49], [62, 16], [70, 20]]}, {"c": 6, "first_diff": [[11, 11], [23, 0], [29, 80], [35, 15], [47, 14], [58, 7]]}, {"c": 4, "first_diff": []}, {"c": 1, "first_diff": []}],
+      "stream": [{"c": 8, "first_diff": [[6, 111]]}, {"c": 6, "first_diff": []}, {"c": 4, "first_diff": []}, {"c": 1, "first_diff": []}]
+    },
+    "tstable8a": {
+      "fixed": [{"c": 1, "first_diff": []}, {"c": 4, "first_diff": []}, {"c": 6, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}],
+      "stream": [{"c": 1, "first_diff": []}, {"c": 4, "first_diff": []}, {"c": 6, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}]
+    },
+    "tstable8r": {
+      "fixed": [{"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 6, "first_diff": []}, {"c": 4, "first_diff": []}, {"c": 1, "first_diff": []}],
+      "stream": [{"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 8, "first_diff": []}, {"c": 6, "first_diff": []}, {"c": 4, "first_diff": []}, {"c": 1, "first_diff": []}]
+    },
+    "tstableConfirm": {"fixed": [{"c": 8, "first_diff": []}, {"c": 4, "first_diff": []}, {"c": 1, "first_diff": []}], "stream": [{"c": 8, "first_diff": []}, {"c": 4, "first_diff": []}, {"c": 1, "first_diff": []}]}
+  }
+}

@@ -1,0 +1,473 @@
+{
+  "items_sha256": "c2a8084f31d67c24fcf0ce7f1b4176160e70a3d9f129333af838a4206722fda0",
+  "cap": 384,
+  "seed": 42,
+  "default_group": 4,
+  "results": {
+    "qwen4": {
+      "prompt_ids_sha256": "547c00cc2a3988932381d0bae4217e792bb81d5171224469e60e77372a5a4af6",
+      "ordered_ids": [
+        "math-0879", "math-0898", "math-1182", "math-0920", "python-3-8", "math-0301", "math-0129", "math-0661", "math-1119", "math-0967", "math-0222", "python-3-3",
+        "python-3-6", "math-0262", "python-1-6", "python-3-5", "python-1-2", "math-0012", "math-0806", "math-1162", "python-2-2", "math-0975", "python-3-2",
+        "math-0071", "math-1218", "math-0038", "math-0583", "math-0239", "math-0032", "python-3-7", "math-0709", "math-0659", "math-0406", "math-0298", "math-0508",
+        "math-0217", "math-0887", "math-0716", "python-2-6", "math-0964", "math-0963", "python-2-5", "math-0543", "math-0740", "python-2-7", "math-0548", "math-0502",
+        "math-0400", "math-1031", "math-1138", "math-0846", "python-1-5", "python-1-7", "python-1-4", "math-0616", "math-0957", "math-0209", "math-1297",
+        "python-2-1", "math-0824", "python-2-3", "math-1134", "math-0689", "math-0947", "python-1-3", "python-2-4", "python-2-8", "math-0792", "math-0119",
+        "math-0789", "math-0991", "math-0842", "math-1179", "python-1-8", "math-0458", "math-0787", "python-3-4", "python-3-1", "math-1112", "python-1-1",
+        "math-0633", "math-0365", "math-0852", "math-0771", "math-0338", "math-0266", "math-0568", "math-0294"
+      ],
+      "lanes": {
+        "qgrade0": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 62, "strict": 61, "matched": 64, "hit_limit": 1, "unparsed": 1, "gained": 0, "lost": 0},
+            "python-trace": {"n": 24, "correct": 23, "strict": 23, "matched": 24, "hit_limit": 1, "unparsed": 1, "gained": 0, "lost": 0},
+            "all": {"n": 88, "correct": 85, "strict": 84, "matched": 88, "hit_limit": 2, "unparsed": 2, "gained": 0, "lost": 0}
+          },
+          "output_digest": "e95c39bc865994faea5012e5e893e6e55bf6cd0061e4d7330563d84d7a3b66fa",
+          "wrong": ["math-0406", "math-0119", "python-3-4"],
+          "unparsed": ["math-0119", "python-3-4"],
+          "strict_miss": ["math-0406", "math-0209", "math-0119", "python-3-4"],
+          "hit_limit": ["math-0119", "python-3-4"],
+          "tokens": [
+            71, 88, 102, 86, 131, 263, 148, 89, 85, 83, 45, 239, 247, 35, 248, 205, 210, 126, 206, 38, 202, 91, 235, 46, 83, 89, 132, 114, 43, 282, 111, 126, 90, 137,
+            110, 39, 59, 86, 217, 63, 125, 195, 67, 78, 263, 66, 54, 34, 79, 124, 72, 158, 215, 361, 45, 67, 315, 114, 124, 50, 251, 55, 165, 18, 315, 317, 129, 42, 384,
+            138, 124, 43, 59, 170, 54, 55, 384, 132, 84, 101, 58, 37, 173, 57, 92, 174, 88, 75
+          ],
+          "matching_ids": [
+            "math-0879", "math-0898", "math-1182", "math-0920", "python-3-8", "math-0301", "math-0129", "math-0661", "math-1119", "math-0967", "math-0222", "python-3-3",
+            "python-3-6", "math-0262", "python-1-6", "python-3-5", "python-1-2", "math-0012", "math-0806", "math-1162", "python-2-2", "math-0975", "python-3-2",
+            "math-0071", "math-1218", "math-0038", "math-0583", "math-0239", "math-0032", "python-3-7", "math-0709", "math-0659", "math-0406", "math-0298", "math-0508",
+            "math-0217", "math-0887", "math-0716", "python-2-6", "math-0964", "math-0963", "python-2-5", "math-0543", "math-0740", "python-2-7", "math-0548", "math-0502",
+            "math-0400", "math-1031", "math-1138", "math-0846", "python-1-5", "python-1-7", "python-1-4", "math-0616", "math-0957", "math-0209", "math-1297",
+            "python-2-1", "math-0824", "python-2-3", "math-1134", "math-0689", "math-0947", "python-1-3", "python-2-4", "python-2-8", "math-0792", "math-0119",
+            "math-0789", "math-0991", "math-0842", "math-1179", "python-1-8", "math-0458", "math-0787", "python-3-4", "python-3-1", "math-1112", "python-1-1",
+            "math-0633", "math-0365", "math-0852", "math-0771", "math-0338", "math-0266", "math-0568", "math-0294"
+          ]
+        },
+        "qdet4b": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 62, "strict": 62, "matched": 12, "hit_limit": 1, "unparsed": 1, "gained": 0, "lost": 0},
+            "python-trace": {"n": 24, "correct": 22, "strict": 22, "matched": 0, "hit_limit": 2, "unparsed": 2, "gained": 0, "lost": 1},
+            "all": {"n": 88, "correct": 84, "strict": 84, "matched": 12, "hit_limit": 3, "unparsed": 3, "gained": 0, "lost": 1}
+          },
+          "output_digest": "6d060d11ee1df422abe70e7a904f271d9e561287974f4ebad15222e5179e1cf6",
+          "wrong": ["math-0406", "python-2-6", "math-0119", "python-3-4"],
+          "unparsed": ["python-2-6", "math-0119", "python-3-4"],
+          "strict_miss": ["math-0406", "python-2-6", "math-0119", "python-3-4"],
+          "hit_limit": ["python-2-6", "math-0119", "python-3-4"],
+          "tokens": [
+            71, 83, 111, 85, 252, 352, 161, 90, 244, 84, 45, 258, 247, 35, 216, 320, 342, 127, 170, 38, 351, 89, 249, 44, 88, 70, 133, 107, 43, 323, 100, 200, 92, 121,
+            119, 39, 56, 85, 384, 61, 125, 315, 62, 85, 227, 66, 54, 34, 79, 100, 82, 284, 270, 294, 45, 65, 198, 115, 128, 50, 238, 66, 176, 42, 329, 342, 121, 46, 384,
+            86, 104, 41, 67, 250, 53, 55, 384, 142, 84, 145, 60, 37, 224, 57, 115, 203, 88, 89
+          ],
+          "matching_ids": ["math-0222", "math-0262", "math-1162", "math-0032", "math-0217", "math-0963", "math-0548", "math-0400", "math-0616", "math-0824", "math-0787", "math-0365"]
+        },
+        "qgrade4": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 62, "strict": 61, "matched": 64, "hit_limit": 1, "unparsed": 1, "gained": 0, "lost": 0},
+            "python-trace": {"n": 24, "correct": 23, "strict": 23, "matched": 24, "hit_limit": 1, "unparsed": 1, "gained": 0, "lost": 0},
+            "all": {"n": 88, "correct": 85, "strict": 84, "matched": 88, "hit_limit": 2, "unparsed": 2, "gained": 0, "lost": 0}
+          },
+          "output_digest": "e95c39bc865994faea5012e5e893e6e55bf6cd0061e4d7330563d84d7a3b66fa",
+          "wrong": ["math-0406", "math-0119", "python-3-4"],
+          "unparsed": ["math-0119", "python-3-4"],
+          "strict_miss": ["math-0406", "math-0209", "math-0119", "python-3-4"],
+          "hit_limit": ["math-0119", "python-3-4"],
+          "tokens": [
+            71, 88, 102, 86, 131, 263, 148, 89, 85, 83, 45, 239, 247, 35, 248, 205, 210, 126, 206, 38, 202, 91, 235, 46, 83, 89, 132, 114, 43, 282, 111, 126, 90, 137,
+            110, 39, 59, 86, 217, 63, 125, 195, 67, 78, 263, 66, 54, 34, 79, 124, 72, 158, 215, 361, 45, 67, 315, 114, 124, 50, 251, 55, 165, 18, 315, 317, 129, 42, 384,
+            138, 124, 43, 59, 170, 54, 55, 384, 132, 84, 101, 58, 37, 173, 57, 92, 174, 88, 75
+          ],
+          "matching_ids": [
+            "math-0879", "math-0898", "math-1182", "math-0920", "python-3-8", "math-0301", "math-0129", "math-0661", "math-1119", "math-0967", "math-0222", "python-3-3",
+            "python-3-6", "math-0262", "python-1-6", "python-3-5", "python-1-2", "math-0012", "math-0806", "math-1162", "python-2-2", "math-0975", "python-3-2",
+            "math-0071", "math-1218", "math-0038", "math-0583", "math-0239", "math-0032", "python-3-7", "math-0709", "math-0659", "math-0406", "math-0298", "math-0508",
+            "math-0217", "math-0887", "math-0716", "python-2-6", "math-0964", "math-0963", "python-2-5", "math-0543", "math-0740", "python-2-7", "math-0548", "math-0502",
+            "math-0400", "math-1031", "math-1138", "math-0846", "python-1-5", "python-1-7", "python-1-4", "math-0616", "math-0957", "math-0209", "math-1297",
+            "python-2-1", "math-0824", "python-2-3", "math-1134", "math-0689", "math-0947", "python-1-3", "python-2-4", "python-2-8", "math-0792", "math-0119",
+            "math-0789", "math-0991", "math-0842", "math-1179", "python-1-8", "math-0458", "math-0787", "python-3-4", "python-3-1", "math-1112", "python-1-1",
+            "math-0633", "math-0365", "math-0852", "math-0771", "math-0338", "math-0266", "math-0568", "math-0294"
+          ]
+        },
+        "qgrade4v": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 62, "strict": 61, "matched": 63, "hit_limit": 1, "unparsed": 1, "gained": 0, "lost": 0},
+            "python-trace": {"n": 24, "correct": 23, "strict": 23, "matched": 24, "hit_limit": 1, "unparsed": 1, "gained": 0, "lost": 0},
+            "all": {"n": 88, "correct": 85, "strict": 84, "matched": 87, "hit_limit": 2, "unparsed": 2, "gained": 0, "lost": 0}
+          },
+          "output_digest": "330b2c5a22b79cc6cf69b15ecefe99642508fabd2729b38b67c8796f4141370a",
+          "wrong": ["math-0406", "math-0119", "python-3-4"],
+          "unparsed": ["math-0119", "python-3-4"],
+          "strict_miss": ["math-0406", "math-0209", "math-0119", "python-3-4"],
+          "hit_limit": ["math-0119", "python-3-4"],
+          "tokens": [
+            71, 88, 102, 86, 131, 263, 148, 89, 85, 83, 45, 239, 247, 35, 248, 205, 210, 126, 206, 38, 202, 91, 235, 46, 83, 89, 132, 114, 43, 282, 111, 126, 90, 137,
+            110, 39, 59, 86, 217, 63, 125, 195, 67, 78, 263, 66, 54, 34, 79, 124, 72, 158, 215, 361, 45, 67, 306, 114, 124, 50, 251, 55, 165, 18, 315, 317, 129, 42, 384,
+            138, 124, 43, 59, 170, 54, 55, 384, 132, 84, 101, 58, 37, 173, 57, 92, 174, 88, 75
+          ],
+          "matching_ids": [
+            "math-0879", "math-0898", "math-1182", "math-0920", "python-3-8", "math-0301", "math-0129", "math-0661", "math-1119", "math-0967", "math-0222", "python-3-3",
+            "python-3-6", "math-0262", "python-1-6", "python-3-5", "python-1-2", "math-0012", "math-0806", "math-1162", "python-2-2", "math-0975", "python-3-2",
+            "math-0071", "math-1218", "math-0038", "math-0583", "math-0239", "math-0032", "python-3-7", "math-0709", "math-0659", "math-0406", "math-0298", "math-0508",
+            "math-0217", "math-0887", "math-0716", "python-2-6", "math-0964", "math-0963", "python-2-5", "math-0543", "math-0740", "python-2-7", "math-0548", "math-0502",
+            "math-0400", "math-1031", "math-1138", "math-0846", "python-1-5", "python-1-7", "python-1-4", "math-0616", "math-0957", "math-1297", "python-2-1",
+            "math-0824", "python-2-3", "math-1134", "math-0689", "math-0947", "python-1-3", "python-2-4", "python-2-8", "math-0792", "math-0119", "math-0789",
+            "math-0991", "math-0842", "math-1179", "python-1-8", "math-0458", "math-0787", "python-3-4", "python-3-1", "math-1112", "python-1-1", "math-0633",
+            "math-0365", "math-0852", "math-0771", "math-0338", "math-0266", "math-0568", "math-0294"
+          ]
+        },
+        "qgrade6": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 61, "strict": 61, "matched": 23, "hit_limit": 2, "unparsed": 2, "gained": 0, "lost": 1},
+            "python-trace": {"n": 24, "correct": 23, "strict": 22, "matched": 3, "hit_limit": 0, "unparsed": 0, "gained": 1, "lost": 1},
+            "all": {"n": 88, "correct": 84, "strict": 83, "matched": 26, "hit_limit": 2, "unparsed": 2, "gained": 1, "lost": 2}
+          },
+          "output_digest": "824b58a3642b2a914698cfce240c22480f11d8c42aed062d6fd9830ab3ac01c2",
+          "wrong": ["math-0806", "math-0406", "python-2-3", "math-0119"],
+          "unparsed": ["math-0806", "math-0119"],
+          "strict_miss": ["math-0806", "math-0406", "python-2-3", "math-0119", "python-1-8"],
+          "hit_limit": ["math-0806", "math-0119"],
+          "tokens": [
+            70, 83, 103, 86, 131, 320, 151, 92, 88, 83, 45, 232, 267, 35, 211, 178, 342, 119, 384, 38, 202, 91, 199, 46, 100, 83, 132, 105, 43, 280, 111, 108, 92, 129,
+            110, 39, 62, 75, 227, 63, 125, 161, 67, 59, 267, 66, 53, 34, 88, 124, 87, 129, 263, 333, 45, 61, 320, 114, 128, 50, 255, 55, 155, 18, 246, 323, 127, 45, 384,
+            74, 104, 35, 60, 246, 53, 55, 363, 121, 81, 101, 53, 37, 139, 57, 92, 179, 88, 75
+          ],
+          "matching_ids": ["math-0920", "python-3-8", "math-0222", "math-0262", "math-1162", "python-2-2", "math-0975", "math-0071", "math-0583", "math-0032", "math-0709", "math-0508", "math-0217", "math-0964", "math-0963", "math-0548", "math-0400", "math-1138", "math-0616", "math-1297", "math-0824", "math-1134", "math-0947", "math-0787", "python-1-1", "math-0365"]
+        },
+        "qgrade6v": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 61, "strict": 61, "matched": 23, "hit_limit": 2, "unparsed": 2, "gained": 0, "lost": 1},
+            "python-trace": {"n": 24, "correct": 23, "strict": 22, "matched": 3, "hit_limit": 0, "unparsed": 0, "gained": 1, "lost": 1},
+            "all": {"n": 88, "correct": 84, "strict": 83, "matched": 26, "hit_limit": 2, "unparsed": 2, "gained": 1, "lost": 2}
+          },
+          "output_digest": "43b4656f4a29dd4dcf75ca3663f317681d6d7c1aa0a9f54b68d9a93a9be7da29",
+          "wrong": ["math-0806", "math-0406", "python-2-3", "math-0119"],
+          "unparsed": ["math-0806", "math-0119"],
+          "strict_miss": ["math-0806", "math-0406", "python-2-3", "math-0119", "python-1-8"],
+          "hit_limit": ["math-0806", "math-0119"],
+          "tokens": [
+            70, 83, 103, 86, 131, 307, 151, 92, 88, 83, 45, 232, 267, 35, 211, 178, 342, 119, 384, 38, 202, 91, 199, 46, 100, 83, 132, 105, 43, 280, 111, 108, 92, 129,
+            110, 39, 62, 75, 227, 63, 125, 161, 67, 59, 267, 66, 53, 34, 88, 124, 87, 129, 263, 333, 45, 61, 307, 114, 128, 50, 255, 55, 152, 18, 246, 323, 127, 45, 384,
+            74, 104, 35, 60, 246, 53, 55, 363, 121, 81, 101, 53, 37, 139, 57, 92, 179, 88, 75
+          ],
+          "matching_ids": ["math-0920", "python-3-8", "math-0222", "math-0262", "math-1162", "python-2-2", "math-0975", "math-0071", "math-0583", "math-0032", "math-0709", "math-0508", "math-0217", "math-0964", "math-0963", "math-0548", "math-0400", "math-1138", "math-0616", "math-1297", "math-0824", "math-1134", "math-0947", "math-0787", "python-1-1", "math-0365"]
+        },
+        "qgrade8": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 61, "strict": 61, "matched": 23, "hit_limit": 2, "unparsed": 2, "gained": 0, "lost": 1},
+            "python-trace": {"n": 24, "correct": 23, "strict": 23, "matched": 2, "hit_limit": 0, "unparsed": 0, "gained": 1, "lost": 1},
+            "all": {"n": 88, "correct": 84, "strict": 84, "matched": 25, "hit_limit": 2, "unparsed": 2, "gained": 1, "lost": 2}
+          },
+          "output_digest": "cc874776bcbd551ac36f451ee47fd80bf6ca22d479b822c87bcc19b5cb662957",
+          "wrong": ["math-0806", "math-0406", "python-2-3", "math-0119"],
+          "unparsed": ["math-0806", "math-0119"],
+          "strict_miss": ["math-0806", "math-0406", "python-2-3", "math-0119"],
+          "hit_limit": ["math-0806", "math-0119"],
+          "tokens": [
+            70, 83, 103, 86, 131, 326, 151, 92, 88, 83, 45, 227, 267, 35, 211, 178, 342, 119, 384, 38, 204, 91, 199, 46, 100, 83, 132, 105, 43, 279, 111, 108, 92, 131,
+            110, 39, 62, 75, 242, 63, 125, 161, 67, 59, 262, 66, 53, 34, 88, 124, 87, 129, 246, 333, 45, 61, 296, 114, 128, 50, 268, 55, 152, 18, 246, 334, 127, 45, 384,
+            74, 104, 35, 60, 250, 53, 55, 369, 121, 81, 101, 53, 37, 139, 57, 92, 167, 88, 75
+          ],
+          "matching_ids": ["math-0920", "python-3-8", "math-0222", "math-0262", "math-1162", "math-0975", "math-0071", "math-0583", "math-0032", "math-0709", "math-0508", "math-0217", "math-0964", "math-0963", "math-0548", "math-0400", "math-1138", "math-0616", "math-1297", "math-0824", "math-1134", "math-0947", "math-0787", "python-1-1", "math-0365"]
+        },
+        "qgrade8v": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 61, "strict": 60, "matched": 23, "hit_limit": 2, "unparsed": 2, "gained": 0, "lost": 1},
+            "python-trace": {"n": 24, "correct": 23, "strict": 23, "matched": 2, "hit_limit": 0, "unparsed": 0, "gained": 1, "lost": 1},
+            "all": {"n": 88, "correct": 84, "strict": 83, "matched": 25, "hit_limit": 2, "unparsed": 2, "gained": 1, "lost": 2}
+          },
+          "output_digest": "0846b9381c220de5def453e7da0769224daadd7b56df35c794bf51b4cf2b03d5",
+          "wrong": ["math-0806", "math-0406", "python-2-3", "math-0119"],
+          "unparsed": ["math-0806", "math-0119"],
+          "strict_miss": ["math-0806", "math-0406", "math-0209", "python-2-3", "math-0119"],
+          "hit_limit": ["math-0806", "math-0119"],
+          "tokens": [
+            70, 83, 103, 86, 131, 272, 151, 92, 88, 83, 45, 227, 267, 35, 211, 178, 342, 119, 384, 38, 204, 91, 199, 46, 100, 83, 132, 105, 43, 279, 111, 108, 92, 131,
+            110, 39, 62, 75, 242, 63, 125, 161, 67, 59, 262, 66, 53, 34, 88, 124, 87, 129, 246, 333, 45, 61, 302, 114, 128, 50, 264, 55, 152, 18, 246, 334, 127, 45, 384,
+            74, 104, 35, 60, 250, 53, 55, 369, 121, 81, 101, 53, 37, 139, 57, 92, 167, 88, 75
+          ],
+          "matching_ids": ["math-0920", "python-3-8", "math-0222", "math-0262", "math-1162", "math-0975", "math-0071", "math-0583", "math-0032", "math-0709", "math-0508", "math-0217", "math-0964", "math-0963", "math-0548", "math-0400", "math-1138", "math-0616", "math-1297", "math-0824", "math-1134", "math-0947", "math-0787", "python-1-1", "math-0365"]
+        },
+        "qgradenative": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 61, "strict": 60, "matched": 21, "hit_limit": 1, "unparsed": 1, "gained": 0, "lost": 1},
+            "python-trace": {"n": 24, "correct": 22, "strict": 22, "matched": 1, "hit_limit": 1, "unparsed": 1, "gained": 0, "lost": 1},
+            "all": {"n": 88, "correct": 83, "strict": 82, "matched": 22, "hit_limit": 2, "unparsed": 2, "gained": 0, "lost": 2}
+          },
+          "output_digest": "dc275072c0ff47e6da2f4fe8b3b4fa7c6e386ab6caa626c34e9011cca93f5764",
+          "wrong": ["math-0012", "math-0406", "python-2-3", "math-0119", "python-3-4"],
+          "unparsed": ["math-0119", "python-3-4"],
+          "strict_miss": ["math-0012", "math-0406", "math-0209", "python-2-3", "math-0119", "python-3-4"],
+          "hit_limit": ["math-0119", "python-3-4"],
+          "tokens": [
+            71, 87, 112, 85, 133, 159, 148, 92, 84, 83, 45, 229, 273, 35, 255, 187, 342, 118, 208, 38, 199, 91, 225, 46, 71, 87, 132, 105, 41, 262, 111, 106, 92, 86, 110,
+            39, 59, 86, 226, 61, 125, 187, 67, 78, 268, 66, 54, 34, 86, 124, 87, 158, 238, 333, 45, 61, 349, 112, 121, 50, 264, 55, 149, 23, 247, 353, 129, 42, 384, 71,
+            116, 34, 60, 181, 54, 55, 384, 132, 83, 102, 48, 37, 139, 55, 109, 141, 88, 92
+          ],
+          "matching_ids": ["math-0879", "math-0967", "math-0222", "math-0262", "math-1162", "math-0975", "math-0071", "math-0583", "math-0709", "math-0217", "math-0887", "math-0716", "math-0543", "math-0548", "math-0400", "math-0616", "math-0824", "math-1134", "python-2-8", "math-0792", "math-0787", "math-0365"]
+        }
+      }
+    },
+    "tendem": {
+      "prompt_ids_sha256": "92eaa28527b36ace5c7ca0374c372edba6ef00f123613a7b52a06a1302a510a5",
+      "ordered_ids": [
+        "math-0879", "math-0898", "math-1182", "math-0920", "python-3-8", "math-0301", "math-0129", "math-0661", "math-1119", "math-0967", "math-0222", "python-3-3",
+        "python-3-6", "math-0262", "python-1-6", "python-3-5", "python-1-2", "math-0012", "math-0806", "math-1162", "python-2-2", "math-0975", "python-3-2",
+        "math-0071", "math-1218", "math-0038", "math-0583", "math-0239", "math-0032", "python-3-7", "math-0709", "math-0659", "math-0406", "math-0298", "math-0508",
+        "math-0217", "math-0887", "math-0716", "python-2-6", "math-0964", "math-0963", "python-2-5", "math-0543", "math-0740", "python-2-7", "math-0548", "math-0502",
+        "math-0400", "math-1031", "math-1138", "math-0846", "python-1-5", "python-1-7", "python-1-4", "math-0616", "math-0957", "math-0209", "math-1297",
+        "python-2-1", "math-0824", "python-2-3", "math-1134", "math-0689", "math-0947", "python-1-3", "python-2-4", "python-2-8", "math-0792", "math-0119",
+        "math-0789", "math-0991", "math-0842", "math-1179", "python-1-8", "math-0458", "math-0787", "python-3-4", "python-3-1", "math-1112", "python-1-1",
+        "math-0633", "math-0365", "math-0852", "math-0771", "math-0338", "math-0266", "math-0568", "math-0294"
+      ],
+      "lanes": {
+        "tgrade0": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 56, "strict": 56, "matched": 64, "hit_limit": 7, "unparsed": 7, "gained": 0, "lost": 0},
+            "python-trace": {"n": 24, "correct": 0, "strict": 0, "matched": 24, "hit_limit": 24, "unparsed": 24, "gained": 0, "lost": 0},
+            "all": {"n": 88, "correct": 56, "strict": 56, "matched": 88, "hit_limit": 31, "unparsed": 31, "gained": 0, "lost": 0}
+          },
+          "output_digest": "cf25c2063698bed86cd694a3ef88a4b80f95843e2e305906c157e98bc8aa4889",
+          "wrong": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "math-0209", "python-2-1",
+            "python-2-3", "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "unparsed": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3",
+            "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "strict_miss": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "math-0209", "python-2-1",
+            "python-2-3", "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "hit_limit": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3",
+            "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "tokens": [
+            198, 234, 170, 335, 384, 186, 384, 218, 384, 209, 161, 384, 384, 131, 384, 384, 384, 316, 384, 62, 384, 127, 384, 43, 248, 227, 197, 187, 144, 384, 348, 384,
+            384, 384, 250, 122, 149, 273, 384, 105, 346, 384, 61, 208, 384, 166, 192, 133, 222, 297, 242, 384, 384, 384, 45, 69, 339, 224, 384, 186, 384, 175, 232, 18,
+            384, 384, 384, 239, 384, 220, 289, 53, 244, 384, 51, 357, 384, 384, 102, 384, 158, 127, 384, 154, 178, 322, 255, 147
+          ],
+          "matching_ids": [
+            "math-0879", "math-0898", "math-1182", "math-0920", "python-3-8", "math-0301", "math-0129", "math-0661", "math-1119", "math-0967", "math-0222", "python-3-3",
+            "python-3-6", "math-0262", "python-1-6", "python-3-5", "python-1-2", "math-0012", "math-0806", "math-1162", "python-2-2", "math-0975", "python-3-2",
+            "math-0071", "math-1218", "math-0038", "math-0583", "math-0239", "math-0032", "python-3-7", "math-0709", "math-0659", "math-0406", "math-0298", "math-0508",
+            "math-0217", "math-0887", "math-0716", "python-2-6", "math-0964", "math-0963", "python-2-5", "math-0543", "math-0740", "python-2-7", "math-0548", "math-0502",
+            "math-0400", "math-1031", "math-1138", "math-0846", "python-1-5", "python-1-7", "python-1-4", "math-0616", "math-0957", "math-0209", "math-1297",
+            "python-2-1", "math-0824", "python-2-3", "math-1134", "math-0689", "math-0947", "python-1-3", "python-2-4", "python-2-8", "math-0792", "math-0119",
+            "math-0789", "math-0991", "math-0842", "math-1179", "python-1-8", "math-0458", "math-0787", "python-3-4", "python-3-1", "math-1112", "python-1-1",
+            "math-0633", "math-0365", "math-0852", "math-0771", "math-0338", "math-0266", "math-0568", "math-0294"
+          ]
+        },
+        "tgrade16": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 57, "strict": 57, "matched": 17, "hit_limit": 5, "unparsed": 5, "gained": 2, "lost": 1},
+            "python-trace": {"n": 24, "correct": 0, "strict": 0, "matched": 1, "hit_limit": 24, "unparsed": 24, "gained": 0, "lost": 0},
+            "all": {"n": 88, "correct": 57, "strict": 57, "matched": 18, "hit_limit": 29, "unparsed": 29, "gained": 2, "lost": 1}
+          },
+          "output_digest": "3072ca420b4d94f762a98ce66391f93bc765d64e32fe465a32ccab4ca295bbce",
+          "wrong": [
+            "python-3-8", "math-0129", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2",
+            "python-3-7", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "math-0209", "python-2-1",
+            "python-2-3", "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1"
+          ],
+          "unparsed": [
+            "python-3-8", "math-0129", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2",
+            "python-3-7", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3", "python-1-3",
+            "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1"
+          ],
+          "strict_miss": [
+            "python-3-8", "math-0129", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2",
+            "python-3-7", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "math-0209", "python-2-1",
+            "python-2-3", "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1"
+          ],
+          "hit_limit": [
+            "python-3-8", "math-0129", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2",
+            "python-3-7", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3", "python-1-3",
+            "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1"
+          ],
+          "tokens": [
+            225, 253, 170, 335, 384, 197, 384, 221, 384, 220, 161, 384, 384, 129, 384, 384, 384, 333, 384, 57, 384, 127, 384, 43, 245, 194, 197, 194, 155, 384, 368, 365,
+            244, 384, 265, 66, 230, 259, 384, 105, 341, 384, 61, 208, 384, 172, 178, 133, 186, 269, 261, 384, 384, 384, 45, 69, 329, 222, 384, 186, 384, 185, 232, 18,
+            384, 384, 384, 184, 384, 220, 325, 54, 244, 384, 51, 260, 384, 384, 119, 384, 228, 91, 348, 222, 176, 327, 255, 157
+          ],
+          "matching_ids": ["math-1182", "math-0920", "math-0222", "math-0806", "math-0975", "math-0071", "math-0964", "math-0543", "math-0400", "python-1-4", "math-0616", "math-0957", "math-0824", "math-0689", "math-0789", "math-1179", "math-0458", "math-0568"]
+        },
+        "tgrade32": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 56, "strict": 56, "matched": 64, "hit_limit": 7, "unparsed": 7, "gained": 0, "lost": 0},
+            "python-trace": {"n": 24, "correct": 0, "strict": 0, "matched": 24, "hit_limit": 24, "unparsed": 24, "gained": 0, "lost": 0},
+            "all": {"n": 88, "correct": 56, "strict": 56, "matched": 88, "hit_limit": 31, "unparsed": 31, "gained": 0, "lost": 0}
+          },
+          "output_digest": "cf25c2063698bed86cd694a3ef88a4b80f95843e2e305906c157e98bc8aa4889",
+          "wrong": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "math-0209", "python-2-1",
+            "python-2-3", "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "unparsed": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3",
+            "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "strict_miss": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "math-0209", "python-2-1",
+            "python-2-3", "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "hit_limit": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3",
+            "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "tokens": [
+            198, 234, 170, 335, 384, 186, 384, 218, 384, 209, 161, 384, 384, 131, 384, 384, 384, 316, 384, 62, 384, 127, 384, 43, 248, 227, 197, 187, 144, 384, 348, 384,
+            384, 384, 250, 122, 149, 273, 384, 105, 346, 384, 61, 208, 384, 166, 192, 133, 222, 297, 242, 384, 384, 384, 45, 69, 339, 224, 384, 186, 384, 175, 232, 18,
+            384, 384, 384, 239, 384, 220, 289, 53, 244, 384, 51, 357, 384, 384, 102, 384, 158, 127, 384, 154, 178, 322, 255, 147
+          ],
+          "matching_ids": [
+            "math-0879", "math-0898", "math-1182", "math-0920", "python-3-8", "math-0301", "math-0129", "math-0661", "math-1119", "math-0967", "math-0222", "python-3-3",
+            "python-3-6", "math-0262", "python-1-6", "python-3-5", "python-1-2", "math-0012", "math-0806", "math-1162", "python-2-2", "math-0975", "python-3-2",
+            "math-0071", "math-1218", "math-0038", "math-0583", "math-0239", "math-0032", "python-3-7", "math-0709", "math-0659", "math-0406", "math-0298", "math-0508",
+            "math-0217", "math-0887", "math-0716", "python-2-6", "math-0964", "math-0963", "python-2-5", "math-0543", "math-0740", "python-2-7", "math-0548", "math-0502",
+            "math-0400", "math-1031", "math-1138", "math-0846", "python-1-5", "python-1-7", "python-1-4", "math-0616", "math-0957", "math-0209", "math-1297",
+            "python-2-1", "math-0824", "python-2-3", "math-1134", "math-0689", "math-0947", "python-1-3", "python-2-4", "python-2-8", "math-0792", "math-0119",
+            "math-0789", "math-0991", "math-0842", "math-1179", "python-1-8", "math-0458", "math-0787", "python-3-4", "python-3-1", "math-1112", "python-1-1",
+            "math-0633", "math-0365", "math-0852", "math-0771", "math-0338", "math-0266", "math-0568", "math-0294"
+          ]
+        },
+        "tgraderaw": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 59, "strict": 59, "matched": 5, "hit_limit": 4, "unparsed": 4, "gained": 3, "lost": 0},
+            "python-trace": {"n": 24, "correct": 0, "strict": 0, "matched": 0, "hit_limit": 24, "unparsed": 23, "gained": 0, "lost": 0},
+            "all": {"n": 88, "correct": 59, "strict": 59, "matched": 5, "hit_limit": 28, "unparsed": 27, "gained": 3, "lost": 0}
+          },
+          "output_digest": "74a4f8680ffaccebd72ed8088e24cd08057debcae8deebd1132f335aa87ff691",
+          "wrong": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3", "python-1-3",
+            "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1"
+          ],
+          "unparsed": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7", "math-0298",
+            "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3", "python-1-3", "python-2-4", "python-2-8",
+            "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1"
+          ],
+          "strict_miss": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3", "python-1-3",
+            "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1"
+          ],
+          "hit_limit": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3", "python-1-3", "python-2-4",
+            "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1"
+          ],
+          "tokens": [
+            82, 284, 232, 335, 384, 271, 375, 228, 384, 127, 161, 384, 384, 77, 384, 384, 384, 333, 384, 85, 384, 267, 384, 88, 247, 202, 143, 209, 119, 384, 338, 360,
+            244, 384, 282, 140, 153, 228, 384, 129, 324, 384, 168, 276, 384, 175, 178, 134, 114, 346, 246, 384, 384, 384, 45, 69, 357, 231, 384, 107, 384, 92, 295, 18,
+            384, 384, 384, 240, 384, 257, 316, 117, 249, 384, 51, 177, 384, 384, 244, 384, 143, 40, 347, 103, 166, 324, 70, 151
+          ],
+          "matching_ids": ["math-0920", "math-0222", "math-0616", "math-0957", "math-0458"]
+        },
+        "tgradetemp": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 57, "strict": 57, "matched": 12, "hit_limit": 7, "unparsed": 7, "gained": 2, "lost": 1},
+            "python-trace": {"n": 24, "correct": 0, "strict": 0, "matched": 0, "hit_limit": 24, "unparsed": 24, "gained": 0, "lost": 0},
+            "all": {"n": 88, "correct": 57, "strict": 57, "matched": 12, "hit_limit": 31, "unparsed": 31, "gained": 2, "lost": 1}
+          },
+          "output_digest": "0e7e1157bf01f72beae3e2814371259c3c8bebdb7f7b3c009154c79628d51630",
+          "wrong": [
+            "python-3-8", "math-0129", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2",
+            "python-3-7", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3",
+            "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "unparsed": [
+            "python-3-8", "math-0129", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2",
+            "python-3-7", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3",
+            "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "strict_miss": [
+            "python-3-8", "math-0129", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2",
+            "python-3-7", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3",
+            "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "hit_limit": [
+            "python-3-8", "math-0129", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2",
+            "python-3-7", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3",
+            "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "tokens": [
+            284, 262, 151, 335, 384, 197, 384, 221, 384, 176, 161, 384, 384, 133, 384, 384, 384, 300, 384, 57, 384, 112, 384, 43, 209, 199, 198, 189, 144, 384, 348, 346,
+            384, 384, 282, 61, 172, 265, 384, 109, 346, 384, 64, 208, 384, 166, 178, 134, 128, 269, 240, 384, 384, 384, 45, 69, 312, 224, 384, 186, 384, 165, 249, 18,
+            384, 384, 384, 240, 384, 204, 301, 64, 244, 384, 51, 175, 384, 384, 119, 384, 159, 91, 384, 149, 178, 325, 255, 158
+          ],
+          "matching_ids": ["math-0920", "math-0222", "math-0071", "math-0032", "math-0709", "math-0616", "math-0957", "math-1297", "math-1179", "math-0458", "math-0338", "math-0568"]
+        },
+        "tlauncher8": {
+          "group": 4,
+          "summary": {
+            "gsm8k": {"n": 64, "correct": 56, "strict": 56, "matched": 64, "hit_limit": 7, "unparsed": 7, "gained": 0, "lost": 0},
+            "python-trace": {"n": 24, "correct": 0, "strict": 0, "matched": 24, "hit_limit": 24, "unparsed": 24, "gained": 0, "lost": 0},
+            "all": {"n": 88, "correct": 56, "strict": 56, "matched": 88, "hit_limit": 31, "unparsed": 31, "gained": 0, "lost": 0}
+          },
+          "output_digest": "cf25c2063698bed86cd694a3ef88a4b80f95843e2e305906c157e98bc8aa4889",
+          "wrong": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "math-0209", "python-2-1",
+            "python-2-3", "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "unparsed": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3",
+            "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "strict_miss": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "math-0209", "python-2-1",
+            "python-2-3", "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "hit_limit": [
+            "python-3-8", "math-1119", "python-3-3", "python-3-6", "python-1-6", "python-3-5", "python-1-2", "math-0806", "python-2-2", "python-3-2", "python-3-7",
+            "math-0659", "math-0406", "math-0298", "python-2-6", "python-2-5", "python-2-7", "python-1-5", "python-1-7", "python-1-4", "python-2-1", "python-2-3",
+            "python-1-3", "python-2-4", "python-2-8", "math-0119", "python-1-8", "python-3-4", "python-3-1", "python-1-1", "math-0852"
+          ],
+          "tokens": [
+            198, 234, 170, 335, 384, 186, 384, 218, 384, 209, 161, 384, 384, 131, 384, 384, 384, 316, 384, 62, 384, 127, 384, 43, 248, 227, 197, 187, 144, 384, 348, 384,
+            384, 384, 250, 122, 149, 273, 384, 105, 346, 384, 61, 208, 384, 166, 192, 133, 222, 297, 242, 384, 384, 384, 45, 69, 339, 224, 384, 186, 384, 175, 232, 18,
+            384, 384, 384, 239, 384, 220, 289, 53, 244, 384, 51, 357, 384, 384, 102, 384, 158, 127, 384, 154, 178, 322, 255, 147
+          ],
+          "matching_ids": [
+            "math-0879", "math-0898", "math-1182", "math-0920", "python-3-8", "math-0301", "math-0129", "math-0661", "math-1119", "math-0967", "math-0222", "python-3-3",
+            "python-3-6", "math-0262", "python-1-6", "python-3-5", "python-1-2", "math-0012", "math-0806", "math-1162", "python-2-2", "math-0975", "python-3-2",
+            "math-0071", "math-1218", "math-0038", "math-0583", "math-0239", "math-0032", "python-3-7", "math-0709", "math-0659", "math-0406", "math-0298", "math-0508",
+            "math-0217", "math-0887", "math-0716", "python-2-6", "math-0964", "math-0963", "python-2-5", "math-0543", "math-0740", "python-2-7", "math-0548", "math-0502",
+            "math-0400", "math-1031", "math-1138", "math-0846", "python-1-5", "python-1-7", "python-1-4", "math-0616", "math-0957", "math-0209", "math-1297",
+            "python-2-1", "math-0824", "python-2-3", "math-1134", "math-0689", "math-0947", "python-1-3", "python-2-4", "python-2-8", "math-0792", "math-0119",
+            "math-0789", "math-0991", "math-0842", "math-1179", "python-1-8", "math-0458", "math-0787", "python-3-4", "python-3-1", "math-1112", "python-1-1",
+            "math-0633", "math-0365", "math-0852", "math-0771", "math-0338", "math-0266", "math-0568", "math-0294"
+          ]
+        }
+      }
+    }
+  }
+}

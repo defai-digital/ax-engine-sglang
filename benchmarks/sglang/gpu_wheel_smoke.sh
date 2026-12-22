@@ -106,6 +106,36 @@ for NODES in 16 32; do
 done
 unset PYTHONPATH
 
+free_port() {
+    "$VENV/python" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
+}
+
+stop_server() {
+    kill -TERM -- "-$SERVER_PID" 2>/dev/null || true
+    for _ in $(seq 60); do
+        kill -0 -- "-$SERVER_PID" 2>/dev/null || break
+        sleep 1
+    done
+    kill -KILL -- "-$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+    SERVER_PID=""
+}
+
+# The documented launch, with nothing but the derived defaults, for both drafters. 1.0.0 shipped with
+# an SM100 default that stopped this start, and the explicit launch below does not cover the defaults.
+for FAMILY in dflash2 tendem; do
+    DRAFT_FLAGS=()
+    if [[ "$FAMILY" == dflash2 ]]; then DRAFT_FLAGS=(--speculative-draft-model-path "$DRAFT_PATH"); fi
+    PORT=$(free_port)
+    HF_HUB_OFFLINE=0 setsid "$VENV/ax-engine-sglang" serve "$TARGET_PATH" --ax-auto "$FAMILY" \
+        "${DRAFT_FLAGS[@]}" --host 127.0.0.1 --port "$PORT" > "$WORK/server-auto-$FAMILY.log" 2>&1 &
+    SERVER_PID=$!
+    "$VENV/python" "$SCRIPT_DIR/gpu_wheel_smoke.py" --auto \
+        --base "http://127.0.0.1:$PORT" --model-path "$TARGET_PATH" --server-pid "$SERVER_PID" \
+        --server-log "$WORK/server-auto-$FAMILY.log" --summary "$WORK/summary-auto-$FAMILY.json"
+    stop_server
+done
+
 export SGLANG_PLUGINS=ax-engine
 export AX_TREE=1
 export AX_LATTICE=1
@@ -129,7 +159,7 @@ export FC1_COMPILE_BUILD=1
 export FC1_TREE_N=32
 export FC1_DRAFT_BLOCK=16
 
-PORT=$("$VENV/python" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
+PORT=$(free_port)
 setsid "$VENV/ax-engine-sglang" serve "$TARGET_PATH" \
     --host 127.0.0.1 --port "$PORT" \
     --speculative-algorithm FC1_DFLASH_TREE \

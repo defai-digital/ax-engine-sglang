@@ -1,0 +1,9 @@
+## Verdicts
+
+**Deterministic startup: pass.** [_plan_qwen4_thor](../../ax-engine-sglang/ax_engine_sglang/defaults.py#L163) sets FlashInfer, CUTLASS and `DEEPGEMM=0` only when unset. `graph_hook` in [install](../../ax-engine-sglang/ax_engine_sglang/defaults.py#L1380) runs at pipeline 219, before deterministic 272 (`resolving_view`) and attention 274, so the early declaration is visible. Six launches 4,8,6,6,8,4 in [determinism](../../docs/reports/data/2026-12-17-thor-nvfp4/determinism.json) share one SHA and match the report table. Prior init-order worry is resolved. No demonstrated failure.
+
+**Launcher: code correct, live smoke pending (hypothesis, not defect).** `thor-deterministic` in [launcher](../../benchmarks/sglang/run_qwen4_5090.sh#L12) adds only `--enable-deterministic-inference` to `ax-tune`, omits backends to use AX, and defaults to width 8 bounded Thor. [Test](../../ax-engine-sglang/tests/test_qwen4_optuna.py#L47) checks flag equality at 4,6,8 and rejects bad profile/width. Minimal test: `TARGET=… DRAFT=… bash benchmarks/sglang/run_qwen4_5090.sh thor-deterministic` once.
+
+**Cancellation: pass.** [cancel_live_stream](../../benchmarks/sglang/stress_multiuser.py#L72) waits for a nonempty chunk, then requires cumulative IDs, `abort` and `[DONE]`; delayed gate allows over-budget abort runs. [Checks](../../docs/reports/data/2026-12-17-thor-nvfp4/checks.json#L872) show 178/178 and 167/167, 0 errors, 12/12 repeats, idle usage restored. [Tests](../../ax-engine-sglang/tests/test_qa_tools.py#L103) cover early finish, missed abort, non-cumulative and truncated streams. The 37/36 run is an in-flight finish, not a leak.
+
+**Incorrect claims in listed sections:** none. 29 shapes, 2,838,528 tail words, 1446+162=1608 rounds, and +1.79/+1.18/+1.68% all check. No code blocker remains.

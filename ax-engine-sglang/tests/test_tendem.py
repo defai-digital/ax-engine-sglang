@@ -1,10 +1,15 @@
+from itertools import product
+import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang import doctor
+from ax_engine_sglang.config import startup_config
 from ax_engine_sglang.defaults import LaunchConfigError, plan
 from ax_engine_sglang.tendem import PAIRING_REASON, enable_tendem_quantization, pairing_block_size
 
@@ -13,6 +18,8 @@ QWEN38_27B_NVFP4 = {"architectures": ["Qwen3_5ForConditionalGeneration"],
                                     "layer_types": ["linear_attention"] * 48 + ["full_attention"] * 16},
                     "quantization_config": {"quant_method": "modelopt", "quant_algo": "MIXED_PRECISION"}}
 DFLASH2 = {"architectures": ["DFlash2DraftModel"], "dflash_config": {"block_size": 8}}
+TENDEM = {**DFLASH2, "quantization_config": {
+    "quant_algo": "NVFP4", "producer": {"name": "ax-tendem nvfp4_drafter.py, axquant.nvfp4 RTN"}}}
 TREE = "FC1_DFLASH_TREE"
 RTX = (12, 0)
 PAIRING = {"schema": "tendem-pairing-v1",
@@ -28,6 +35,205 @@ def args(algorithm=TREE, **values):
     return SimpleNamespace(**base)
 
 
+class ThorLauncherTests(unittest.TestCase):
+    def launch(self, *argv, **extra):
+        launcher = Path(__file__).resolve().parents[2] / "benchmarks/sglang/run_tendem_thor.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            python = Path(tmp) / "python"
+            python.write_text("#!/bin/sh\nenv | grep -E '^(AX_|FC1_|SGLANG_BATCH_)'\nprintf '%s\\n' \"$@\"\n")
+            python.chmod(0o755)
+            env = dict(PATH=os.environ["PATH"], TARGET="/models/a target", DRAFT="/draft", PYTHON=str(python))
+            return subprocess.run(["bash", str(launcher), *argv], env=dict(env, **extra), text=True,
+                                  capture_output=True)
+
+    def test_tendem_rejects_the_qwen4_tile_override(self):
+        for action in ("doctor", "serve"):
+            for profile in ("deterministic", "deterministic-unchunked", "mixed", "throughput"):
+                with self.subTest(profile=profile, action=action):
+                    run = self.launch(action, "8", profile, AX_THOR_BF16_TILES="1")
+                    self.assertEqual(run.returncode, 2)
+                    self.assertIn("AX_THOR_BF16_TILES", run.stderr)
+
+    def test_profile_enables_the_existing_replay_and_batched_tree_defaults(self):
+        for slots in (4, 8):
+            with self.subTest(slots=slots):
+                run = self.launch("serve", str(slots))
+                self.assertEqual(run.returncode, 0, run.stderr)
+                prefix, argv = run.stdout.split("-m\nax_engine_sglang.cli\nserve\n")
+                env = dict(line.split("=", 1) for line in prefix.splitlines())
+                self.assertEqual(env, dict(AX_TREE="1", AX_LATTICE="1", AX_CHAIN_WIDTH="8", AX_CHAIN_GRAPH_WIDTHS="8",
+                                           AX_CHAIN_DRAFT_WIDTHS="8", AX_SSM_POSITIONS="8"))
+                flags = argv.splitlines()
+                self.assertEqual(flags[flags.index("--context-length") + 1], "4096")
+                self.assertEqual(flags[flags.index("--max-total-tokens") + 1], str(4160 * slots))
+                self.assertEqual(flags[flags.index("--page-size") + 1], "1")
+                self.assertNotIn("--skip-server-warmup", flags)
+                self.assertNotIn("--cuda-graph-bs-prefill", flags)
+                self.assertNotIn("--max-prefill-tokens", flags)
+                opts = doctor.parse(flags)
+                self.assertEqual((opts.model_path, opts.max_running_requests), ("/models/a target", slots))
+                self.assertEqual(opts.chunked_prefill_size, 512)
+                self.assertFalse(opts.enable_deterministic_inference)
+                result = plan(opts, env, QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0), pairing=PAIRING)
+                self.assertEqual(result.env["FC1_DRAFT_BLOCK"][0], "16")
+                self.assertEqual(result.env["AX_GDN_CHAIN_REPLAY"][0], "1")
+                self.assertEqual(result.env["AX_BTREE"][0], str(slots))
+                self.assertEqual(result.args["attention_backend"][0], "triton")
+                if slots == 8:
+                    self.assertEqual(result.env["AX_BTREE_NODES_BY_BATCH"][0], "2:32,5:16")
+                else:
+                    self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
+
+    def test_explicit_settings_and_invalid_inputs(self):
+        run = self.launch("doctor", "4", AX_BTREE_NODES_BY_BATCH="2:16", AX_BTREE_FUSED_BUILD="1")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("doctor\n", run.stdout)
+        self.assertIn("AX_BTREE_NODES_BY_BATCH=2:16\n", run.stdout)
+        self.assertIn("AX_BTREE_FUSED_BUILD=1\n", run.stdout)
+        self.assertEqual(self.launch("serve", "6").returncode, 2)
+        self.assertEqual(self.launch("serve", "4", AX_CHAIN_WIDTH="16").returncode, 2)
+        self.assertEqual(self.launch("serve", "4", AX_TREE="0").returncode, 2)
+        self.assertEqual(self.launch("serve", "4", AX_LATTICE="0").returncode, 2)
+
+    def test_throughput_reserves_space_for_the_maximum_verification_width(self):
+        for nodes, reserve in (("16", 64), ("32", 64), ("64", 128)):
+            with self.subTest(nodes=nodes):
+                run = self.launch("doctor", "8", "throughput", FC1_TREE_N=nodes)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                flags = run.stdout.splitlines()
+                self.assertEqual(flags[flags.index("--context-length") + 1], "4096")
+                self.assertEqual(flags[flags.index("--max-total-tokens") + 1], str((4096 + reserve) * 8))
+
+    def test_throughput_profile_needs_model_defaults_and_matching_slots(self):
+        for key, value in dict(AX_AUTO_DEFAULTS="0", AX_GDN_CHAIN_REPLAY="0", FC1_FUSED="0", AX_BTREE="4").items():
+            with self.subTest(key=key):
+                run = self.launch("serve", "8", **{key: value})
+                self.assertEqual(run.returncode, 2)
+                self.assertIn(key, run.stderr)
+
+    def test_profiles_refuse_settings_that_disable_replay_or_batched_trees(self):
+        conflicts = dict(AX_TREE_SAMPLING="1", AX_CHAIN_ATTN="triton", AX_BTREE_NATIVE="1",
+                         FC1_BRANCH_PILOT="0", FC1_TREE64="0", AX_CHAIN_SCHEDULE="8",
+                         AX_CHAIN_WIDTH_BY_BATCH="2:8", AX_POLICY_MODE="adaptive",
+                         AX_GDN_RECURRENT_VERIFY="1", AX_GDN_UNPACKED_DECODE="1", AX_NVFP4_VERIFY_PARITY="1")
+        for profile in ("throughput", "deterministic", "deterministic-unchunked"):
+            for key, value in conflicts.items():
+                with self.subTest(key=key, profile=profile):
+                    run = self.launch("doctor", "8", profile, **{key: value})
+                    self.assertEqual(run.returncode, 2)
+                    self.assertIn(key, run.stderr)
+
+    def test_lattice_controls_validate_before_model_defaults(self):
+        for action in ("doctor", "serve"):
+            run = self.launch(action, "8", AX_TREE_TEMP="1.225")
+            self.assertEqual(run.returncode, 0, run.stderr)
+            env = dict(line.split("=", 1) for line in run.stdout.splitlines() if line.startswith("AX_"))
+            config, _ = startup_config(env, hooks_available=True)
+            self.assertTrue(config.lattice)
+            self.assertEqual(config.tree_temp, 1.225)
+
+    def test_deterministic_server_and_doctor_use_the_same_static_tree(self):
+        profiles = {"deterministic": (64, 4608, 1024, 16384),
+                    "deterministic-unchunked": (1, 4160, -1, 1024)}
+        for action, slots, profile in product(("doctor", "serve"), (4, 8), profiles):
+            with self.subTest(action=action, slots=slots, profile=profile):
+                page, pool, chunk, budget = profiles[profile]
+                run = self.launch(action, str(slots), profile)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                prefix, argv = run.stdout.split(f"-m\nax_engine_sglang.cli\n{action}\n")
+                env = dict(line.split("=", 1) for line in prefix.splitlines())
+                config, _ = startup_config(env, hooks_available=True)
+                self.assertEqual(config.tree_nodes, 32)
+                self.assertEqual(config.tree_temp, 1.55)
+                self.assertEqual(env["AX_BTREE_NODES_BY_BATCH"], "0")
+                self.assertEqual(env["SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM"], "0")
+                flags = argv.splitlines()
+                self.assertEqual(flags.count("--chunked-prefill-size"), 1)
+                opts = doctor.parse(flags)
+                self.assertTrue(opts.enable_deterministic_inference)
+                self.assertEqual(opts.attention_backend, "triton")
+                self.assertEqual(opts.page_size, page)
+                self.assertEqual(flags[flags.index("--max-total-tokens") + 1], str(pool * slots))
+                self.assertEqual(opts.chunked_prefill_size, chunk)
+                self.assertEqual(opts.max_prefill_tokens, budget)
+                tails = [2, 4, 8, 16] if profile == "deterministic" else []
+                self.assertEqual(opts.cuda_graph_bs_prefill,
+                                 tails + [32, 64, 128, 192, 256, 320, 384, 448, 512, 640, 768, 896, 1024])
+                self.assertEqual(flags[flags.index("--context-length") + 1], "4096")
+                result = plan(opts, env, QWEN38_27B_NVFP4, DFLASH2, capability=(11, 0), pairing=PAIRING)
+                self.assertEqual(result.env["AX_GDN_CHAIN_REPLAY"][0], "1")
+                self.assertEqual(result.env["AX_BTREE"][0], str(slots))
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
+
+    def test_mixed_uses_native_width_eight_in_both_commands(self):
+        for action, slots in product(("doctor", "serve"), (4, 8)):
+            with self.subTest(action=action, slots=slots):
+                proc = self.launch(action, str(slots), "mixed")
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                lines = proc.stdout.splitlines()
+                flags = lines[lines.index(action) + 1:]
+                env = dict(line.split("=", 1) for line in lines if line.startswith(("AX_", "SGLANG_")))
+                config, _ = startup_config(env, hooks_available=True)
+                self.assertFalse(config.tree_requested)
+                self.assertTrue(config.gdn_chain_replay and config.dflash_mixed_greedy)
+                self.assertEqual(env["SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM"], "0")
+                self.assertNotIn("--speculative-use-block-verification", flags)
+                self.assertEqual(flags[flags.index("--speculative-algorithm") + 1], "DFLASH")
+                self.assertEqual(flags[flags.index("--speculative-num-draft-tokens") + 1], "8")
+                self.assertEqual(flags[flags.index("--max-total-tokens") + 1], str(4608 * slots))
+                files = {("/models/a target", "config.json"): QWEN38_27B_NVFP4, ("/draft", "config.json"): TENDEM,
+                         ("/draft", "tendem.json"): PAIRING}
+                report = doctor.diagnose(doctor.parse(flags), env, capability=(11, 0), sglang="1.0.0",
+                                         load=lambda p, n, revision=None: files.get((p, n)))
+                self.assertEqual(report["status"], "experimental", report["errors"])
+                self.assertIn("AX_DFLASH_MIXED_GREEDY=1", report["experimental_features"])
+
+    def test_mixed_does_not_inherit_a_tree_or_disable_replay(self):
+        for key, value in dict(AX_LATTICE=1, AX_CHAIN_WIDTH=8, AX_BTREE=8, AX_SSM_POSITIONS=8, FC1_FUSED=1,
+                               AX_GDN_CHAIN_REPLAY=0, AX_DFLASH_MIXED_GREEDY=0, AX_DRAFT_MODEL="/other",
+                               SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM=1).items():
+            with self.subTest(key=key):
+                run = self.launch("serve", "8", "mixed", **{key: str(value)})
+                self.assertEqual(run.returncode, 2)
+                self.assertIn(key, run.stderr)
+        for profile in ("throughput", "deterministic", "deterministic-unchunked"):
+            run = self.launch("serve", "8", profile, AX_DFLASH_MIXED_GREEDY="1")
+            self.assertEqual(run.returncode, 2)
+
+    def test_mixed_guard_uses_explicit_width_before_pairing_defaults(self):
+        env = dict(AX_GDN_CHAIN_REPLAY="1", AX_DFLASH_MIXED_GREEDY="1")
+        settings = dict(algorithm="DFLASH", enable_deterministic_inference=True, disable_radix_cache=True,
+                        attention_backend="triton", speculative_num_draft_tokens=8, max_running_requests=8)
+        def check(target=QWEN38_27B_NVFP4, draft=TENDEM, sm=(11, 0), **overrides):
+            return plan(args(**{**settings, **overrides}), env, target, draft, capability=sm, pairing=PAIRING)
+
+        self.assertTrue(check().args["enable_linear_replayssm_spec"][0])
+        for values in (dict(draft=DFLASH2), dict(draft=None), dict(target=None), dict(sm=RTX),
+                       dict(target={**QWEN38_27B_NVFP4, "quantization_config": {}}),
+                       dict(disable_radix_cache=False), dict(attention_backend="flashinfer"),
+                       dict(speculative_draft_attention_backend="flashinfer"), dict(prefill_attention_backend="fa3"),
+                       dict(enable_deterministic_inference=False), dict(speculative_use_block_verification=True),
+                       dict(speculative_num_draft_tokens=None), dict(speculative_num_draft_tokens=16),
+                       dict(algorithm=TREE), dict(rl_on_policy_target="fsdp"), dict(tp_size=2)):
+            with self.subTest(values=values), self.assertRaisesRegex(LaunchConfigError, "AX_DFLASH_MIXED_GREEDY"):
+                check(**values)
+
+    def test_deterministic_profile_refuses_conflicting_inherited_settings(self):
+        for key, value in dict(FC1_TREE_N="16", AX_BTREE_NODES_BY_BATCH="2:16", AX_TREE_TEMP="1.225",
+                               AX_TREE_TAIL="0", AX_TREE_LMAX="8", AX_TREE_BRANCH_PENALTY="0.1", FC1_CHAIN_FIRST="1",
+                               AX_AUTO_DEFAULTS="0", AX_GDN_CHAIN_REPLAY="0", FC1_FUSED="0", AX_BTREE="4",
+                               SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM="1").items():
+            for profile in ("deterministic", "deterministic-unchunked"):
+                with self.subTest(key=key, profile=profile):
+                    run = self.launch("serve", "8", profile, **{key: value})
+                    self.assertEqual(run.returncode, 2)
+                    self.assertIn(key, run.stderr)
+        self.assertEqual(self.launch("serve", "8", "deterministic", AX_BTREE_NODES_BY_BATCH="0").returncode, 0)
+        self.assertEqual(self.launch("serve", "8", "throughput").returncode, 0)
+        self.assertEqual(self.launch("serve", "8", "unknown").returncode, 2)
+        self.assertEqual(self.launch("serve", "8", "deterministic", "more").returncode, 2)
+
+
 class TendemDraftTest(unittest.TestCase):
     def test_quantization_is_per_drafter_instance(self):
         class Draft:
@@ -37,6 +243,9 @@ class TendemDraftTest(unittest.TestCase):
                 self.load_args = self.supports_quantization, quant_config, prefix
 
         enable_tendem_quantization(Draft)
+        installed = Draft.__init__
+        enable_tendem_quantization(Draft)
+        self.assertIs(Draft.__init__, installed)
         metadata = {"quant_algo": "NVFP4", "producer": {"name": "ax-tendem nvfp4_drafter.py, axquant.nvfp4 RTN"}}
         config = SimpleNamespace(quantization_config=metadata)
         method = object()

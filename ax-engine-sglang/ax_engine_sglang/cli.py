@@ -11,6 +11,8 @@ from . import __version__
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, epilog="Run ax-engine-sglang serve MODEL [SGLang server flags]. "
+                                "Add --ax-auto [dflash2|tendem] to fill in the drafter and speculative flags "
+                                "for Qwen3.8-27B. "
                                 "Run ax-engine-sglang doctor MODEL [flags] to check a launch without loading weights."
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -21,11 +23,20 @@ def main():
     if args.command is None:
         parser.print_help()
         return
+    from .auto import AutoLaunchError, describe, expand
+
+    try:
+        launch = expand(args.server_args, os.environ)
+    except AutoLaunchError as error:
+        raise SystemExit(f"ax-engine-sglang: {error}") from None
+    if launch.added:
+        os.environ.update(launch.env)
+        print(describe(launch), file=sys.stderr, flush=True)
     if args.command == "doctor":
         from .doctor import main as doctor
 
-        raise SystemExit(doctor(args.server_args))
-    return serve(args.server_args)
+        raise SystemExit(doctor(launch.argv))
+    return serve(launch.argv)
 
 
 def serve(argv):

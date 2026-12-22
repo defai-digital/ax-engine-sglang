@@ -39,15 +39,18 @@ def valid_prompt(prompt, *, token_ids):
     return valid_token_ids(prompt) or (not token_ids and isinstance(prompt, str))
 
 
-def stream_request(url, model, prompt, length, seed):
+def stream_request(url, model, prompt, length, seed, *, verify_counts=False):
     body = dict(model=model, prompt=prompt, max_tokens=length, temperature=0, top_p=1,
                 ignore_eos=True, stream=True, return_token_ids=True, stream_options={"include_usage": True})
     if seed is not None:
         body["seed"] = seed
+    if verify_counts:
+        body["return_spec_tokens_details"] = True
     request = Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     started = time.perf_counter()
     output_ids = []
     ttft = last_token_s = finish = completion_tokens = None
+    verify_count = None
     first_chunk_tokens = 0
     done = False
     with urlopen(request, timeout=360) as response:
@@ -65,6 +68,16 @@ def stream_request(url, model, prompt, length, seed):
             if chunk.get("error") or chunk.get("object") == "error":
                 error = chunk.get("error") or chunk.get("message")
                 raise ValueError(f"completion stream returned an error: {error}")
+            if verify_counts and chunk.get("sglext") is not None:
+                extra = chunk["sglext"]
+                if not isinstance(extra, dict):
+                    raise ValueError("expected an SGLang extension object")
+                details = extra.get("spec_tokens_details")
+                if details is not None:
+                    count = details.get("spec_verify_ct") if isinstance(details, dict) else None
+                    if type(count) is not int or count <= 0 or verify_count is not None:
+                        raise ValueError("expected a single positive spec_verify_ct per request")
+                    verify_count = count
             usage = chunk.get("usage")
             if usage is not None:
                 if not isinstance(usage, dict):
@@ -106,14 +119,20 @@ def stream_request(url, model, prompt, length, seed):
     # The first SSE message can contain several tokens, especially with speculative decoding.
     # Only the tokens delivered in later messages have an observed delivery interval.
     tpot = (last_token_s - ttft) / (length - first_chunk_tokens) if length > first_chunk_tokens else None
-    return dict(seconds=seconds, tokens=length, output_ids=output_ids, ttft_s=ttft,
-                first_chunk_tokens=first_chunk_tokens, tpot_s=tpot)
+    result = dict(seconds=seconds, tokens=length, output_ids=output_ids, ttft_s=ttft,
+                  first_chunk_tokens=first_chunk_tokens, tpot_s=tpot)
+    if verify_counts:
+        if verify_count is None:
+            raise ValueError("missing spec_verify_ct in completion stream, check server support for speculative details")
+        result["spec_verify_ct"] = verify_count
+    return result
 
 
-def stream_pass(prompts, indices, clients, url, model, *, length, seed):
+def stream_pass(prompts, indices, clients, url, model, *, length, seed, verify_counts=False):
     def complete(index):
         try:
-            return dict(index=index, **stream_request(url, model, prompts[index], length, seed))
+            row = stream_request(url, model, prompts[index], length, seed, verify_counts=verify_counts)
+            return dict(index=index, **row)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             # A malformed chunk can surface as KeyError, TypeError or AttributeError; name its type.
             raise ValueError(f"prompt {index}: {type(error).__name__}: {error}") from error
@@ -126,8 +145,12 @@ def stream_pass(prompts, indices, clients, url, model, *, length, seed):
     for field in ("ttft_s", "tpot_s"):
         samples = sorted(row[field] for row in rows if row[field] is not None)
         summary[field + "_p95"] = samples[ceil(0.95 * len(samples)) - 1] if samples else None
-    return dict(c=clients, wall_s=wall, tok_s=sum(row["tokens"] for row in rows) / wall,
-                requests=rows, **summary)
+    total = sum(row["tokens"] for row in rows)
+    if verify_counts:
+        # A single batched verification can contribute to several requests.
+        count = sum(row["spec_verify_ct"] for row in rows)
+        summary.update(request_verifications=count, tokens_per_verify=total / count)
+    return dict(c=clients, wall_s=wall, tok_s=total / wall, requests=rows, **summary)
 
 
 def compare_tokens(reference, candidate):
@@ -191,14 +214,17 @@ def main():
                         help="sequence of timed passes (default: 1 8 8 1 1 8)")
     parser.add_argument("--stream-token-ids", action="store_true",
                         help="record generated IDs, first differences, TTFT and TPOT from completion streams")
+    parser.add_argument("--verify-counts", action="store_true",
+                        help="require SGLang's per-request speculative verification counts in token streams")
     parser.add_argument("--max-tokens", type=int, help="output length in token stream mode (default: 128)")
     parser.add_argument("--seed", type=int, help="request seed in token stream mode")
     parser.add_argument("--reference", type=Path, help="prior token stream receipt with a matching pass order")
     args = parser.parse_args()
     if min(args.concurrency) < 1 or (args.max_tokens is not None and args.max_tokens < 1):
         parser.error("concurrency and output length must be positive")
-    if not args.stream_token_ids and (args.max_tokens is not None or args.seed is not None or args.reference):
-        parser.error("--max-tokens, --seed and --reference require --stream-token-ids")
+    if not args.stream_token_ids and (args.max_tokens is not None or args.seed is not None
+                                      or args.reference or args.verify_counts):
+        parser.error("--max-tokens, --seed, --reference and --verify-counts require --stream-token-ids")
     if any(path and path.resolve() == args.out.resolve() for path in (args.prompts, args.reference)):
         parser.error("output must differ from the prompt and reference paths")
     length = args.max_tokens or 128
@@ -219,7 +245,8 @@ def main():
 
     if args.stream_token_ids:
         def run(indices, clients):
-            return stream_pass(prompts, indices, clients, args.url, args.model, length=length, seed=args.seed)
+            return stream_pass(prompts, indices, clients, args.url, args.model, length=length,
+                               seed=args.seed, verify_counts=args.verify_counts)
     else:
         def run(indices, clients):
             return measure(prompts, indices, clients, args.url, args.model, send_seed=False)

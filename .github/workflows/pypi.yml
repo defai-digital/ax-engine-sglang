@@ -31,8 +31,15 @@ jobs:
           python-version: "3.12"
       - name: Run the CPU suite
         run: |
-          python -m pip install 'setuptools>=77' wheel jsonschema scipy
+          python -m pip install 'setuptools>=77' wheel jsonschema scipy numpy safetensors
+          python -m pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
           python -m unittest discover -s ax-engine-sglang/tests
+      - name: Check the plugin against the pinned SGLang source
+        run: |
+          requirement=$(python -c 'import tomllib; print(next(d for d in tomllib.load(open("ax-engine-sglang/pyproject.toml", "rb"))["project"]["dependencies"] if d.startswith("sglang==")))')
+          python -m pip download --no-deps --only-binary :all: --platform manylinux_2_34_x86_64 \
+            --python-version 3.12 -d "$RUNNER_TEMP/sglang" "$requirement"
+          python scripts/check_sglang_anchors.py "$RUNNER_TEMP"/sglang/sglang-*.whl
       - name: Build and check distributions
         run: |
           python -m pip install build twine uv
@@ -102,9 +109,9 @@ jobs:
         with:
           name: release-gpu-smoke-${{ matrix.gpu }}
           path: |
-            ${{ steps.smoke.outputs.work-dir }}/server.log
+            ${{ steps.smoke.outputs.work-dir }}/server*.log
             ${{ steps.smoke.outputs.work-dir }}/rounds.jsonl
-            ${{ steps.smoke.outputs.work-dir }}/summary.json
+            ${{ steps.smoke.outputs.work-dir }}/summary*.json
           if-no-files-found: warn
 
   publish:

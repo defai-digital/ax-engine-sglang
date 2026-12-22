@@ -16,9 +16,12 @@ builder would draft for it.
 """
 from __future__ import annotations
 
+import logging
+
 import torch
 
 NEG = float("-inf")
+logger = logging.getLogger(__name__)
 
 
 def beam_tree_batched(c0, logc, nodes, lmax=99, chain_first=False, positions=None, with_rank=False,
@@ -130,11 +133,37 @@ def tree_arrays(parent_full, conv_width=4):
     return anc, depth, torch.where(nxt < N, nxt, -1), torch.where(sib < N, sib, -1), cidx
 
 
-def build_trees(cand_ids, c0, logc, anchors, nodes, chain_first=False, positions=None, lmax=99, with_rank=False):
+def can_fuse_search(cand_ids, c0, logc, anchors, nodes, chain_first, positions, lmax, capability):
+    """Only the unpruned 15-position, top-16 lattice has a Thor kernel."""
+    if (capability != (11, 0) or nodes not in (16, 32) or chain_first or positions is not None
+            or lmax < 15 or cand_ids.ndim != 3):
+        return False
+    batch = cand_ids.shape[0]
+    return (1 <= batch <= 8 and cand_ids.shape == (batch, 15, 16) and cand_ids.is_contiguous()
+            and cand_ids.dtype in (torch.int32, torch.int64)
+            and c0.shape == (batch, 16) and logc.shape == (batch, 14, 16, 16)
+            and logc.stride()[-2:] == (16, 1) and c0.dtype == logc.dtype == torch.float32
+            and anchors.shape == (batch,) and anchors.dtype == torch.long and anchors.is_contiguous()
+            and cand_ids.device == anchors.device == logc.device == c0.device)
+
+
+def _supported_search(cand_ids, c0, logc, anchors, nodes, chain_first, positions, lmax):
+    if not cand_ids.is_cuda or torch.version.hip is not None:
+        return False
+    return can_fuse_search(cand_ids, c0, logc, anchors, nodes, chain_first, positions, lmax,
+                           torch.cuda.get_device_capability(cand_ids.device))
+
+
+def build_trees(cand_ids, c0, logc, anchors, nodes, chain_first=False, positions=None, lmax=99, with_rank=False,
+                *, fused=False):
     """Draft trees for B requests: tokens (B, N) with the anchor at node 0, parent (B, N) with -1 at
     the anchor, and the arrays of `tree_arrays` (anc, depth, nxt, sib, cidx). cand_ids (B, S, M) are the
     lattice candidates. with_rank appends rank (B, N): each node's place among the selected nodes by
     score, 0 for the best, and -1 for the anchor."""
+    if fused and _supported_search(cand_ids, c0, logc, anchors, nodes, chain_first, positions, lmax):
+        from ax_engine_sglang import ax_btree_search
+        with torch.cuda.device(cand_ids.device):
+            return ax_btree_search.build_trees(cand_ids, c0, logc, anchors, nodes, with_rank)
     ss, cidx, parent, _, *rank = beam_tree_batched(c0, logc, nodes, lmax, chain_first, positions, with_rank,
                                                   need_spine=False)
     B = cand_ids.shape[0]
@@ -146,6 +175,23 @@ def build_trees(cand_ids, c0, logc, anchors, nodes, chain_first=False, positions
         rank_full = torch.cat((torch.full((B, 1), -1, dtype=torch.long, device=parent.device), rank[0]), 1)
         return (tokens, parent_full, *tree_arrays(parent_full), rank_full)
     return (tokens, parent_full, *tree_arrays(parent_full))
+
+
+def warmup_search(cand, c0, logc, root, nodes, chain_first, *, lmax, with_rank=False):
+    """Validate the opt-in kernel on live inputs once, outside graph capture."""
+    args = cand, c0, logc, root, nodes, chain_first
+    fused = _supported_search(*args, None, lmax)
+    outputs = build_trees(*args, lmax=lmax, with_rank=with_rank, fused=fused)
+    if fused:
+        reference = build_trees(*args, lmax=lmax, with_rank=with_rank)
+        if not all(x.dtype == y.dtype and torch.equal(x, y)
+                   for x, y in zip(outputs, reference, strict=True)):
+            logger.warning("ax_btree: fused warmup differed from PyTorch, disabling for this graph")
+            fused = False
+            outputs = reference
+    logger.info("ax_btree: %s search for batch %d, %d nodes",
+                "fused" if fused else "PyTorch", cand.shape[0], nodes)
+    return outputs, fused
 
 
 def tree_mask_reference(prefix, anc):
@@ -219,6 +265,39 @@ def lattice_logc_batched(lat, tail, temp=1.0, penalty=0.0, use_tail=True):
     return lp[:, 0, 0], lp[:, 1:]
 
 
+class LatticeBuffers:
+    """Keep the draft graph's output storage alive and validate it before tree replay."""
+
+    def __init__(self, sampler, bs):
+        self.sampler = sampler
+        self.buffers = sampler.fc1_cand, sampler.fc1_lat, sampler.fc1_tail
+        if any(buffer.shape[0] < bs for buffer in self.buffers):
+            raise ValueError(f"ax_btree: sampler buffers have fewer than {bs} rows")
+        self.owner = getattr(sampler, "_ax_lattice_buffers", None)
+        if self.owner is not None and (
+                len(self.owner) != len(self.buffers)
+                or any(saved is not live for saved, live in zip(self.owner, self.buffers))):
+            raise RuntimeError("ax_btree: sampler lattice attributes no longer point to the draft buffers")
+        self.signatures = self._signatures()
+
+    def _signatures(self):
+        # In-place transpose_ and set_ can keep both data_ptr and shape.
+        return tuple((t.data_ptr(), t.shape, t.stride(), t.dtype, t.device) for t in self.buffers)
+
+    def check(self):
+        s = self.sampler
+        if (getattr(s, "_ax_lattice_buffers", None) is not self.owner
+                or s.fc1_cand is not self.buffers[0] or s.fc1_lat is not self.buffers[1]
+                or s.fc1_tail is not self.buffers[2] or self._signatures() != self.signatures):
+            raise RuntimeError("ax_btree: sampler lattice buffers changed after CUDA graph capture; "
+                               "rebuild the draft and tree graphs together")
+
+    def check_sampler(self, sampler):
+        if sampler is not self.sampler:
+            raise RuntimeError("ax_btree: draft sampler changed after builder construction; "
+                               "rebuild the draft and tree graphs together")
+
+
 class BatchedLatticeBuilder:
     """`ax_lattice.LatticeBuilder` for `bs` requests: one CUDA graph over the first `bs` rows of the
     selector sampler's lattice buffers (written by this round's draft graph). The sampler buffers are
@@ -229,18 +308,17 @@ class BatchedLatticeBuilder:
         self.sampler, self.bs, self.nodes, self.chain_first = sampler, bs, nodes, chain_first
         self.with_rank, self.rank = with_rank, None
         from ax_engine_sglang.ax_lattice import tree_shape
+        from ax_engine_sglang.config import get_config
         self.shape = tree_shape()
+        self.fused_build = False
         self.graph = None
         self._bind()
         self.root = torch.zeros(bs, device=self.cand.device, dtype=torch.long)
         # Read-only, just like the stock DFlash verifier's cached retrieve_index.
         self.retrieve_index = torch.arange(bs * nodes, device=self.cand.device).view(bs, nodes)
-        self.cand = torch.zeros_like(self.cand)
-        self.lat = torch.zeros_like(self.lat)
-        self.tail = torch.zeros_like(self.tail)
-        self.lat.normal_()                                            # any finite values for warmup
-        self.run()
-        self._bind()
+        # The sampler owns these rows. Warm up on the live layout before
+        # capture without mutating it or advancing the sampling RNG.
+        self.run(check_search=graph and get_config().btree_fused_build)
         if graph:
             torch.cuda.synchronize()
             self.graph = torch.cuda.CUDAGraph()
@@ -248,36 +326,23 @@ class BatchedLatticeBuilder:
                 self.run()
 
     def _bind(self):
-        s, bs = self.sampler, self.bs
-        buffers = (s.fc1_cand, s.fc1_lat, s.fc1_tail)
-        if any(buffer.shape[0] < bs for buffer in buffers):
-            raise ValueError(f"ax_btree: sampler buffers have fewer than {bs} rows")
-        self._buffers = buffers
-        self._buffer_tuple = getattr(s, "_ax_lattice_buffers", None)
-        self._signatures = tuple((tuple(buffer.shape), buffer.data_ptr()) for buffer in buffers)
-        self.cand, self.lat, self.tail = (buffer[:bs] for buffer in buffers)
-
-    def _check_bindings(self):
-        s = self.sampler
-        buffers = (s.fc1_cand, s.fc1_lat, s.fc1_tail)
-        signatures = tuple((tuple(buffer.shape), buffer.data_ptr()) for buffer in buffers)
-        if (getattr(s, "_ax_lattice_buffers", None) is not self._buffer_tuple
-                or any(current is not saved for current, saved in zip(buffers, self._buffers))
-                or signatures != self._signatures):
-            raise RuntimeError("ax_btree: sampler lattice buffers changed after CUDA graph capture; "
-                               "rebuild the draft and tree graphs together")
+        self.inputs = LatticeBuffers(self.sampler, self.bs)
+        self.cand, self.lat, self.tail = (buffer[:self.bs] for buffer in self.inputs.buffers)
 
     def check_sampler(self, sampler):
-        if sampler is not self.sampler:
-            raise RuntimeError("ax_btree: draft sampler changed after builder construction; "
-                               "rebuild the draft and tree graphs together")
+        self.inputs.check_sampler(sampler)
 
-    def run(self):
+    def run(self, *, check_search=False):
         temp, penalty, use_tail, lmax = self.shape
         c0, logc = lattice_logc_batched(self.lat, self.tail, temp, penalty, use_tail)
-        (self.tokens, self.parent, self.anc, self.depth, self.nxt, self.sib, self.cidx,
-         *rank) = build_trees(self.cand, c0, logc, self.root, self.nodes, self.chain_first, lmax=lmax,
-                              with_rank=getattr(self, "with_rank", False))
+        args = self.cand, c0, logc, self.root, self.nodes, self.chain_first
+        with_rank = getattr(self, "with_rank", False)
+        if check_search:
+            outputs, self.fused_build = warmup_search(*args, lmax=lmax, with_rank=with_rank)
+        else:
+            outputs = build_trees(*args, lmax=lmax, with_rank=with_rank,
+                                  fused=getattr(self, "fused_build", False))
+        self.tokens, self.parent, self.anc, self.depth, self.nxt, self.sib, self.cidx, *rank = outputs
         if rank:
             self.rank = rank[0]
 
@@ -285,7 +350,7 @@ class BatchedLatticeBuilder:
         if self.graph is None:
             self._bind()
         else:
-            self._check_bindings()
+            self.inputs.check()
         self.root.copy_(root.reshape(self.bs))
         if self.graph is None:
             self.run()

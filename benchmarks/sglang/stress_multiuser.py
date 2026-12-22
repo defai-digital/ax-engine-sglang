@@ -10,7 +10,9 @@ Against a running server:
      is deterministic, so any difference is state leaking from the stress phase).
 Pool accounting: the server log's token and recurrent-state ("mamba") usage on a one-request
 prefill after each phase must return to the idle value seen before the stress phase. With
-cancellation enabled, at least one response must report an abort.
+cancellation enabled, at least one response must report an abort. Use
+--abort-after-first-chunk to cancel long streams only after they start
+producing tokens and require an abort for every selected request.
 
     python benchmarks/sglang/stress_multiuser.py --base-url http://127.0.0.1:30000 --server-log R/server.log --out R/stress.json
 """
@@ -28,8 +30,6 @@ import urllib.request
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks/baselines"))
 
 
 def post(url, body, timeout=900):
@@ -69,6 +69,42 @@ def generation_result(result, budget, *, allow_abort=False):
     return output, finish
 
 
+def cancel_live_stream(base_url, ids, rid, budget, cancel):
+    """Wait for actual progress, cancel once and drain the same request through [DONE]."""
+    body = dict(input_ids=ids, rid=rid, stream=True,
+                sampling_params=dict(temperature=0.0, max_new_tokens=budget, ignore_eos=True))
+    request = urllib.request.Request(f"{base_url}/generate", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+    previous = []
+    last = None
+    with urllib.request.urlopen(request, timeout=900) as response:
+        for line in response:
+            if not line.startswith(b"data:"):
+                continue
+            data = line[5:].strip()
+            if data == b"[DONE]":
+                if last is None or not previous:
+                    raise ValueError("stream ended before the first token")
+                output, finish = generation_result(last, budget, allow_abort=True)
+                if finish != "abort":
+                    raise ValueError(f"live cancellation finished with {finish!r}")
+                return output, finish
+            last = json.loads(data)
+            current = last.get("output_ids") if isinstance(last, dict) else None
+            if (not isinstance(current, list) or current[:len(previous)] != previous
+                    or any(type(token) is not int or token < 0 for token in current)):
+                raise ValueError("expected cumulative token IDs on the cancelled stream")
+            meta = last.get("meta_info") or {}
+            if not isinstance(meta, dict) or meta.get("id", rid) != rid:
+                raise ValueError("unexpected request identity on the cancelled stream")
+            if current and not previous:
+                if meta.get("finish_reason") or len(current) >= budget:
+                    raise ValueError("stream already finished at the first token chunk")
+                cancel()
+            previous = current
+    raise ValueError("cancelled stream ended without [DONE]")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:30000")
@@ -79,6 +115,8 @@ def main():
     ap.add_argument("--n-stress", type=int, default=2000)
     ap.add_argument("--workers", type=int, default=24)
     ap.add_argument("--abort", type=float, default=0.1)
+    ap.add_argument("--abort-after-first-chunk", action="store_true",
+                    help="cancel selected 512-token streams after the first nonempty chunk and require an abort")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--input-ids", type=Path, help="JSON array of token-id prompts for offline controls")
     ap.add_argument("--repeat-reference", action="store_true",
@@ -97,6 +135,7 @@ def main():
             raise SystemExit("--input-ids must contain nonempty arrays of non-negative integer token IDs")
     else:
         from transformers import AutoTokenizer
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "baselines"))
         from prompts import load_prompt_sets
         tok = AutoTokenizer.from_pretrained(args.model)
         sets = load_prompt_sets(max(args.n_ref, 64))
@@ -130,7 +169,7 @@ def main():
     ref1 = reference()
     ref_repeat = reference() if args.repeat_reference else None
     lengths = [1, 2, 7, 16, 64, 256, 512]
-    stats = {"ok": 0, "aborted_sent": 0, "aborted_seen": 0, "errors": 0, "finish": {}}
+    stats = {"ok": 0, "selected": 0, "aborted_sent": 0, "aborted_seen": 0, "errors": 0, "finish": {}}
     lock = threading.Lock()
 
     def one(k):
@@ -141,17 +180,25 @@ def main():
         budget = r.choice(lengths)
         done, sent = threading.Event(), threading.Event()
         cancellation = None
+        live = selected and args.abort_after_first_chunk
         if selected:
+            with lock:
+                stats["selected"] += 1
+
+        def send_cancel():
+            sent.set()
+            with lock:
+                stats["aborted_sent"] += 1
+            post(f"{args.base_url}/abort_request", {"rid": rid}, timeout=30)
+
+        if selected and not live:
             delay = r.uniform(0.05, 2.0)
 
             def cancel():
                 if done.wait(delay):
                     return
-                sent.set()
-                with lock:
-                    stats["aborted_sent"] += 1
                 try:
-                    post(f"{args.base_url}/abort_request", {"rid": rid}, timeout=30)
+                    send_cancel()
                 except Exception as error:
                     with lock:
                         stats["errors"] += 1
@@ -160,8 +207,11 @@ def main():
             cancellation = threading.Thread(target=cancel)
             cancellation.start()
         try:
-            out = generate(ids, budget, rid=rid)
-            _, fin = generation_result(out, budget, allow_abort=sent.is_set())
+            if live:
+                _, fin = cancel_live_stream(args.base_url, ids, rid, 512, send_cancel)
+            else:
+                out = generate(ids, budget, rid=rid)
+                _, fin = generation_result(out, budget, allow_abort=sent.is_set())
             with lock:
                 stats["finish"][fin] = stats["finish"].get(fin, 0) + 1
                 stats["ok"] += 1
@@ -189,13 +239,18 @@ def main():
     repeat_differ = [i for i in ref_idx if ref_repeat is not None and ref1[i] != ref_repeat[i]]
     usage_returned = usage0 is not None and usage0 == usage1 and usage0[0] == 0
     cancellation_exercised = stats["aborted_seen"] > 0
+    live_confirmed = (not args.abort_after_first_chunk
+                      or stats["selected"] == stats["aborted_sent"] == stats["aborted_seen"])
     result = {"stress": stats, "usage_before": usage0, "usage_after": usage1,
+              "workers": args.workers, "seed": args.seed, "requests": args.n_stress,
+              "reference_tokens": args.ref_tokens, "client_abort_probability": args.abort,
+              "abort_after_first_chunk": args.abort_after_first_chunk,
               "usage_returned": usage_returned, "cancellation_exercised": cancellation_exercised,
               "reference_prompts": len(ref_idx), "reference_differ": differ,
               "reference_before": ref1, "reference_after": ref2,
               "reference_repeat": ref_repeat, "reference_repeat_differ": repeat_differ,
               "passed": not differ and not repeat_differ and stats["errors"] == 0
-                        and usage_returned and (args.abort == 0 or cancellation_exercised),
+                        and live_confirmed and usage_returned and (args.abort == 0 or cancellation_exercised),
               "wall_s": time.monotonic() - t0}
     args.out.write_text(json.dumps(result, indent=2))
     print(json.dumps(result, indent=2))

@@ -191,7 +191,8 @@ if _HAS_TRITON:
         tl.store(o_ptr + on[:, None] * s_o_n + h * s_o_h + ov[None, :], o, mask=mn[:, None])
 
 def tree_gdn_split(y, aa0, bb0, A_log, dt_bias, S0, Anc, Hk, Hv, Dk, Dv, scale=None, BV=64, num_warps=8,
-                   aux=None, neg_exp_A=None, state_indices=None, state_slot_stride=0, *, finish_warps=None):
+                   aux=None, neg_exp_A=None, state_indices=None, state_slot_stride=0, *, finish_warps=None,
+                   direct_rows=False):
     N = y.shape[0]
     BN = _pow2(N)
     scale = Dk ** (-0.5) if scale is None else scale
@@ -203,8 +204,8 @@ def tree_gdn_split(y, aa0, bb0, A_log, dt_bias, S0, Anc, Hk, Hv, Dk, Dv, scale=N
     X = torch.empty(Hv, N, N, device=y.device, dtype=torch.float32)
     o = torch.empty(N, Hv, Dv, device=y.device, dtype=y.dtype)
     _tree_prepare[Hv,](y, aa0, bb0, A_log, dt_bias, Anc, q, k, G, beta, X, neg_exp_A if neg_exp_A is not None else A_log, N, y.stride(0), aa0.stride(0), bb0.stride(0), Hk * Dk, float(scale), R=Hv // Hk, DK=Dk, BN=BN, CACHED=neg_exp_A is not None, num_warps=num_warps, num_stages=1)
-    from fc1_block_inverse import invert64, invert32, invert16
-    {16: invert16, 32: invert32, 64: invert64}[N][Hv,](X, N, num_warps=4, num_stages=1)
+    from fc1_block_inverse import invert_blocks
+    invert_blocks(X, N, direct_rows=direct_rows)
     _tree_finish[Hv, Dv // BV](
         y, S0, Anc, q, k, G, beta, X, aux[1] if aux is not None else o, o,
         state_indices if state_indices is not None else G, N, state_slot_stride, y.stride(0),

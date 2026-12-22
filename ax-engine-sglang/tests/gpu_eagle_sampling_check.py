@@ -30,6 +30,7 @@ class EagleSamplingTests(unittest.TestCase):
         torch.testing.assert_close(frequency, expected[0], atol=0.015, rtol=0)
         self.assertEqual(int(frequency[2:].count_nonzero()), 0)
 
+    @unittest.skipIf(hasattr(eagle_utils, "_apply_joint_top_k_top_p"), "this SGLang filters jointly itself")
     def test_runtime_import_alias_and_rollback(self):
         original = eagle_utils.eagle_sample
         self.assertIs(eagle_worker_common.eagle_sample, original)

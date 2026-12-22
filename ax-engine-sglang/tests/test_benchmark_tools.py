@@ -63,9 +63,78 @@ class Qwen4StreamTests(unittest.TestCase):
         self.assertEqual(payload["prompt"], [11])
         self.assertEqual(payload["seed"], 42)
         self.assertTrue(payload["return_token_ids"])
+        self.assertNotIn("return_spec_tokens_details", payload)
         self.assertTrue(payload["stream_options"]["include_usage"])
         self.assertEqual(row, dict(output_ids=[7, 8, 9, 10], tokens=4, first_chunk_tokens=2,
                                    seconds=17, ttft_s=2, tpot_s=1))
+
+    def test_default_stream_ignores_unsolicited_speculative_details(self):
+        response = self.response(
+            {"choices": [{"index": 0, "token_ids": [7, 8], "finish_reason": "length"}]},
+            {"choices": [], "sglext": {"spec_tokens_details": {"spec_verify_ct": 1}}},
+            {"choices": [], "usage": {"completion_tokens": 2}},
+        )
+        with patch("bench_qwen4_dflash2.urlopen", return_value=response):
+            row = stream_request("http://server", "qwen", [11], 2, 42)
+        self.assertNotIn("spec_verify_ct", row)
+        self.assertEqual(row["output_ids"], [7, 8])
+
+    def test_verify_counts_use_the_same_stream_and_sum_request_counts(self):
+        def serve(request, **kwargs):
+            body = json.loads(request.data)
+            self.assertTrue(body["return_spec_tokens_details"])
+            count = body["prompt"][0]
+            return self.response(
+                {"choices": [{"index": 0, "token_ids": [7, 8, 9, 10], "finish_reason": "length"}]},
+                {"choices": [], "sglext": {"spec_tokens_details": {"spec_verify_ct": count}}},
+                {"choices": [], "usage": {"completion_tokens": 4}},
+            )
+
+        with patch("bench_qwen4_dflash2.urlopen", side_effect=serve) as open_url:
+            result = stream_pass([[1], [3]], [1, 0], 2, "http://server", "qwen", length=4, seed=42,
+                                 verify_counts=True)
+        self.assertEqual(open_url.call_count, 2)
+        self.assertEqual([r["spec_verify_ct"] for r in result["requests"]], [3, 1])
+        self.assertEqual(result["request_verifications"], 4)
+        self.assertEqual(result["tokens_per_verify"], 2)
+
+    def test_verify_counts_reject_missing_duplicate_and_invalid_extensions(self):
+        finish = {"choices": [{"index": 0, "token_ids": [7, 8], "finish_reason": "length"}]}
+        usage = {"choices": [], "usage": {"completion_tokens": 2}}
+        detail = {"sglext": {"spec_tokens_details": {"spec_verify_ct": 1}}}
+        invalid = [[], [detail, detail], [{"sglext": []}], [{"sglext": {"spec_tokens_details": []}}]]
+        invalid.extend([{"sglext": {"spec_tokens_details": {"spec_verify_ct": value}}}]
+                       for value in (0, -1, True, None, "1", 1.5))
+        for events in invalid:
+            with self.subTest(events=events), patch("bench_qwen4_dflash2.urlopen",
+                    return_value=self.response(finish, *events, usage)), self.assertRaises(ValueError):
+                stream_request("http://server", "qwen", [11], 2, 42, verify_counts=True)
+
+    def test_stream_cli_excludes_warmup_verifications(self):
+        from bench_qwen4_dflash2 import main
+
+        def serve(request, timeout):
+            index = json.loads(request.data)["prompt"][0]
+            return self.response(
+                {"choices": [{"index": 0, "token_ids": [7, 8, 9], "finish_reason": "length"}]},
+                {"sglext": {"spec_tokens_details": {"spec_verify_ct": 2 if index < 8 else 1}}},
+                {"choices": [], "usage": {"completion_tokens": 3}},
+            )
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "prompts.json"
+            output = Path(directory) / "pass.json"
+            source.write_text(json.dumps([[i] for i in range(32)]))
+            argv = ["bench", str(source), str(output), "--stream-token-ids", "--verify-counts",
+                    "--max-tokens", "3", "--concurrency", "2"]
+            with patch.object(sys, "argv", argv), patch("bench_qwen4_dflash2.urlopen", side_effect=serve) as handler:
+                with redirect_stdout(io.StringIO()):
+                    main()
+            self.assertEqual(handler.call_count, 32)
+            result, = json.loads(output.read_text())
+            self.assertEqual([row["index"] for row in result["requests"]], list(range(8, 32)))
+            self.assertEqual(result["request_verifications"], 24)
+            self.assertEqual(result["tokens_per_verify"], 3)
 
     def test_single_chunk_does_not_have_tpot(self):
         response = self.response(
@@ -170,6 +239,48 @@ class Qwen4OfflineTests(unittest.TestCase):
         rows = [dict(index=i, output_ids=[1, 2], tokens=2, seconds=0.5) for i in range(8, 32)]
         self.receipt = [dict(c=8, prompt_sha256="a" * 64, max_tokens=2, seed=None,
                              requests=rows, wall_s=2.0)]
+
+    def test_rechecks_verification_counts_and_pairs_only_when_available(self):
+        def counted(count):
+            receipt = deepcopy(self.receipt)
+            for row in receipt[0]["requests"]:
+                row.update(tokens=4, output_ids=[1, 2, 3, 4], spec_verify_ct=count)
+            receipt[0].update(max_tokens=4, request_verifications=24 * count, tokens_per_verify=4 / count)
+            return receipt
+
+        ref, cand = counted(2), counted(1)
+        result = compare_runs(ref, cand, [8])["passes"][0]
+        self.assertEqual(result["reference"]["request_verifications"], 48)
+        self.assertEqual(result["candidate"]["tokens_per_verify"], 4)
+        self.assertEqual(result["median_paired_verification_delta"], -1)
+        self.assertEqual(len(result["verification_differences"]), 24)
+        balanced = deepcopy(ref)
+        balanced[0]["requests"][1]["spec_verify_ct"] = 3
+        balanced[0]["requests"][23]["spec_verify_ct"] = 1
+        result = compare_runs(ref, balanced, [8])["passes"][0]
+        self.assertEqual(result["tokens"]["identical"], 24)
+        self.assertEqual(result["median_paired_verification_delta"], 0)
+        self.assertEqual(result["verification_differences"], [
+            dict(index=9, reference=2, candidate=3), dict(index=31, reference=2, candidate=1)])
+        plain = deepcopy(ref)
+        for key in ("request_verifications", "tokens_per_verify"):
+            del plain[0][key]
+        for request in plain[0]["requests"]:
+            del request["spec_verify_ct"]
+        result = compare_runs(plain, cand, [8])["passes"][0]
+        self.assertNotIn("request_verifications", result["reference"])
+        self.assertNotIn("median_paired_verification_delta", result)
+        self.assertNotIn("verification_differences", result)
+        for field, value in (("spec_verify_ct", True), ("spec_verify_ct", 0), ("spec_verify_ct", None),
+                             ("request_verifications", 48), ("tokens_per_verify", 2.5)):
+            bad = deepcopy(cand)
+            target = bad[0]["requests"][0] if field == "spec_verify_ct" else bad[0]
+            if value is None:
+                del target[field]
+            else:
+                target[field] = value
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, "candidate"):
+                compare_runs(ref, bad, [8])
 
     def test_matches_pass_occurrences_and_preserves_original_numbers(self):
         def schedule(clients):

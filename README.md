@@ -59,24 +59,47 @@ batched trees, or chains according to the batch and configuration.
 
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
-13-compatible driver. This source checkout is `ax-engine-sglang` 1.0.0
-and pins SGLang 1.0.0. From the repository root, install it in a fresh
-virtual environment:
+13-compatible driver. This source checkout is `ax-engine-sglang` 1.0.1
+and pins SGLang 1.0.0.
 
 ```bash
-python3.12 -m venv .venv
+git clone https://github.com/defai-digital/ax-engine-sglang.git
+cd ax-engine-sglang
+bash scripts/install.sh
 source .venv/bin/activate
-python -m pip install ./ax-engine-sglang
-ax-engine-sglang --version
+ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
 ```
 
-Use `--no-deps` only if SGLang 1.0.0 and the other dependencies are
-already installed. Keep SGLang 0.5.23 deployments on the separate
+`install.sh` checks the driver and the Python version, creates `.venv` and
+installs the package with SGLang. `--ax-auto` picks the drafter and fills in
+the speculative flags for Qwen3.8-27B, with eight request slots:
+
+| Option | Drafter |
+|---|---|
+| `--ax-auto` or `--ax-auto dflash2` | `incoai/Qwen3.8-27B-DFlash2` |
+| `--ax-auto tendem` | `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2-NVFP4` for an NVFP4 target, `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2` otherwise |
+
+The first start downloads the target and the drafter and compiles GPU kernels.
+With empty caches the server took up to 14 minutes on an H200 and 34 on a
+B200; later starts took under five. Flags you add yourself
+are kept, so `--max-running-requests 2` or a local
+`--speculative-draft-model-path` works with it. A 32 GB card needs fewer
+slots, and no speculative route for this model has been measured there on
+SGLang 1.0.0.
+Use `ax-engine-sglang doctor` with the same arguments to see the full launch
+without loading weights.
+[What `--ax-auto` sets](ax-engine-sglang/README.md#automatic-launch)
+
+To install by hand, run `python -m pip install ./ax-engine-sglang` in a
+Python 3.11 or 3.12 virtual environment. Use `--no-deps` only if SGLang
+1.0.0 and the other dependencies are already installed. Keep SGLang 0.5.23 deployments on the separate
 [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl).
 [Install matrix](docs/README.md#installation-and-release-status) · [Upgrade from 0.8.x](docs/README.md#upgrade-from-08x)
 
-`serve` loads the AX plugin and forwards SGLang server flags. The target
-and drafter below were measured on B200, RTX PRO 6000, RTX 5090, and
+`serve` loads the AX plugin and forwards SGLang server flags. Without
+`--ax-auto` you choose the speculative flags. The launch below serves one
+request at a time unless you set `--max-running-requests`. Its target and
+drafter were measured on B200, RTX PRO 6000, RTX 5090, and
 Jetson Thor with the earlier SGLang 0.5.23 stack. At eight slots those runs
 needed about 27 GB with replay and 39 GB with the tree, or 10 GB less for
 the tree on SM100 and SM120.
@@ -124,7 +147,7 @@ together.
 |---|---|---|
 | Shape of the round | Fixed rules. One eligible greedy request gets a tree. With `AX_BTREE=K`, a batch of 2 to K greedy requests gets one tree per request in one target pass. Every other batch gets a chain round | launch default; eligible SM110 and SM120 tree launches with GDN replay enable `AX_BTREE` |
 | Tree size | `FC1_TREE_N`: 16, 32 or 64 nodes, one value for the whole launch | launch default of 32, the size in the serving tables. 16 and 64 are supported and were measured; 32 stayed the default |
-| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | eligible Qwen3.8-27B NVFP4 launches use `2:32,5:16` on SM110 or `2:32,4:16` on SM120. `AX_BTREE_NODES_BY_BATCH=0` keeps the configured fixed size. See the [eligibility rules](ax-engine-sglang/README.md#launch-defaults) |
+| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | Eligible Qwen3.8-27B NVFP4 launches use `2:32,5:16` on SM110 or `2:32,4:16` on SM120. Deterministic SM110 launches skip this default. `AX_BTREE_NODES_BY_BATCH=0` keeps the configured fixed size. See the [eligibility rules](ax-engine-sglang/README.md#launch-defaults) |
 | Tree size from measurements | `AX_BTREE_NODES_BY_BATCH=adaptive`: each batch-size group (2, 3 to 4, 5 to 8 requests) runs its batched trees at 16 or 32 nodes, whichever commits more tokens per second. A 32-node round also counts what a 16-node tree would have committed, and short probes time the other size. The one-request tree keeps `FC1_TREE_N` | experimental, off by default, since 0.6.7. With eight slots on Jetson Thor, it improved mean request time at four and eight clients but slowed it at two. The static table `2:32,5:16` did better at eight clients |
 | Chain width by batch size | `AX_CHAIN_WIDTH_BY_BATCH`: a static table of `requests:width` entries | experimental, off by default. Measured on RTX PRO 6000 |
 | Chain width from measurements | `AX_POLICY_MODE=adaptive`: chooses each chain round's width from the accepted tokens and round time it measures, per batch-size group. It does not choose the tree size, and it cannot run with GDN replay, which the tree servers on SM100, SM110 and SM120 use by default | experimental, off by default |
@@ -176,7 +199,7 @@ by compute capability:
 | GDN replay for the tree server's chain rounds as a launch default | SM100, SM110, SM120 | the tree keeps state snapshots; `AX_GDN_CHAIN_REPLAY=1` opts in |
 | Batched trees for two to eight grouped requests as a launch default (`AX_BTREE`) | SM110, SM120 | chain rounds; `AX_BTREE=K` opts in |
 | Triton attention for the Qwen3.8-27B NVFP4 tree server as a launch default | SM110 | FlashInfer attention; `--attention-backend triton` opts in |
-| 16-node batched trees from five grouped requests for the Qwen3.8-27B NVFP4 tree server as a launch default (`AX_BTREE_NODES_BY_BATCH=2:32,5:16`, since 0.7.0) | SM110 | 32 nodes at every batch size; `AX_BTREE_NODES_BY_BATCH` opts in where `AX_BTREE` is on |
+| 16-node batched trees from five grouped requests for the Qwen3.8-27B NVFP4 tree server as a launch default outside deterministic inference (`AX_BTREE_NODES_BY_BATCH=2:32,5:16`, since 0.7.0) | SM110 | 32 nodes at every batch size; `AX_BTREE_NODES_BY_BATCH` opts in where `AX_BTREE` is on |
 
 The regular AX routes target SGLang 1.0.0. The opt-in Qwen4 MTP3 profile
 uses a pinned Qwen4 build instead. Use `ax-engine-sglang doctor` with your
@@ -921,14 +944,108 @@ was 69 / 68 / 44 ms at one request against 41 / 40 / 31 ms.
 
 ### Jetson Thor
 
+The [Thor NVFP4 hot-path review](results/thor_nvfp4_hotpath/REPORT.md)
+includes launch commands for throughput and repeatability, tests with
+long prompts, and cancellation during streaming. Each comparison uses
+one Thor. With [the same launch settings](results/thor_nvfp4_hotpath/REPORT.md#main-results),
+changing only the wheel moved eight-client throughput by +0.37% on
+Qwen4 and −0.09% on Tendem. The larger gains below include changes
+to the serving configuration.
+
 #### Qwen4-35B-A3B with DFlash2
 
-The official SGLang 1.0.0 image could not load the historical
-Qwen4-35B-A3B checkpoint. Its earlier 0.5.24 development-runtime
-measurements are kept in the performance docs.
+Use the Qwen4 day-0 build. The tested SGLang 1.0.0 image could not
+load the checkpoint. AX selects FlashInfer CUTLASS for automatic
+NVFP4 MoE on a single SM110. With draft width six, substituting Triton
+for FlashInfer **draft** attention raised throughput from 69.69 to
+75.30 tok/s at one client and from 136.28 to 147.07 at four. At four
+clients, 32 of 48 responses matched the first FlashInfer run exactly.
+In a separate comparison with deterministic inference and eight
+clients, width-four Triton DFlash2 reached 199.55 tok/s versus
+154.28 with the target alone. All 72 replies at one, four and
+eight clients matched the target-only serial output on 24 prompts.
+With normal EOS stopping, width eight completed 88 numerical questions
+in 45.16 s versus 93.06 s for the target alone (**2.06×**).
+Both starts matched all 88 token sequences. In a clean shell,
+export the checkpoint paths as `TARGET` and `DRAFT`. Run
+`QWEN4_TUNE_WIDTH=8 bash benchmarks/sglang/run_qwen4_5090.sh thor-deterministic triton 8`.
+The last argument sets the slot count.
+
+On that pinned deterministic build, try `AX_THOR_BF16_TILES=1`
+for [smaller BF16 output tiles](results/thor_nvfp4_hotpath/REPORT.md#qwen4-with-smaller-bf16-tiles).
+In four paired starts per setting at `11b0ccb`, enabling the option
+at width eight reduced mean time for 88 questions with continuous
+refill from 45.19 to 44.53 s on eight slots. At width four,
+eight-client 128-token streams rose from 199.57 to 206.05 tok/s.
+All 3,968 paired replies and verification counts across widths and
+slot counts matched. [Rechecking the final wheel](results/thor_nvfp4_hotpath/REPORT.md#qwen4-after-removing-the-tendem-option)
+at `fea2200` in one pair per setting gave 45.18 → 44.50 s and
+200.12 → 206.21 tok/s. The option is disabled by default.
+
+For eight short streams, try
+`bash benchmarks/sglang/run_qwen4_5090.sh thor-throughput 8`.
+Changing the draft backend, vocabulary and admission settings
+[raised throughput from 192.67 to 204.74 tok/s](results/thor_nvfp4_hotpath/REPORT.md#eight-slot-streaming-holdout-across-restarts)
+and reduced p95 time to first token from 1.69 s to 374 ms.
+Only 18/48 complete replies matched the first control pass.
+At [half occupancy](results/thor_nvfp4_hotpath/REPORT.md#qwen4-without-the-plugin),
+the shortcut was slower than the matched SGLang-only control.
+
+In [four paired restarts on the same wheel](results/thor_nvfp4_hotpath/REPORT.md#choosing-an-eight-slot-qwen4-profile),
+the throughput preset and the width-four deterministic command with
+smaller BF16 tiles handled eight short streams at 204.64 and 206.08
+tok/s respectively. The gap was under 1%. First-token p95 favored
+the throughput preset by 77 ms. At eight clients on 192 multilingual
+prompts with a fixed 128-token output, the throughput preset was
+faster at 208.69 versus 195.45 tok/s. Only 363/576 of its repeated
+outputs matched its first start. The deterministic command repeated
+all 576.
+
+For complete answers with the throughput preset, run
+`bash benchmarks/sglang/run_qwen4_5090.sh thor-throughput 8 --width 8`.
+[Changing the draft width](results/thor_nvfp4_hotpath/REPORT.md#running-the-qwen4-width-argument)
+reduced the time for the same 88 questions from 46.73 to 37.32 s.
+It matched 11/88 target-only sequences. Short streams lost 5.6%
+throughput at that width.
+[Normal-EOS latency](results/thor_nvfp4_hotpath/REPORT.md#deterministic-draft-width-with-normal-eos) ·
+[Target-only comparison](results/thor_nvfp4_hotpath/REPORT.md#qwen4-against-target-only-generation) ·
+[Draft attention comparison](results/thor_nvfp4_hotpath/REPORT.md#draft-attention-on-new-prompts) ·
 [Historical Qwen4 per-host tables and charts](docs/performance.md#jetson-thor-qwen4-35b-a3b)
 
 #### Qwen3.8-27B
+
+On SGLang 1.0.0, export `TARGET` for Qwen3.8-27B NVFP4 and
+`DRAFT` for the **mixed NVFP4 Tendem drafter**. Run
+`bash benchmarks/sglang/run_tendem_thor.sh serve 8`.
+The [current eight-slot configuration](results/thor_nvfp4_hotpath/REPORT.md#tendem-throughput-with-the-enlarged-kv-pool)
+reserves 4,160 KV positions per slot for a 4,096-token context.
+It reached 177.29 tok/s at four clients and 274.18 at eight.
+
+The earlier eight-slot comparison used 4,096 positions per slot.
+At four clients, the minimal AX launch and the throughput launcher
+measured 113.09 and 176.83 tok/s. At eight clients they measured
+156.86 and 273.57 tok/s. This comparison changes attention, replay
+and tree batching. Most greedy outputs changed. Check application
+quality before switching.
+
+For repeatable greedy-only traffic, use
+`bash benchmarks/sglang/run_tendem_thor.sh serve 8 deterministic`.
+On [88 numerical questions](results/thor_nvfp4_hotpath/REPORT.md#tendem-with-17-prefill-sizes-and-normal-eos)
+it took 74.57 s versus 337.70 s for the target alone (**4.53×**).
+Both scored 84/88 under strict grading. Only 12/88 complete
+sequences were identical to the target's. [Sharing a batch with sampled requests](results/thor_nvfp4_hotpath/REPORT.md#tendem-with-sampled-peers)
+can change greedy replies even with this setting.
+
+For mixed traffic, `bash benchmarks/sglang/run_tendem_thor.sh serve 8 mixed`
+keeps the same width-eight chain as peers join or leave. Its
+[greedy reference differs from the tree's](results/thor_nvfp4_hotpath/REPORT.md#tendem-with-a-fixed-chain).
+At eight slots the selector fix raised greedy matches from
+327/384 to 384/384 in mixed batches. Throughput went from
+175.64 to 173.93 tok/s. Both commands also accept four slots.
+
+[Four-slot results](results/thor_nvfp4_hotpath/REPORT.md#four-slot-launcher-across-restarts) ·
+[Eight-slot results](results/thor_nvfp4_hotpath/REPORT.md#eight-slot-launcher-across-restarts) ·
+[Launcher](benchmarks/sglang/run_tendem_thor.sh)
 
 <a id="sglang-100-on-jetson-thor"></a>
 

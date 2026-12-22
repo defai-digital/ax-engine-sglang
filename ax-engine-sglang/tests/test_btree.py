@@ -92,10 +92,15 @@ class BatchedTreeTests(unittest.TestCase):
         from ax_engine_sglang.ax_lattice import LatticeBuilder
         cand, lat, tail = (x.cuda() for x in self.lattices(74, 1))
         sampler = SimpleNamespace(fc1_cand=cand.int(), fc1_lat=lat, fc1_tail=tail)
+        before = lat.clone()
         settings = SimpleNamespace(tree_nodes=32, tree_temp=1.55, tree_branch_penalty=0., tree_tail=True,
                                    tree_lmax=99)
         with patch.object(config, "get_config", return_value=settings):
             builder = LatticeBuilder(sampler, compile_build=True)
+        self.assertTrue(torch.equal(lat, before))
+        for view, source in zip((builder.cand, builder.lat, builder.tail), (sampler.fc1_cand, lat, tail)):
+            self.assertEqual(view.data_ptr(), source.data_ptr())
+        self.assertTrue(torch.equal(builder.retrieve_index, torch.arange(32, device="cuda")[None]))
         for i in range(3):
             if i == 1:
                 lat.zero_()
@@ -103,6 +108,27 @@ class BatchedTreeTests(unittest.TestCase):
                 lat[:, :, :, 1:] = float("-inf")
             builder(None, torch.tensor([37 + i], device="cuda"), None)
             self.check_single_topology(builder)
+        with self.assertRaisesRegex(RuntimeError, "draft sampler changed"):
+            builder.check_sampler(SimpleNamespace())
+        sampler.fc1_lat = lat.clone()
+        with self.assertRaisesRegex(RuntimeError, "buffers changed"):
+            builder(None, builder.root, None)
+
+    def test_lattice_bindings_detect_same_shape_and_address_with_changed_layout(self):
+        cand, lat, tail = self.lattices(44, 4)
+        sampler = SimpleNamespace(fc1_cand=cand, fc1_lat=lat, fc1_tail=tail)
+        for bs in (1, 3):
+            with self.subTest(bs=bs):
+                binding = self.btree.LatticeBuffers(sampler, bs)
+                lat.normal_()
+                binding.check()
+                signature = lat.shape, lat.data_ptr()
+                lat.transpose_(-2, -1)
+                self.assertEqual(signature, (lat.shape, lat.data_ptr()))
+                with self.assertRaisesRegex(RuntimeError, "buffers changed"):
+                    binding.check()
+                lat.transpose_(-2, -1)
+                binding.check()
 
     def assert_live_builder_round(self, builder, root):
         sampler = builder.sampler
@@ -124,6 +150,14 @@ class BatchedTreeTests(unittest.TestCase):
         for current, saved in zip(buffers, before):
             self.assertTrue(torch.equal(current, saved))
 
+    def test_sampler_attributes_must_match_the_draft_buffers_before_capture(self):
+        cand, lat, tail = self.lattices(99, 4)
+        sampler = SimpleNamespace(fc1_cand=cand, fc1_lat=lat.clone(), fc1_tail=tail,
+                                  _ax_lattice_buffers=(cand, lat, tail))
+        for bs in (1, 3):
+            with self.assertRaisesRegex(RuntimeError, "draft buffers"):
+                self.btree.LatticeBuffers(sampler, bs)
+
     def test_builder_reads_live_sampler_buffers_without_copies(self):
         for nodes in (16, 32, 64):
             cand, lat, tail = self.lattices(nodes, 8)
@@ -136,7 +170,9 @@ class BatchedTreeTests(unittest.TestCase):
                     buffer.copy_(source)
                 before_construction = tuple(buffer.clone() for buffer in (cand, lat, tail))
                 if bs not in builders:
+                    rng = torch.get_rng_state()
                     builders[bs] = self.btree.BatchedLatticeBuilder(sampler, bs, nodes, graph=False)
+                    self.assertTrue(torch.equal(torch.get_rng_state(), rng))
                 for current, saved in zip((cand, lat, tail), before_construction):
                     self.assertTrue(torch.equal(current, saved))
                 root = torch.arange(bs) + index * 100
@@ -162,6 +198,97 @@ class BatchedTreeTests(unittest.TestCase):
                         for i in (0, 1, 2, 4):
                             self.assertTrue(torch.equal(fast[i], full[i]), i)
 
+    def test_fused_search_checks_device_layout_and_beam_options(self):
+        cand, lat, tail = self.lattices(71, 4)
+        c0, logc = self.btree.lattice_logc_batched(lat, tail)
+        args = dict(cand_ids=cand, c0=c0, logc=logc, anchors=torch.arange(4), nodes=32,
+                    chain_first=False, positions=None, lmax=15, capability=(11, 0))
+        self.assertTrue(self.btree.can_fuse_search(**args))
+        for batch in (0, 1, 8, 9):
+            inputs = {name: x[:1].expand(batch, *x.shape[1:]).contiguous() if torch.is_tensor(x) else x
+                      for name, x in args.items()}
+            self.assertEqual(self.btree.can_fuse_search(**inputs), batch in (1, 8))
+        for change in [
+            {"nodes": 64}, {"chain_first": True}, {"positions": 8}, {"lmax": 14},
+            {"capability": (12, 0)}, {"cand_ids": cand[:, :12]}, {"c0": c0.half()},
+            {"cand_ids": cand.transpose(1, 2).contiguous().transpose(1, 2)},
+            {"logc": logc.transpose(-1, -2)}, {"logc": logc[:, :-1]},
+            {"anchors": torch.arange(8)[::2]}, {"anchors": torch.arange(3)},
+        ]:
+            with self.subTest(field=next(iter(change))):
+                self.assertFalse(self.btree.can_fuse_search(**{**args, **change}))
+        # Enabling the feature on CPU must still use the generic implementation.
+        for fused in (False, True):
+            values = self.btree.build_trees(cand, c0, logc, args["anchors"], 32, fused=fused)
+            if not fused:
+                reference = values
+            else:
+                for x, y in zip(values, reference, strict=True):
+                    torch.testing.assert_close(x, y, rtol=0, atol=0)
+
+    @unittest.skipUnless(torch is not None and torch.cuda.is_available() and
+                         torch.cuda.get_device_capability() == (11, 0), "needs Thor")
+    def test_fused_search_matches_reference_on_changed_input_replay(self):
+        from ax_engine_sglang import ax_btree_search
+
+        for nodes, bs, ranked in ((32, 1, False), (16, 2, False), (32, 3, True), (32, 4, False), (16, 8, True)):
+            cand, lat, tail = (x.cuda() for x in self.lattices(100 + bs, bs))
+            if bs % 2 == 0:
+                cand = cand.int()
+            anchors = torch.arange(bs, device="cuda")
+
+            def search(fused):
+                c0, logc = self.btree.lattice_logc_batched(lat, tail, 1.55)
+                return self.btree.build_trees(cand, c0, logc, anchors, nodes, with_rank=ranked, fused=fused)
+
+            with patch.object(ax_btree_search, "build_trees", wraps=ax_btree_search.build_trees) as kernel:
+                search(True)
+                kernel.assert_called_once()
+            c0, logc = self.btree.lattice_logc_batched(lat, tail, 1.55)
+            # The runner passes logc[:, step] along with its leading stride.
+            for view in (logc[:1].expand_as(logc), logc.repeat_interleave(2, 1)[:, ::2]):
+                args = cand, c0, view, anchors, nodes
+                expected = self.btree.build_trees(*args)
+                actual = self.btree.build_trees(*args, fused=True)
+                for x, y in zip(actual, expected, strict=True):
+                    torch.testing.assert_close(x, y, rtol=0, atol=0)
+            # Inject non-finite scores after normalization too. An invalid initial
+            # candidate and a NaN on a live edge have different top-k behavior.
+            bad_root, bad_edges = c0.clone(), logc.clone()
+            bad_root[0, 3] = float("nan")
+            bad_edges[0, 0, 0, 1] = float("nan")
+            bad_edges[0, 0, 1, :2] = float("inf")
+            args = cand, bad_root, bad_edges, anchors, nodes
+            expected = self.btree.build_trees(*args, with_rank=ranked)
+            actual = self.btree.build_trees(*args, with_rank=ranked, fused=True)
+            for x, y in zip(actual, expected, strict=True):
+                torch.testing.assert_close(x, y, rtol=0, atol=0)
+            graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph):
+                output = search(True)
+            for step in range(8):
+                anchors.add_(100)
+                cand.add_(7)
+                lat.normal_()
+                if step == 1:
+                    lat.zero_()
+                elif step == 2:
+                    lat[..., 1:] = float("-inf")
+                elif step == 3:
+                    # The first beam has 15 padded slots at N=32.
+                    lat.fill_(float("-inf"))
+                elif step == 4:
+                    lat.round_()
+                elif step == 5:
+                    lat[0, 0, 0, 1] = float("nan")
+                elif step == 6:
+                    lat[0, 3, 4, 2] = float("nan")
+                elif step == 7:
+                    lat[..., :2] = float("inf")
+                graph.replay()
+                for x, y in zip(output, search(False), strict=True):
+                    torch.testing.assert_close(x, y, rtol=0, atol=0)
+
     def test_non_captured_builder_rebinds_and_checks_the_sampler(self):
         cand, lat, tail = self.lattices(200, 4)
         sampler = SimpleNamespace(fc1_cand=cand, fc1_lat=lat, fc1_tail=tail,
@@ -173,6 +300,75 @@ class BatchedTreeTests(unittest.TestCase):
         self.assert_live_builder_round(builder, torch.tensor([4, 5, 6]))
         with self.assertRaisesRegex(RuntimeError, "draft sampler changed"):
             builder.check_sampler(SimpleNamespace())
+
+    def test_builder_keeps_reference_on_a_failed_warmup_check(self):
+        cand, lat, tail = self.lattices(315, 4)
+        sampler = SimpleNamespace(fc1_cand=cand, fc1_lat=lat, fc1_tail=tail)
+        builder = self.btree.BatchedLatticeBuilder(sampler, 4, 32, graph=False, with_rank=True)
+        reference = self.btree.build_trees
+        expected_rank = builder.rank.clone()
+
+        def changed_rank(*args, **kwargs):
+            fused = kwargs.pop("fused", False)
+            result = reference(*args, **kwargs)
+            if fused:
+                result[-1][0, 0] += 1
+            return result
+
+        with patch.object(self.btree, "_supported_search", return_value=True), \
+                patch.object(self.btree, "build_trees", side_effect=changed_rank), \
+                self.assertLogs(self.btree.logger, "WARNING"):
+            builder.run(check_search=True)
+        self.assertFalse(builder.fused_build)
+        self.assertTrue(torch.equal(builder.rank, expected_rank))
+
+    @unittest.skipUnless(torch is not None and torch.cuda.is_available() and
+                         torch.cuda.get_device_capability() == (11, 0), "needs Thor")
+    def test_fused_single_builder_replays_first_row_only(self):
+        from ax_engine_sglang import ax_btree_search, config
+        from ax_engine_sglang.ax_lattice import LatticeBuilder
+
+        cand, lat, tail = (x.cuda() for x in self.lattices(71, 4))
+        sampler = SimpleNamespace(fc1_cand=cand, fc1_lat=lat, fc1_tail=tail)
+        for nodes in (16, 32):
+            options = config.PluginConfig.from_env({"AX_BTREE_FUSED_BUILD": "1", "FC1_TREE_N": str(nodes)})
+            with patch.object(config, "get_config", return_value=options), \
+                    patch.object(ax_btree_search, "build_trees", wraps=ax_btree_search.build_trees) as kernel:
+                builder = LatticeBuilder(sampler)
+                self.assertTrue(builder.fused_build)
+                self.assertEqual(builder.n, nodes)
+                self.assertEqual(kernel.call_count, 2)
+                for i in range(3):
+                    lat.normal_()
+                    if i == 1:
+                        lat[0].zero_()
+                    cand.add_(3)
+                    builder(None, torch.tensor([i + 7], device="cuda"), None)
+                    self.check_single_topology(builder)
+                self.assertEqual(kernel.call_count, 2)
+
+    @unittest.skipUnless(torch is not None and torch.cuda.is_available() and
+                         torch.cuda.get_device_capability() == (11, 0), "needs Thor")
+    def test_fused_builder_checks_once_and_captures_the_requested_search(self):
+        from ax_engine_sglang import ax_btree_search, config
+
+        cand, lat, tail = (x.cuda() for x in self.lattices(314, 4))
+        sampler = SimpleNamespace(fc1_cand=cand, fc1_lat=lat, fc1_tail=tail,
+                                  _ax_lattice_buffers=(cand, lat, tail))
+        for enabled, graph, nodes, expected_calls in ((True, True, 32, 2), (True, False, 32, 0),
+                                                     (True, True, 64, 0), (False, True, 32, 0)):
+            options = config.PluginConfig.from_env({"AX_BTREE_FUSED_BUILD": str(int(enabled))})
+            with patch.object(config, "get_config", return_value=options), \
+                    patch.object(ax_btree_search, "build_trees", wraps=ax_btree_search.build_trees) as kernel:
+                rng = torch.cuda.get_rng_state()
+                builder = self.btree.BatchedLatticeBuilder(sampler, 4, nodes, graph=graph)
+                self.assertEqual(builder.fused_build, bool(expected_calls))
+                self.assertTrue(torch.equal(torch.cuda.get_rng_state(), rng))
+                self.assertEqual(kernel.call_count, expected_calls)
+                cand.add_(11)
+                lat.normal_()
+                self.assert_live_builder_round(builder, torch.arange(4, device="cuda"))
+                self.assertEqual(kernel.call_count, expected_calls)
 
     @unittest.skipIf(torch is None or not torch.cuda.is_available(), "needs CUDA")
     def test_captured_builder_replays_live_buffers_and_rejects_rebinding(self):

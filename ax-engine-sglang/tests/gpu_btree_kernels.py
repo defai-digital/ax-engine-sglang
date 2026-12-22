@@ -19,7 +19,7 @@ import ax_btree
 import ax_btree_kernels as TKB
 import fc1_fused
 import tree_kernels as TK
-from ax_engine_sglang.ax_gdn_verify_tiles import tree_conv_tile, tree_finish_launch
+from ax_engine_sglang.ax_gdn_verify_tiles import tree_conv_tile, tree_gdn_launch
 
 torch.manual_seed(0)
 dev = "cuda"
@@ -157,14 +157,17 @@ o_b = TKB.tree_gdn(y, aa, bb, A_log, dt_bias, state, anc, B, Hk, Hv, Dk, Dv, aux
 def check_finish(name, kernel, args, rows, indices, ref):
     q = rows[:, :Hk * Dk].view(1, -1, Hk, Dk)
     v = rows[:, 2 * Hk * Dk:].view(1, -1, Hv, Dv)
-    launch = tree_finish_launch(torch.cuda.get_device_capability(), N, q, v, pool, torch)
-    if not launch:
-        return
-    aux = tuple(torch.empty_like(x) for x in ref[1:])
-    out = kernel(*args, aux=aux, neg_exp_A=neg, state_indices=indices,
-                 state_slot_stride=pool.stride(0), **launch)
-    for field, got, want in zip(("out", "keys", "values", "gains"), (out, *aux), ref):
-        check(f"{name} {field} bits", got.view(torch.uint8), want.view(torch.uint8))
+    for inverse in (False, True):
+        launch = tree_gdn_launch(torch.cuda.get_device_capability(), N, q, v, pool, torch,
+                                 finish=True, inverse=inverse)
+        if not launch:
+            return
+        assert launch.get("direct_rows", False) == inverse
+        aux = tuple(torch.empty_like(x) for x in ref[1:])
+        out = kernel(*args, aux=aux, neg_exp_A=neg, state_indices=indices,
+                     state_slot_stride=pool.stride(0), **launch)
+        for field, got, want in zip(("out", "keys", "values", "gains"), (out, *aux), ref):
+            check(f"{name} {inverse=} {field} bits", got.view(torch.uint8), want.view(torch.uint8))
 
 
 check_finish("batched finish", TKB.tree_gdn, (y, aa, bb, A_log, dt_bias, state, anc, B, Hk, Hv, Dk, Dv),

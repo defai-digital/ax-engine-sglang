@@ -1,7 +1,7 @@
 """Gated-DeltaNet verify launch choices (AX_GDN_VERIFY_TILES and AX_GDN_TREE_FINISH).
 
-The fused tree path on SM110 also has a narrower finish launch. This choice is independent of
-the SGLang ring and conv wrappers below. Keep the normalization and inverse launches unchanged.
+On SM110, the fused tree path can tune the final projection and load diagonal rows
+directly during the inverse. Both choices are independent of the ring and conv wrappers.
 
 Two Triton kernels of SGLang 0.5.23's fp32-state ReplaySSM verify are launched with tiles sized for
 other paths, and on a B200 both are latency-bound at eight requests x eight draft tokens:
@@ -58,6 +58,16 @@ def tree_finish_launch(capability, nodes, q, v, state, torch):
             and state.shape[1:] == (48, 128, 128)):
         return {"BV": 128 if nodes == 32 and rows // nodes >= 4 else 64, "finish_warps": 4}
     return {}
+
+
+def tree_gdn_launch(capability, nodes, q, v, state, torch, *, finish, inverse):
+    """The direct-row inverse uses the same measured layouts as the finish kernel."""
+    if not (finish or inverse):
+        return {}
+    launch = tree_finish_launch(capability, nodes, q, v, state, torch)
+    if not launch or not inverse:
+        return launch
+    return dict(launch if finish else {}, direct_rows=True)
 
 
 def tree_snapshot_tile(capability, nodes, state, path, torch):

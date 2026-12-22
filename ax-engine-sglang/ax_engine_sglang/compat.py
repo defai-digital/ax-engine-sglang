@@ -9,7 +9,8 @@ import textwrap
 
 
 TESTED_SGLANG = ("1.0.0",)
-QWEN4_MTP3_SGLANG = "0.5.24.dev1+gcd1dc28"
+QWEN4_DAY0_SGLANG = "0.5.24.dev1+gcd1dc28"
+QWEN4_MTP3_SGLANG = QWEN4_DAY0_SGLANG
 _missing = object()
 _active: ContextVar[object] = ContextVar("ax_engine_sglang_patches", default=None)
 
@@ -92,8 +93,21 @@ def mark_installed(module, flag="_installed"):
     patch_attribute(module, flag, True)
 
 
+def mixed_selector_version(replay: bool) -> str:
+    """The two selector paths use different upstream sampling batch implementations."""
+    return "1.0.0" if replay else QWEN4_DAY0_SGLANG
+
+
 def check_sglang(config):
     version = getattr(importlib.import_module("sglang"), "__version__", "?")
+    if config.thor_bf16_tiles and version != QWEN4_DAY0_SGLANG:
+        raise RuntimeError(f"AX_THOR_BF16_TILES=1 requires SGLang {QWEN4_DAY0_SGLANG}, found {version}")
+    if config.dflash_mixed_greedy:
+        expected = mixed_selector_version(config.gdn_chain_replay)
+        if version != expected:
+            raise RuntimeError(f"AX_DFLASH_MIXED_GREEDY=1 requires SGLang {expected}, found {version}")
+    if config.dflash_draft_vocab and config.qwen4_stable_hc and version != QWEN4_DAY0_SGLANG:
+        raise RuntimeError(f"Qwen4 AX_DFLASH_DRAFT_VOCAB=1 requires SGLang {QWEN4_DAY0_SGLANG}, found {version}")
     if config.qwen4_mtp3:
         if version != QWEN4_MTP3_SGLANG:
             raise RuntimeError(f"AX_QWEN4_MTP3=1 requires SGLang {QWEN4_MTP3_SGLANG}; found {version}")

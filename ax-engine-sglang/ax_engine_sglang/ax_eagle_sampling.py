@@ -31,7 +31,10 @@ def joint_probs(probs, top_ks, top_ps, top_k_renorm, top_p_renorm):
 
 
 def _patched_source(original):
+    """eagle_sample with the joint filter, or None when SGLang (1.0.0 and later) already applies it."""
     source = ast.unparse(ast.parse(dedent(original)))
+    if "target_probs = _apply_joint_top_k_top_p(" in source:
+        return None
     stock = indent(ast.unparse(ast.parse(_STOCK_FILTER)), "        ")
     if source.count(stock) != 1:
         raise RuntimeError("ax-engine-sglang: EAGLE sampling filter changed in SGLang")
@@ -60,6 +63,9 @@ def install():
     if getattr(original, "_ax_joint_sampling", False):
         return
     source = _patched_source(inspect.getsource(original))
+    if source is None:
+        print("ax-engine-sglang: AX_EAGLE_JOINT_SAMPLING has nothing to do, this SGLang filters jointly", flush=True)
+        return
     compiled = compile(source, "<ax-engine-sglang EAGLE joint sampling>", "exec")
     patch_item(original.__globals__, "_ax_joint_probs", joint_probs)
     local = {}

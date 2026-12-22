@@ -27,13 +27,14 @@ def install(indexer_module):
         # The physical table includes draft lookahead and allocation padding. A
         # per-batch length guard would leave missing index keys as requests grow.
         unsupported = (self.block_topk != 512 or self.compress_ratio != 4
+                       or getattr(self, "token_topk", None) != 2048
                        or parallel.tp_size != 1 or parallel.dp_size != 1 or parallel.pp_size != 1
                        or not get_memory().disable_radix_cache
                        or get_disagg().disaggregation_mode != "null" or cp_global_rope_positions is not None
                        or indexer_module.is_batch_invariant_mode_enabled()
-                       or torch.version.hip is not None
-                       or torch.cuda.get_device_capability(hidden_states.device) != (12, 0))
-        if unsupported:
+                       or torch.version.hip is not None)
+        capability = None if unsupported else torch.cuda.get_device_capability(hidden_states.device)
+        if capability not in ((11, 0), (12, 0)):
             announce_native("forward does not meet the shortcut's runtime requirements")
             return native(self, hidden_states, positions, forward_batch, indexer_metadata,
                           cp_global_rope_positions)
@@ -61,7 +62,6 @@ def install(indexer_module):
             query_positions = metadata.decode_logical_positions
             if query_positions is None:
                 query_positions = metadata.get_seqlens_expanded() - 1
-            lengths = metadata.get_seqlens_int32()
         else:
             query_positions = getattr(forward_batch, "positions", None)
             if query_positions is None:
@@ -71,8 +71,17 @@ def install(indexer_module):
         if query_positions.numel() < row_count:
             raise ValueError("QSA logical positions are shorter than the request mapping")
         query_positions = query_positions[:row_count]
-        if not paged:
-            # The RTX 5090 graph benchmark covers up to 256 prefill rows per forward.
+        if paged:
+            # The graph's compressed counts include padding. They can differ from
+            # (query_positions + 1) // 4 even on a bounded request table.
+            if (metadata.defer_block_expansion and capability == (11, 0) and counts.is_cuda
+                    and counts.shape == (row_count,) and row_count <= 32
+                    and counts.dtype in (torch.int32, torch.int64)):
+                from ax_engine_sglang.qsa_prefill import paged_blocks
+                return paged_blocks(counts)
+            lengths = metadata.get_seqlens_int32()
+        else:
+            # The graph benchmarks cover up to 256 prefill rows per forward.
             if row_count <= 256 and query_positions.is_cuda and query_positions.device == lengths.device:
                 from ax_engine_sglang.qsa_prefill import prefill_indices
                 return prefill_indices(query_positions, lengths, self.compress_ratio, self.token_topk)

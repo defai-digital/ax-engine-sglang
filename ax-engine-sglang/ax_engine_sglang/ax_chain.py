@@ -606,11 +606,14 @@ def _build_backend(mr, wid):
     all-trtllm_mha server) and restored; SGLang records the pair on the backend object too."""
     if not _CHAIN_ATTN:
         return mr._get_attention_backend(init_new_workspace=True)
-    from sglang.srt.model_executor.model_runner_components.attention_backend_setup import _build_backend_from_str
+    from sglang.srt.model_executor.model_runner_components.attention_backend_setup import (
+        ResolvedAttentionBackendStr, _build_resolved_backend)
     roles = (mr.prefill_attention_backend_str, mr.decode_attention_backend_str)
     try:
         mr.prefill_attention_backend_str = mr.decode_attention_backend_str = _CHAIN_ATTN
-        backend = _build_backend_from_str(model_runner=mr, backend_str=_CHAIN_ATTN, init_new_workspace=True)
+        backend = _build_resolved_backend(
+            model_runner=mr, resolved=ResolvedAttentionBackendStr(prefill=_CHAIN_ATTN, decode=_CHAIN_ATTN),
+            init_new_workspace=True)
     finally:
         mr.prefill_attention_backend_str, mr.decode_attention_backend_str = roles
     backend.prefill_attention_backend_str = backend.decode_attention_backend_str = _CHAIN_ATTN

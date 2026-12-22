@@ -48,12 +48,16 @@ class PredecessorTests(unittest.TestCase):
 
         builder = ax_lattice.LatticeBuilder.__new__(ax_lattice.LatticeBuilder)
         builder.sampler = SimpleNamespace(fc1_cand=["candidates"], fc1_lat=["scores"], fc1_tail=["tail"])
+        builder.inputs = MagicMock()
         builder.cand, builder.lat, builder.tail, builder.root, builder.graph = (MagicMock() for _ in range(5))
         builder.tokens = MagicMock()
         builder.depth, builder.parent, builder.anc, builder.nxt, builder.sib = range(5)
         with patch.object(ax_lattice, "_DEBUG", 0), patch.object(ax_lattice, "_DUPCHECK", False):
             tree = builder(None, "anchor", None)
         builder.root.copy_.assert_called_once_with("anchor")
+        builder.inputs.check.assert_called_once_with()
+        for view in (builder.cand, builder.lat, builder.tail):
+            view.copy_.assert_not_called()
         builder.graph.replay.assert_called_once_with()
         self.assertEqual(tree[1:], tuple(range(5)))
 
@@ -265,6 +269,47 @@ class StartupTests(unittest.TestCase):
         tree.assert_not_called()
         self.assertIn("FC1_DFLASH_TREE", registry)
         self.assertFalse(plugin._tree_installed)
+
+    def test_standalone_replay_loads_tendem_without_tree_hooks(self):
+        from ax_engine_sglang import ax_dflash_activity, ax_gdn_chain_replay, defaults, tendem
+
+        os.environ["AX_GDN_CHAIN_REPLAY"] = "1"
+        plugin, _ = self.load_plugin()
+        modules = {name: SimpleNamespace(install=lambda: None)
+                   for name in ("ax_rng", "ax_qsa", "ax_ple", "ax_adaptive_live")}
+        with patch.dict(sys.modules, modules), patch.object(sys, "path", list(sys.path)), \
+                patch.object(defaults, "install", return_value=True), patch.object(ax_dflash_activity, "install"), \
+                patch.object(ax_gdn_chain_replay, "install") as replay, patch.object(tendem, "install") as draft, \
+                patch.object(plugin, "_install_tree_hooks") as tree:
+            plugin.register()
+            plugin.register()
+            replay.assert_called_once_with()
+            draft.assert_called_once_with()
+            tree.assert_not_called()
+
+    def test_mixed_greedy_requires_launch_hooks_and_installs_once(self):
+        from ax_engine_sglang import ax_dflash_mixed, defaults
+        from ax_engine_sglang.compat import QWEN4_DAY0_SGLANG
+
+        os.environ.update(AX_DFLASH_MIXED_GREEDY="1", AX_ALLOW_UNTESTED_SGLANG="1")
+        plugin, registry = self.load_plugin()
+        modules = {name: SimpleNamespace(install=lambda: None)
+                   for name in ("ax_rng", "ax_qsa", "ax_ple", "ax_adaptive_live")}
+        modules["sglang"] = SimpleNamespace(__version__=QWEN4_DAY0_SGLANG)
+        with patch.dict(sys.modules, modules), patch.object(sys, "path", list(sys.path)), \
+                patch.object(defaults, "install", return_value=False) as hooks, \
+                patch.object(ax_dflash_mixed, "install") as selector:
+            with self.assertRaisesRegex(RuntimeError, "resolution hooks"):
+                plugin.register()
+            selector.assert_not_called()
+            self.assertFalse(plugin._registered)
+            self.assertEqual(registry, {})
+            hooks.return_value = True
+            plugin.register()
+            plugin.register()
+            selector.assert_called_once_with()
+            self.assertEqual(hooks.call_count, 2)
+        self.assertTrue(plugin._registered)
 
     def test_qwen4_native_mtp3_does_not_install_unrelated_patches(self):
         from ax_engine_sglang import defaults

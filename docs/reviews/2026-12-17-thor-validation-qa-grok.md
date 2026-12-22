@@ -1,0 +1,7 @@
+**Deterministic startup：可以採用。** 在 SGLang 0.5.24.dev1 上，`handle_cuda_graph_config`（pipeline 第 219 行）早於 deterministic（第 272 行）與 attention（第 274 行）。Qwen4 DFLASH 的 `graph_hook` 會先呼叫 `resolve()`；`_plan_qwen4_thor` 在 attention 未指定時宣告 FlashInfer、在 MoE 為 auto 時宣告 CUTLASS，並在環境變數未設定時寫入 `SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM=0`。deterministic handler 一開始就讀 `resolving_view`，因此看得到這次宣告。`test_quality_profile.py` 確認 graph hook 先宣告、之後的 attention hook 不改決定；`test_defaults.py` 確認顯式 backend 與既有環境變數會被保留。省略這三項覆寫的六次啟動順序為寬度 4、8、6、6、8、4，全部成功，408 筆後續 128-token 回應與第一次寬度 4、C1 的結果逐 token 相同。
+
+**Launcher：沒有已證實的缺陷。** `thor-deterministic` 會轉成 Thor 的 `ax-tune`，只多加 `--enable-deterministic-inference`，不傳 attention、MoE 或 DeepGEMM。預設寬度 8、bounded prefill 為 32/64/128/256，與報告中的等價指令相同。`test_qwen4_optuna.py` 已比對寬度 4、6、8。這個腳本本身的實機 smoke 尚未跑，所以它還不是那六次啟動的執行證據。假設是：若 shell 殘留 `AX_QWEN4_STABLE_HC=1` 或 `AX_DFLASH_DRAFT_VOCAB=1`，捷徑不會清掉，結果會偏離；報告要求新的 shell 並關閉 vocabulary。
+
+**Cancellation：閘門有效。** `--abort-after-first-chunk` 會對每個被選中的請求要求 512 token、忽略 EOS、等第一個非空且累積的 chunk、以該 rid 中止，並要求 finish 為 `abort` 且串流以 `[DONE]` 結束；失敗會計入 errors。舊的延遲閘門仍只要看到至少一次 abort 即算通過，這與 Tendem 37 次送出、36 次 `abort` 仍 `passed` 的紀錄一致，報告也沒有把該次缺漏說成已解釋。新閘門的實測是 Qwen4 178/178、Tendem 167/167，錯誤數 0，前後參考各 12/12，idle 用量恢復。
+
+投影、溫度與取消段落的總數與 `determinism.json`、`draft-graphs.json`、`checks.json` 及 `temperature.json`、`tendem.json` 一致，包括 1,706/768,965,120、586/1,440,768、1,148/2,838,528、2,079 次 replay（1,227 子集、852 全詞表）、50/432，以及兩次溫度重啟的雜湊相同。

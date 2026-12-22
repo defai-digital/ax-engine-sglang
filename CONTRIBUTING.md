@@ -87,10 +87,19 @@ These commands are useful for maintainers and for invited changes. Run them
 from the repository root with Python 3.11 or 3.12:
 
 ```bash
-python -m pip install 'setuptools>=77' wheel jsonschema scipy
+python -m pip install 'setuptools>=77' wheel jsonschema scipy numpy safetensors torch
 python -m unittest discover -s ax-engine-sglang/tests -v
 python scripts/check_engine_contracts.py --validate-schema
 python -m compileall -q ax-engine-sglang/ax_engine_sglang
+```
+
+Without PyTorch the tensor tests skip themselves. The plugin edits SGLang
+source at startup; check those edits against the pinned release, with no GPU:
+
+```bash
+python -m pip download --no-deps --only-binary :all: --platform manylinux_2_34_x86_64 \
+  --python-version 3.12 -d /tmp/sglang-wheel sglang==1.0.0
+python scripts/check_sglang_anchors.py /tmp/sglang-wheel/sglang-*.whl
 ```
 
 GPU checks are separate and need a matching NVIDIA board. See
@@ -99,7 +108,7 @@ a fresh virtual environment, build the wheel and run:
 
 ```bash
 python -m build --outdir dist ax-engine-sglang
-GPU=b200 WHEEL="$PWD/dist/ax_engine_sglang-0.8.1-py3-none-any.whl" bash benchmarks/sglang/gpu_wheel_smoke.sh
+GPU=b200 WHEEL="$PWD/dist/ax_engine_sglang-1.0.1-py3-none-any.whl" bash benchmarks/sglang/gpu_wheel_smoke.sh
 ```
 
 Use `GPU=h200` on an H200. The check downloads the pinned Qwen3.8 target and

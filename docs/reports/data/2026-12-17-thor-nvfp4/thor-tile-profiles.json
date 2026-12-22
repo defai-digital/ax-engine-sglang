@@ -1,0 +1,761 @@
+{
+  "qTileStep4A": {
+    "width": 4,
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "passes": {
+      "1": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 8, "warps": 2, "calls": 121, "per_replay_us": [5146.29, 5154.895, 5138.094, 5104.209]},
+              {"ctas": 8, "warps": 4, "calls": 40, "per_replay_us": [945.542, 937.803, 949.063, 943.85]},
+              {"ctas": 10, "warps": 2, "calls": 10, "per_replay_us": [739.75, 738.342, 744.264, 730.087]},
+              {"ctas": 16, "warps": 4, "calls": 81, "per_replay_us": [3784.641, 3767.907, 3734.012, 3793.253]},
+              {"ctas": 20, "warps": 4, "calls": 81, "per_replay_us": [1590.19, 1583.31, 1585.514, 1574.993]},
+              {"ctas": 20, "warps": 8, "calls": 42, "per_replay_us": [12201.197, 12367.307, 12560.721, 12440.138]}
+            ],
+            "mean_us": 24563.843,
+            "calls": 375,
+            "sum_kernels_us": 38708.75,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [{"ctas": 8, "warps": 2, "calls": 11, "per_replay_us": [202.084, 197.475, 198.657, 197.761]}, {"ctas": 16, "warps": 4, "calls": 10, "per_replay_us": [729.862, 693.798, 696.071, 693.671]}, {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5283.118, 5188.011, 5192.046, 5159.918]}],
+            "mean_us": 6108.118,
+            "calls": 32,
+            "sum_kernels_us": 6459.68,
+            "replays": 4
+          }
+        },
+        "starts_us": [40871.8, 41796.9, 41652.6],
+        "median_start_interval_us": 41652.6,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 24407.61, "other_stream": 4308.733, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 24549.564, "other_stream": 4307.786, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 24711.668, "other_stream": 4329.861, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 24586.53, "other_stream": 4284.893, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      },
+      "4": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 8, "warps": 2, "calls": 121, "per_replay_us": [5690.643, 5707.087, 5709.968, 5668.523]},
+              {"ctas": 8, "warps": 4, "calls": 40, "per_replay_us": [983.689, 983.527, 995.588, 987.044]},
+              {"ctas": 10, "warps": 2, "calls": 10, "per_replay_us": [717.543, 728.775, 719.591, 721.254]},
+              {"ctas": 16, "warps": 4, "calls": 81, "per_replay_us": [4558.025, 4573.285, 4554.155, 4545.353]},
+              {"ctas": 20, "warps": 4, "calls": 81, "per_replay_us": [1667.115, 1647.471, 1652.528, 1645.969]},
+              {"ctas": 20, "warps": 8, "calls": 42, "per_replay_us": [12479.981, 12833.583, 12462.957, 12756.589]}
+            ],
+            "mean_us": 26247.561,
+            "calls": 375,
+            "sum_kernels_us": 54246.24,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [{"ctas": 8, "warps": 2, "calls": 11, "per_replay_us": [194.562, 200.609, 193.73, 191.457]}, {"ctas": 16, "warps": 4, "calls": 10, "per_replay_us": [703.75, 692.805, 693.223, 692.58]}, {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5270.575, 5236.046, 5404.591, 5518.769]}],
+            "mean_us": 6248.174,
+            "calls": 32,
+            "sum_kernels_us": 7126.81,
+            "replays": 4
+          }
+        },
+        "starts_us": [56649.7, 59863.6, 60088.8],
+        "median_start_interval_us": 59863.6,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26096.996, "other_stream": 4541.607, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26473.728, "other_stream": 4551.676, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26094.787, "other_stream": 4547.511, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26324.732, "other_stream": 4550.01, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      },
+      "8": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 8, "warps": 4, "calls": 40, "per_replay_us": [926.888, 933.925, 927.211, 930.535]},
+              {"ctas": 10, "warps": 2, "calls": 10, "per_replay_us": [636.263, 648.101, 633.573, 626.086]},
+              {"ctas": 16, "warps": 2, "calls": 121, "per_replay_us": [6236.596, 6068.097, 6170.612, 6209.02]},
+              {"ctas": 16, "warps": 4, "calls": 81, "per_replay_us": [4527.459, 4540.325, 4556.07, 4517.351]},
+              {"ctas": 20, "warps": 4, "calls": 81, "per_replay_us": [1797.27, 1791.019, 1793.553, 1791.018]},
+              {"ctas": 20, "warps": 8, "calls": 42, "per_replay_us": [12517.456, 12525.9, 12537.613, 12615.6]}
+            ],
+            "mean_us": 26614.385,
+            "calls": 375,
+            "sum_kernels_us": 71485.03,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [
+              {"ctas": 8, "warps": 2, "calls": 10, "per_replay_us": [180.576, 178.146, 181.41, 176.416]},
+              {"ctas": 16, "warps": 2, "calls": 1, "per_replay_us": [15.84, 14.432, 14.144, 14.176]},
+              {"ctas": 16, "warps": 4, "calls": 10, "per_replay_us": [737.03, 695.397, 708.198, 693.543]},
+              {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5253.04, 5251.662, 5296.462, 5446.225]}
+            ],
+            "mean_us": 6214.174,
+            "calls": 32,
+            "sum_kernels_us": 8443.75,
+            "replays": 4
+          }
+        },
+        "starts_us": [75720.7, 80649.0, 81688.2],
+        "median_start_interval_us": 80649.0,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26641.932, "other_stream": 4708.376, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26507.367, "other_stream": 4621.788, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26618.632, "other_stream": 4663.509, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26689.61, "other_stream": 4680.994, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      }
+    },
+    "mm": true,
+    "wheel": "qwheel35"
+  },
+  "qTileStep4B": {
+    "width": 4,
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 4,
+      "speculative_dflash_block_size": 4,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "passes": {
+      "1": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 121, "per_replay_us": [7184.748, 7206.015, 7178.907, 7164.001]},
+              {"ctas": 5, "warps": 8, "calls": 10, "per_replay_us": [773.253, 763.047, 783.972, 753.51]},
+              {"ctas": 8, "warps": 8, "calls": 40, "per_replay_us": [1274.54, 1263.848, 1269.385, 1268.94]},
+              {"ctas": 16, "warps": 8, "calls": 81, "per_replay_us": [4422.861, 4433.35, 4397.353, 4413.155]},
+              {"ctas": 20, "warps": 8, "calls": 123, "per_replay_us": [14964.827, 15052.516, 15007.427, 14902.023]}
+            ],
+            "mean_us": 28619.419,
+            "calls": 375,
+            "sum_kernels_us": 43247.62,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 1, "per_replay_us": [20.192, 20.256, 20.576, 21.024]},
+              {"ctas": 4, "warps": 8, "calls": 10, "per_replay_us": [235.681, 232.355, 233.347, 233.506]},
+              {"ctas": 16, "warps": 8, "calls": 10, "per_replay_us": [840.68, 837.799, 832.487, 831.207]},
+              {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5397.649, 5245.135, 5225.742, 5191.854]}
+            ],
+            "mean_us": 6354.873,
+            "calls": 32,
+            "sum_kernels_us": 6706.11,
+            "replays": 4
+          }
+        },
+        "starts_us": [45046.8, 45834.5, 45490.5],
+        "median_start_interval_us": 45490.5,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 28620.229, "other_stream": 5392.271, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 28718.776, "other_stream": 5359.566, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 28637.044, "other_stream": 5400.303, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 28501.629, "other_stream": 5360.36, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      },
+      "4": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 121, "per_replay_us": [7429.413, 7455.934, 7451.166, 7496.771]},
+              {"ctas": 5, "warps": 8, "calls": 10, "per_replay_us": [838.952, 843.367, 815.621, 835.877]},
+              {"ctas": 8, "warps": 8, "calls": 40, "per_replay_us": [1259.662, 1256.424, 1269.739, 1261.708]},
+              {"ctas": 16, "warps": 8, "calls": 81, "per_replay_us": [5016.871, 5028.43, 5017.258, 5005.262]},
+              {"ctas": 20, "warps": 8, "calls": 123, "per_replay_us": [15389.512, 15315.589, 15338.822, 15338.693]}
+            ],
+            "mean_us": 29916.268,
+            "calls": 375,
+            "sum_kernels_us": 58244.64,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 1, "per_replay_us": [20.448, 20.704, 20.48, 20.193]},
+              {"ctas": 4, "warps": 8, "calls": 10, "per_replay_us": [229.314, 234.658, 226.561, 227.49]},
+              {"ctas": 16, "warps": 8, "calls": 10, "per_replay_us": [823.56, 823.4, 809.863, 812.327]},
+              {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5275.66, 5358.382, 5533.234, 5193.838]}
+            ],
+            "mean_us": 6407.528,
+            "calls": 32,
+            "sum_kernels_us": 7287.56,
+            "replays": 4
+          }
+        },
+        "starts_us": [60211.2, 63116.9, 63189.5],
+        "median_start_interval_us": 63116.9,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29934.41, "other_stream": 5621.971, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29899.744, "other_stream": 5621.801, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29892.606, "other_stream": 5569.416, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29938.311, "other_stream": 5624.69, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      },
+      "8": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 121, "per_replay_us": [7458.899, 7419.063, 7461.05, 7444.526]},
+              {"ctas": 5, "warps": 8, "calls": 10, "per_replay_us": [701.51, 669.866, 686.632, 685.284]},
+              {"ctas": 8, "warps": 8, "calls": 40, "per_replay_us": [1179.399, 1181.157, 1192.806, 1188.913]},
+              {"ctas": 16, "warps": 8, "calls": 81, "per_replay_us": [4848.329, 4849.741, 4878.349, 4859.178]},
+              {"ctas": 20, "warps": 8, "calls": 123, "per_replay_us": [15198.509, 15211.66, 14927.274, 14893.822]}
+            ],
+            "mean_us": 29233.992,
+            "calls": 375,
+            "sum_kernels_us": 74450.22,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 1, "per_replay_us": [20.064, 20.096, 20.224, 20.224]},
+              {"ctas": 4, "warps": 8, "calls": 10, "per_replay_us": [224.163, 218.436, 223.297, 221.539]},
+              {"ctas": 16, "warps": 8, "calls": 10, "per_replay_us": [817.928, 783.591, 795.782, 782.376]},
+              {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5333.613, 5253.262, 5281.743, 5251.503]}
+            ],
+            "mean_us": 6316.96,
+            "calls": 32,
+            "sum_kernels_us": 8548.97,
+            "replays": 4
+          }
+        },
+        "starts_us": [78139.5, 83323.7, 83740.3],
+        "median_start_interval_us": 83323.7,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29386.646, "other_stream": 5152.86, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29331.487, "other_stream": 5085.798, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29146.111, "other_stream": 5153.885, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29071.723, "other_stream": 5156.437, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      }
+    },
+    "mm": false,
+    "wheel": "qwheel35"
+  },
+  "qTileStep8B": {
+    "width": 8,
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 8,
+      "speculative_dflash_block_size": 8,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "passes": {
+      "1": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 121, "per_replay_us": [7225.538, 7235.454, 7260.989, 7187.848]},
+              {"ctas": 5, "warps": 8, "calls": 10, "per_replay_us": [741.415, 752.87, 766.085, 747.751]},
+              {"ctas": 8, "warps": 8, "calls": 40, "per_replay_us": [1257.744, 1270.606, 1267.216, 1263.603]},
+              {"ctas": 16, "warps": 8, "calls": 81, "per_replay_us": [4541.058, 4514.919, 4538.435, 4515.59]},
+              {"ctas": 20, "warps": 8, "calls": 123, "per_replay_us": [14769.668, 14835.942, 14879.307, 14721.32]}
+            ],
+            "mean_us": 28573.34,
+            "calls": 375,
+            "sum_kernels_us": 50399.51,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 1, "per_replay_us": [20.32, 20.993, 20.321, 20.481]},
+              {"ctas": 4, "warps": 8, "calls": 10, "per_replay_us": [238.016, 230.114, 232.322, 230.914]},
+              {"ctas": 16, "warps": 8, "calls": 10, "per_replay_us": [851.114, 819.752, 826.439, 821.927]},
+              {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5324.272, 5204.525, 5202.572, 5171.309]}
+            ],
+            "mean_us": 6308.848,
+            "calls": 32,
+            "sum_kernels_us": 6713.92,
+            "replays": 4
+          }
+        },
+        "starts_us": [50834.2, 52288.9, 51724.9],
+        "median_start_interval_us": 51724.9,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 28535.423, "other_stream": 5253.194, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 28609.791, "other_stream": 5312.935, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 28712.032, "other_stream": 5371.445, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 28436.112, "other_stream": 5295.451, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      },
+      "4": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 121, "per_replay_us": [7381.317, 7357.381, 7328.136, 7341.473]},
+              {"ctas": 5, "warps": 8, "calls": 10, "per_replay_us": [684.134, 696.712, 680.263, 697.513]},
+              {"ctas": 8, "warps": 8, "calls": 40, "per_replay_us": [1226.317, 1207.849, 1216.653, 1213.866]},
+              {"ctas": 16, "warps": 8, "calls": 81, "per_replay_us": [5267.731, 5241.169, 5228.14, 5243.5]},
+              {"ctas": 20, "warps": 8, "calls": 123, "per_replay_us": [14891.301, 14855.163, 15034.112, 14990.377]}
+            ],
+            "mean_us": 29445.777,
+            "calls": 375,
+            "sum_kernels_us": 74142.07,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 1, "per_replay_us": [20.544, 20.384, 20.576, 20.16]},
+              {"ctas": 4, "warps": 8, "calls": 10, "per_replay_us": [221.411, 220.77, 221.026, 219.234]},
+              {"ctas": 16, "warps": 8, "calls": 10, "per_replay_us": [782.279, 777.478, 793.128, 777.223]},
+              {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5265.55, 5224.078, 5238.349, 5201.774]}
+            ],
+            "mean_us": 6255.991,
+            "calls": 32,
+            "sum_kernels_us": 7309.5,
+            "replays": 4
+          }
+        },
+        "starts_us": [76134.5, 78431.1, 78740.2],
+        "median_start_interval_us": 78431.1,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29450.8, "other_stream": 5198.795, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29358.274, "other_stream": 5146.285, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29487.304, "other_stream": 5137.458, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29486.729, "other_stream": 5177.002, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      },
+      "8": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 121, "per_replay_us": [7355.1, 7309.632, 7347.143, 7361.408]},
+              {"ctas": 5, "warps": 8, "calls": 10, "per_replay_us": [609.444, 616.454, 607.974, 603.143]},
+              {"ctas": 8, "warps": 8, "calls": 40, "per_replay_us": [1094.985, 1099.756, 1098.796, 1098.44]},
+              {"ctas": 16, "warps": 8, "calls": 81, "per_replay_us": [5089.767, 5072.681, 5090.763, 5069.712]},
+              {"ctas": 20, "warps": 8, "calls": 123, "per_replay_us": [14816.039, 14916.965, 14801.955, 14786.335]}
+            ],
+            "mean_us": 28961.623,
+            "calls": 375,
+            "sum_kernels_us": 101242.99,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [
+              {"ctas": 2, "warps": 8, "calls": 1, "per_replay_us": [21.889, 20.32, 20.352, 20.352]},
+              {"ctas": 4, "warps": 8, "calls": 10, "per_replay_us": [217.924, 216.897, 217.473, 215.94]},
+              {"ctas": 16, "warps": 8, "calls": 10, "per_replay_us": [755.943, 733.894, 730.92, 729.412]},
+              {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5309.9, 5310.736, 5338.959, 5271.885]}
+            ],
+            "mean_us": 6283.199,
+            "calls": 32,
+            "sum_kernels_us": 8861.18,
+            "replays": 4
+          }
+        },
+        "starts_us": [104257.1, 109405.9, 110604.2],
+        "median_start_interval_us": 109405.9,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 28965.335, "other_stream": 4905.583, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 29015.488, "other_stream": 4911.697, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 28946.631, "other_stream": 4921.136, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 28919.038, "other_stream": 4903.704, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      }
+    },
+    "mm": false,
+    "wheel": "qwheel35"
+  },
+  "qTileStep8A": {
+    "width": 8,
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 16384,
+      "chunked_prefill_size": 8192,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 1792,
+      "kv_cache_dtype": "bf16",
+      "speculative_draft_kv_cache_dtype": "bf16",
+      "speculative_algorithm": "DFLASH",
+      "speculative_num_draft_tokens": 8,
+      "speculative_dflash_block_size": 8,
+      "attention_backend": "flashinfer",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": null,
+      "moe_runner_backend": "flashinfer_cutlass",
+      "fp4_gemm_runner_backend": "auto",
+      "cuda_graph_bs_prefill": [32, 64, 128, 256],
+      "enable_linear_replayssm_spec": false,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": true,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "passes": {
+      "1": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 8, "warps": 2, "calls": 121, "per_replay_us": [5337.105, 5337.748, 5319.7, 5343.664]},
+              {"ctas": 8, "warps": 4, "calls": 40, "per_replay_us": [950.057, 942.086, 934.509, 937.828]},
+              {"ctas": 10, "warps": 2, "calls": 10, "per_replay_us": [713.318, 721.129, 722.345, 717.991]},
+              {"ctas": 16, "warps": 4, "calls": 81, "per_replay_us": [3780.901, 3792.798, 3773.028, 3768.287]},
+              {"ctas": 20, "warps": 4, "calls": 81, "per_replay_us": [1590.604, 1579.274, 1581.004, 1572.336]},
+              {"ctas": 20, "warps": 8, "calls": 42, "per_replay_us": [12162.54, 12107.952, 12282.483, 12121.489]}
+            ],
+            "mean_us": 24522.544,
+            "calls": 375,
+            "sum_kernels_us": 45999.17,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [{"ctas": 8, "warps": 2, "calls": 11, "per_replay_us": [195.232, 195.714, 198.179, 197.28]}, {"ctas": 16, "warps": 4, "calls": 10, "per_replay_us": [698.919, 695.943, 693.765, 693.735]}, {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5221.808, 5202.159, 5513.904, 5178.576]}],
+            "mean_us": 6171.303,
+            "calls": 32,
+            "sum_kernels_us": 6574.88,
+            "replays": 4
+          }
+        },
+        "starts_us": [47122.3, 48667.1, 47941.0],
+        "median_start_interval_us": 47941.0,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 24534.525, "other_stream": 4312.487, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 24480.987, "other_stream": 4314.336, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 24613.069, "other_stream": 4303.651, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 24461.595, "other_stream": 4305.405, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      },
+      "4": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 8, "warps": 4, "calls": 40, "per_replay_us": [981.098, 1004.812, 1001.196, 978.858]},
+              {"ctas": 10, "warps": 2, "calls": 10, "per_replay_us": [637.317, 635.526, 640.291, 636.997]},
+              {"ctas": 16, "warps": 2, "calls": 121, "per_replay_us": [5902.004, 5950.84, 5877.618, 5876.756]},
+              {"ctas": 16, "warps": 4, "calls": 81, "per_replay_us": [4890.762, 4897.577, 4902.696, 4858.954]},
+              {"ctas": 20, "warps": 4, "calls": 81, "per_replay_us": [1699.854, 1702.484, 1706.165, 1698.321]},
+              {"ctas": 20, "warps": 8, "calls": 42, "per_replay_us": [12600.015, 12518.577, 12626.445, 12665.646]}
+            ],
+            "mean_us": 26722.702,
+            "calls": 375,
+            "sum_kernels_us": 71126.53,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [
+              {"ctas": 8, "warps": 2, "calls": 10, "per_replay_us": [179.491, 176.545, 177.666, 177.282]},
+              {"ctas": 16, "warps": 2, "calls": 1, "per_replay_us": [15.488, 14.048, 13.824, 14.048]},
+              {"ctas": 16, "warps": 4, "calls": 10, "per_replay_us": [753.671, 699.685, 695.302, 694.246]},
+              {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5357.518, 5238.927, 5418.094, 5194.542]}
+            ],
+            "mean_us": 6205.094,
+            "calls": 32,
+            "sum_kernels_us": 7262.98,
+            "replays": 4
+          }
+        },
+        "starts_us": [73719.8, 75956.9, 76228.2],
+        "median_start_interval_us": 75956.9,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26711.05, "other_stream": 4663.019, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26709.816, "other_stream": 4720.841, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26754.411, "other_stream": 4682.443, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 26715.532, "other_stream": 4600.943, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      },
+      "8": {
+        "phases": {
+          "target": {
+            "grid": [
+              {"ctas": 8, "warps": 4, "calls": 161, "per_replay_us": [6853.887, 6902.998, 6885.634, 6850.675]},
+              {"ctas": 10, "warps": 4, "calls": 10, "per_replay_us": [729.988, 713.897, 709.798, 721.957]},
+              {"ctas": 16, "warps": 4, "calls": 81, "per_replay_us": [4973.828, 4939.086, 4936.331, 4978.765]},
+              {"ctas": 20, "warps": 4, "calls": 81, "per_replay_us": [1775.476, 1793.298, 1799.278, 1796.049]},
+              {"ctas": 20, "warps": 8, "calls": 42, "per_replay_us": [13072.209, 12892.405, 12884.401, 12938.225]}
+            ],
+            "mean_us": 27287.046,
+            "calls": 375,
+            "sum_kernels_us": 99215.84,
+            "replays": 4
+          },
+          "draft": {
+            "grid": [{"ctas": 8, "warps": 4, "calls": 11, "per_replay_us": [202.049, 198.787, 199.394, 207.072]}, {"ctas": 16, "warps": 4, "calls": 10, "per_replay_us": [742.216, 707.559, 737.446, 714.472]}, {"ctas": 20, "warps": 8, "calls": 11, "per_replay_us": [5352.911, 5328.431, 5337.326, 5294.928]}],
+            "mean_us": 6255.648,
+            "calls": 32,
+            "sum_kernels_us": 8838.24,
+            "replays": 4
+          }
+        },
+        "starts_us": [102587.6, 107622.3, 108320.7],
+        "median_start_interval_us": 107622.3,
+        "target_matmul_overlap_us": [
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 27405.388, "other_stream": 4742.656, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 27241.684, "other_stream": 4725.702, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 27215.442, "other_stream": 4733.761, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0},
+          {"calls": 375, "overlap_calls": 140, "cutlass_calls": 0, "mm": 27285.671, "other_stream": 4744.279, "cutlass": 0.0, "cutlass_intersection": 0.0, "pair_span": 0.0, "lag": 0.0}
+        ]
+      }
+    },
+    "mm": true,
+    "wheel": "qwheel35"
+  },
+  "tTileStep16A": {
+    "width": 16,
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 36864,
+      "chunked_prefill_size": 1024,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 4096,
+      "kv_cache_dtype": "auto",
+      "speculative_draft_kv_cache_dtype": null,
+      "speculative_algorithm": "FC1_DFLASH_TREE",
+      "speculative_num_draft_tokens": 32,
+      "speculative_dflash_block_size": null,
+      "attention_backend": "triton",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": "triton",
+      "moe_runner_backend": "auto",
+      "fp4_gemm_runner_backend": "flashinfer_cutlass",
+      "cuda_graph_bs_prefill": [2, 4, 8, 16, 32, 64, 128, 192, 256, 320, 384, 448, 512, 640, 768, 896, 1024],
+      "enable_linear_replayssm_spec": true,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": null,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "passes": {
+      "1": {
+        "phases": {
+          "target": {"grid": [{"ctas": 6, "warps": 2, "calls": 48, "per_replay_us": [9958.056, 9965.675, 10158.797, 10093.775]}], "mean_us": 10044.076, "calls": 48, "sum_kernels_us": 87224.3, "replays": 4},
+          "draft": {
+            "grid": [{"ctas": 8, "warps": 2, "calls": 1, "per_replay_us": [40.225, 39.969, 39.681, 40.161]}, {"ctas": 10, "warps": 4, "calls": 10, "per_replay_us": [645.899, 632.458, 635.21, 637.421]}, {"ctas": 20, "warps": 8, "calls": 10, "per_replay_us": [2294.151, 2246.661, 2246.182, 2254.759]}],
+            "mean_us": 2938.194,
+            "calls": 21,
+            "sum_kernels_us": 9531.02,
+            "replays": 4
+          },
+          "tree": {"grid": [{"ctas": 1, "warps": 8, "calls": 11, "per_replay_us": [111.233, 111.362, 111.715, 111.938]}], "mean_us": 111.562, "calls": 11, "sum_kernels_us": 433.14, "replays": 4}
+        },
+        "starts_us": [89606.1, 89620.0, 90194.4],
+        "median_start_interval_us": 89620.0,
+        "target_matmul_overlap_us": [
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 9958.056, "other_stream": 9951.428, "cutlass": 16104.817, "cutlass_intersection": 9879.972, "pair_span": 16182.9, "lag": 78.083},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 9965.675, "other_stream": 9959.531, "cutlass": 16151.991, "cutlass_intersection": 9887.629, "pair_span": 16230.04, "lag": 78.047},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 10158.797, "other_stream": 10152.742, "cutlass": 16458.491, "cutlass_intersection": 10082.153, "pair_span": 16535.132, "lag": 76.643},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 10093.775, "other_stream": 10087.789, "cutlass": 16379.511, "cutlass_intersection": 10014.248, "pair_span": 16459.037, "lag": 79.524}
+        ]
+      },
+      "4": {
+        "phases": {
+          "target": {"grid": [{"ctas": 6, "warps": 4, "calls": 48, "per_replay_us": [7415.774, 7697.86, 7756.104, 7701.282]}], "mean_us": 7642.755, "calls": 48, "sum_kernels_us": 104460.23, "replays": 4},
+          "draft": {
+            "grid": [{"ctas": 16, "warps": 2, "calls": 1, "per_replay_us": [40.449, 39.968, 40.481, 40.193]}, {"ctas": 20, "warps": 4, "calls": 10, "per_replay_us": [645.676, 640.618, 645.518, 639.434]}, {"ctas": 20, "warps": 8, "calls": 10, "per_replay_us": [2364.616, 2358.506, 2380.266, 2391.145]}],
+            "mean_us": 3056.717,
+            "calls": 21,
+            "sum_kernels_us": 11270.7,
+            "replays": 4
+          }
+        },
+        "starts_us": [115978.5, 116469.7, 116365.1],
+        "median_start_interval_us": 116365.1,
+        "target_matmul_overlap_us": [
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 7415.774, "other_stream": 7408.957, "cutlass": 17169.03, "cutlass_intersection": 7344.701, "pair_span": 17240.105, "lag": 71.073},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 7697.86, "other_stream": 7691.008, "cutlass": 17170.918, "cutlass_intersection": 7630.594, "pair_span": 17238.185, "lag": 67.267},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 7756.104, "other_stream": 7749.413, "cutlass": 17232.009, "cutlass_intersection": 7688.002, "pair_span": 17300.111, "lag": 68.102},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 7701.282, "other_stream": 7694.43, "cutlass": 17254.278, "cutlass_intersection": 7630.687, "pair_span": 17324.871, "lag": 70.594}
+        ]
+      },
+      "8": {
+        "phases": {
+          "target": {"grid": [{"ctas": 12, "warps": 4, "calls": 48, "per_replay_us": [2179.526, 2205.446, 2224.135]}], "mean_us": 2203.036, "calls": 48, "sum_kernels_us": 123322.27, "replays": 3},
+          "draft": {"grid": [{"ctas": 10, "warps": 8, "calls": 10, "per_replay_us": [656.715, 675.276, 668.33]}, {"ctas": 16, "warps": 4, "calls": 1, "per_replay_us": [37.921, 37.504, 37.793]}, {"ctas": 20, "warps": 8, "calls": 10, "per_replay_us": [2424.841, 2453.771, 2432.619]}], "mean_us": 3141.59, "calls": 21, "sum_kernels_us": 13424.82, "replays": 3}
+        },
+        "starts_us": [158160.0, 148638.6],
+        "median_start_interval_us": 153399.3,
+        "target_matmul_overlap_us": [
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 2179.526, "other_stream": 2079.845, "cutlass": 19392.619, "cutlass_intersection": 1996.675, "pair_span": 19575.47, "lag": 182.851},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 2205.446, "other_stream": 2094.245, "cutlass": 19339.63, "cutlass_intersection": 2007.904, "pair_span": 19537.173, "lag": 197.542},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 2224.135, "other_stream": 2112.615, "cutlass": 19299.723, "cutlass_intersection": 2031.33, "pair_span": 19492.526, "lag": 192.805}
+        ]
+      }
+    },
+    "mm": true,
+    "wheel": "twheel35"
+  },
+  "tTileStep16B": {
+    "width": 16,
+    "settings": {
+      "max_running_requests": 8,
+      "max_total_tokens": 36864,
+      "chunked_prefill_size": 1024,
+      "prefill_max_requests": null,
+      "max_prefill_tokens": 16384,
+      "page_size": 64,
+      "schedule_policy": "fcfs",
+      "enable_dynamic_chunking": false,
+      "enable_mixed_chunk": false,
+      "context_length": 4096,
+      "kv_cache_dtype": "auto",
+      "speculative_draft_kv_cache_dtype": null,
+      "speculative_algorithm": "FC1_DFLASH_TREE",
+      "speculative_num_draft_tokens": 32,
+      "speculative_dflash_block_size": null,
+      "attention_backend": "triton",
+      "speculative_draft_attention_backend": "triton",
+      "linear_attn_prefill_backend": null,
+      "linear_attn_verify_backend": "triton",
+      "moe_runner_backend": "auto",
+      "fp4_gemm_runner_backend": "flashinfer_cutlass",
+      "cuda_graph_bs_prefill": [2, 4, 8, 16, 32, 64, 128, 192, 256, 320, 384, 448, 512, 640, 768, 896, 1024],
+      "enable_linear_replayssm_spec": true,
+      "min_free_slots_delay": 1,
+      "enable_deterministic_inference": true,
+      "ple_offload_embedding": null,
+      "disable_radix_cache": true,
+      "disable_flashinfer_autotune": true
+    },
+    "passes": {
+      "1": {
+        "phases": {
+          "target": {"grid": [{"ctas": 1, "warps": 8, "calls": 48, "per_replay_us": [14033.448, 13594.315, 13705.447, 13813.738]}], "mean_us": 13786.737, "calls": 48, "sum_kernels_us": 90965.35, "replays": 4},
+          "draft": {
+            "grid": [{"ctas": 2, "warps": 8, "calls": 1, "per_replay_us": [44.865, 44.864, 47.68, 44.992]}, {"ctas": 10, "warps": 8, "calls": 10, "per_replay_us": [751.757, 747.147, 751.724, 748.427]}, {"ctas": 20, "warps": 8, "calls": 10, "per_replay_us": [2316.488, 2263.045, 2270.118, 2264.903]}],
+            "mean_us": 3074.003,
+            "calls": 21,
+            "sum_kernels_us": 9789.59,
+            "replays": 4
+          },
+          "tree": {"grid": [{"ctas": 1, "warps": 8, "calls": 11, "per_replay_us": [111.042, 111.489, 111.264, 112.13]}], "mean_us": 111.481, "calls": 11, "sum_kernels_us": 430.15, "replays": 4}
+        },
+        "starts_us": [90409.0, 89786.8, 90432.0],
+        "median_start_interval_us": 90409.0,
+        "target_matmul_overlap_us": [
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 14033.448, "other_stream": 14027.268, "cutlass": 16518.582, "cutlass_intersection": 13953.673, "pair_span": 16598.356, "lag": 79.775},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 13594.315, "other_stream": 13588.077, "cutlass": 15923.887, "cutlass_intersection": 13511.473, "pair_span": 16006.73, "lag": 82.842},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 13705.447, "other_stream": 13699.492, "cutlass": 16058.322, "cutlass_intersection": 13625.989, "pair_span": 16137.778, "lag": 79.459},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 13813.738, "other_stream": 13807.498, "cutlass": 15998.419, "cutlass_intersection": 13731.62, "pair_span": 16080.535, "lag": 82.117}
+        ]
+      },
+      "4": {
+        "phases": {
+          "target": {"grid": [{"ctas": 1, "warps": 8, "calls": 48, "per_replay_us": [12917.563, 12663.162, 12739.547, 12963.227]}], "mean_us": 12820.875, "calls": 48, "sum_kernels_us": 109688.28, "replays": 4},
+          "draft": {
+            "grid": [{"ctas": 2, "warps": 8, "calls": 1, "per_replay_us": [45.825, 46.145, 45.633, 45.824]}, {"ctas": 10, "warps": 8, "calls": 10, "per_replay_us": [664.205, 673.002, 659.338, 656.523]}, {"ctas": 20, "warps": 8, "calls": 10, "per_replay_us": [2392.937, 2397.193, 2390.888, 2374.92]}],
+            "mean_us": 3098.108,
+            "calls": 21,
+            "sum_kernels_us": 11348.02,
+            "replays": 4
+          }
+        },
+        "starts_us": [116221.3, 116769.7, 116544.5],
+        "median_start_interval_us": 116544.5,
+        "target_matmul_overlap_us": [
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 12917.563, "other_stream": 12910.77, "cutlass": 17286.15, "cutlass_intersection": 12850.872, "pair_span": 17352.838, "lag": 66.689},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 12663.162, "other_stream": 12656.376, "cutlass": 17362.502, "cutlass_intersection": 12595.034, "pair_span": 17430.632, "lag": 68.128},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 12739.547, "other_stream": 12732.634, "cutlass": 17270.949, "cutlass_intersection": 12673.527, "pair_span": 17336.968, "lag": 66.02},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 12963.227, "other_stream": 12956.477, "cutlass": 17290.918, "cutlass_intersection": 12893.886, "pair_span": 17360.263, "lag": 69.346}
+        ]
+      },
+      "8": {
+        "phases": {
+          "target": {"grid": [{"ctas": 2, "warps": 8, "calls": 48, "per_replay_us": [7668.732, 7777.092, 7740.681]}], "mean_us": 7728.835, "calls": 48, "sum_kernels_us": 128228.82, "replays": 3},
+          "draft": {"grid": [{"ctas": 2, "warps": 8, "calls": 1, "per_replay_us": [46.081, 45.857, 46.112]}, {"ctas": 10, "warps": 8, "calls": 10, "per_replay_us": [653.196, 656.588, 655.211]}, {"ctas": 20, "warps": 8, "calls": 10, "per_replay_us": [2473.161, 2519.531, 2490.667]}], "mean_us": 3195.468, "calls": 21, "sum_kernels_us": 13491.77, "replays": 3}
+        },
+        "starts_us": [158040.1, 148153.4],
+        "median_start_interval_us": 153096.75,
+        "target_matmul_overlap_us": [
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 7668.732, "other_stream": 7662.17, "cutlass": 18528.086, "cutlass_intersection": 7585.813, "pair_span": 18611.004, "lag": 82.919},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 7777.092, "other_stream": 7770.145, "cutlass": 18534.716, "cutlass_intersection": 7697.117, "pair_span": 18614.694, "lag": 79.975},
+          {"calls": 48, "overlap_calls": 48, "cutlass_calls": 48, "mm": 7740.681, "other_stream": 7733.831, "cutlass": 18658.691, "cutlass_intersection": 7662.052, "pair_span": 18737.316, "lag": 78.625}
+        ]
+      }
+    },
+    "mm": false,
+    "wheel": "twheel35"
+  }
+}

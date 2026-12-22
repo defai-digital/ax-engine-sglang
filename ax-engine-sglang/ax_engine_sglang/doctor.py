@@ -6,14 +6,16 @@ config.json and reports the derived settings, the exact-output qualification and
 from __future__ import annotations
 
 import argparse
+from decimal import Decimal
 from importlib import metadata
 import json
 import os
+import re
 from types import SimpleNamespace
 from typing import Callable, Mapping
 
 from . import __version__
-from .compat import QWEN4_MTP3_SGLANG, TESTED_SGLANG
+from .compat import QWEN4_DAY0_SGLANG, QWEN4_MTP3_SGLANG, TESTED_SGLANG, mixed_selector_version
 from .config import server_args_error, startup_config, unresolved_table_error
 from .tendem import PAIRING_SCHEMA
 from .defaults import (TREE_ALGORITHM, LaunchConfigError, Plan, _plan_gdn_chain_replay, cuda_device_name, device_capability,
@@ -22,6 +24,18 @@ from .defaults import (TREE_ALGORITHM, LaunchConfigError, Plan, _plan_gdn_chain_
 from .qualification import lookup, target_key
 
 SUPPORTED, EXPERIMENTAL, UNSUPPORTED = "supported", "experimental", "unsupported"
+
+
+def _prefill_tokens(value):
+    """Read SGLang's SI and IEC token budgets without importing a GPU runtime."""
+    value = value.strip()
+    suffix = re.fullmatch(r"(\d+)(Ki|Mi|Gi|Ti)", value)
+    if suffix:
+        return int(suffix[1]) * 1024 ** ("KMGT".index(suffix[2][0]) + 1)
+    suffix = re.fullmatch(r"(\d+(?:\.\d+)?)([kMGT])", value)
+    if suffix:
+        return int(Decimal(suffix[1]) * 1000 ** ("kMGT".index(suffix[2]) + 1))
+    return int(value)
 
 
 def _cuda_graph_backend(value):
@@ -61,6 +75,7 @@ SERVER_FLAGS = (
     ("--revision", "revision", str, None),
     ("--speculative-algorithm", "speculative_algorithm", str, None),
     ("--speculative-draft-model-path", "speculative_draft_model_path", str, None),
+    ("--speculative-draft-model", "speculative_draft_model_path", str, None),
     ("--speculative-draft-model-revision", "speculative_draft_model_revision", str, None),
     ("--speculative-num-steps", "speculative_num_steps", int, None),
     ("--speculative-num-draft-tokens", "speculative_num_draft_tokens", int, None),
@@ -89,7 +104,11 @@ SERVER_FLAGS = (
     ("--disable-flashinfer-autotune", "disable_flashinfer_autotune", None, False),
     ("--disable-prefill-cuda-graph", "disable_prefill_cuda_graph", None, False),
     ("--chunked-prefill-size", "chunked_prefill_size", int, None),
+    ("--page-size", "page_size", int, None),
+    ("--max-prefill-tokens", "max_prefill_tokens", _prefill_tokens, None),
+    ("--prefill-max-requests", "prefill_max_requests", int, None),
     ("--attention-backend", "attention_backend", str, None),
+    ("--speculative-draft-attention-backend", "speculative_draft_attention_backend", str, None),
     ("--decode-attention-backend", "decode_attention_backend", str, None),
     ("--prefill-attention-backend", "prefill_attention_backend", str, None),
     ("--speculative-attention-mode", "speculative_attention_mode", str, "prefill"),
@@ -211,6 +230,18 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
     if algorithm == "DFLASH" and is_qwen4(target or {}):
         warnings.append("Qwen4 DFlash2 needs the Qwen4 day-0 runtime or a later SGLang build with Qwen4 DFlash capture")
     hooks = sglang is None or sglang.split("+")[0] != "0.5.22"
+    if environ.get("AX_THOR_BF16_TILES") == "1" and sglang != QWEN4_DAY0_SGLANG:
+        errors.append(f"AX_THOR_BF16_TILES=1 requires SGLang {QWEN4_DAY0_SGLANG}, "
+                      f"found {sglang or 'no installed SGLang'}")
+    if environ.get("AX_DFLASH_MIXED_GREEDY") == "1":
+        expected = mixed_selector_version(environ.get("AX_GDN_CHAIN_REPLAY") == "1")
+        if sglang != expected:
+            errors.append(f"AX_DFLASH_MIXED_GREEDY=1 requires SGLang {expected}, "
+                          f"found {sglang or 'no installed SGLang'}")
+    if (environ.get("AX_DFLASH_DRAFT_VOCAB") == "1" and environ.get("AX_QWEN4_STABLE_HC") == "1"
+            and sglang != QWEN4_DAY0_SGLANG):
+        errors.append(f"Qwen4 AX_DFLASH_DRAFT_VOCAB=1 requires SGLang {QWEN4_DAY0_SGLANG}, "
+                      f"found {sglang or 'no installed SGLang'}")
     if environ.get("AX_QWEN4_MTP3") == "1":
         if sglang != QWEN4_MTP3_SGLANG:
             errors.append(f"AX_QWEN4_MTP3=1 requires SGLang {QWEN4_MTP3_SGLANG}; "
@@ -239,6 +270,24 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
                             pairing=pairing, runtime=sglang or "1.0.0")
         except LaunchConfigError as error:
             errors.append(str(error))
+    if args.page_size is not None:
+        if args.page_size < 1:
+            errors.append("--page-size must be positive")
+        else:
+            settings.notes.append(f"Requested {args.page_size} tokens per KV page. "
+                                  "Check the resolved page_size in /server_info.")
+    if args.max_prefill_tokens is not None:
+        # The scheduler's budget applies to a batch. It is distinct from
+        # the per-request context length and the list of captured sizes.
+        note = f"Requested {args.max_prefill_tokens} tokens per prefill batch."
+        if args.cuda_graph_bs_prefill:
+            note += f" Largest requested prefill graph covers {max(args.cuda_graph_bs_prefill)} tokens."
+        settings.notes.append(note)
+    if args.prefill_max_requests is not None:
+        if args.prefill_max_requests < 1:
+            errors.append("--prefill-max-requests must be positive to admit a prefill request")
+        else:
+            settings.notes.append(f"Prefill request limit per batch is {args.prefill_max_requests}.")
     resolved = {**environ, **{name: value for name, (value, _) in settings.env.items()}}
     config = None
     try:
@@ -258,7 +307,12 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         if error:
             errors.append(error)
 
-    replay = {"requested": environ.get("AX_GDN_CHAIN_REPLAY") == "1", "eligible": True, "reason": None}
+    replay = {
+        "requested": environ.get("AX_GDN_CHAIN_REPLAY") == "1",
+        "automatic": "AX_GDN_CHAIN_REPLAY" in settings.env and resolved.get("AX_GDN_CHAIN_REPLAY") == "1",
+        "eligible": True,
+        "reason": None,
+    }
     try:
         # The probe sees the planned declarations (e.g. a pairing record's block) but not the
         # tree-validation fallback above, so it matches the launch the server would resolve.
@@ -271,10 +325,14 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
     experimental = [name for name, on in (
         ("AX_CHAIN_WIDTH_BY_BATCH", bool(config and config.chain_width_table)),
         ("AX_BTREE_NODES_BY_BATCH", bool(config and (config.btree_nodes_table or config.btree_nodes_adaptive))),
+        ("AX_BTREE_FUSED_BUILD=1", bool(config and config.btree_fused_build)),
         ("AX_GDN_CHAIN_REPLAY=1", replay["requested"]),
         ("AX_DFLASH_KV_GRAPH=1", bool(config and config.dflash_kv_graph)),
         ("AX_DFLASH_KV_DIRECT=1", bool(config and config.dflash_kv_direct)),
         ("AX_DFLASH_PLAN_REUSE=1", bool(config and config.dflash_plan_reuse)),
+        ("AX_DFLASH_DRAFT_VOCAB=1", bool(config and config.dflash_draft_vocab)),
+        ("AX_DFLASH_MIXED_GREEDY=1", bool(config and config.dflash_mixed_greedy)),
+        ("AX_THOR_BF16_TILES=1", bool(config and config.thor_bf16_tiles)),
         ("AX_NVFP4_B12X_DOWN128=1", bool(config and config.nvfp4_b12x_down128)),
         ("AX_NVFP4_HUMMING=1", bool(config and config.nvfp4_humming)),
         ("AX_NORM_FP4=1", bool(config and config.norm_fp4)),
@@ -283,12 +341,14 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         ("AX_GDN_VERIFY_TILES=1", bool(config and config.gdn_verify_tiles)),
         ("AX_GDN_TREE_CONV=1", bool(config and config.gdn_tree_conv)),
         ("AX_GDN_TREE_FINISH=1", bool(config and config.gdn_tree_finish)),
+        ("AX_GDN_TREE_INVERSE=1", bool(config and config.gdn_tree_inverse)),
         ("AX_GDN_TREE_SNAPSHOT=1", bool(config and config.gdn_tree_snapshot)),
         ("AX_GDN_VERIFY_VIEWS=1", bool(config and config.gdn_verify_views)),
         ("AX_GDN_VERIFY_CONV=1", bool(config and config.gdn_verify_conv)),
         ("AX_GDN_PREFILL_POOL=1", bool(config and config.gdn_prefill_pool)),
         ("AX_GDN_PREFILL_GRAPH=1", bool(config and config.gdn_prefill_graph)),
         ("AX_QWEN4_STABLE_HC=1", bool(config and config.qwen4_stable_hc)),
+        ("AX_QSA_SHORT_CONTEXT=1", bool(config and config.qsa_short_context)),
         ("AX_QSA_STABLE_TOPK=1", bool(config and config.qsa_stable_topk)),
         ("AX_POLICY_MODE=adaptive", bool(config and config.policy_mode == "adaptive")),
     ) if on]
@@ -345,7 +405,12 @@ def render(report: dict) -> str:
         + f"{quality['status']}. {quality['reason']}",
     ]
     if replay["eligible"]:
-        lines.append("GDN chain replay: eligible" + ("" if replay["requested"] else " (set AX_GDN_CHAIN_REPLAY=1)"))
+        if replay.get("automatic"):
+            lines.append("GDN chain replay: eligible (selected automatically)")
+        elif replay["requested"]:
+            lines.append("GDN chain replay: eligible")
+        else:
+            lines.append("GDN chain replay: eligible (set AX_GDN_CHAIN_REPLAY=1)")
     if report["quality"]["profile"] != "verified":   # the verified profile lists them in its notes
         lines.extend(f"  requires: {condition}" for condition in quality["conditions"])
     for kind in ("env", "args"):

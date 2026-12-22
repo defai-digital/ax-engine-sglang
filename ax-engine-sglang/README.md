@@ -16,7 +16,7 @@ SGLang code and validates the expected upstream integration points.
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
 fresh virtual environment, install this source checkout to install add-on
-version 1.0.0 and SGLang 1.0.0:
+version 1.0.1 and SGLang 1.0.0:
 
 ```bash
 python -m pip install ./ax-engine-sglang
@@ -32,6 +32,31 @@ ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
   --speculative-draft-model-path incoai/Qwen3.8-27B-DFlash2 \
   --speculative-num-draft-tokens 16
 ```
+
+### Automatic launch
+
+`--ax-auto` completes the launch for a Qwen3.8-27B target, for `serve` and
+`doctor`. Give it `dflash2` (the default) or `tendem` to choose the drafter:
+
+```bash
+ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
+ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto tendem
+```
+
+| Setting | Value | Left out when |
+|---|---|---|
+| `--speculative-algorithm` | `FC1_DFLASH_TREE` | never; an explicit algorithm is refused |
+| `--speculative-draft-model-path` | the drafter of the chosen family | you pass one |
+| `--speculative-num-draft-tokens` | 16 | you pass it or `--speculative-dflash-block-size` |
+| `--max-running-requests` | 8 | you pass it |
+| `--mem-fraction-static` | on a Jetson Thor only: 0.70 for an NVFP4 target, 0.80 for BF16 | you pass it |
+| `--cuda-graph-max-bs-decode` | the number of slots | you pass a decode graph size or `--cuda-graph-config` |
+| `AX_TREE=1 AX_LATTICE=1 AX_CHAIN_WIDTH=8 AX_CHAIN_GRAPH_WIDTHS=8 AX_CHAIN_DRAFT_WIDTHS=8 AX_SSM_POSITIONS=8` | width-8 chain rounds beside the tree | one slot, or you already set one of them, `AX_CHAIN_SCHEDULE`, `AX_CHAIN_WIDTH_BY_BATCH`, `AX_DRAFT_MODEL` or `AX_POLICY_MODE=adaptive` |
+
+The [launch defaults](#launch-defaults) derive the rest from the GPU and the
+checkpoints. The command prints what it added. It reads the target's
+`config.json` and refuses other models, and `--config` files. Without the
+option `serve` behaves as before: it adds no drafter.
 
 The command enables the plugin, passes the server flags to SGLang and stops
 startup if AX fails to load. An existing `SGLANG_PLUGINS` allowlist retains
@@ -84,25 +109,94 @@ It does not change the drafter or the QSA, GDN or MoE backends, and is
 not an exact-output or deterministic-serving guarantee. Set it before
 launch with `ax-engine-sglang serve` and look for `selected non-atomic HC
 mix` in the worker log. Leave it unset for native HC or when using
-`AX_QUALITY_PROFILE=verified`. For the measured Thor configuration,
-use width four and `--moe-runner-backend flashinfer_cutlass`. On the
-pinned Thor image, the automatically selected MoE path failed during
-warmup. [Thor serving results](../results/qwen4_thor_stable_hc/REPORT.md#serving-comparison) ·
+`AX_QUALITY_PROFILE=verified`. The original Thor measurements used width
+four and `--moe-runner-backend flashinfer_cutlass`.
+[Thor serving results](../results/qwen4_thor_stable_hc/REPORT.md#serving-comparison) ·
 [RTX 5090 fixed-state diagnosis](../results/qwen4_rtx5090_hc_repeat/REPORT.md)
 
-`AX_QSA_SHORT_CONTEXT=1` enables a shorter QSA indexing path on one SM120
+On one Jetson Thor (SM110, TP1/PP1/DP1), AX resolves the automatic
+Qwen4 NVFP4 MoE runner to `flashinfer_cutlass` for native DFlash2.
+This avoids the missing `g1_scale_c` during TRT-LLM warmup on the
+Qwen4 day-0 image. Explicit runner choices take precedence. AX keeps
+the drafter's block size on Thor unless you choose a width. Use
+`--speculative-dflash-block-size 4` to reproduce the original setting.
+[Thor NVFP4 measurements and launch commands](../results/thor_nvfp4_hotpath/REPORT.md)
+
+For the [Thor throughput recipe](../benchmarks/sglang/README.md#qwen4-throughput-tuning-on-jetson-thor),
+set `TARGET` and `DRAFT` and run
+`bash benchmarks/sglang/run_qwen4_5090.sh thor-throughput 8` from the
+repository root. Omit `8` for four slots. This opts into Triton draft
+attention, stable HC, short QSA and the reduced draft vocabulary for
+eligible batches. Recheck your application's outputs before switching.
+
+For a deterministic Qwen4 launch on Thor, `--enable-deterministic-inference` selects
+FlashInfer for any unspecified phase when the common attention backend
+is unset. It defaults
+`SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM=0` to use the
+batch-invariant Triton matmul. This avoids the day-0 runtime's FA3
+and DeepGEMM failures on SM110. Explicit settings take precedence.
+The effect on throughput depends on the workload. Leave
+`AX_DFLASH_DRAFT_VOCAB` unset for deterministic inference. The verified quality profile is separate.
+For the measured local profile with Triton draft attention, set
+`TARGET` and `DRAFT` and run
+`bash benchmarks/sglang/run_qwen4_5090.sh thor-deterministic triton`
+from the repository root. Append `8` for eight slots. The four-slot
+shortcut defaults to Triton if you omit the backend name. The draft block
+defaults to eight positions. Use `QWEN4_TUNE_WIDTH=4` for the
+short eight-client streaming comparison. Thor accepts widths two
+through eight. [Time complete replies](../benchmarks/sglang/README.md#normal-eos-and-numerical-answers-on-thor)
+with the application's stopping rule before choosing a width.
+
+With deterministic FlashInfer prefill on Thor, set a positive
+`--chunked-prefill-size` to at least the split size (4,096 by default).
+For a 1,024-token chunk, also set
+`SGLANG_FLASHINFER_PREFILL_SPLIT_TILE_SIZE=1024`. Recheck outputs when
+changing the split. AX catches undersized explicit chunks before
+loading weights. SGLang checks the final size when it chooses one.
+
+The experimental `AX_THOR_BF16_TILES=1` option changes the output tiles
+of selected small BF16 matrix multiplications in deterministic Qwen4
+inference. Use the command above with Triton draft attention, width
+four or eight, four or eight slots and a BF16 DFlash2 draft. It requires
+the day-0 build `0.5.24.dev1+gcd1dc28`, PyTorch `2.14.1+cu130`,
+Triton `3.8.0` and a Jetson Thor GPU with 20 SMs. The worker checks
+the launch choice and installed kernel source before loading weights.
+Unset this flag and start a new process
+to restore SGLang's original tiles. This option leaves the NVFP4
+weight kernels unchanged.
+
+For clients sharing a batch with sampled requests, try
+`AX_DFLASH_MIXED_GREEDY=1` with `thor-deterministic` at width four or eight.
+The day-0 selector's top-k can pick a different token from the greedy
+argmax when several tokens tie. This experimental fix uses the greedy
+tie rule for greedy rows after the usual selector call. It keeps the
+sampled rows from that call. The extra argmax costs time on mixed
+batches. Later batch composition and sampled replies can still change.
+For Qwen4 this requires `0.5.24.dev1+gcd1dc28`, the usual
+`AX_ALLOW_UNTESTED_SGLANG=1`, deterministic inference and block
+verification on one SM110 GPU. Leave the draft subset, stable HC,
+short QSA and stable QSA top-k off. Unset the flag and restart to
+restore the original selector. See the
+[mixed-request test](../benchmarks/sglang/check_qwen4_mixed.py) and
+[Thor measurements](../results/thor_nvfp4_hotpath/REPORT.md#greedy-replies-in-a-mixed-batch).
+
+`AX_QSA_SHORT_CONTEXT=1` enables a shorter QSA indexing path on one SM110 or SM120
 GPU with the radix cache disabled. It applies when the entire physical
 request table fits 2,048 tokens, including SGLang's speculative lookahead
-and padding. The measured `--context-length 1792` produced a 1,863-slot
-table. Larger tables use native scoring from the first token so growing
+and padding. At `--context-length 1792`, Thor allocated 1,863 slots per
+request with width four and 1,871 with width eight.
+Larger tables use native scoring from the first token so growing
 requests retain their index keys. The first forward logs whether the
 shortcut engaged or stayed native (a `--context-length 2048` launch exceeds
 the budget once lookahead and padding are included). The stable-selector and QSA ring
 diagnostic options take precedence. See the settings, throughput and
 same-forward index checks in the [short-context report](../results/qwen4_short_context/REPORT.md).
-On bounded SM120 prefill the shortcut emits expanded token indices in one
+On bounded SM110 and SM120 prefill the shortcut emits expanded token indices in one
 Triton launch for batches of up to 256 query rows, including graph padding.
-Larger batches use SGLang’s block expansion. See the [RTX 5090 index and serving measurements](../results/qwen4_rtx_5090_prefill/REPORT.md).
+Larger batches use SGLang’s block expansion. On SM110, when the paged
+backend defers expansion, one kernel constructs the 512 relative block
+indices from each row's compressed count for up to 32 query rows.
+See the [RTX 5090 index and serving measurements](../results/qwen4_rtx_5090_prefill/REPORT.md).
 
 For the NVFP4 MoE target on one SM120 GPU with eight running slots and a
 measured width (four or eight), AX admits a prefill as soon as one slot is
@@ -225,6 +319,21 @@ full draft head. The packed head is for a static checkpoint. Keep the option
 off for hot weight replacement.
 [Thor validation and benchmark commands](../results/dflash_draft_vocab/REPORT.md)
 
+On Thor, native Qwen4 NVFP4 DFlash2 also accepts
+`AX_DFLASH_DRAFT_VOCAB=1` together with `AX_QWEN4_STABLE_HC=1`.
+The Qwen4 subset requires SGLang `0.5.24.dev1+gcd1dc28` even with
+`AX_ALLOW_UNTESTED_SGLANG=1`. Use a single GPU with the BF16 head.
+FlashInfer draft attention remains the default. The subset also supports
+`--speculative-draft-attention-backend triton` for the measured
+2,048-token sliding window. The plugin checks the window and KV
+buffers at graph capture and keeps the full graph for unknown layouts.
+This route reads two slices of the original weight. Rebuild both graphs
+if you replace the storage. The subset can change candidate ranking and
+the accepted sequence, even though the target always verifies against
+the full vocabulary. Leave it off for deterministic inference and
+`FC1_DFLASH_TREE`. A tree requires the full partition for its lattice.
+[Thor DFlash2 measurements](../results/thor_nvfp4_hotpath/REPORT.md)
+
 ### Tree server with replay chain rounds
 
 `AX_GDN_CHAIN_REPLAY=1` also works with `FC1_DFLASH_TREE`. A tree server
@@ -241,7 +350,7 @@ ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
   --speculative-algorithm FC1_DFLASH_TREE \
   --speculative-draft-model-path incoai/Qwen3.8-27B-DFlash2 \
   --speculative-num-draft-tokens 16 \
-  --max-running-requests 8 --cuda-graph-max-bs-decode 8
+  --max-running-requests 8 --cuda-graph-max-bs-decode 8 --disable-radix-cache
 ```
 
 The command above is the measured launch with the radix cache off. Leaving
@@ -354,7 +463,7 @@ below apply to the runtimes recorded in the reports.
 | Gated-DeltaNet target (128-dimension heads), `DFLASH` or `FC1_DFLASH_TREE` with `AX_GDN_CHAIN_REPLAY=1`, on SM110 or SM120 | `AX_GDN_VERIFY_TILES=1 AX_GDN_VERIFY_VIEWS=1 AX_GDN_VERIFY_CONV=1` | not under the parity profiles; `0` turns each off. The same kernels as the SM100 rows above, here only for the ReplaySSM ring verify (stock DFlash2 and a tree server with state snapshots keep SGLang's). See [Tree server with replay chain rounds](#tree-server-with-replay-chain-rounds) |
 | Dense ModelOpt NVFP4 target, `DFLASH` or `FC1_DFLASH_TREE`, on H200 with `humming-kernels==0.1.20` | `AX_NVFP4_HUMMING=1 --fp4-gemm-backend marlin` | with the FP4 backend left at `auto` or `marlin` and the parity profiles off. `AX_NVFP4_HUMMING=0` keeps Marlin. See [Humming on Hopper](#humming-on-hopper) |
 | Qwen3.8-27B dense NVFP4 target with a DFlash2 drafter, `FC1_DFLASH_TREE` with 32-node trees, on SM110 (Jetson Thor) | `--attention-backend triton` | only when the launch names no attention backend (`--attention-backend`, `--decode-attention-backend`, `--prefill-attention-backend`) and has no `AX_CHAIN_ATTN`, `--enable-mis` or parity profile, and only with one slot or with the replay chain rounds and batched trees of the two rows above (`AX_GDN_CHAIN_REPLAY=0` or `AX_BTREE=0` keeps FlashInfer attention); `--attention-backend flashinfer` keeps the 0.6.4 launch. SGLang gives the drafter the same backend. FlashInfer attention plans every call on the host; a round was 3% shorter with Triton attention (101.5 against 104.6 ms). With eight slots, two servers each, mean request time over code, math and chat together was +4.1% at one client, +3.1% at two and four and +2.8% at eight (95% intervals over the prompts reach zero from two clients up); chat was 3.8-7.9% faster at every client count and code 2.8-3.0% slower at two and four clients. With 120 prompts per workload the gain was +3.2%, +4.9%, +1.6% and +1.3%, and code was within 1% at one, four and eight clients and 6.4% faster at two. Greedy outputs differ from FlashInfer attention on 17 of 24 one-client prompts; a plain SGLang reference scored them no worse than stock SGLang's with Triton attention ([report](../results/thor_batched_trees/REPORT.md#triton-attention)) |
-| The launch of the row above (Triton attention taken from these defaults), with `--max-running-requests` and `AX_BTREE` of 5 or more, since 0.7.0 | `AX_BTREE_NODES_BY_BATCH=2:32,5:16` | only with the fused batched trees, and only when four requests replay a decode graph of their own size: SGLang captures every size up to eight unless `--cuda-graph-bs-decode` lists others, and a list without size 4, or `--cuda-graph-max-bs-decode` below 5, keeps 32 nodes. `AX_BTREE_NODES_BY_BATCH=0` keeps 32 nodes at every batch size. Batches of five to eight requests take 16-node trees: a 16-node round is shorter and commits fewer tokens, and the shorter round outweighs the lost tokens from five requests up (a 32-node round takes 1.07-1.08 times a 16-node round at two requests, 1.11-1.12 at four and 1.19-1.20 at eight; a 16-node round keeps 0.88-0.95 of the tokens). Against the same launch with `AX_BTREE_NODES_BY_BATCH=0`, eight slots, two servers each on one host and three each on the other, 72 prompts per workload, mean request time over code, math and chat together: +8.3% and +8.0% at eight clients (+10.5 / +4.8 / +9.3% and +10.2 / +4.4 / +9.0%), +5.0% and +4.8% at six, and −0.3% to +0.7% at one, two and four, where the rounds and the greedy outputs are the same (servers of one launch differ by up to 1.6%). Six slots measured +5.3% at six clients. From five requests the outputs differ from the 32-node launch (52, 9 and 0 of 72 equal at eight clients) and depend on which requests share a round; no tree launch claims exact outputs ([report](../results/thor_batched_trees/REPORT.md#the-table-232516-as-the-launch-default)) |
+| The launch of the row above (automatic Triton attention, deterministic inference off), with `--max-running-requests` and `AX_BTREE` of 5 or more, since 0.7.0 | `AX_BTREE_NODES_BY_BATCH=2:32,5:16` | only with the fused batched trees, and only when four requests replay a decode graph of their own size: SGLang captures every size up to eight unless `--cuda-graph-bs-decode` lists others, and a list without size 4, or `--cuda-graph-max-bs-decode` below 5, keeps 32 nodes. `AX_BTREE_NODES_BY_BATCH=0` keeps 32 nodes at every batch size. Batches of five to eight requests take 16-node trees: a 16-node round is shorter and commits fewer tokens, and the shorter round outweighs the lost tokens from five requests up (a 32-node round takes 1.07-1.08 times a 16-node round at two requests, 1.11-1.12 at four and 1.19-1.20 at eight; a 16-node round keeps 0.88-0.95 of the tokens). Against the same launch with `AX_BTREE_NODES_BY_BATCH=0`, eight slots, two servers each on one host and three each on the other, 72 prompts per workload, mean request time over code, math and chat together: +8.3% and +8.0% at eight clients (+10.5 / +4.8 / +9.3% and +10.2 / +4.4 / +9.0%), +5.0% and +4.8% at six, and −0.3% to +0.7% at one, two and four, where the rounds and the greedy outputs are the same (servers of one launch differ by up to 1.6%). Six slots measured +5.3% at six clients. From five requests the outputs differ from the 32-node launch (52, 9 and 0 of 72 equal at eight clients) and depend on which requests share a round; no tree launch claims exact outputs ([report](../results/thor_batched_trees/REPORT.md#the-table-232516-as-the-launch-default)) |
 | The SM120 tree server with replay chain rounds and batched trees (the rows above), 32-node trees, with `--max-running-requests` and `AX_BTREE` of 4 or more | `AX_BTREE_NODES_BY_BATCH=2:32,4:16` | the same guards as the row above, one step earlier: a decode graph list without size 3, or `--cuda-graph-max-bs-decode` below 4, keeps 32 nodes, as do `FC1_TREE_N` other than 32, `AX_BTREE_NATIVE` and the parity profiles; `AX_BTREE_NODES_BY_BATCH=0` keeps 32 nodes at every batch size. Batches of two and three keep 32-node trees and batches of four or more take 16-node trees, read at the replayed graph's batch size. On an RTX PRO 6000 (eight slots) the 16-node batched launch against the 32-node one, mean request time over chain rounds (code / math / chat): +37.1 / +16.4 / +9.8% against +19.8 / +14.9 / +3.2% at four clients and +9.0 / +4.3 / +0.3% against +3.4 / +4.8 / −0.9% at eight, while 32 nodes led at two clients, so the table switches at four. The [RTX 5090 four-slot retest](../results/sm120_qwen4_launch_defaults/REPORT.md#qwen38-27b-batched-trees-on-the-rtx-5090) directly compared the table with fixed 32 nodes. At C4, mean request time fell by 3.6% / 5.4% on code, 0.1% / 2.6% on math and 2.7% / 2.6% on chat across two launches. Up to three requests the rounds and greedy outputs are the 32-node launch's; from four the outputs differ from it, as on Thor ([report](../results/sm120_batched_trees/REPORT.md)) |
 | NVFP4 MoE target on SM110 (Jetson Thor) / SM120 | `--moe-runner-backend flashinfer_cutlass`, and `--speculative-moe-runner-backend` with speculative decoding | only when left at `auto`: SGLang 0.5.23 picks TRT-LLM (SM100 only) |
 
@@ -371,9 +480,9 @@ The tree is refused on Qwen4-Exp targets. If the target's or drafter's `config.j
 | `FC1_NGRAM_PATH` | n-gram table of the DForkTree release, used to score trees with a DFlash (v1) drafter; lattice trees (`AX_LATTICE=1`) do not use it. The measured runs set it, so the example does too |
 | `AX_CHECK=1` | validation only: checks the mask and length bound every round (synchronous, slow) |
 | `AX_BTREE=K` | a greedy decode batch of 2..K requests (K at most 8) gets one DFlash2 lattice tree per request (`FC1_TREE_N` nodes each), verified in one target forward, instead of a chain round. Off (`0`) unless the [launch defaults](#launch-defaults) set it: on SM120, with replay chain rounds, K is `--max-running-requests` up to 8. Needs `AX_LATTICE=1`, `FC1_TREE64=1` and `FC1_BRANCH_PILOT=1`. With `FC1_FUSED=1`, `FC1_TREE_N` is 16, 32 or 64, so the 32-node default can serve one request and a batch of 2..K. With `AX_SSM_POSITIONS=P` the fused kernels commit the accepted state in place, as for the one-request tree, so the intermediate SSM cache keeps P positions per slot (needed on a 32 GB RTX 5090); `AX_BTREE_NATIVE=1` leaves the rounds to SGLang's native GDN tree verify and then needs the radix cache off when `AX_SSM_POSITIONS` is set. On SM120 a fused `AX_BTREE` launch takes the replay default for its chain rounds. The earlier RTX PRO 6000 study used 16-node trees (`results/rtx_pro_6000_tree_width/REPORT.md`): +17% at two requests and +26% at four over the chain rounds, while the native kernels gain 0-2%. |
-| `AX_BTREE_NODES_BY_BATCH` | experimental, and off by default except on Jetson Thor and the SM120 replay tree server (see [Launch defaults](#launch-defaults)): batched-tree size by live request count. Either a static table of ascending `requests:nodes` entries starting at 2, read once at launch, or `adaptive` (next row). The table does not measure acceptance or round time. With `FC1_TREE_N=32 AX_BTREE=8 AX_BTREE_NODES_BY_BATCH="2:32,5:16"`, one to four requests use 32 nodes and batches of five to eight use 16. The table is read at the batch size of the CUDA graph the round replays (the smallest captured size that holds the requests), so a step between two captured sizes follows the larger one. Each `(batch size, node count)` has its own lattice builder and fused context, and each graph captures its selected size. `AX_BTREE` may come from the launch defaults. Table entries are 16 or 32 nodes (a fixed `FC1_TREE_N=64` launch stays supported, without the table), no entry may exceed the static `FC1_TREE_N` buffers, and it requires fused `AX_BTREE` (not `AX_BTREE_NATIVE`). On Jetson Thor with eight slots, `2:32,5:16` improved mean request time by 7.2% at eight clients and 5.4% at six against the default launch, with the same rounds and outputs at one, two and four; `2:32,3:16` +6.0% at eight clients with chat −4.2% at four. Where a round takes 16 nodes the greedy outputs differ from the 32-node launch and depend on which requests share a round; teacher-forced, 16-node batched trees disagreed with the reference no more than the default launch or the stock chain did ([report](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/thor_batched_trees/REPORT.md#tree-size-by-batch-ax_btree_nodes_by_batch-experimental)). Leave unset for one fixed tree size; `0` keeps one tree size where the launch defaults would set a table |
+| `AX_BTREE_NODES_BY_BATCH` | experimental, and off by default except on eligible Jetson Thor servers with deterministic inference off and the SM120 replay tree server (see [Launch defaults](#launch-defaults)): batched-tree size by live request count. Either a static table of ascending `requests:nodes` entries starting at 2, read once at launch, or `adaptive` (next row). The table does not measure acceptance or round time. With `FC1_TREE_N=32 AX_BTREE=8 AX_BTREE_NODES_BY_BATCH="2:32,5:16"`, one to four requests use 32 nodes and batches of five to eight use 16. The table is read at the batch size of the CUDA graph the round replays (the smallest captured size that holds the requests), so a step between two captured sizes follows the larger one. Each `(batch size, node count)` has its own lattice builder and fused context, and each graph captures its selected size. `AX_BTREE` may come from the launch defaults. Table entries are 16 or 32 nodes (a fixed `FC1_TREE_N=64` launch stays supported, without the table), no entry may exceed the static `FC1_TREE_N` buffers, and it requires fused `AX_BTREE` (not `AX_BTREE_NATIVE`). On Jetson Thor with eight slots, `2:32,5:16` improved mean request time by 7.2% at eight clients and 5.4% at six against the default launch, with the same rounds and outputs at one, two and four; `2:32,3:16` +6.0% at eight clients with chat −4.2% at four. Where a round takes 16 nodes the greedy outputs differ from the 32-node launch and depend on which requests share a round; teacher-forced, 16-node batched trees disagreed with the reference no more than the default launch or the stock chain did ([report](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/thor_batched_trees/REPORT.md#tree-size-by-batch-ax_btree_nodes_by_batch-experimental)). Leave unset for one fixed tree size; `0` keeps one tree size where the launch defaults would set a table |
 | `AX_BTREE_NODES_BY_BATCH=adaptive`, `AX_BTREE_NODES_MARGIN` | experimental, off by default, since 0.6.7: the server chooses 16 or 32 nodes for batched trees itself, per batch-size group (2, 3 to 4 and 5 to 8 requests). The 16-node tree is the best 15 nodes of the 32-node tree, so every 32-node round also counts the tokens a 16-node round would have committed. The round time of the other size comes from probes of four consecutive rounds, as a ratio to the current size's last rounds at the same batch size; a probe is one sample, and a round time counts only when it agrees within 10% with the round before it. The gain of 16 nodes is the share of tokens kept divided by the round-time ratio. A group moves to 16 nodes when the gain less two standard errors exceeds 1 + `AX_BTREE_NODES_MARGIN` (0.03), and back to 32 when the gain is below 1 / (1 + margin). `AX_ADAPTIVE_MIN_SAMPLES`, `AX_ADAPTIVE_COOLDOWN` and `AX_ADAPTIVE_EXPLORE` apply. A group probes every `AX_ADAPTIVE_EXPLORE` rounds; a group on 32 nodes whose probes say that 16 is not better probes every `8 × AX_ADAPTIVE_EXPLORE` and has its tokens counted in about one round of eight. The 16-node graphs live on a private runner (0.39–0.44 GB on Jetson Thor at eight slots). Needs `FC1_TREE_N=32`, fused `AX_BTREE`, `AX_CHAIN_GRAPH_WIDTHS` and a decode graph size between 2 and `AX_BTREE`; refused with `AX_POLICY_MODE=adaptive`, with TP, PP or DP above 1 and with `--enable-pdmux`. The one-request tree keeps `FC1_TREE_N`. Greedy outputs follow the node counts it chooses, probes included, so they can differ between runs of one launch. Measured only on Jetson Thor with eight slots, as mean request time against the default launch on two hosts (five and three servers): +6.5% and +6.4% at eight clients, about one point behind the table `2:32,5:16`; +2.1% and +1.8% at four; −0.5% and −1.7% at two, where the group keeps 32 nodes and probes and counting are what the setting costs ([report](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/thor_batched_trees/REPORT.md#tree-size-from-measurements-ax_btree_nodes_by_batchadaptive)) |
-| `AX_TREE_TEMP`, `AX_TREE_BRANCH_PENALTY`, `AX_TREE_TAIL`, `AX_TREE_LMAX` | need `AX_LATTICE=1`. The launch defaults set `AX_TREE_TEMP=1.55` (see above); `AX_TREE_TEMP=1` with the other defaults `0`, `1`, `99` keeps the plain lattice search. They shape which `FC1_TREE_N` nodes the lattice tree verifies (one tree per request, `AX_BTREE` included): rows and tail divided by the temperature before the softmax, a log-score cost per branch off a row's argmax, whether the mass outside the top-k counts, and at most `AX_TREE_LMAX` such branches along a path. Greedy outputs do not change; only the accepted length does. `benchmarks/sglang/tune_tree_optuna.py` searches them offline on lattice traces |
+| `AX_TREE_TEMP`, `AX_TREE_BRANCH_PENALTY`, `AX_TREE_TAIL`, `AX_TREE_LMAX` | need `AX_LATTICE=1`. The launch defaults set `AX_TREE_TEMP=1.55` (see above); `AX_TREE_TEMP=1` with the other defaults `0`, `1`, `99` keeps the plain lattice search. They shape which `FC1_TREE_N` nodes the lattice tree verifies (one tree per request, `AX_BTREE` included): rows and tail divided by the temperature before the softmax, a log-score cost per branch off a row's argmax, whether the mass outside the top-k counts, and at most `AX_TREE_LMAX` such branches along a path. These choices affect acceptance and can change greedy replies on [Thor NVFP4](../results/thor_nvfp4_hotpath/REPORT.md#tendem-nvfp4). `benchmarks/sglang/tune_tree_optuna.py` searches them offline on lattice traces |
 | `AX_LATTICE_TRACE=<file>` | diagnostics only, needs `AX_LATTICE=1`: one JSON line per request and decode round with the round's verified tokens, its accept length and, when the draft graph ran, the DFlash2 lattice it was drafted from. `benchmarks/sglang/simulate_lattice_tree.py` replays the recording to price chain widths and tree shapes offline. Reads back to the host every round; keep it out of speed runs |
 | `AX_QSA_RING=16` | Qwen4-Exp (Qwen3.8-Flash-Next) QSA sparse attention: widen the per-request pending index-key ring from 4 to 16 slots. Fixes compressed index keys built from overwritten ring members whenever a verify window crosses a 4-token group (stock SGLang 0.5.23, MTP 1-3 included) and allows verify windows up to 13 tokens (stock refuses more than 4). Works with stock MTP (`--speculative-algorithm EAGLE`); the tree is not supported on Qwen4-Exp |
 | `AX_NORM_FP4=1` | experimental, off by default: fuse the Qwen3.5 dense post-attention Gemma add-RMSNorm with gate_up's NVFP4 input quantization (vLLM's kernel). It normalizes the fp32 sum where FlashInfer normalizes the rounded bf16 sum, so greedy outputs change (18 of 24 one-client outputs on a B200). Refused with `AX_NVFP4_VERIFY_PARITY=1`; skipped on Humming layers ([report](../results/b200_gdn_verify/REPORT.md)) |
@@ -403,6 +512,84 @@ and can run without an n-gram table.
 
 ### GDN tree verification on Thor
 
+For the mixed Tendem NVFP4 drafter and Qwen3.8-27B NVFP4 target,
+the [Thor launcher](../benchmarks/sglang/run_tendem_thor.sh) sets the
+chain widths and SSM positions before loading the plugin. From the
+repository root, set `TARGET` and `DRAFT` to the checkpoint directories
+and run `bash benchmarks/sglang/run_tendem_thor.sh doctor 4` to inspect
+the settings. Replace `doctor` with `serve` to start the loopback
+server. Use `8` for the eight-slot configuration.
+
+For the repeatability tests, append `deterministic` after the slot
+count. For example, use
+`bash benchmarks/sglang/run_tendem_thor.sh serve 8 deterministic`.
+This requests Triton attention and 32 verification nodes at every
+batch size. On the tested 1.0.0 runtime, 64-token pages aligned the
+partial prefills for 1,024-token chunks. The server allocates 4,608
+KV positions per slot, including a 512-position speculative reserve.
+Use `deterministic-unchunked` for the control with unit pages and
+4,160 positions per slot. Test both on your own long prompts.
+The default throughput profile uses 512-token chunks and can switch
+to 16 nodes at batch five. All four profiles keep a 4,096-token
+context. Even with deterministic inference, the tree's greedy
+replies can differ from [target-only generation](../results/thor_nvfp4_hotpath/REPORT.md#matching-the-target-only-server).
+
+Use the original BF16 tiles on Tendem. The
+[smaller-tile experiment](../results/thor_nvfp4_hotpath/REPORT.md#tendem-with-smaller-bf16-tiles)
+slowed eight-client throughput. The `AX_THOR_BF16_TILES` switch
+applies only to Qwen4.
+
+Keep traffic on the deterministic tree greedy-only when repeatability
+matters. [Sampled peers](../results/thor_nvfp4_hotpath/REPORT.md#tendem-with-sampled-peers)
+switch the whole batch to chain verification. The measured greedy
+replies changed even when sampled peers left after four tokens.
+Log probabilities, grammars and custom processors can also prevent
+the tree from running.
+
+For mixed traffic, try
+`bash benchmarks/sglang/run_tendem_thor.sh serve 8 mixed` or use
+four slots. This uses native DFlash2 on SGLang 1.0.0, one SM110,
+GDN replay, deterministic Triton attention and a fixed width of
+eight. It keeps the chunked profile's KV budget and prefill graphs.
+`AX_DFLASH_MIXED_GREEDY=1` applies the greedy tie rule inside mixed
+batches. The chain gives up the tree's greedy throughput and has its
+own serial reference. Check your outputs with the
+[mixed clients](../benchmarks/sglang/README.md#tendem-repeatability-on-jetson-thor)
+before deploying. Restart with the previous profile to roll back.
+
+The throughput launcher allocates 4,160 KV positions per slot for a
+4,096-token context. The extra 64 positions cover speculative
+allocation at the context limit with unit pages and up to 32 nodes.
+Overriding `FC1_TREE_N=64` doubles that reserve and leaves the
+16/32-node automatic batching policy. Check
+[occupancy and recovery](../results/thor_nvfp4_hotpath/REPORT.md#occupancy-at-the-context-limit)
+with your own workload before reducing the pool.
+
+For an eligible SM110 tree launch with deterministic inference, AX
+declares its automatic Triton backend before SGLang chooses a
+deterministic backend. It skips the automatic node table. For this
+single-GPU NVFP4 pair it also defaults
+`SGLANG_BATCH_INVARIANT_OPS_ENABLE_MM_DEEPGEMM=0`. The DeepGEMM
+build on the tested image rejects SM110 during warmup, even with
+Triton attention. Explicit matmul, attention, node policy and prefill
+settings still take precedence in the general launcher. See the [boundary tests](../results/thor_nvfp4_hotpath/REPORT.md#chunked-prefill-and-output-differences).
+
+For DFlash2, the single-request and batched tree graphs read the sampler's
+live lattice buffers. If the sampler or its captured storage changes, AX
+stops the request and asks for both graphs to be rebuilt. This protects
+against replaying stale lattice data.
+
+Use `AX_BTREE_FUSED_BUILD=1` to try Triton beam expansion and tree
+construction on SM110. It keeps PyTorch's top-k tie order and supports
+one to eight requests, 16 or 32 nodes, 15 draft positions and 16 candidates
+per position. The first build checks the result against PyTorch before
+graph capture. A mismatch disables the kernel for that graph. Other
+shapes, eager builders, forced greedy spines, branch limits below 15 and
+the compiled single-request builder retain their existing search.
+Set `FC1_COMPILE_BUILD=0` explicitly to try the kernel at one request.
+The fused search defaults to off. See the
+[search timings and end-to-end comparisons](../results/thor_nvfp4_hotpath/REPORT.md).
+
 On matching SM110 lattice tree launches, AX selects three kernel settings
 independently. The parity profiles do not enable them automatically.
 
@@ -423,6 +610,11 @@ block processes 128 value channels. Smaller launches retain the 64-channel tile.
 
 `AX_GDN_TREE_FINISH=0` restores the original final projection.
 `AX_GDN_VERIFY_TILES` controls the replay ring and convolution separately.
+
+The independent experiment `AX_GDN_TREE_INVERSE=1` reads each diagonal
+row directly during forward substitution on the same SM110 tree shapes.
+It preserves the four-warp launch and the 32-node merge. The original
+inverse remains the default, including for 64 nodes.
 
 When the same launches set `AX_SSM_POSITIONS` to a positive value,
 `AX_GDN_TREE_SNAPSHOT=1` also tunes the in-place update of the accepted
@@ -950,6 +1142,8 @@ launches and across both pairs of serial passes. Stock default AR reproduced
 target-only EAGLE verification on SGLang 0.5.23. Both filters use the original
 probabilities. The option applies when both cutoffs are active and min-p is
 disabled. NVFP4 model logits can still differ between AR and block verification.
+SGLang 1.0.0 applies the same joint filter itself, so the option changes nothing
+there.
 `gpu_eagle_sampling_check.py` checks the filter against FlashInfer's AR sampler.
 
 `AX_DFLASH_JOINT_SAMPLING=1` (runner flag `--dflash-joint-sampling`) applies

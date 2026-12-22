@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import uuid
 
 
 DEFAULT_LANES = ("ar", "stock8", "tree32")
@@ -152,16 +153,27 @@ def wait_for_server(process, base_url, model_path, algorithm):
     raise TimeoutError("SGLang startup timed out")
 
 
-def request_generation(base_url, input_ids, length):
+def request_generation(base_url, input_ids, length, *, check_order=False):
     body = {"input_ids": input_ids, "sampling_params": {
         "temperature": 0, "max_new_tokens": length, "ignore_eos": True,
     }}
+    if check_order:
+        # Only batched /generate calls need this. Equal prompt lengths
+        # otherwise hide a response returned in the wrong slot.
+        body["rid"] = [uuid.uuid4().hex for _ in input_ids]
     request = urllib.request.Request(f"{base_url}/generate", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
     started = time.perf_counter()
     with urllib.request.urlopen(request, timeout=240 + length) as response:
         result = json.load(response)
-    return result, time.perf_counter() - started
+    elapsed = time.perf_counter() - started
+    if check_order:
+        if (not isinstance(result, list) or len(result) != len(input_ids)
+                or any(not isinstance(row, dict) or not isinstance(row.get("meta_info"), dict)
+                       or row["meta_info"].get("id") != rid
+                       for row, rid in zip(result, body["rid"], strict=True))):
+            raise ValueError("SGLang returned missing or misordered request IDs")
+    return result, elapsed
 
 
 def generate(base_url, input_ids, length, speculative):
