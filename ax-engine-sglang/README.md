@@ -16,7 +16,7 @@ SGLang code and validates the expected upstream integration points.
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
 fresh virtual environment, install this source checkout to install add-on
-version 1.0.0 and SGLang 1.0.0:
+version 1.0.1 and SGLang 1.0.0:
 
 ```bash
 python -m pip install ./ax-engine-sglang
@@ -32,6 +32,30 @@ ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
   --speculative-draft-model-path incoai/Qwen3.8-27B-DFlash2 \
   --speculative-num-draft-tokens 16
 ```
+
+### Automatic launch
+
+`--ax-auto` completes the launch for a Qwen3.8-27B target, for `serve` and
+`doctor`. Give it `dflash2` (the default) or `tendem` to choose the drafter:
+
+```bash
+ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
+ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto tendem
+```
+
+| Setting | Value | Left out when |
+|---|---|---|
+| `--speculative-algorithm` | `FC1_DFLASH_TREE` | never; an explicit algorithm is refused |
+| `--speculative-draft-model-path` | the drafter of the chosen family | you pass one |
+| `--speculative-num-draft-tokens` | 16 | you pass it or `--speculative-dflash-block-size` |
+| `--max-running-requests` | 8 | you pass it |
+| `--cuda-graph-max-bs-decode` | the number of slots | you pass a decode graph size or `--cuda-graph-config` |
+| `AX_TREE=1 AX_LATTICE=1 AX_CHAIN_WIDTH=8 AX_CHAIN_GRAPH_WIDTHS=8 AX_CHAIN_DRAFT_WIDTHS=8 AX_SSM_POSITIONS=8` | width-8 chain rounds beside the tree | one slot, or one of the chain or tree variables is already set |
+
+The [launch defaults](#launch-defaults) derive the rest from the GPU and the
+checkpoints. The command prints what it added. It reads the target's
+`config.json` and refuses other models, and `--config` files. Without the
+option `serve` behaves as before: it adds no drafter.
 
 The command enables the plugin, passes the server flags to SGLang and stops
 startup if AX fails to load. An existing `SGLANG_PLUGINS` allowlist retains
@@ -1117,6 +1141,8 @@ launches and across both pairs of serial passes. Stock default AR reproduced
 target-only EAGLE verification on SGLang 0.5.23. Both filters use the original
 probabilities. The option applies when both cutoffs are active and min-p is
 disabled. NVFP4 model logits can still differ between AR and block verification.
+SGLang 1.0.0 applies the same joint filter itself, so the option changes nothing
+there.
 `gpu_eagle_sampling_check.py` checks the filter against FlashInfer's AR sampler.
 
 `AX_DFLASH_JOINT_SAMPLING=1` (runner flag `--dflash-joint-sampling`) applies

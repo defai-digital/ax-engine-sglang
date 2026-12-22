@@ -1,0 +1,105 @@
+"""`--ax-auto` completes a launch for a known target and leaves every other launch alone."""
+import contextlib
+import io
+import os
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ax_engine_sglang import cli, doctor
+from ax_engine_sglang.auto import (CHAIN_ENV, DFLASH2, TENDEM, TENDEM_NVFP4, AutoLaunchError, describe, expand)
+from ax_engine_sglang.defaults import TREE_ALGORITHM
+
+TEXT = {"layer_types": (["linear_attention"] * 3 + ["full_attention"]) * 16, "linear_num_value_heads": 48,
+        "linear_num_key_heads": 16, "linear_key_head_dim": 128, "linear_value_head_dim": 128}
+DENSE = {"architectures": ["Qwen3_5ForConditionalGeneration"], "text_config": TEXT}
+NVFP4 = {**DENSE, "quantization_config": {"quant_method": "modelopt", "quant_algo": "NVFP4"}}
+DRAFTER = {"architectures": ["DFlash2DraftModel"], "dflash_config": {"block_size": 8}}
+
+
+def loader(target):
+    return lambda path, filename, revision=None: {
+        ("model", "config.json"): target, (DFLASH2, "config.json"): DRAFTER,
+        (TENDEM, "config.json"): DRAFTER, (TENDEM_NVFP4, "config.json"): DRAFTER}.get((path, filename))
+
+
+def auto(*argv, target=NVFP4, environ=None):
+    return expand(["model", *argv], environ or {}, load=loader(target))
+
+
+class AutoTests(unittest.TestCase):
+    def test_without_the_option_nothing_changes(self):
+        argv = ["model", "--port", "30001"]
+        launch = expand(argv, {}, load=lambda *args: self.fail("no config read without the option"))
+        self.assertEqual((launch.argv, launch.added, launch.env), (argv, [], {}))
+
+    def test_each_family_and_target_precision_gets_its_measured_drafter(self):
+        for option, target, drafter in (
+                (["--ax-auto"], NVFP4, DFLASH2), (["--ax-auto", "dflash2"], DENSE, DFLASH2),
+                (["--ax-auto", "tendem"], NVFP4, TENDEM_NVFP4), (["--ax-auto=tendem"], DENSE, TENDEM)):
+            with self.subTest(option=option, drafter=drafter):
+                launch = auto(*option, "--port", "30001", target=target)
+                self.assertEqual(launch.argv[:3], ["model", "--port", "30001"])
+                self.assertEqual(launch.added, [
+                    "--speculative-algorithm", TREE_ALGORITHM, "--speculative-draft-model-path", drafter,
+                    "--speculative-num-draft-tokens", "16", "--max-running-requests", "8",
+                    "--cuda-graph-max-bs-decode", "8"])
+                self.assertEqual(launch.env, CHAIN_ENV)
+                self.assertIn(drafter, describe(launch))
+
+    def test_the_users_flags_are_kept(self):
+        for name in ("--speculative-draft-model-path", "--speculative-draft-model"):
+            launch = auto("--ax-auto", "tendem", name, "/local/draft", "--speculative-num-draft-tokens=8",
+                          "--max-running-requests", "2")
+            self.assertEqual(launch.added, ["--speculative-algorithm", TREE_ALGORITHM,
+                                            "--cuda-graph-max-bs-decode", "2"])
+        self.assertNotIn("--cuda-graph-max-bs-decode", auto("--ax-auto", "--cuda-graph-bs-decode", "1", "4").added)
+
+    def test_one_slot_or_a_custom_chain_keeps_the_environment(self):
+        self.assertEqual(auto("--ax-auto", "--max-running-requests", "1").env, {})
+        self.assertEqual(auto("--ax-auto", environ={"AX_CHAIN_WIDTH": "16"}).env, {})
+
+    def test_launches_it_cannot_complete_are_refused(self):
+        moe = {**DENSE, "architectures": ["Qwen3_5MoeForConditionalGeneration"]}
+        for argv, target, message in (
+                (["--ax-auto"], None, "could not read config.json"),
+                (["--ax-auto"], moe, "supports Qwen3.8-27B"),
+                (["--ax-auto=eagle"], NVFP4, "dflash2 or tendem"),
+                (["--ax-auto", "--ax-auto"], NVFP4, "given twice"),
+                (["--ax-auto", "--config", "a.yaml"], NVFP4, "--config"),
+                (["--ax-auto", "--speculative-algorithm", "DFLASH"], NVFP4, "drop --ax-auto")):
+            with self.subTest(argv=argv), self.assertRaisesRegex(AutoLaunchError, message):
+                auto(*argv, target=target)
+        with self.assertRaisesRegex(AutoLaunchError, "AX_AUTO_DEFAULTS"):
+            auto("--ax-auto", environ={"AX_AUTO_DEFAULTS": "0"})
+        with self.assertRaisesRegex(AutoLaunchError, "needs a model"):
+            expand(["--ax-auto"], {}, load=loader(NVFP4))
+
+    def test_the_launch_rules_accept_it_on_every_gpu_family(self):
+        for option in ("dflash2", "tendem"):
+            for sm in ((9, 0), (10, 0), (11, 0), (12, 0)):
+                with self.subTest(option=option, sm=sm):
+                    launch = auto("--ax-auto", option)
+                    report = doctor.diagnose(doctor.parse(launch.argv), launch.env, load=loader(NVFP4),
+                                             capability=sm, sglang="1.0.0")
+                    self.assertEqual(report["errors"], [])
+                    self.assertEqual(report["route"], "tree")
+                    self.assertEqual("AX_GDN_CHAIN_REPLAY" in report["derived"]["env"], sm[0] != 9)
+
+    def test_serve_gets_the_completed_launch_and_environment(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(cli, "serve") as serve, \
+                patch("ax_engine_sglang.auto.expand.__defaults__", (loader(NVFP4),)), \
+                patch.object(sys, "argv", ["ax-engine-sglang", "serve", "model", "--ax-auto", "tendem"]), \
+                contextlib.redirect_stderr(io.StringIO()) as errors:
+            cli.main()
+            self.assertEqual({name: os.environ.get(name) for name in CHAIN_ENV}, CHAIN_ENV)
+        argv = serve.call_args.args[0]
+        self.assertNotIn("--ax-auto", argv)
+        self.assertIn(TENDEM_NVFP4, argv)
+        self.assertIn("--ax-auto added", errors.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

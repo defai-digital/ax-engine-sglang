@@ -75,6 +75,7 @@ SERVER_FLAGS = (
     ("--revision", "revision", str, None),
     ("--speculative-algorithm", "speculative_algorithm", str, None),
     ("--speculative-draft-model-path", "speculative_draft_model_path", str, None),
+    ("--speculative-draft-model", "speculative_draft_model_path", str, None),
     ("--speculative-draft-model-revision", "speculative_draft_model_revision", str, None),
     ("--speculative-num-steps", "speculative_num_steps", int, None),
     ("--speculative-num-draft-tokens", "speculative_num_draft_tokens", int, None),

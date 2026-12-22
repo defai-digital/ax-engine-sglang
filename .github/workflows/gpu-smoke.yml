@@ -44,7 +44,7 @@ jobs:
         with:
           name: gpu-wheel-smoke-${{ matrix.gpu }}
           path: |
-            ${{ steps.smoke.outputs.work-dir }}/server.log
+            ${{ steps.smoke.outputs.work-dir }}/server*.log
             ${{ steps.smoke.outputs.work-dir }}/rounds.jsonl
-            ${{ steps.smoke.outputs.work-dir }}/summary.json
+            ${{ steps.smoke.outputs.work-dir }}/summary*.json
           if-no-files-found: warn

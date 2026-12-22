@@ -77,16 +77,36 @@ def wait_for_rounds(path, predicate, description):
     raise AssertionError(f"no rounds recorded for {description}")
 
 
+def check_log(path):
+    log = path.read_text(errors="replace")
+    failures = [marker for marker in ("Scheduler hit an exception", "Capture cuda graph failed",
+                                      "illegal memory access") if marker in log]
+    if failures:
+        raise AssertionError(f"server log contains failures: {failures}")
+
+
+def check_health(base, pid):
+    if server_exited(pid):
+        raise AssertionError(f"server process {pid} exited during the checks")
+    with urllib.request.urlopen(base + "/health", timeout=30) as response:
+        if response.status != 200:
+            raise AssertionError(f"server is not healthy after the checks: {response.status}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", required=True)
     parser.add_argument("--model-path", type=Path, required=True)
     parser.add_argument("--server-pid", type=int, required=True)
-    parser.add_argument("--rounds", type=Path, required=True)
+    parser.add_argument("--rounds", type=Path, help="the server's AX_ROUND_DUMP file")
+    parser.add_argument("--auto", action="store_true",
+                        help="check an --ax-auto launch: one to eight requests, greedy and sampled, no round dump")
     parser.add_argument("--server-log", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
     parser.add_argument("--ready-timeout", type=int, default=2400)
     args = parser.parse_args()
+    if not args.auto and args.rounds is None:
+        parser.error("--rounds is required without --auto")
 
     info = wait_for_server(args.base, args.model_path, args.ready_timeout, args.server_pid)
     prompts = [
@@ -94,6 +114,12 @@ def main():
         "Solve 37 * 19 and explain the calculation.",
         "Summarize the benefits of tests in one paragraph.",
     ]
+    if args.auto:
+        eight = [prompts[i % len(prompts)] for i in range(8)]
+        results = {"c1": request_batch(args.base, prompts[:1], 128), "c8": request_batch(args.base, eight, 128),
+                   "sampled": request_batch(args.base, prompts[:2], 64, temperature=0.7)}
+        finish(args, info, results)
+        return
     results = {}
     for clients, nodes in ((2, 32), (3, 16)):
         rows = request_batch(args.base, prompts[:clients], 128)
@@ -122,16 +148,12 @@ def main():
     )
     results["chain"]["rounds"] = len(chain)
 
-    if server_exited(args.server_pid):
-        raise AssertionError(f"server process {args.server_pid} exited during the checks")
-    with urllib.request.urlopen(args.base + "/health", timeout=30) as response:
-        if response.status != 200:
-            raise AssertionError(f"server is not healthy after the checks: {response.status}")
-    log = args.server_log.read_text(errors="replace")
-    failures = [marker for marker in ("Scheduler hit an exception", "Capture cuda graph failed",
-                                      "illegal memory access") if marker in log]
-    if failures:
-        raise AssertionError(f"server log contains failures: {failures}")
+    finish(args, info, results)
+
+
+def finish(args, info, results):
+    check_health(args.base, args.server_pid)
+    check_log(args.server_log)
     summary = {"server": {key: info.get(key) for key in (
         "model_path", "speculative_algorithm", "attention_backend", "fp4_gemm_runner_backend")},
         "checks": results}
