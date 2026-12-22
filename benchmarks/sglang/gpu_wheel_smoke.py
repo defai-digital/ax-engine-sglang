@@ -102,6 +102,7 @@ def main():
     parser.add_argument("--rounds", type=Path, help="the server's AX_ROUND_DUMP file")
     parser.add_argument("--auto", action="store_true",
                         help="check an --ax-auto launch: one to eight requests, greedy and sampled, no round dump")
+    parser.add_argument("--slots", type=int, default=8, help="request slots an --auto server should have")
     parser.add_argument("--server-log", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
     parser.add_argument("--ready-timeout", type=int, default=3600)   # a first B200 start took 34 minutes
@@ -116,11 +117,12 @@ def main():
         "Summarize the benefits of tests in one paragraph.",
     ]
     if args.auto:
-        if info.get("max_running_requests") != 8:
-            raise AssertionError(f"--ax-auto should serve eight slots, not {info.get('max_running_requests')}")
-        if not re.search(r"chain graph runner width 8: .*batch sizes \[1, 2, 3, 4, 5, 6, 7, 8\]",
-                         args.server_log.read_text(errors="replace")):
-            raise AssertionError("the --ax-auto server captured no width-8 chain graphs for eight requests")
+        if info.get("max_running_requests") != args.slots:
+            raise AssertionError(f"the server should have {args.slots} slots, not {info.get('max_running_requests')}")
+        sizes = re.escape(str(list(range(1, args.slots + 1))))
+        if args.slots > 1 and not re.search(rf"chain graph runner width 8: .*batch sizes {sizes}",
+                                            args.server_log.read_text(errors="replace")):
+            raise AssertionError(f"the --ax-auto server captured no width-8 chain graphs for {args.slots} requests")
         eight = [prompts[i % len(prompts)] for i in range(8)]
         results = {"c1": request_batch(args.base, prompts[:1], 128), "c8": request_batch(args.base, eight, 128),
                    "sampled": request_batch(args.base, prompts[:2], 64, temperature=0.7)}

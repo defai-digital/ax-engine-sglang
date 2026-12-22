@@ -15,12 +15,14 @@ SGLang code and validates the expected upstream integration points.
 ## Install and run
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
-fresh virtual environment, install this source checkout to install add-on
-version 1.0.1 and SGLang 1.0.0:
+fresh virtual environment, this installs add-on version 1.0.1 and SGLang
+1.0.0:
 
 ```bash
-python -m pip install ./ax-engine-sglang
+python -m pip install ax-engine-sglang==1.0.1
 ```
+
+From a checkout, use `python -m pip install ./ax-engine-sglang` instead.
 
 Add `--no-deps` only when SGLang 1.0.0 and the other dependencies are
 already installed. The separate v0.8.3 release wheel pins SGLang 0.5.23.
@@ -57,6 +59,11 @@ The [launch defaults](#launch-defaults) derive the rest from the GPU and the
 checkpoints. The command prints what it added. It reads the target's
 `config.json` and refuses other models, and `--config` files. Without the
 option `serve` behaves as before: it adds no drafter.
+
+The defaults run out of memory on a 32 GB RTX 5090. Four slots with Tendem and
+two with DFlash2 worked there with
+[extra memory flags](https://github.com/defai-digital/ax-engine-sglang/blob/main/README.md#gpu-memory).
+[Launch checks for 1.0.1](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/wheel_smoke_1.0.1/REPORT.md)
 
 The command enables the plugin, passes the server flags to SGLang and stops
 startup if AX fails to load. An existing `SGLANG_PLUGINS` allowlist retains
@@ -647,7 +654,7 @@ to measure the cost of waiting. Both switches affect timings.
 ### GDN prefill on SM100
 
 The [B200 comparison](../results/b200_sglang_v1_speed/REPORT.md) used
-`AX_GDN_PREFILL_GRAPH=0` with the published 1.0.0 wheel. The current source
+`AX_GDN_PREFILL_GRAPH=0` with the published 1.0.0 wheel. Version 1.0.1
 leaves the AX graph off by default. To test it, set `AX_GDN_PREFILL_GRAPH=1`
 with breakable prefill graphs enabled. The v1 integration uses SGLang's
 routed layer state and metadata refresh. It requires target-side FlashInfer
@@ -666,8 +673,11 @@ checkpoints and external prefill bodies keep SGLang's native selection.
 The [capture](../results/b200_gdn_prefill_graph/REPORT.md),
 [segment](../results/b200_gdn_prefill_break/REPORT.md) and
 [tree](../results/b200_tree_replay/REPORT.md) measurements used earlier
-SGLang versions. The v1 FlashInfer graph still needs validation on SM100.
-Run `python ax-engine-sglang/tests/gpu_gdn_prefill_graph.py` from the
+SGLang versions. On SGLang 1.0.0 one B200 gained 17.4% (replay 8) and 14.6%
+(tree) at eight clients with the `break` kernel, over two server starts per
+setting. The [v1 measurement](../results/b200_gdn_prefill_graph_v1/REPORT.md)
+is small, so the graph stays off by default. To check the kernels, run
+`python ax-engine-sglang/tests/gpu_gdn_prefill_graph.py` from the
 repository root with the plugin installed. Only SM100-class devices
 exercise FlashInfer in that check.
 

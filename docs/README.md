@@ -7,13 +7,15 @@ hosts with NVIDIA GPUs. Install the `ax-engine-sglang` Python package and run
 
 ## Installation and release status
 
-The 1.0.1 source checkout supports Python 3.11 and 3.12 and pins SGLang
-1.0.0. Use a CUDA 13-compatible NVIDIA driver. The v0.8.3 release wheel
+Version 1.0.1 supports Python 3.11 and 3.12 and pins SGLang 1.0.0. It is
+on [PyPI](https://pypi.org/project/ax-engine-sglang/1.0.1/) and on the
+[release page](https://github.com/defai-digital/ax-engine-sglang/releases/tag/v1.0.1). Use a CUDA 13-compatible NVIDIA driver. The v0.8.3 release wheel
 is a separate legacy install that pins SGLang 0.5.23.
 
 | Environment | Install command |
 |---|---|
 | New virtual environment, from the repository root | `bash scripts/install.sh` creates `.venv`, or the directory you name |
+| Your own virtual environment, without a checkout | `python -m pip install ax-engine-sglang==1.0.1` |
 | Your own virtual environment, from the repository root | `python -m pip install ./ax-engine-sglang` |
 | Existing SGLang 1.0.0 stack, from the repository root | `python -m pip install --no-deps ./ax-engine-sglang` |
 | Legacy SGLang 0.5.23 deployment | `python -m pip install ./ax_engine_sglang-0.8.3-py3-none-any.whl` after downloading the [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl). Add `--no-deps` if SGLang 0.5.23 is already installed. |
@@ -105,6 +107,10 @@ Flash Next BF16 on two GPUs from package 0.2.0. The Jetson row is SM110.
 Each report records its exact model, precision, CUDA stack and workload.
 The Flash Next arm64 reports cover one Thor with the PLE table on NVMe
 and two Thors with pipeline parallelism.
+
+Version 1.0.1 started and answered requests with both `--ax-auto` drafters on
+B200, H200, RTX PRO 6000, RTX 5090 and Jetson Thor. The RTX 5090 needed fewer
+slots and extra memory flags. [Launch checks](../results/wheel_smoke_1.0.1/REPORT.md)
 
 ## Model routes
 

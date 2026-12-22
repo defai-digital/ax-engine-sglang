@@ -81,16 +81,15 @@ the speculative flags for Qwen3.8-27B, with eight request slots:
 
 The first start downloads the target and the drafter and compiles GPU kernels.
 With empty caches the server took up to 14 minutes on an H200 and 34 on a
-B200; later starts took under five. Flags you add yourself
+B200, and about 12 on an RTX PRO 6000; later starts took under five. Flags you add yourself
 are kept, so `--max-running-requests 2` or a local
-`--speculative-draft-model-path` works with it. A 32 GB card needs fewer
-slots, and no speculative route for this model has been measured there on
-SGLang 1.0.0.
+`--speculative-draft-model-path` works with it. A 32 GB card needs
+[extra memory flags](#gpu-memory).
 Use `ax-engine-sglang doctor` with the same arguments to see the full launch
 without loading weights.
 [What `--ax-auto` sets](ax-engine-sglang/README.md#automatic-launch)
 
-To install by hand, run `python -m pip install ./ax-engine-sglang` in a
+To install by hand, run `python -m pip install ax-engine-sglang==1.0.1` in a
 Python 3.11 or 3.12 virtual environment. Use `--no-deps` only if SGLang
 1.0.0 and the other dependencies are already installed. Keep SGLang 0.5.23 deployments on the separate
 [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl).
@@ -235,11 +234,25 @@ RTX PRO 6000 (96 GB), eager prefill. Prefill CUDA graphs for chunks up to
   (45.1 GB; 35.0 GB with `AX_GDN_CHAIN_REPLAY=1`).
 - **32 GB cards (RTX 5090).** NVFP4 only. Stock DFlash2 with two slots and
   4,096 KV tokens used 28.8 of 30.7 GB, and eight slots ran out of memory.
-  AX GDN replay served eight slots on the same card.
+  AX GDN replay served eight slots on the same card. Those runs used SGLang
+  0.5.x. On SGLang 1.0.0 `--ax-auto` needs the flags below. They served four
+  slots with Tendem and two with DFlash2, with short prompts and replies.
 - **BF16** needs an 80 GB card or larger, such as an H100; it was
   measured on the 96 GB RTX PRO 6000 and the H200.
 - **Jetson Thor** shares memory with the host:
   [Thor settings](ax-engine-sglang/README.md#jetson-thor).
+
+On a 32 GB card, start four slots with the Tendem drafter:
+
+```bash
+ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto tendem \
+  --max-running-requests 4 --mem-fraction-static 0.94 \
+  --chunked-prefill-size 512 --max-total-tokens 16384 --disable-radix-cache
+```
+
+For DFlash2 use two slots, `--mem-fraction-static 0.90` and
+`--max-total-tokens 8192`. `--max-total-tokens` is shared by all running
+requests. [Launch checks on five GPUs](results/wheel_smoke_1.0.1/REPORT.md)
 
 Host RAM was not measured.
 [Replay memory on the RTX 5090](results/rtx_5090_gdn_chain_replay/REPORT.md) · [RTX PRO 6000 retest](results/rtx_pro_6000_retest/REPORT.md) · [Tree server with replay](results/rtx_pro_6000_tree_replay/REPORT.md#memory) · [B200 tree server](results/b200_tree_replay/REPORT.md)
@@ -311,8 +324,8 @@ comparison is above.
 One NVIDIA B200 ran Qwen3.8-27B NVFP4 on stock SGLang 1.0.0 and on
 SGLang 1.0.0 with AX Engine 1.0.0. The table gives end-to-end output tok/s
 with two timed passes at each client count. Both AX routes needed
-`AX_GDN_PREFILL_GRAPH=0` to start with the published wheel. The current
-source leaves the [AX FlashInfer prefill graph](ax-engine-sglang/README.md#gdn-prefill-on-sm100)
+`AX_GDN_PREFILL_GRAPH=0` to start with the 1.0.0 wheel. Version 1.0.1
+leaves the [AX FlashInfer prefill graph](ax-engine-sglang/README.md#gdn-prefill-on-sm100)
 off by default and keeps SGLang's own prefill graphs.
 
 | Route | C1 | C2 | C4 | C8 |
@@ -883,6 +896,8 @@ On the 32 GB RTX 5090, stock AR reached **76.36 tok/s at C1** and
 **133.35 tok/s at C2**. The stock DFlash2 block-4 lane could not start;
 attempts included four slots, eager prefill and one slot. Loaded weights left
 no memory for the KV cache. No speculative or AX speedup is reported for that card.
+AX Engine 1.0.1 later started with both drafters there after
+[lowering the memory use](#gpu-memory); its speed was not measured.
 [RTX 5090 result and failed-launch record](results/rtx_5090_sglang_v1_speed/REPORT.md)
 
 ##### Tendem DFlash2 on Qwen3.8-27B NVFP4
