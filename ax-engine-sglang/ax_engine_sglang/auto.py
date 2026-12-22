@@ -26,7 +26,7 @@ SLOTS = 8
 CHAIN_ENV = {"AX_TREE": "1", "AX_LATTICE": "1", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8",
              "AX_CHAIN_DRAFT_WIDTHS": "8", "AX_SSM_POSITIONS": "8"}
 # Settings that choose another chain or tree configuration: with one of them set, CHAIN_ENV is left out.
-CUSTOM_ENV = (*CHAIN_ENV, "AX_CHAIN_SCHEDULE", "AX_CHAIN_WIDTH_BY_BATCH", "AX_POLICY_MODE", "AX_DRAFT_MODEL")
+CUSTOM_ENV = (*CHAIN_ENV, "AX_CHAIN_SCHEDULE", "AX_CHAIN_WIDTH_BY_BATCH", "AX_DRAFT_MODEL")
 
 
 class Launch(NamedTuple):
@@ -51,7 +51,11 @@ def take_option(argv) -> tuple[str | None, list[str]]:
         if family is not None:
             raise AutoLaunchError(f"{OPTION} was given twice")
         if not equals:
-            value = tokens.pop(0) if tokens and tokens[0] in DRAFTERS else DRAFTERS[0]
+            value = DRAFTERS[0]
+            bare = [not following.startswith("-") for following in tokens[:2]]
+            # `--ax-auto MODEL` is fine; any other bare word here is a mistyped family.
+            if tokens and (tokens[0] in DRAFTERS or bare == [True, True] or bare[0] and rest):
+                value = tokens.pop(0)
         if value not in DRAFTERS:
             raise AutoLaunchError(f"{OPTION} takes {' or '.join(DRAFTERS)}, not {value!r}")
         family = value
@@ -70,12 +74,18 @@ def drafter_for(family: str, target, quant) -> str:
     return TENDEM_NVFP4 if is_nvfp4(target, quant) else TENDEM
 
 
+def custom_chain(environ: Mapping[str, str]) -> bool:
+    """Whether the user already configures the chain or tree rounds."""
+    return (any(environ.get(name) for name in CUSTOM_ENV)
+            or environ.get("AX_POLICY_MODE") not in (None, "", "static"))
+
+
 def expand(argv, environ: Mapping[str, str], load: Callable = read_json) -> Launch:
     """The completed launch. Without the option argv comes back unchanged and nothing is added.
 
     Flags already on the command line and variables already in the environment are kept."""
     family, argv = take_option(argv)
-    if family is None:
+    if family is None or "-h" in argv or "--help" in argv:
         return Launch(argv)
     from .doctor import parse
 
@@ -84,7 +94,7 @@ def expand(argv, environ: Mapping[str, str], load: Callable = read_json) -> Laun
         raise AutoLaunchError(f"{OPTION} needs a model: ax-engine-sglang serve MODEL {OPTION}")
     if any(token.partition("=")[0] == "--config" for token in options.unchecked):
         raise AutoLaunchError(f"{OPTION} does not read --config files: pass the flags on the command line")
-    if options.speculative_algorithm:
+    if options.speculative_algorithm is not None:
         raise AutoLaunchError(f"{OPTION} chooses the speculative algorithm: drop {OPTION} or --speculative-algorithm")
     if environ.get("AX_AUTO_DEFAULTS") == "0":
         raise AutoLaunchError(f"{OPTION} needs the launch defaults: unset AX_AUTO_DEFAULTS=0")
@@ -94,18 +104,20 @@ def expand(argv, environ: Mapping[str, str], load: Callable = read_json) -> Laun
                               "check the path, the revision or the network")
     drafter = drafter_for(family, target, load(options.model_path, "hf_quant_config.json", options.revision))
     added = ["--speculative-algorithm", TREE_ALGORITHM]
-    if not options.speculative_draft_model_path:
+    if options.speculative_draft_model_path is None:
         added += ["--speculative-draft-model-path", drafter]
     if options.speculative_num_draft_tokens is None and options.speculative_dflash_block_size is None:
         added += ["--speculative-num-draft-tokens", str(DRAFT_BLOCK)]
     slots = options.max_running_requests
+    if slots is not None and slots < 1:
+        raise AutoLaunchError(f"--max-running-requests must be at least 1, not {slots}")
     if slots is None:
         slots = SLOTS
         added += ["--max-running-requests", str(slots)]
     if all(value is None for value in (options.cuda_graph_max_bs_decode, options.cuda_graph_bs_decode,
                                        options.cuda_graph_config)):
         added += ["--cuda-graph-max-bs-decode", str(slots)]
-    env = {} if slots < 2 or any(environ.get(name) for name in CUSTOM_ENV) else dict(CHAIN_ENV)
+    env = {} if slots < 2 or custom_chain(environ) else dict(CHAIN_ENV)
     return Launch([*argv, *added], added, env)
 
 

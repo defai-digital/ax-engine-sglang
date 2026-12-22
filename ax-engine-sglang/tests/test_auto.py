@@ -59,7 +59,16 @@ class AutoTests(unittest.TestCase):
 
     def test_one_slot_or_a_custom_chain_keeps_the_environment(self):
         self.assertEqual(auto("--ax-auto", "--max-running-requests", "1").env, {})
-        self.assertEqual(auto("--ax-auto", environ={"AX_CHAIN_WIDTH": "16"}).env, {})
+        for name, value in (("AX_CHAIN_WIDTH", "16"), ("AX_POLICY_MODE", "adaptive"), ("AX_DRAFT_MODEL", "/draft")):
+            self.assertEqual(auto("--ax-auto", environ={name: value}).env, {}, name)
+        self.assertEqual(auto("--ax-auto", environ={"AX_POLICY_MODE": "static"}).env, CHAIN_ENV)
+
+    def test_the_model_may_follow_the_option(self):
+        for argv in (["--ax-auto", "model"], ["--ax-auto", "tendem", "model"], ["--ax-auto", "model", "--port", "1"]):
+            self.assertEqual(expand(argv, {}, load=loader(NVFP4)).argv[0], "model")
+
+    def test_help_reaches_the_command(self):
+        self.assertEqual(auto("--ax-auto", "--help").argv, ["model", "--help"])
 
     def test_launches_it_cannot_complete_are_refused(self):
         moe = {**DENSE, "architectures": ["Qwen3_5MoeForConditionalGeneration"]}
@@ -67,6 +76,9 @@ class AutoTests(unittest.TestCase):
                 (["--ax-auto"], None, "could not read config.json"),
                 (["--ax-auto"], moe, "supports Qwen3.8-27B"),
                 (["--ax-auto=eagle"], NVFP4, "dflash2 or tendem"),
+                (["--ax-auto", "eagle"], NVFP4, "dflash2 or tendem"),
+                (["--ax-auto", "--max-running-requests", "0"], NVFP4, "at least 1"),
+                (["--ax-auto", "--speculative-algorithm", ""], NVFP4, "drop --ax-auto"),
                 (["--ax-auto", "--ax-auto"], NVFP4, "given twice"),
                 (["--ax-auto", "--config", "a.yaml"], NVFP4, "--config"),
                 (["--ax-auto", "--speculative-algorithm", "DFLASH"], NVFP4, "drop --ax-auto")):
@@ -76,6 +88,8 @@ class AutoTests(unittest.TestCase):
             auto("--ax-auto", environ={"AX_AUTO_DEFAULTS": "0"})
         with self.assertRaisesRegex(AutoLaunchError, "needs a model"):
             expand(["--ax-auto"], {}, load=loader(NVFP4))
+        with self.assertRaisesRegex(AutoLaunchError, "dflash2 or tendem"):
+            expand(["--ax-auto", "eagle", "model"], {}, load=loader(NVFP4))
 
     def test_the_launch_rules_accept_it_on_every_gpu_family(self):
         for option in ("dflash2", "tendem"):

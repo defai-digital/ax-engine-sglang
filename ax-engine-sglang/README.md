@@ -50,7 +50,7 @@ ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto tendem
 | `--speculative-num-draft-tokens` | 16 | you pass it or `--speculative-dflash-block-size` |
 | `--max-running-requests` | 8 | you pass it |
 | `--cuda-graph-max-bs-decode` | the number of slots | you pass a decode graph size or `--cuda-graph-config` |
-| `AX_TREE=1 AX_LATTICE=1 AX_CHAIN_WIDTH=8 AX_CHAIN_GRAPH_WIDTHS=8 AX_CHAIN_DRAFT_WIDTHS=8 AX_SSM_POSITIONS=8` | width-8 chain rounds beside the tree | one slot, or one of the chain or tree variables is already set |
+| `AX_TREE=1 AX_LATTICE=1 AX_CHAIN_WIDTH=8 AX_CHAIN_GRAPH_WIDTHS=8 AX_CHAIN_DRAFT_WIDTHS=8 AX_SSM_POSITIONS=8` | width-8 chain rounds beside the tree | one slot, or you already set one of them, `AX_CHAIN_SCHEDULE`, `AX_CHAIN_WIDTH_BY_BATCH`, `AX_DRAFT_MODEL` or `AX_POLICY_MODE=adaptive` |
 
 The [launch defaults](#launch-defaults) derive the rest from the GPU and the
 checkpoints. The command prints what it added. It reads the target's
