@@ -49,7 +49,7 @@ ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto tendem
 | `--speculative-draft-model-path` | the drafter of the chosen family | you pass one |
 | `--speculative-num-draft-tokens` | 16 | you pass it or `--speculative-dflash-block-size` |
 | `--max-running-requests` | 8 | you pass it |
-| `--mem-fraction-static` | 0.70, on a Jetson Thor only | you pass it |
+| `--mem-fraction-static` | on a Jetson Thor only: 0.70 for an NVFP4 target, 0.80 for BF16 | you pass it |
 | `--cuda-graph-max-bs-decode` | the number of slots | you pass a decode graph size or `--cuda-graph-config` |
 | `AX_TREE=1 AX_LATTICE=1 AX_CHAIN_WIDTH=8 AX_CHAIN_GRAPH_WIDTHS=8 AX_CHAIN_DRAFT_WIDTHS=8 AX_SSM_POSITIONS=8` | width-8 chain rounds beside the tree | one slot, or you already set one of them, `AX_CHAIN_SCHEDULE`, `AX_CHAIN_WIDTH_BY_BATCH`, `AX_DRAFT_MODEL` or `AX_POLICY_MODE=adaptive` |
 

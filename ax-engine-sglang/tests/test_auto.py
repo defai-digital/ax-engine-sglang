@@ -66,8 +66,9 @@ class AutoTests(unittest.TestCase):
     def test_a_thor_leaves_memory_for_the_cpu(self):
         self.assertEqual(auto("--ax-auto", sm=(11, 0)).added[-2:], ["--mem-fraction-static", "0.70"])
         self.assertEqual(auto("--ax-auto", "--sm", "11.0").added[-2:], ["--mem-fraction-static", "0.70"])
+        self.assertEqual(auto("--ax-auto", sm=(11, 0), target=DENSE).added[-2:], ["--mem-fraction-static", "0.80"])
         self.assertNotIn("--mem-fraction-static", auto("--ax-auto", sm=(10, 0)).added)
-        for flags in (["--mem-fraction-static", "0.5"], ["--mem-fraction-static=0.5"]):
+        for flags in (["--mem-fraction-static", "0.5"], ["--mem-fraction-static=0.5"], ["--mem-fract", "0.5"]):
             self.assertNotIn("0.70", auto("--ax-auto", *flags, sm=(11, 0)).argv)
 
     def test_the_model_may_follow_the_option(self):

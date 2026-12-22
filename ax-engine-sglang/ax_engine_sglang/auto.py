@@ -22,8 +22,8 @@ TENDEM_NVFP4 = TENDEM + "-NVFP4"
 DRAFT_BLOCK = 16
 SLOTS = 8
 # A Jetson Thor shares its memory with the CPU. SGLang's default fraction (0.83) left about 11 GB there: one
-# of three starts stalled for over ten minutes re-reading evicted file pages. 0.70 is the README setting.
-THOR_MEMORY = "0.70"
+# of three starts stalled for over ten minutes re-reading evicted file pages. These are the README settings.
+THOR_MEMORY_NVFP4, THOR_MEMORY_BF16 = "0.70", "0.80"
 # The launch benchmarks/sglang/run_tendem_thor.sh and the tree32 lane of bench_27b_nvfp4.py use. The plugin
 # reads them before SGLang resolves its arguments, so the launch defaults cannot supply them.
 CHAIN_ENV = {"AX_TREE": "1", "AX_LATTICE": "1", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8",
@@ -106,7 +106,8 @@ def expand(argv, environ: Mapping[str, str], load: Callable = read_json,
     if not target:
         raise AutoLaunchError(f"{OPTION} could not read config.json of {options.model_path}: "
                               "check the path, the revision or the network")
-    drafter = drafter_for(family, target, load(options.model_path, "hf_quant_config.json", options.revision))
+    quant = load(options.model_path, "hf_quant_config.json", options.revision)
+    drafter = drafter_for(family, target, quant)
     added = ["--speculative-algorithm", TREE_ALGORITHM]
     if options.speculative_draft_model_path is None:
         added += ["--speculative-draft-model-path", drafter]
@@ -121,9 +122,9 @@ def expand(argv, environ: Mapping[str, str], load: Callable = read_json,
     if all(value is None for value in (options.cuda_graph_max_bs_decode, options.cuda_graph_bs_decode,
                                        options.cuda_graph_config)):
         added += ["--cuda-graph-max-bs-decode", str(slots)]
-    if (not any(token.startswith("--mem-fraction") for token in options.unchecked)
+    if (not any(token.startswith("--mem-f") for token in options.unchecked)
             and (options.sm or capability(options)) == (11, 0)):
-        added += ["--mem-fraction-static", THOR_MEMORY]
+        added += ["--mem-fraction-static", THOR_MEMORY_NVFP4 if is_nvfp4(target, quant) else THOR_MEMORY_BF16]
     env = {} if slots < 2 or custom_chain(environ) else dict(CHAIN_ENV)
     return Launch([*argv, *added], added, env)
 
