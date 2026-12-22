@@ -12,7 +12,7 @@ from __future__ import annotations
 import shlex
 from typing import Callable, Mapping, NamedTuple
 
-from .defaults import TREE_ALGORITHM, gdn_shape, is_nvfp4, read_json
+from .defaults import TREE_ALGORITHM, device_capability, gdn_shape, is_nvfp4, read_json
 
 OPTION = "--ax-auto"
 DRAFTERS = ("dflash2", "tendem")
@@ -21,6 +21,9 @@ TENDEM = "AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2"
 TENDEM_NVFP4 = TENDEM + "-NVFP4"
 DRAFT_BLOCK = 16
 SLOTS = 8
+# A Jetson Thor shares its memory with the CPU. SGLang's default fraction (0.83) left about 11 GB there: one
+# of three starts stalled for over ten minutes re-reading evicted file pages. 0.70 is the README setting.
+THOR_MEMORY = "0.70"
 # The launch benchmarks/sglang/run_tendem_thor.sh and the tree32 lane of bench_27b_nvfp4.py use. The plugin
 # reads them before SGLang resolves its arguments, so the launch defaults cannot supply them.
 CHAIN_ENV = {"AX_TREE": "1", "AX_LATTICE": "1", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8",
@@ -80,7 +83,8 @@ def custom_chain(environ: Mapping[str, str]) -> bool:
             or environ.get("AX_POLICY_MODE") not in (None, "", "static"))
 
 
-def expand(argv, environ: Mapping[str, str], load: Callable = read_json) -> Launch:
+def expand(argv, environ: Mapping[str, str], load: Callable = read_json,
+           capability: Callable = device_capability) -> Launch:
     """The completed launch. Without the option argv comes back unchanged and nothing is added.
 
     Flags already on the command line and variables already in the environment are kept."""
@@ -117,6 +121,9 @@ def expand(argv, environ: Mapping[str, str], load: Callable = read_json) -> Laun
     if all(value is None for value in (options.cuda_graph_max_bs_decode, options.cuda_graph_bs_decode,
                                        options.cuda_graph_config)):
         added += ["--cuda-graph-max-bs-decode", str(slots)]
+    if (not any(token.startswith("--mem-fraction") for token in options.unchecked)
+            and (options.sm or capability(options)) == (11, 0)):
+        added += ["--mem-fraction-static", THOR_MEMORY]
     env = {} if slots < 2 or custom_chain(environ) else dict(CHAIN_ENV)
     return Launch([*argv, *added], added, env)
 

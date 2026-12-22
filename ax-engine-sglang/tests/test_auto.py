@@ -25,8 +25,8 @@ def loader(target):
         (TENDEM, "config.json"): DRAFTER, (TENDEM_NVFP4, "config.json"): DRAFTER}.get((path, filename))
 
 
-def auto(*argv, target=NVFP4, environ=None):
-    return expand(["model", *argv], environ or {}, load=loader(target))
+def auto(*argv, target=NVFP4, environ=None, sm=None):
+    return expand(["model", *argv], environ or {}, load=loader(target), capability=lambda options: sm)
 
 
 class AutoTests(unittest.TestCase):
@@ -63,9 +63,16 @@ class AutoTests(unittest.TestCase):
             self.assertEqual(auto("--ax-auto", environ={name: value}).env, {}, name)
         self.assertEqual(auto("--ax-auto", environ={"AX_POLICY_MODE": "static"}).env, CHAIN_ENV)
 
+    def test_a_thor_leaves_memory_for_the_cpu(self):
+        self.assertEqual(auto("--ax-auto", sm=(11, 0)).added[-2:], ["--mem-fraction-static", "0.70"])
+        self.assertEqual(auto("--ax-auto", "--sm", "11.0").added[-2:], ["--mem-fraction-static", "0.70"])
+        self.assertNotIn("--mem-fraction-static", auto("--ax-auto", sm=(10, 0)).added)
+        for flags in (["--mem-fraction-static", "0.5"], ["--mem-fraction-static=0.5"]):
+            self.assertNotIn("0.70", auto("--ax-auto", *flags, sm=(11, 0)).argv)
+
     def test_the_model_may_follow_the_option(self):
         for argv in (["--ax-auto", "model"], ["--ax-auto", "tendem", "model"], ["--ax-auto", "model", "--port", "1"]):
-            self.assertEqual(expand(argv, {}, load=loader(NVFP4)).argv[0], "model")
+            self.assertEqual(expand(argv, {}, load=loader(NVFP4), capability=lambda options: None).argv[0], "model")
 
     def test_help_reaches_the_command(self):
         self.assertEqual(auto("--ax-auto", "--help").argv, ["model", "--help"])
@@ -95,7 +102,7 @@ class AutoTests(unittest.TestCase):
         for option in ("dflash2", "tendem"):
             for sm in ((9, 0), (10, 0), (11, 0), (12, 0)):
                 with self.subTest(option=option, sm=sm):
-                    launch = auto("--ax-auto", option)
+                    launch = auto("--ax-auto", option, sm=sm)
                     report = doctor.diagnose(doctor.parse(launch.argv), launch.env, load=loader(NVFP4),
                                              capability=sm, sglang="1.0.0")
                     self.assertEqual(report["errors"], [])
@@ -104,7 +111,7 @@ class AutoTests(unittest.TestCase):
 
     def test_serve_gets_the_completed_launch_and_environment(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(cli, "serve") as serve, \
-                patch("ax_engine_sglang.auto.expand.__defaults__", (loader(NVFP4),)), \
+                patch("ax_engine_sglang.auto.expand.__defaults__", (loader(NVFP4), lambda options: None)), \
                 patch.object(sys, "argv", ["ax-engine-sglang", "serve", "model", "--ax-auto", "tendem"]), \
                 contextlib.redirect_stderr(io.StringIO()) as errors:
             cli.main()
