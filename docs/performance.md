@@ -116,6 +116,24 @@ passed compatibility test or a zero-throughput result. [AR results and launch-at
 
 ## SGLang 1.0.0 on Jetson Thor
 
+For a separate comparison using the mixed NVFP4 Tendem drafter,
+see the [Thor hot-path measurements](../results/thor_nvfp4_hotpath/REPORT.md#tendem-nvfp4).
+They separate tree construction time from client throughput and compare
+fixed groups with independently refilled streams. Choose the
+[deterministic tree](../results/thor_nvfp4_hotpath/REPORT.md#tendem-with-17-prefill-sizes-and-normal-eos)
+for greedy-only workloads and test the
+[fixed chain](../results/thor_nvfp4_hotpath/REPORT.md#tendem-with-a-fixed-chain)
+when sampled requests can share the same batch. Each has a different
+greedy reference. The companion
+[Qwen4 measurements](../results/thor_nvfp4_hotpath/REPORT.md#qwen4-dflash2)
+use the Qwen4 day-0 build on the other host.
+
+[Smaller BF16 tiles](../results/thor_nvfp4_hotpath/REPORT.md#why-tendem-kernel-gains-did-not-reach-clients)
+shortened the Tendem projection kernels in isolation. At eight
+clients, most of their time already overlapped a longer CUTLASS
+operation. All four paired starts lost throughput, from 264.47 to
+263.52 tok/s overall. The plugin keeps the original tiles on Tendem.
+
 ### Tendem DFlash2 on two Thor hosts
 
 With the same BF16 Tendem drafter, AX Engine 1.0.0 reached
@@ -1478,6 +1496,29 @@ not repeatable between servers on this card, so the 16-node rows are another tre
 [H200 replay and batched trees](../results/h200_tree_replay/REPORT.md)
 
 ## Jetson Thor · Qwen4-35B-A3B
+
+On the day-0 SGLang build, [smaller BF16 output tiles](../results/thor_nvfp4_hotpath/REPORT.md#qwen4-with-smaller-bf16-tiles)
+improved the deterministic server's streaming throughput in every
+paired run. The table shows pooled HTTP tok/s for an eight-slot
+server across four restarts per arm with the wheel at `11b0ccb`.
+Each pass used the same 24 requests with 128 output tokens. The flag leaves the NVFP4 weights
+and kernels unchanged.
+
+| Draft width | `AX_THOR_BF16_TILES` | 1 client | 4 clients | 8 clients |
+|---:|---:|---:|---:|---:|
+| 4 | 0 | 56.39 | 138.60 | 199.57 |
+| 4 | 1 | 61.11 | 145.01 | 206.05 |
+| 8 | 0 | 62.66 | 140.43 | 190.46 |
+| 8 | 1 | 66.95 | 145.46 | 193.77 |
+
+Use the [deterministic launch and version checks](../results/thor_nvfp4_hotpath/REPORT.md#comparing-tile-settings-in-the-server)
+for this comparison and the [final wheel recheck](../results/thor_nvfp4_hotpath/REPORT.md#qwen4-after-removing-the-tendem-option)
+for the results at `fea2200`. With the earlier wheel and the flag
+enabled, width eight finished 88 numerical questions with normal
+EOS and continuous refill in 44.53 s at eight clients.
+The width-four run took 51.42 s. In [longer width-four runs](../results/thor_nvfp4_hotpath/REPORT.md#first-token-latency-at-eight-clients)
+the throughput increase repeated in both pairs. The p95 time
+to first token moved in opposite directions by 1–3 ms.
 
 ### Stock engine comparison
 
