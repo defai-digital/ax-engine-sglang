@@ -104,7 +104,7 @@ def main():
                         help="check an --ax-auto launch: one to eight requests, greedy and sampled, no round dump")
     parser.add_argument("--server-log", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
-    parser.add_argument("--ready-timeout", type=int, default=2400)
+    parser.add_argument("--ready-timeout", type=int, default=3600)   # a first B200 start took 34 minutes
     args = parser.parse_args()
     if not args.auto and args.rounds is None:
         parser.error("--rounds is required without --auto")

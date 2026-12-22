@@ -79,7 +79,9 @@ the speculative flags for Qwen3.8-27B, with eight request slots:
 | `--ax-auto` or `--ax-auto dflash2` | `incoai/Qwen3.8-27B-DFlash2` |
 | `--ax-auto tendem` | `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2-NVFP4` for an NVFP4 target, `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2` otherwise |
 
-The first start downloads the target and the drafter. Flags you add yourself
+The first start downloads the target and the drafter and compiles GPU kernels.
+With empty caches the server took up to 14 minutes on an H200 and 34 on a
+B200; later starts took under five. Flags you add yourself
 are kept, so `--max-running-requests 2` or a local
 `--speculative-draft-model-path` works with it. A 32 GB card needs fewer
 slots, and no speculative route for this model has been measured there on
