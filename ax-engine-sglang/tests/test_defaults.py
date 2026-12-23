@@ -645,7 +645,8 @@ class StockRouteDefaultsTests(unittest.TestCase):
                                (args("DFLASH", disable_radix_cache=True, **launch), {"AX_GDN_CHAIN_REPLAY": "1"})):
             result = plan(route, environ, QWEN38_27B, DFLASH2, capability=(10, 0))
             tree = route.speculative_algorithm == "FC1_DFLASH_TREE"
-            for name in ("AX_GDN_VERIFY_TILES",) + (() if tree else ("AX_GDN_VERIFY_VIEWS", "AX_GDN_VERIFY_CONV")):
+            for name in ("AX_GDN_VERIFY_TILES", "AX_VERIFY_COMBINE") + (
+                    () if tree else ("AX_GDN_VERIFY_VIEWS", "AX_GDN_VERIFY_CONV")):
                 value, reason = result.env[name]
                 self.assertEqual(value, "1")
                 self.assertIn("SM100", reason)
@@ -657,6 +658,16 @@ class StockRouteDefaultsTests(unittest.TestCase):
                               capability=(10, 0)).env)
         self.assertNotIn("AX_GDN_VERIFY_TILES",
                          plan(args("DFLASH", **launch), {"AX_GDN_VERIFY_TILES": "0"}, QWEN38_27B, DFLASH2,
+                              capability=(10, 0)).env)
+        self.assertNotIn("AX_VERIFY_COMBINE",
+                         plan(args("DFLASH", **launch), {"AX_VERIFY_COMBINE": "0"}, QWEN38_27B, DFLASH2,
+                              capability=(10, 0)).env)
+        gb300 = plan(args("DFLASH", **launch), {}, QWEN38_27B, DFLASH2, capability=(10, 3)).env
+        self.assertIn("AX_GDN_VERIFY_TILES", gb300)
+        self.assertNotIn("AX_VERIFY_COMBINE", gb300)   # its install accepts SM100 only
+        self.assertNotIn("AX_VERIFY_COMBINE",   # those chain rounds do not run SGLang's Triton verify
+                         plan(args(chunked_prefill_size=8192), {"AX_CHAIN_ATTN": "trtllm_mha", "AX_CHAIN_WIDTH": "8",
+                                                                "AX_CHAIN_GRAPH_WIDTHS": "8"}, QWEN38_27B, DFLASH2,
                               capability=(10, 0)).env)
         for route, environ, capability in ((args("DFLASH", **launch), {}, (9, 0)),
                                            (args("DFLASH", **launch), {}, (12, 0)),
@@ -670,6 +681,7 @@ class StockRouteDefaultsTests(unittest.TestCase):
                 self.assertNotIn("AX_GDN_VERIFY_TILES", result.env)
                 self.assertNotIn("AX_GDN_VERIFY_VIEWS", result.env)
                 self.assertNotIn("AX_GDN_VERIFY_CONV", result.env)
+                self.assertNotIn("AX_VERIFY_COMBINE", result.env)
 
     def test_b12x_down128_is_scoped_to_the_measured_replay_launch(self):
         launch = args("DFLASH", speculative_num_draft_tokens=8, disable_radix_cache=True)

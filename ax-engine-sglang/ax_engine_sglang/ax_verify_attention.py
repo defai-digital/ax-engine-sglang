@@ -74,7 +74,7 @@ def install():
         if not self._ax_target_decode or not batch.forward_mode.is_target_verify():
             return
         spec = batch.spec_info
-        if spec.ragged_verify_layout is not None:
+        if getattr(spec, "ragged_verify_layout", None) is not None:  # the tree's EagleVerifyInput has no such field
             raise ValueError("NVFP4 verify requires a uniform draft window")
         indices, bounds, _, mask = spec.generate_attn_arg_prefill(
             req_pool_indices=batch.req_pool_indices, paged_kernel_lens=batch.seq_lens,

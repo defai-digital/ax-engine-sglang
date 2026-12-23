@@ -94,12 +94,10 @@ def check(batch, width, dtype, tree, generator, capped=False):
 def main():
     import sys
 
-    if "--parity-tile" in sys.argv:  # the value tile AX_NVFP4_VERIFY_PARITY=1 gives decode and verify
-        from ax_engine_sglang.ax_gdn_recurrent import install_value_tile
-        from ax_engine_sglang.compat import installation
+    if "--parity-tile" in sys.argv:  # the recurrent settings from AX_NVFP4_VERIFY_PARITY=1
+        from ax_engine_sglang.ax_gdn_recurrent import install_parity
 
-        with installation():
-            install_value_tile()
+        install_parity()
     generator = torch.Generator().manual_seed(29)
     cases = 0
     for dtype in (torch.float32, torch.bfloat16):

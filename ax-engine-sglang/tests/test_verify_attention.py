@@ -83,7 +83,8 @@ class VerifyWriteTests(unittest.TestCase):
             backend = Backend(runner)
         layer = SimpleNamespace(tp_q_head_num=2, head_dim=4, layer_id=3, scaling=1.0,
                                 logit_cap=0.0, k_scale_float=0.5, v_scale_float=0.25)
-        spec = SimpleNamespace(draft_token_num=2, ragged_verify_layout=None,
+        # The tree verifies with EagleVerifyInput, which has no ragged_verify_layout field.
+        spec = SimpleNamespace(draft_token_num=2,
                                generate_attn_arg_prefill=Mock(return_value=(
                                    torch.tensor([1, 2, 3]), torch.tensor([0, 3]), None, None)))
         batch = SimpleNamespace(forward_mode=SimpleNamespace(is_target_verify=lambda: True), spec_info=spec,
@@ -91,6 +92,10 @@ class VerifyWriteTests(unittest.TestCase):
                                 seq_lens_sum=3, iteration_ids=None)
         backend.init_forward_metadata_out_graph(batch, in_capture=True)
         self.assertEqual(decode_wrapper.call_args.kwargs["paged_kv_indices_buffer"].numel(), 36)
+        spec.ragged_verify_layout = object()  # DFlashVerifyInput with windows of several lengths
+        with self.assertRaisesRegex(ValueError, "uniform draft window"):
+            backend.init_forward_metadata_out_graph(batch, in_capture=True)
+        spec.ragged_verify_layout = None
         decode_wrapper.return_value.forward.return_value = torch.zeros(2, 2, 4)
         q = torch.zeros(2, 8)
         k, v = torch.ones(2, 4), torch.ones(2, 4)

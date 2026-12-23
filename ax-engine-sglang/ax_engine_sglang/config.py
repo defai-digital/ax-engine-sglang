@@ -78,6 +78,7 @@ class PluginConfig:
     gdn_tree_snapshot: bool = False
     gdn_verify_views: bool = False
     gdn_verify_conv: bool = False
+    verify_combine: bool = False
     gdn_prefill_pool: bool = False
     gdn_prefill_graph: bool = False
     nvfp4_verify_parity: bool = False
@@ -233,6 +234,7 @@ class PluginConfig:
             gdn_tree_snapshot=flag("AX_GDN_TREE_SNAPSHOT"),
             gdn_verify_views=flag("AX_GDN_VERIFY_VIEWS"),
             gdn_verify_conv=flag("AX_GDN_VERIFY_CONV"),
+            verify_combine=flag("AX_VERIFY_COMBINE"),
             gdn_prefill_pool=flag("AX_GDN_PREFILL_POOL"),
             gdn_prefill_graph=flag("AX_GDN_PREFILL_GRAPH"),
             nvfp4_verify_parity=flag("AX_NVFP4_VERIFY_PARITY"),
@@ -276,6 +278,9 @@ class PluginConfig:
         if self.quality_profile == "verified" and not self.nvfp4_verify_parity:
             raise ValueError("AX_QUALITY_PROFILE=verified runs the parity path: it needs the launch defaults or "
                              "AX_NVFP4_VERIFY_PARITY=1, and AX_NVFP4_VERIFY_PARITY=0 contradicts it")
+        if self.verify_combine and self.nvfp4_verify_parity:
+            raise ValueError("AX_VERIFY_COMBINE=1 changes the order of attention sums; unset it with "
+                             "AX_NVFP4_VERIFY_PARITY=1")
         if self.quality_profile == "fast" and self.nvfp4_verify_parity:
             raise ValueError("AX_QUALITY_PROFILE=fast contradicts AX_NVFP4_VERIFY_PARITY=1; use verified or unset one")
         if self.policy_mode not in ("static", "adaptive"):

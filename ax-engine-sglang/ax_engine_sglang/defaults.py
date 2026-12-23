@@ -869,6 +869,10 @@ def _plan_gdn_verify_sm100(result: Plan, args, environ: Mapping[str, str], targe
     result.default_env(environ, "AX_GDN_VERIFY_TILES", "1",
                        "GDN verify on SM100: the narrower ring and conv tiles measured faster "
                        "(the ring tile changes fp32 summation order)")
+    if capability == (10, 0) and not environ.get("AX_CHAIN_ATTN"):   # chain rounds on SGLang's Triton verify
+        result.default_env(environ, "AX_VERIFY_COMBINE", "1",
+                           "chain verify attention on SM100: four warps join prefix and draft with half the machine "
+                           "code (changes fp32 summation order)")
     if algorithm == TREE_ALGORITHM and not replay:   # both act on the ReplaySSM ring verify of chain rounds
         return
     result.default_env(environ, "AX_GDN_VERIFY_VIEWS", "1",

@@ -2,10 +2,13 @@
 import importlib.util
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ax_engine_sglang.ax_nvfp4_verify import grouped
+from ax_engine_sglang.ax_nvfp4_verify import grouped, install
+from ax_engine_sglang.compat import installation
 from ax_engine_sglang.config import PluginConfig
 
 PARITY = {"AX_NVFP4_VERIFY_PARITY": "1", "AX_GDN_UNPACKED_DECODE": "1"}
@@ -39,6 +42,61 @@ class ParityRowsConfigTests(unittest.TestCase):
         PluginConfig.from_env({**PARITY, **chain})
         with self.assertRaisesRegex(ValueError, "does not support AX_CHAIN_ATTN"):
             PluginConfig.from_env({**PARITY, **chain, "AX_CHAIN_ATTN": "trtllm_mha"})
+
+
+class ParityDeviceTests(unittest.TestCase):
+    def test_target_capability_and_row_groups(self):
+        for capability, rows, error in (((10, 0), 0, None), ((10, 0), 2, "PARITY_ROWS > 0 requires SM12x"),
+                                        ((12, 0), 0, None), ((12, 0), 2, None),
+                                        ((11, 0), 0, "on SM100 or SM12x"), ((10, 3), 0, "on SM100 or SM12x")):
+            with self.subTest(capability=capability, rows=rows):
+                self.check_target(capability, rows, error)
+
+    def check_target(self, capability, rows, error):
+        def linear_method():
+            return type("LinearMethod", (), {"apply": Mock()})
+
+        native = Mock()
+        model_runner = type("ModelRunner", (), {"maybe_enable_batch_invariant_mode": native})
+        qwen = SimpleNamespace(
+            _gdn_decode_fused_proj_conv=True, maybe_enable_silu_fp4_quant_fusion=Mock(),
+            Qwen3_5ForConditionalGeneration=type("Target", (), {"forward": Mock()}),
+        )
+        invariant = Mock()
+        device_capability = Mock(return_value=capability)
+        modules = {
+            "torch": SimpleNamespace(cuda=SimpleNamespace(get_device_capability=device_capability)),
+            "cutlass": SimpleNamespace(), "cutlass.cute": SimpleNamespace(),
+            "sglang.srt.batch_invariant_ops": SimpleNamespace(enable_batch_invariant_mode=invariant),
+            "sglang.srt.model_executor.model_runner": SimpleNamespace(ModelRunner=model_runner),
+            "sglang.srt.layers.logits_processor": SimpleNamespace(
+                LogitsProcessor=type("LogitsProcessor", (), {"_compute_lm_head": Mock()})),
+            "sglang.srt.layers.quantization.fp8_utils": SimpleNamespace(apply_fp8_linear=Mock()),
+            "sglang.srt.layers.quantization.modelopt_quant": SimpleNamespace(
+                ModelOptFp4LinearMethod=linear_method(), ModelOptFp8LinearMethod=linear_method()),
+            "sglang.srt.layers.quantization.unquant": SimpleNamespace(UnquantizedLinearMethod=linear_method()),
+            "sglang.srt.models": SimpleNamespace(qwen3_5=qwen), "sglang.srt.models.qwen3_5": qwen,
+            "sglang.kernels.ops.gemm.fp8_kernel": SimpleNamespace(triton_scaled_mm=Mock()),
+            "sglang.kernels.ops.quantization.fp8_kernel": SimpleNamespace(fp8_dtype=object(), static_quant_fp8=Mock()),
+        }
+        runner = model_runner()
+        runner.device, runner.is_draft_worker, runner.server_args = "cuda:1", False, SimpleNamespace()
+        runner.model_config = SimpleNamespace(quantization="modelopt_mixed", hf_config=SimpleNamespace(
+            architectures=["Qwen3_5ForConditionalGeneration"]))
+        with (patch.dict(sys.modules, modules), self.assertRaisesRegex(RuntimeError, "end patch scope"),
+              installation()):
+            install(rows)
+            if error:
+                with self.assertRaisesRegex(ValueError, error):
+                    runner.maybe_enable_batch_invariant_mode()
+                native.assert_not_called()
+                invariant.assert_not_called()
+            else:
+                runner.maybe_enable_batch_invariant_mode()
+                native.assert_called_once_with(runner)
+                invariant.assert_called_once_with()
+            device_capability.assert_called_once_with("cuda:1")
+            raise RuntimeError("end patch scope")
 
 
 @unittest.skipUnless(HAS_SGLANG, "SGLang is required to install the projection wrapper")

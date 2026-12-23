@@ -21,16 +21,23 @@ class TreeSpec(CustomSpecAlgo):
 
     def handle_server_args(self, server_args):
         from sglang.srt.arg_groups.overrides import declare_resolution, resolving_view
+        from sglang.srt.environ import envs
 
         config = get_config()
+        # SGLang turns the drafter's KV ring on by itself on trtllm_mha, fa3 and fa4. The tree worker reads the
+        # drafter's KV by request table, so keep it off and refuse only a ring the user asked for.
+        ring = envs.SGLANG_ENABLE_DFLASH_DRAFT_KV_RING
+        if ring.is_set() and ring.get():
+            raise ValueError("FC1_DFLASH_TREE does not support SGLANG_ENABLE_DFLASH_DRAFT_KV_RING=1 on SGLang 1.0.1")
         # The native handler can resolve the block size from the drafter checkpoint.
-        SpeculativeAlgorithm.DFLASH.handle_server_args(server_args)
+        with ring.override(False):
+            SpeculativeAlgorithm.DFLASH.handle_server_args(server_args)
         resolved = resolving_view(server_args)
         error = server_args_error(config, resolved)
         if error:
             raise ValueError(error)
         if getattr(resolved, "speculative_dflash_draft_kv_ring", False):
-            raise ValueError("FC1_DFLASH_TREE does not support --speculative-dflash-draft-kv-ring on SGLang 1.0.1")
+            raise ValueError("FC1_DFLASH_TREE does not support speculative_dflash_draft_kv_ring on SGLang 1.0.1")
         ragged = os.environ.get("SGLANG_RAGGED_VERIFY_MODE", "static")
         if ragged != "static":
             raise ValueError("FC1_DFLASH_TREE requires SGLANG_RAGGED_VERIFY_MODE=static on SGLang 1.0.1")
@@ -150,6 +157,9 @@ def _install_fixes(config):
     if config.gdn_verify_conv:   # after the tiles: it wraps their conv launch
         from . import ax_gdn_verify_conv
         ax_gdn_verify_conv.install()
+    if config.verify_combine:
+        from . import ax_verify_combine
+        ax_verify_combine.install()
     if config.gdn_prefill_pool:
         from . import ax_gdn_prefill_pool
         ax_gdn_prefill_pool.install()
@@ -170,8 +180,8 @@ def _install_fixes(config):
         from sglang.srt.layers.attention.linear.kernels.gdn_triton import TritonGDNKernel
         patch_attribute(TritonGDNKernel, "supports_packed_decode", False)
     if config.nvfp4_verify_parity:
-        from .ax_gdn_recurrent import install_value_tile
-        install_value_tile()
+        from .ax_gdn_recurrent import install_parity
+        install_parity()
     import ax_qsa   # ax-engine-sglang: AX_QSA_RING widens the QSA pending ring (Qwen4-Exp verify windows)
     ax_qsa.install()
     import ax_ple   # ax-engine-sglang: fresh sparse PLE table file per boot (AX_PLE_FRESH_FILE=0 disables)

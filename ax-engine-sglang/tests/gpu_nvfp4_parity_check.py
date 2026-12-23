@@ -1,4 +1,4 @@
-"""Exercise the real SM120 ModelOpt FP8 dispatch inside a target verification scope."""
+"""Exercise the real ModelOpt FP8 dispatch of SM120 and SM100 inside a target verification scope."""
 from types import SimpleNamespace
 import sys
 import unittest
@@ -15,8 +15,11 @@ from ax_engine_sglang import ax_nvfp4_verify
 from ax_engine_sglang.compat import installation
 
 
-@unittest.skipUnless(torch.cuda.is_available() and torch.cuda.get_device_capability() == (12, 0),
-                     "requires the SM120 FP8 GEMV and skinny GEMM dispatchers")
+CAPABILITY = torch.cuda.get_device_capability() if torch.cuda.is_available() else None
+row_groups = unittest.skipUnless(CAPABILITY == (12, 0), "row groups use the SM120 FP8 GEMV and skinny GEMM dispatchers")
+
+
+@unittest.skipUnless(CAPABILITY in ((10, 0), (12, 0)), "the parity profile supports SM100 and SM12x")
 class VerifyProjectionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -32,6 +35,7 @@ class VerifyProjectionTests(unittest.TestCase):
             with patch.dict(sys.modules, {"cutlass.cute": None}):
                 ModelRunner.maybe_enable_batch_invariant_mode(runner)
 
+    @row_groups
     def test_eight_fp8_projections_match_singleton_decode(self):
         generator = torch.Generator(device="cuda").manual_seed(4109)
         x = torch.randn(8, 5120, dtype=torch.bfloat16, device="cuda", generator=generator)
@@ -124,6 +128,7 @@ class VerifyProjectionTests(unittest.TestCase):
             torch.testing.assert_close(actual, expected, atol=0, rtol=0)
             raise RuntimeError("end patch scope")
 
+    @row_groups
     def test_fixed_row_groups_match_between_decode_and_verify(self):
         # One group size must give a row the same bits beside zero padding (AR decode)
         # and beside other candidates (verification), at every position in the group.

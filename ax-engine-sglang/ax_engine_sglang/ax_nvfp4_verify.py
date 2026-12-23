@@ -57,10 +57,14 @@ def install(rows=0):
     def enable_invariant(self):
         if not self.is_draft_worker:
             config = self.model_config
-            if (str(self.device).split(":")[0] != "cuda" or torch.cuda.get_device_capability(self.device)[0] != 12
-                    or config.quantization != "modelopt_mixed"
+            capability = (torch.cuda.get_device_capability(self.device)
+                          if str(self.device).split(":")[0] == "cuda" else (0, 0))
+            sm100 = capability == (10, 0)  # B200. SM103 and SM107 have not been measured.
+            if (not (sm100 or capability[0] == 12) or config.quantization != "modelopt_mixed"
                     or "Qwen3_5ForConditionalGeneration" not in config.hf_config.architectures):
-                raise ValueError("AX_NVFP4_VERIFY_PARITY requires a dense Qwen ModelOpt mixed target on SM12x")
+                raise ValueError("AX_NVFP4_VERIFY_PARITY requires a dense Qwen ModelOpt mixed target on SM100 or SM12x")
+            if sm100 and rows > 0:
+                raise ValueError("AX_NVFP4_PARITY_ROWS > 0 requires SM12x. Use AX_NVFP4_PARITY_ROWS=0 on SM100")
             # The launch resolver reports this too; it is skipped with AX_AUTO_DEFAULTS=0.
             error = parity_algorithm_error(getattr(self.server_args, "speculative_algorithm", None))
             if error:

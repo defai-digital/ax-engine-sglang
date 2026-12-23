@@ -5,10 +5,93 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+from unittest.mock import MagicMock, Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ax_engine_sglang import ax_gdn_recurrent
 from ax_engine_sglang.ax_gdn_recurrent import one_row, replay, verify
+from ax_engine_sglang.compat import installation
 from ax_engine_sglang.config import PluginConfig, server_args_error
+
+
+class RecurrentParityTests(unittest.TestCase):
+    kernel_name = "fused_sigmoid_gating_delta_rule_update_kernel"
+
+    def setUp(self):
+        self.kernel = MagicMock()
+        self.select = Mock(return_value=(32, 1))
+        self.kernels = SimpleNamespace(_select_recurrent_launch_config=self.select, **{self.kernel_name: self.kernel})
+        self.cuda = SimpleNamespace(is_available=lambda: True, get_device_capability=Mock())
+        self.configurator = type("KVCacheConfigurator", (), {"_linear_lossless_verify_enabled": lambda self: True})
+        modules = {
+            "torch": SimpleNamespace(cuda=self.cuda), "sglang": SimpleNamespace(__version__="1.0.1"),
+            "sglang.srt.mem_cache.kv_cache_configurator": SimpleNamespace(KVCacheConfigurator=self.configurator),
+            "sglang.kernels.ops.attention.linear": SimpleNamespace(fused_sigmoid_gating_recurrent=self.kernels),
+        }
+        self.enterContext(patch.dict(sys.modules, modules))
+        self.enterContext(patch.object(ax_gdn_recurrent, "_parity_installed", False))
+
+    def launch(self, target_verify, *, is_kda=False):
+        tile, warps = self.kernels._select_recurrent_launch_config(
+            1, 16, 48, 128, 128, is_kda, target_verify, cache_steps=4 if target_verify else 0,
+        )
+        kernel = getattr(self.kernels, self.kernel_name)
+        kernel[(1,)](IS_KDA=is_kda, BV=tile, num_warps=warps,
+                     CACHE_INTERMEDIATE_STATES=target_verify, launch_pdl=True)
+        return self.kernel.__getitem__.return_value.call_args.kwargs
+
+    def test_sm100_disables_fusion_for_decode_and_verify_only_with_parity(self):
+        self.cuda.get_device_capability.return_value = (10, 0)
+        self.assertNotIn("enable_fp_fusion", self.launch(False))
+        with installation() as patches:
+            ax_gdn_recurrent.install_parity()
+            for target_verify in (False, True):
+                with self.subTest(target_verify=target_verify):
+                    launch = self.launch(target_verify)
+                    self.assertIs(launch["enable_fp_fusion"], False)
+                    self.assertEqual(launch["BV"], 32)
+                    self.assertTrue(launch["launch_pdl"])
+            # The tuple replay has other last bits: keep the snapshots.
+            self.assertIs(self.configurator()._linear_lossless_verify_enabled(), False)
+            patches.rollback()
+        self.assertIs(self.configurator()._linear_lossless_verify_enabled(), True)
+
+    def test_sm120_keeps_tile_eight_and_native_fusion(self):
+        self.cuda.get_device_capability.return_value = (12, 0)
+        with installation() as patches:
+            ax_gdn_recurrent.install_parity()
+            for target_verify in (False, True):
+                with self.subTest(target_verify=target_verify):
+                    launch = self.launch(target_verify)
+                    self.assertNotIn("enable_fp_fusion", launch)
+                    self.assertEqual(launch["BV"], 8)
+            self.assertEqual(self.launch(False, is_kda=True)["BV"], 32)
+            self.assertIs(self.configurator()._linear_lossless_verify_enabled(), False)
+            patches.rollback()
+
+    def test_install_rolls_back_and_can_be_retried_once(self):
+        with (patch.object(ax_gdn_recurrent, "mark_installed", side_effect=RuntimeError("failed install")),
+              self.assertRaisesRegex(RuntimeError, "failed install")):
+            ax_gdn_recurrent.install_parity()
+        self.assertIs(getattr(self.kernels, self.kernel_name), self.kernel)
+        self.assertIs(self.kernels._select_recurrent_launch_config, self.select)
+        self.assertFalse(ax_gdn_recurrent._parity_installed)
+
+        with installation() as patches:
+            ax_gdn_recurrent.install_parity()
+            kernel = getattr(self.kernels, self.kernel_name)
+            select = self.kernels._select_recurrent_launch_config
+            ax_gdn_recurrent.install_parity()
+            self.assertIs(getattr(self.kernels, self.kernel_name), kernel)
+            self.assertIs(self.kernels._select_recurrent_launch_config, select)
+            patches.rollback()
+
+    def test_missing_launch_point_fails_at_install(self):
+        delattr(self.kernels, self.kernel_name)
+        with self.assertRaisesRegex(AttributeError, self.kernel_name):
+            ax_gdn_recurrent.install_parity()
+        self.assertIs(self.kernels._select_recurrent_launch_config, self.select)
+        self.assertFalse(ax_gdn_recurrent._parity_installed)
 
 
 class RecurrentVerifyTests(unittest.TestCase):

@@ -1,5 +1,6 @@
 """CPU regression checks for startup failures, route policy and worker isolation."""
 from contextvars import Context
+from contextlib import contextmanager
 import importlib.util
 import os
 from pathlib import Path
@@ -245,8 +246,22 @@ class StartupTests(unittest.TestCase):
             def create_worker(self, server_args):
                 raise AssertionError("the registry makes the tree worker")
         Algorithm.DFLASH = Algorithm()
+        class Ring:   # sglang.srt.environ.EnvBool(True), as SGLang 1.0.1 declares the drafter's KV ring
+            name = "SGLANG_ENABLE_DFLASH_DRAFT_KV_RING"
+
+            def is_set(self):
+                return self.name in os.environ
+
+            def get(self):
+                return os.environ.get(self.name, "true").lower() in ("1", "true")
+
+            @contextmanager
+            def override(self, value):
+                with patch.dict(os.environ, {self.name: str(value)}):
+                    yield
         modules = {
             "sglang": SimpleNamespace(__version__="1.0.1"),
+            "sglang.srt.environ": SimpleNamespace(envs=SimpleNamespace(SGLANG_ENABLE_DFLASH_DRAFT_KV_RING=Ring())),
             "sglang.srt.speculative.spec_info": SimpleNamespace(SpeculativeAlgorithm=Algorithm),
             "sglang.srt.speculative.spec_registry": SimpleNamespace(CustomSpecAlgo=object),
             "sglang.srt.arg_groups.overrides": SimpleNamespace(
@@ -516,13 +531,33 @@ class StartupTests(unittest.TestCase):
         plugin.SpeculativeAlgorithm.DFLASH = SimpleNamespace(handle_server_args=lambda args: None)
         args = SimpleNamespace(speculative_dflash_draft_kv_ring=True)
         with patch.object(plugin, "_install_tree") as tree:
-            with self.assertRaisesRegex(ValueError, "draft-kv-ring"):
+            with self.assertRaisesRegex(ValueError, "draft_kv_ring"):
                 plugin.TreeSpec().handle_server_args(args)
             os.environ["SGLANG_RAGGED_VERIFY_MODE"] = "compact"
             args.speculative_dflash_draft_kv_ring = False
             with self.assertRaisesRegex(ValueError, "RAGGED_VERIFY_MODE=static"):
                 plugin.TreeSpec().handle_server_args(args)
         tree.assert_not_called()
+
+    def test_tree_keeps_the_automatic_draft_kv_ring_off(self):
+        plugin, _ = self.load_plugin()
+        ring = sys.modules["sglang.srt.environ"].envs.SGLANG_ENABLE_DFLASH_DRAFT_KV_RING
+
+        def native(args):   # SGLang resolves the ring from the switch when the drafter's backend has one
+            args.speculative_dflash_draft_kv_ring = ring.get()
+        plugin.SpeculativeAlgorithm.DFLASH = SimpleNamespace(handle_server_args=native)
+        args = SimpleNamespace(speculative_dflash_draft_kv_ring=False)
+        with patch.object(plugin, "_install_tree") as tree, patch.object(plugin, "server_args_error", return_value=None):
+            plugin.TreeSpec().handle_server_args(args)
+            self.assertFalse(args.speculative_dflash_draft_kv_ring)
+            self.assertFalse(ring.is_set())   # the switch is restored for the rest of the process
+            tree.assert_called_once()
+            os.environ[ring.name] = "0"
+            plugin.TreeSpec().handle_server_args(args)
+            os.environ[ring.name] = "1"
+            with self.assertRaisesRegex(ValueError, "DRAFT_KV_RING=1"):
+                plugin.TreeSpec().handle_server_args(args)
+        self.assertEqual(tree.call_count, 2)
 
     def test_invalid_configuration_precedes_any_upstream_changes(self):
         os.environ["AX_SSM_POSITIONS"] = "8"
