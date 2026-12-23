@@ -15,17 +15,19 @@ SGLang code and validates the expected upstream integration points.
 ## Install and run
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
-fresh virtual environment, run this from the checkout to install add-on
-version 1.1.0, SGLang 1.0.1 and PyTorch's CUDA 13.4 build:
+fresh virtual environment, this installs add-on version 1.1.0, SGLang 1.0.1 and
+PyTorch's CUDA 13.4 build:
 
 ```bash
 python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 \
-  ./ax-engine-sglang 'torch==2.15.0+cu134'
+  ax-engine-sglang==1.1.0 'torch==2.15.0+cu134'
 ```
 
 Without the extra index, pip takes PyTorch's CUDA 13.2 build from PyPI.
-SGLang 1.0.1 is built and tested with CUDA 13.4. For SGLang 1.0.0, install
-the published `ax-engine-sglang==1.0.1`.
+SGLang 1.0.1 is built and tested with CUDA 13.4. From a checkout, replace
+`ax-engine-sglang==1.1.0` with `./ax-engine-sglang`. For SGLang 1.0.0, install
+`ax-engine-sglang==1.0.1`. [Prebuilt FlashInfer kernels](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/README.md#prebuilt-flashinfer-kernels)
+shorten the first start.
 
 Add `--no-deps` only when SGLang 1.0.1 and the other dependencies are
 already installed. The separate v0.8.3 release wheel pins SGLang 0.5.23.
@@ -279,8 +281,10 @@ AX selects FP32 GDN state, Triton verify, and fold-after-accept replay for
 this standalone chain. The option is experimental and currently covers
 the dense Qwen3.8-27B target with static, width-eight verification. On
 SGLang 1.0.1 it rejects unified memory; the TreeSpec route also rejects
-`--speculative-dflash-draft-kv-ring` and non-static
-`SGLANG_RAGGED_VERIFY_MODE` until those layouts are ported.
+`SGLANG_ENABLE_DFLASH_DRAFT_KV_RING=1` and non-static
+`SGLANG_RAGGED_VERIFY_MODE` until those layouts are ported. SGLang 1.0.1 turns
+the ring on by itself for some drafters on the `trtllm_mha`, `fa3` and `fa4`
+backends; the tree route keeps it off.
 [RTX 5090 validation](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/rtx_5090_gdn_chain_replay/REPORT.md)
 
 On SGLang 0.5.23 with an RTX PRO 6000, replay raised warmed NVFP4 chat
@@ -468,6 +472,7 @@ below apply to the runtimes recorded in the reports.
 | Gated-DeltaNet target, `DFLASH` or `FC1_DFLASH_TREE`, on SM100 with CUDA 13+ | `--linear-attn-prefill-backend flashinfer` | only with prefill chunks of 1-8,192 tokens and no `--linear-attn-backend`, deterministic inference, dynamic chunking or parity profile. SGLang picks FlashInfer prefill on SM100 only for a bf16 state; with the fp32 state the B200 ran the Triton chunk kernels. FlashInfer raised replay 8 at eight clients 9-11% and the tree at one client 2-10% on a B200; verify stays on Triton. The RTX PRO 6000 (SM120) showed no gain and keeps Triton ([report](../results/b200_gdn_prefill/REPORT.md)) |
 | Gated-DeltaNet target (128-dimension heads), `DFLASH` or `FC1_DFLASH_TREE`, on SM100 | `AX_GDN_VERIFY_TILES=1`, and `AX_GDN_VERIFY_VIEWS=1` for `DFLASH` and for a tree server with replay chain rounds | not under the parity profiles; `0` turns either off. The tiles launch SGLang's fp32 ReplaySSM ring verify on a 16-wide value tile and the window-saving verify conv on 64 channels; the views feed target verify from the projection's own strided views instead of a per-layer copy (fp32-state GDN ReplaySSM fold only). On a B200 they took 27B NVFP4 replay 8 from −5.5 / −6.7 / −7.2% to +2.6 / −3.6 / +2.0% against same-pod vLLM at eight clients. The views and the conv tile leave outputs bitwise unchanged; the ring tile sums in another order and changed 5 of 24 one-client greedy outputs ([report](../results/b200_gdn_verify/REPORT.md)) |
 | Gated-DeltaNet target (128-dimension heads), `DFLASH` or `FC1_DFLASH_TREE` with replay chain rounds, on SM100 | `AX_GDN_VERIFY_CONV=1` | not under the parity profiles; `0` turns it off. SGLang's chain verify conv saves the K − 1 window columns after every draft token, 24 stores for the 10 columns of the deduplicated window view, after a tile that rebuilds the conv state. The plugin's kernel reads the state and each input once and stores each column once: 5.0 µs per launch against 9.4 µs at eight requests on a B200, outputs, states and windows bitwise equal. Only for launches of four requests or more (at one client SGLang's kernel served 0.5% faster); tree verify, decode and dense windows keep SGLang's kernel. Six servers each way lowered the eight-client mean request time 1.0 / 0.1 / 2.7% ([report](../results/b200_gdn_prefill_break/REPORT.md)). On the tree server's replay chain rounds the views and this conv together took requests from −2.1 / −1.0 / −4.3% to +2.3 / +2.7 / −0.3% against replay 8 at two clients and from −3.2 / −4.1 / −4.5% to −0.2 / −2.0 / −2.9% at eight ([report](../results/b200_tree_replay/REPORT.md)) |
+| Gated-DeltaNet target (128-dimension heads), `DFLASH` or `FC1_DFLASH_TREE`, on B200 (SM100 only, not SM103) | `AX_VERIFY_COMBINE=1` | without `AX_CHAIN_ATTN` and not under the parity profiles; `0` turns it off. SGLang's Triton chain verify joins the shared prefix with the draft tokens in a kernel compiled for one warp, which unrolls every draft token: 113 KiB of machine code at eight tokens. With the CUDA 13.4 stack it took 111 µs per launch in an eight-client server, against 58 µs before. On four warps it takes 13 µs and 54 KiB. Changes fp32 summation order ([report](../results/sglang_1_0_1_port/REPORT.md#b200)) |
 | Gated-DeltaNet target (128-dimension heads), `DFLASH` or `FC1_DFLASH_TREE`, on SM100 | `AX_GDN_PREFILL_POOL=1` outside the parity profiles | FlashInfer uses the fp32 pool directly without state checkpoints. Set `AX_GDN_PREFILL_POOL=0` to disable this. SGLang retains its own prefill graphs. The AX FlashInfer graph is opt-in on SGLang 1.0.0. See [GDN prefill on SM100](#gdn-prefill-on-sm100). |
 | Qwen3.8-27B dense target with a DFlash2 drafter, `FC1_DFLASH_TREE` with `--max-running-requests` of 2 or more, `AX_CHAIN_WIDTH=8` and `AX_SSM_POSITIONS`, on SM100, SM110 or SM120 | `AX_GDN_CHAIN_REPLAY=1` (with `--enable-linear-replayssm-spec`, `--mamba-ssm-dtype float32`, `--linear-attn-verify-backend triton`) | only when the launch meets every [replay rule](#experimental-gdn-replay-for-dflash2-chains) and uses the fused tree, including fused `AX_BTREE`, without `AX_BTREE_NATIVE`, `AX_CHAIN_SCHEDULE`, `AX_POLICY_MODE=adaptive` or a parity profile, and on SM110 and SM120 without `AX_CHAIN_ATTN`; `AX_GDN_CHAIN_REPLAY=0` keeps the state snapshots. Tree rounds and batched tree rounds write the accepted state themselves. Chain rounds write SGLang's ReplaySSM ring and fold the accepted prefix, so the pool holds no per-position state snapshots. On one GPU the radix cache may stay on. On a B200 with `AX_CHAIN_ATTN=trtllm_mha` the tree server then serves two to eight clients within 3% of AX replay 8 (it was 7-18% behind with snapshots), 26.7 / 14.4 / 6.6% ahead at one client, with 10 GB less memory. On a Jetson Thor (four slots) replay chain rounds were 4.8 / 5.3 / 6.1% faster by mean request time at two clients and 9.7 / 10.5 / 11.9% at four, with 10 GB less ([report](../results/thor_batched_trees/REPORT.md)). Hopper keeps the snapshots: on an H200 replay chain rounds were faster at eight clients and slower at two ([report](../results/h200_tree_replay/REPORT.md)). See [Tree server with replay chain rounds](#tree-server-with-replay-chain-rounds) |
 | `FC1_DFLASH_TREE` with `AX_GDN_CHAIN_REPLAY=1` (set or from the row above), `--max-running-requests` of 2 or more, on SM110 or SM120 | `AX_BTREE=min(8, --max-running-requests)` | only with the fused tree and a DFlash2 lattice (`AX_LATTICE=1`, `FC1_TREE64=1`, `FC1_BRANCH_PILOT=1`), `FC1_TREE_N` of 16 or 32, no `AX_BTREE_NATIVE` or `AX_TREE_SAMPLING`, and not under a parity profile; `AX_BTREE=0` keeps chain rounds. Two to eight grouped greedy requests get one tree each in one target pass instead of a chain round. Against the 0.6.2 default by mean request time: +28.0 / +19.3 / +13.0% at two clients, +19.8 / +14.9 / +3.2% at four and +3.4 / +4.8 / −0.9% at eight on an RTX PRO 6000 (eight slots), and +33.8 / +36.1 / +19.0% against same-pod vLLM at two requests on an RTX 5090, where chain rounds were level with it. On a Jetson Thor against replay chain rounds: +21.7 / +27.6 / +17.8% at two clients and +29.0 / +22.2 / +7.4% at four (four slots), and +22.4 / +17.2 / +2.4% at eight (eight slots). Not on SM100 or SM90: with the SM100 defaults on a B200 batched trees were 6.7% faster on code at two clients and 10-18% slower on chat from two, and on an H200 slower at eight clients and on chat ([SM120 report](../results/sm120_batched_trees/REPORT.md), [Thor report](../results/thor_batched_trees/REPORT.md), [B200 report](../results/b200_tree_replay/REPORT.md)) |
@@ -1182,7 +1187,7 @@ The RTX PRO 6000 retest passed real NVFP4 serving and kernel checks. Recurrent
 GDN tree and chain each matched four of seven greedy outputs against RTX AR.
 [RTX PRO 6000 model and kernel results](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/reports/2026-11-19-rtx-27b-nvfp4.md)
 
-For the dense Qwen3.8-27B NVFP4 checkpoint on SM12x, the regression runner
+For the dense Qwen3.8-27B NVFP4 checkpoint on SM100 and SM12x, the regression runner
 accepts `--nvfp4-verify-parity` for AR, DFlash2 tree and chain.
 It selects FlashInfer paged attention, CUTLASS NVFP4 and unpacked GDN.
 The default per-tensor FP8 projection uses a fixed Triton tile in prefill,
@@ -1192,7 +1197,7 @@ option on both sides of a greedy comparison, because it changes the AR
 numerical reference. `--nvfp4-parity-rows` (`AX_NVFP4_PARITY_ROWS`, default 0)
 must also match on both sides. A value of 1, 2, 4 or 8 keeps SGLang's FP8 kernels
 and pads AR decode and verification to groups of that many rows; that mode
-matched only with one request in flight. Version 1.1.0 refuses other values:
+matched only with one request in flight, and it needs SM12x. Version 1.1.0 refuses other values:
 with 12 or 16 rows, cuBLASLt's CUDA 13.4 build changed a row's last bits with
 its position in the group.
 
@@ -1202,8 +1207,7 @@ requests with a 4,096-token prefill chunk limit. A 512-token limit changed
 the 2,266-token prompt's output at concurrency two.
 [RTX 5090 parity retest](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/rtx_5090_27b_nvfp4/REPORT.md#fp8-parity-retest)
 
-When you launch a server yourself, `AX_NVFP4_VERIFY_PARITY=1` is enough on
-SGLang 0.5.23. The launch defaults add FlashInfer attention, the CUTLASS NVFP4
+When you launch a server yourself, `AX_NVFP4_VERIFY_PARITY=1` is enough. The launch defaults add FlashInfer attention, the CUTLASS NVFP4
 GEMM and unpacked GDN decode, and disable FlashInfer autotune, which picks
 GEMM tactics by row count, and the radix cache, which was not checked with
 partial prefix hits. Prefill graphs stay on. With `FC1_DFLASH_TREE` they also select the
@@ -1214,7 +1218,14 @@ per layer, with a parent table that makes it match unpacked decode bit for bit.
 request and uses the whole capped snapshot buffer as one row. On SM12x, GDN
 decode and verification use 8 value columns per program instead of SGLang's 32;
 tiles of 8, 16 and 32 gave the same bits, and parity tree 32 rose from 120.05
-to 131.58 tok/s alone with the same outputs. A stock speculative algorithm, another attention or NVFP4 GEMM
+to 131.58 tok/s alone with the same outputs. On SM100 (B200), both keep SGLang's
+tile and run without Triton's multiply-add fusion, which rounded decode and
+verification differently there. Plain chains keep a state snapshot per candidate
+instead of SGLang 1.0.1's (u, k, g) tuples, whose replay had other last bits on a
+B200. SM103 and SM107 are refused because they have not been measured. On 1.1.0 the eight-token chain matched decoding without
+speculation on an RTX PRO 6000 on 180 of 180 outputs and the 16-node tree on 179 of 180. On a B200 both matched on every
+output with one to three clients and on 94 of 100 at eight, where the reference did not repeat its own outputs.
+[Exact-output checks on 1.1.0](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/sglang_1_0_1_port/REPORT.md#exact-output-profile) A stock speculative algorithm, another attention or NVFP4 GEMM
 backend, or `AX_CHAIN_ATTN` stops the launch, because those paths bypass the
 matched verification. The earlier RTX PRO 6000 measurements used the generic
 FP8 path and recorded matches at concurrency two, three and eight.

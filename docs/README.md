@@ -7,20 +7,20 @@ hosts with NVIDIA GPUs. Install the `ax-engine-sglang` Python package and run
 
 ## Installation and release status
 
-This checkout is version 1.1.0. It supports Python 3.11 and 3.12 and pins
-SGLang 1.0.1. It is not released yet. It has run on an RTX PRO 6000 and a
-Jetson Thor ([checks](../results/sglang_1_0_1_port/REPORT.md)), not yet on the
-other GPUs. The published version 1.0.1 pins SGLang 1.0.0 and is on
-[PyPI](https://pypi.org/project/ax-engine-sglang/1.0.1/) and on the
-[release page](https://github.com/defai-digital/ax-engine-sglang/releases/tag/v1.0.1). Use a CUDA 13-compatible NVIDIA driver. The v0.8.3 release wheel
-is a separate legacy install that pins SGLang 0.5.23.
+The current version is 1.1.0. It supports Python 3.11 and 3.12 and pins
+SGLang 1.0.1. It is on [PyPI](https://pypi.org/project/ax-engine-sglang/1.1.0/)
+and on the [release page](https://github.com/defai-digital/ax-engine-sglang/releases/tag/v1.1.0),
+and has run on B200, H200, RTX PRO 6000, RTX 5090 and Jetson Thor
+([checks and speed](../results/sglang_1_0_1_port/REPORT.md)). Version 1.0.1 pins
+SGLang 1.0.0. The v0.8.3 release wheel is a separate legacy install that pins
+SGLang 0.5.23. Use a CUDA 13-compatible NVIDIA driver.
 
 | Environment | Install command |
 |---|---|
 | New virtual environment, from the repository root | `bash scripts/install.sh` creates `.venv`, or the directory you name |
-| Your own virtual environment, from the repository root | `python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 ./ax-engine-sglang 'torch==2.15.0+cu134'` |
-| SGLang 1.0.0, without a checkout | `python -m pip install ax-engine-sglang==1.0.1` |
-| Existing SGLang 1.0.1 stack, from the repository root | `python -m pip install --no-deps ./ax-engine-sglang` |
+| Your own virtual environment, without a checkout | `python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 ax-engine-sglang==1.1.0 'torch==2.15.0+cu134'` |
+| SGLang 1.0.0 | `python -m pip install ax-engine-sglang==1.0.1` |
+| Existing SGLang 1.0.1 stack | `python -m pip install --no-deps ax-engine-sglang==1.1.0` |
 | Legacy SGLang 0.5.23 deployment | `python -m pip install ./ax_engine_sglang-0.8.3-py3-none-any.whl` after downloading the [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl). Add `--no-deps` if SGLang 0.5.23 is already installed. |
 
 Run `ax-engine-sglang --version` to verify the install. `serve` forwards
@@ -30,6 +30,30 @@ SGLang server flags, enables AX and reports a startup error if AX fails to load.
 SGLang 1.0.1 is built and tested with PyTorch 2.15.0 for CUDA 13.4. PyPI's
 build of that version uses CUDA 13.2, so the commands above add PyTorch's own
 package index.
+
+### Prebuilt FlashInfer kernels
+
+On the first start FlashInfer compiles its large kernels. The FlashInfer project
+publishes them ready to load, one package per GPU family. Installing the one for
+your GPU removes that part of the wait:
+
+```bash
+python -m pip install --no-deps --extra-index-url https://flashinfer.ai/whl/cu134 \
+  flashinfer-jit-cache==0.7.7+cu134 flashinfer-jit-cache-sm100a==0.7.7+cu134
+```
+
+| GPU | Package |
+|---|---|
+| H100, H200 | `flashinfer-jit-cache-sm90a` |
+| B200 | `flashinfer-jit-cache-sm100a` |
+| RTX PRO 6000, RTX 5090 | `flashinfer-jit-cache-sm120f` |
+| Jetson Thor | `flashinfer-jit-cache-sm110a` |
+
+The version must equal the installed FlashInfer, which is 0.7.7 for AX 1.1.0. On
+a B200 and an H200 the two slowest modules, `topk` and `sampling`, then loaded in
+4 to 6 seconds. Compiling them had taken about 17 minutes on a B200. Triton,
+CUTLASS and AX kernels still compile on the first start. The RTX and Thor
+packages resolve with `pip` but were not run here.
 
 ### Upgrade from 1.0.x
 
@@ -46,6 +70,8 @@ These options changed:
 | `AX_SSM_POSITIONS` with `--enable-unified-memory` | Refused. Remove one of the two. |
 | `AX_NVFP4_PARITY_ROWS` other than 0, 1, 2, 4 or 8 | Refused. With PyTorch's CUDA 13.4 build, groups of 12 and 16 rows no longer gave a row the same bits at every position. The default 0 is unchanged. |
 | `AX_DFLASH_KV_GRAPH`, `AX_DFLASH_KV_DIRECT` or `AX_DFLASH_PLAN_REUSE` with `FC1_DFLASH_TREE` | Refused. They never took effect on the tree route. Use them with `--speculative-algorithm DFLASH`. |
+| `AX_VERIFY_COMBINE` | New. On B200, chain rounds run one attention kernel of SGLang on four GPU threads per program instead of one, which removed a slowdown at eight clients. It changes the order of fp32 sums. `0` turns it off. |
+| `AX_NVFP4_VERIFY_PARITY=1` | Now also runs on B200. Tree servers with it start again: on AX 1.0.x they stopped with an `AttributeError`. |
 | `AX_DFLASH_KV_DIRECT=1` | Works again. On SGLang 1.0.0 it logged `fused prefix-direct KV append failed` and fell back to a slower write. |
 
 On an RTX PRO 6000, greedy texts of batched requests can now change with the
@@ -74,7 +100,7 @@ Some options from the older runtime do not carry over:
 |---|---|
 | `AX_DRAFT_MODEL` | Not supported. Use a compatible DFlash2 drafter, or keep the old environment for AX Draft. |
 | `AX_QUALITY_PROFILE=verified` | Refused because exact-output qualification is specific to SGLang 0.5.23. Use the old environment if that qualification is required. |
-| `FC1_DFLASH_TREE` with `--speculative-dflash-draft-kv-ring` or non-static `SGLANG_RAGGED_VERIFY_MODE` | Remove the draft KV ring flag and leave verify mode unset or set it to `static`. |
+| `FC1_DFLASH_TREE` with `SGLANG_ENABLE_DFLASH_DRAFT_KV_RING=1` or non-static `SGLANG_RAGGED_VERIFY_MODE` | Leave both unset. AX keeps the drafter's KV ring off for the tree, also where SGLang 1.0.1 would turn it on by itself. |
 | `AX_GDN_CHAIN_REPLAY=1` with `--enable-unified-memory` | Disable unified memory or use a route without GDN chain replay. Replay also requires static verify windows and the default KV layout. |
 
 Re-measure performance and output parity on the new runtime if either is
@@ -141,8 +167,8 @@ Version 1.0.1, on SGLang 1.0.0, started and answered requests with both `--ax-au
 B200, H200, RTX PRO 6000, RTX 5090 and Jetson Thor. The RTX 5090 needed fewer
 slots and extra memory flags. [Launch checks](../results/wheel_smoke_1.0.1/REPORT.md)
 
-Version 1.1.0, on SGLang 1.0.1, has run on RTX PRO 6000 and Jetson Thor only.
-[Checks and comparison with 1.0.1](../results/sglang_1_0_1_port/REPORT.md)
+Version 1.1.0, on SGLang 1.0.1, did the same on all five.
+[Checks and comparison with stock SGLang 1.0.1](../results/sglang_1_0_1_port/REPORT.md)
 
 ## Model routes
 

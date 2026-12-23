@@ -22,6 +22,7 @@ THOR_MINIMAX_W8A16 = OUT.parent / "reports" / "data" / "2026-12-10-minimax-thor-
 THOR_QWEN4_ENGINES = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-engines"
 QWEN4_DETERMINISTIC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-sm120-deterministic"
 QWEN4_DATACENTER = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-b200-h200-v083"
+SGLANG_1_0_1 = OUT.parent / "reports" / "data" / "2026-12-23-sglang-1-0-1" / "throughput.json"
 QWEN4_B200_MTP3 = OUT.parent / "reports" / "data" / "2026-12-10-qwen4-b200-mtp3" / "throughput.json"
 
 SGLANG_LIGHT = "#eea36c"   # stock SGLang AR
@@ -822,7 +823,44 @@ def sglang_v1_datacenter_throughput():
         )
 
 
+def sglang_1_0_1_throughput():
+    """Stock SGLang 1.0.1 against AX Engine 1.1.0, one chart per GPU. summarize.py beside the data writes the file."""
+    stock, ax_engine = versioned("SGLang", "1.0.1"), versioned("AX Engine", "1.1.0")
+    # Block 16 sits between the two lighter oranges, which are hard to tell apart side by side.
+    series = [(f"{stock} · AR", SGLANG_LIGHT), (f"{stock} · block 16", SGLANG_DARK), (f"{stock} · block 8", SGLANG),
+              (f"{ax_engine} · --ax-auto", AX)]
+    for slug, gpu in json.loads(SGLANG_1_0_1.read_text()).items():
+        lanes, clients = gpu["lanes"], gpu["clients"]
+        tendem = next((name for name in lanes if name.startswith("stock-tendem")), None)
+        panels = []
+        for title, names in (("DFlash2 drafter", ["stock-ar", "stock-dflash2-b16", "stock-dflash2-b8", "ax-dflash2"]),
+                             ("Tendem drafter", ["stock-ar", None, tendem, "ax-tendem"])):
+            shown = [(entry, lanes[name]) for entry, name in zip(series, names) if name in lanes]
+            if len(shown) < 2 or not any(name in lanes for name in names if name and name.startswith("ax-")):
+                continue
+            many = gpu["tendem_clients"] if "Tendem" in title else clients
+            panels.append({"title": title, "series": [entry for entry, _ in shown], "categories": ["1 client", f"{many} clients"],
+                           # The AR lane ran at the DFlash2 client count only.
+                           "values": [[row[size]["tok_s"] if row[size] and not (row is lanes.get("stock-ar") and size == "grouped" and many != clients)
+                                       else None for size in ("one", "grouped")] for _, row in shown]})
+        fast = "; ".join(f"{panel['title'].split()[0]} {lanes[lane]['one']['tok_s']:,.1f} and {lanes[lane]['grouped']['tok_s']:,.1f}"
+                         for panel, lane in zip(panels, ("ax-dflash2", "ax-tendem")))
+        bar_chart(
+            OUT / f"{slug}-sglang-1-0-1-throughput.svg",
+            title=f"{gpu['label']} · {stock} vs. {ax_engine}",
+            subtitle="Qwen3.8-27B NVFP4 · greedy · one server per route in one environment · prefix cache off",
+            series=series, panels=panels, legend_columns=4,
+            xlabel="End-to-end output tokens per second · same scale in both panels",
+            note="Stock routes run without the plugin on SGLang's own defaults."
+                 + (" Stock Tendem uses the BF16 drafter, AX the NVFP4 one." if tendem and "bf16" in tendem else ""),
+            fmt=lambda value: f"{value:,.1f}",
+            description=f"Output tokens per second of {stock} without a drafter and with DFlash speculation, and of {ax_engine}, "
+                        f"on one {gpu['label']}. AX Engine at one client and at grouped clients: {fast}.",
+        )
+
+
 def main():
+    sglang_1_0_1_throughput()
     tendem_throughput()
     thor_tendem_throughput()
     thor_sglang_v1_throughput()

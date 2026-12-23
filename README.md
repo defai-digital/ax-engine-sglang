@@ -59,22 +59,23 @@ batched trees, or chains according to the batch and configuration.
 
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
-13-compatible driver. This source checkout is `ax-engine-sglang` 1.1.0
-and pins SGLang 1.0.1. It has run on an RTX PRO 6000 and a Jetson Thor, not
-yet on the other GPUs. The benchmarks below used the SGLang versions they name.
-[Checks for 1.1.0](results/sglang_1_0_1_port/REPORT.md)
+13-compatible driver. Version 1.1.0 pins SGLang 1.0.1 and has run on B200,
+H200, RTX PRO 6000, RTX 5090 and Jetson Thor. The benchmarks below used the
+SGLang versions they name.
+[Checks and speed of 1.1.0](results/sglang_1_0_1_port/REPORT.md)
+
+In a new virtual environment:
 
 ```bash
-git clone https://github.com/defai-digital/ax-engine-sglang.git
-cd ax-engine-sglang
-bash scripts/install.sh
-source .venv/bin/activate
+python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 \
+  ax-engine-sglang==1.1.0 'torch==2.15.0+cu134'
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
 ```
 
-`install.sh` checks the driver and the Python version, creates `.venv` and
-installs the package with SGLang and PyTorch's CUDA 13.4 build. `--ax-auto` picks the drafter and fills in
-the speculative flags for Qwen3.8-27B, with eight request slots:
+The extra index gives PyTorch's CUDA 13.4 build, the one SGLang 1.0.1 is built
+and tested with. PyPI's own PyTorch 2.15.0 is built for CUDA 13.2. `--ax-auto`
+picks the drafter and fills in the speculative flags for Qwen3.8-27B, with
+eight request slots:
 
 | Option | Drafter |
 |---|---|
@@ -82,28 +83,30 @@ the speculative flags for Qwen3.8-27B, with eight request slots:
 | `--ax-auto tendem` | `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2-NVFP4` for an NVFP4 target, `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2` otherwise |
 
 The first start downloads the target and the drafter and compiles GPU kernels.
-With AX 1.0.1 on SGLang 1.0.0 and empty caches, the server took up to 14
-minutes on an H200 and 34 on a B200, and about 12 on an RTX PRO 6000; later
-starts took under five. Flags you add yourself
-are kept, so `--max-running-requests 2` or a local
+With empty caches that took 12 to 34 minutes, depending on the GPU; later
+starts took under five. With
+[prebuilt FlashInfer kernels](docs/README.md#prebuilt-flashinfer-kernels) the first
+start took under 7 minutes on a B200 and under 4 on an H200, downloads not
+included. Flags you add yourself are kept, so `--max-running-requests 2` or a local
 `--speculative-draft-model-path` works with it. A 32 GB card needs
 [extra memory flags](#gpu-memory).
 Use `ax-engine-sglang doctor` with the same arguments to see the full launch
 without loading weights.
 [What `--ax-auto` sets](ax-engine-sglang/README.md#automatic-launch)
 
-To install by hand, run this from the checkout in a Python 3.11 or 3.12
-virtual environment. PyPI's own PyTorch 2.15.0 is built for CUDA 13.2, and
-SGLang 1.0.1 is built and tested with CUDA 13.4:
+To install from source, clone the repository and run the installer. It checks
+the driver and the Python version, creates `.venv` and installs the checkout
+with SGLang and the same PyTorch build:
 
 ```bash
-python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 \
-  ./ax-engine-sglang 'torch==2.15.0+cu134'
+git clone https://github.com/defai-digital/ax-engine-sglang.git
+cd ax-engine-sglang
+bash scripts/install.sh
+source .venv/bin/activate
 ```
 
 Use `--no-deps` only if SGLang 1.0.1 and the other dependencies are already
-installed. For SGLang 1.0.0, install the published package with
-`python -m pip install ax-engine-sglang==1.0.1`. Keep SGLang 0.5.23 deployments on the separate
+installed. For SGLang 1.0.0, install `ax-engine-sglang==1.0.1`. Keep SGLang 0.5.23 deployments on the separate
 [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl).
 [Install matrix](docs/README.md#installation-and-release-status) · [Upgrade from 0.8.x](docs/README.md#upgrade-from-08x)
 
@@ -187,8 +190,8 @@ SM110, which is Jetson Thor.
   H100 takes the same SM90 launch defaults. The launcher selects Humming
   for dense NVFP4 speculative serving only on H200, when
   `humming-kernels==0.1.20` is installed; an H100 keeps Marlin unless
-  `AX_NVFP4_HUMMING=1` opts in. The NVFP4 verify and GDN recurrent
-  kernels are SM12-only and stay off on Hopper. No H100 run is recorded.
+  `AX_NVFP4_HUMMING=1` opts in. The exact-output
+  verification needs SM100 or SM12x and is refused on Hopper. No H100 run is recorded.
 - **B200 and B300 (SM100 and SM103).** The launcher selects its defaults
   by the major compute capability, so a B300 takes every SM100 row in the
   table below, the same launch as a B200. The 27B rows were measured on
@@ -204,7 +207,7 @@ by compute capability:
 | Part | Capability | On other GPUs |
 |---|---|---|
 | Native FP4 GEMMs for NVFP4 checkpoints | SM100, SM110, SM120 | on SM90 the same checkpoint runs with 4-bit weights and 16-bit activations through Marlin or Humming |
-| NVFP4 verify and GDN recurrent kernels | SM12x | off |
+| Exact-output NVFP4 and GDN verification (`AX_NVFP4_VERIFY_PARITY`) | SM100, SM12x | refused at startup |
 | Gated-DeltaNet prefill launch defaults (`AX_GDN_PREFILL_*`) | SM100 | off |
 | Gated-DeltaNet verify launch defaults (`AX_GDN_VERIFY_*`) | SM100, and SM110 and SM120 with GDN replay | off |
 | GDN replay for the tree server's chain rounds as a launch default | SM100, SM110, SM120 | the tree keeps state snapshots; `AX_GDN_CHAIN_REPLAY=1` opts in |
@@ -247,7 +250,7 @@ RTX PRO 6000 (96 GB), eager prefill. Prefill CUDA graphs for chunks up to
 - **32 GB cards (RTX 5090).** NVFP4 only. Stock DFlash2 with two slots and
   4,096 KV tokens used 28.8 of 30.7 GB, and eight slots ran out of memory.
   AX GDN replay served eight slots on the same card. Those runs used SGLang
-  0.5.x. On SGLang 1.0.0 `--ax-auto` needs the flags below. They served four
+  0.5.x. On SGLang 1.0.x `--ax-auto` needs the flags below. They served four
   slots with Tendem and two with DFlash2, with short prompts and replies.
 - **BF16** needs an 80 GB card or larger, such as an H100; it was
   measured on the 96 GB RTX PRO 6000 and the H200.
@@ -275,7 +278,7 @@ Host RAM was not measured.
 
 Serving results are ordered by GPU: B200, H200, RTX PRO 6000, GeForce RTX 5090, then Jetson Thor. Within each GPU the order is Qwen4-35B-A3B, then Qwen3.8-27B, then Qwen3.8-Flash-Next where it was measured.
 
-Compare numbers inside one study. SGLang 1.0.0 subsections are the current measurements. In the SGLang 0.5.23 subsections, cells are code / math / chat output tokens per second from 128 greedy output tokens. Those rates do not substitute for the SGLang 1.0.0 measurements. Flash Next rows are the matched serving retest. The 27B rows are the later same-pod reruns with the launch defaults used at the time: Humming on H200 with the tested package, FlashInfer GDN prefill and the verify kernels on SM100, GDN replay for the tree server's chain rounds on SM100 and SM120, and batched trees on SM120. Studies with 256, 512, or 1,024 tokens, a different slot count, or a pooled prompt mix do not substitute for these rates. The four-B200 table is one prompt text at concurrency 32 and 64, one server per GPU, and its tok/s do not substitute for the code / math / chat cells. BF16 and FP8 results, the earlier matched corpus, the TensorRT-LLM comparison, and the kernel ablations are in [Serving performance](docs/performance.md).
+Compare numbers inside one study. The SGLang 1.0.1 subsections are the current measurements: stock SGLang 1.0.1 and AX Engine 1.1.0 ran from the same environment on the same GPU, one server at a time, with the same prompts in the same order. Stock uses SGLang's own defaults and AX uses `--ax-auto`; grouped cells cover 200 prompts of 256 tokens in four orders. [Method](results/sglang_1_0_1_port/REPORT.md#stock-sglang-101-against-ax-110) In the SGLang 0.5.23 subsections, cells are code / math / chat output tokens per second from 128 greedy output tokens. Those rates do not substitute for the SGLang 1.0.1 measurements. Flash Next rows are the matched serving retest. The 27B rows are the later same-pod reruns with the launch defaults used at the time: Humming on H200 with the tested package, FlashInfer GDN prefill and the verify kernels on SM100, GDN replay for the tree server's chain rounds on SM100 and SM120, and batched trees on SM120. Studies with 256, 512, or 1,024 tokens, a different slot count, or a pooled prompt mix do not substitute for these rates. The four-B200 table is one prompt text at concurrency 32 and 64, one server per GPU, and its tok/s do not substitute for the code / math / chat cells. BF16 and FP8 results, the earlier matched corpus, the TensorRT-LLM comparison, and the kernel ablations are in [Serving performance](docs/performance.md).
 
 ### B200
 
@@ -333,27 +336,28 @@ comparison is above.
 
 #### Qwen3.8-27B
 
-##### SGLang 1.0.0
+##### SGLang 1.0.1
 
-One NVIDIA B200 ran Qwen3.8-27B NVFP4 on stock SGLang 1.0.0 and on
-SGLang 1.0.0 with AX Engine 1.0.0. The table gives end-to-end output tok/s
-with two timed passes at each client count. Both AX routes needed
-`AX_GDN_PREFILL_GRAPH=0` to start with the 1.0.0 wheel. Version 1.0.1
-leaves the [AX FlashInfer prefill graph](ax-engine-sglang/README.md#gdn-prefill-on-sm100)
-off by default and keeps SGLang's own prefill graphs.
+| Route on SGLang 1.0.1 | Drafter | 1 client (tok/s) | 8 clients (tok/s) | Request p50 / p95, grouped |
+|---|---|---:|---:|---:|
+| Stock SGLang, no speculation | none | 192.8 | 1,342.1 | 1.52 / 1.53 s |
+| Stock SGLang, draft block 8 | DFlash2 | 454.3 | 1,971.2 | 0.97 / 1.58 s |
+| Stock SGLang, draft block 16 | DFlash2 | 423.2 | 1,773.5 | 1.07 / 1.87 s |
+| **AX Engine 1.1.0** | DFlash2 | **530.3** | **2,091.2** | 0.88 / 1.54 s |
+| Stock SGLang, draft block 8 | Tendem BF16 | 475.9 | 2,076.8 | 0.95 / 1.50 s |
+| **AX Engine 1.1.0** | Tendem NVFP4 | **571.8** | **2,260.8** | 0.82 / 1.39 s |
 
-| Route | C1 | C2 | C4 | C8 |
-|---|---:|---:|---:|---:|
-| Stock SGLang AR | 139.65 | 260.50 | 519.48 | 926.10 |
-| Stock DFlash2 block 8 | 299.24 | 501.93 | 752.21 | 1,131.65 |
-| Stock DFlash2 block 16 | 284.85 | 475.91 | 757.15 | 1,016.70 |
-| AX GDN replay, block 8 | 311.16 | 550.56 | 888.31 | 1,367.87 |
-| AX 32-node tree, draft block 16 | 350.58 | 534.06 | 924.69 | 1,376.28 |
+AX Engine against the faster stock route with the same drafter family, with 95% intervals:
 
-At C8, replay delivered **+20.87%** over stock DFlash2 block 8. The
-32-node tree delivered **+21.62%** over block 8, the fastest stock route,
-and **+35.37%** over stock at the same draft block size of 16.
-[Configuration, latency and per-pass data](results/b200_sglang_v1_speed/REPORT.md)
+- DFlash2: +16.7% [+13.1%, +20.5%] at 1 client and +6.0% [+2.8%, +9.3%] at 8 clients
+- Tendem: +20.2% [+17.3%, +23.1%] at 1 client and +8.6% [+5.9%, +11.3%] at 8 clients
+
+![B200 throughput of stock SGLang v1.0.1 and AX Engine v1.1.0 with the DFlash2 and Tendem drafters.](docs/figures/b200-sglang-1-0-1-throughput.svg)
+
+Stock SGLang 1.0.1 cannot load the NVFP4 Tendem drafter, so its Tendem row uses the BF16 one. AX also
+sets `--min-free-slots-delay 1`. Stock with that flag was not measured here. It could
+explain most of the DFlash2 gain at eight clients.
+[Method and all runs](results/sglang_1_0_1_port/REPORT.md#stock-sglang-101-against-ax-110)
 
 ##### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
@@ -520,26 +524,31 @@ external DFlash2 drafter for this Qwen4 model.
 
 #### Qwen3.8-27B
 
-##### SGLang 1.0.0
+##### SGLang 1.0.1
 
-These development measurements used one server per lane, Qwen3.8-27B NVFP4,
-the same DFlash2 drafter, ten prompts and 128 greedy output tokens per request.
-C1 is the median of three passes; C2 is one 40-request pass. Deltas are against
-stock DFlash2 block 8, not AR. They do not establish statistical significance
-or exact-output parity.
+| Route on SGLang 1.0.1 | Drafter | 1 client (tok/s) | 8 clients (tok/s) | Request p50 / p95, grouped |
+|---|---|---:|---:|---:|
+| Stock SGLang, no speculation | none | 109.7 | 782.1 | 2.62 / 2.63 s |
+| Stock SGLang, draft block 8 | DFlash2 | 308.2 | 1,252.0 | 1.53 / 2.45 s |
+| Stock SGLang, draft block 16 | DFlash2 | 300.6 | 925.6 | 2.03 / 3.51 s |
+| Stock SGLang, draft block 8, `--min-free-slots-delay 1` | DFlash2 | — | 1,359.5 | 1.33 / 2.33 s |
+| **AX Engine 1.1.0** | DFlash2 | **328.7** | **1,435.8** | 1.26 / 2.26 s |
+| Stock SGLang, draft block 8 | Tendem BF16 | 313.5 | 1,292.3 | 1.46 / 2.39 s |
+| **AX Engine 1.1.0** | Tendem NVFP4 | **347.3** | **1,508.5** | 1.21 / 2.09 s |
 
-| Route | C1 tok/s | C2 tok/s | C1 vs. stock8 | C2 vs. stock8 |
-|---|---:|---:|---:|---:|
-| Stock SGLang AR | 106.41 | 199.14 | — | — |
-| Stock DFlash2 block 8 | 243.89 | 383.77 | — | — |
-| AX GDN replay, block 8 | 233.27 | 397.32 | −4.35% | +3.53% |
-| AX 32-node tree | **255.11** | **399.70** | **+4.60%** | **+4.15%** |
+AX Engine against the faster stock route with the same drafter family, with 95% intervals:
 
-![H200 SGLang v1.0.0 and AX Engine v1.0.0 throughput at one and two clients. The AX tree leads stock DFlash2 block 8 at both client counts; replay trails at one client and leads at two.](docs/figures/h200-sglang-v1-throughput.svg)
+- DFlash2: +6.6% [+3.9%, +9.4%] at 1 client and +14.2% [+11.7%, +16.8%] at 8 clients
+- DFlash2, stock also with `--min-free-slots-delay 1`: +5.4% [+3.4%, +7.4%] at 8 clients
+- Tendem: +10.8% [+8.4%, +13.0%] at 1 client and +17.0% [+14.9%, +19.1%] at 8 clients
 
-The H200 used FA3 attention, Marlin FP4 GEMMs and FP8 KV cache. Replay was
-slower than stock at C1 but faster at C2; the tree led at both.
-[Configuration and per-pass results](results/h200_sglang_v1_speed/REPORT.md)
+![H200 throughput of stock SGLang v1.0.1 and AX Engine v1.1.0 with the DFlash2 and Tendem drafters.](docs/figures/h200-sglang-1-0-1-throughput.svg)
+
+Stock SGLang 1.0.1 cannot load the NVFP4 Tendem drafter, so its Tendem row uses the BF16 one. More than
+half of the DFlash2 gain at eight clients comes from `--min-free-slots-delay 1`, which
+`--ax-auto` sets and stock users can set themselves. AX ran the NVFP4 layers with
+`humming-kernels` installed.
+[Method and all runs](results/sglang_1_0_1_port/REPORT.md#stock-sglang-101-against-ax-110)
 
 ##### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
@@ -709,26 +718,28 @@ output parity remains unverified. [Throughput by launch, runtime revisions and c
 
 #### Qwen3.8-27B
 
-##### SGLang 1.0.0
+##### SGLang 1.0.1
 
-These development measurements used one server per lane, Qwen3.8-27B NVFP4,
-the same DFlash2 drafter, ten prompts and 128 greedy output tokens per request.
-C1 is the median of three passes; C2 is one 40-request pass. Deltas are against
-stock DFlash2 block 8, not AR. They do not establish statistical significance
-or exact-output parity.
+| Route on SGLang 1.0.1 | Drafter | 1 client (tok/s) | 8 clients (tok/s) | Request p50 / p95, grouped |
+|---|---|---:|---:|---:|
+| Stock SGLang, no speculation | none | 69.4 | 488.1 | 4.19 / 4.23 s |
+| Stock SGLang, draft block 8 | DFlash2 | 186.0 | 999.8 | 1.95 / 3.12 s |
+| Stock SGLang, draft block 16 | DFlash2 | 191.8 | 999.5 | 1.87 / 3.23 s |
+| Stock SGLang, draft block 8, `--min-free-slots-delay 1` | DFlash2 | — | 1,053.1 | 1.79 / 3.02 s |
+| **AX Engine 1.1.0** | DFlash2 | **242.4** | **1,257.0** | 1.51 / 2.60 s |
+| Stock SGLang, draft block 8 | Tendem BF16 | 192.0 | 1,031.3 | 1.83 / 2.98 s |
+| **AX Engine 1.1.0** | Tendem NVFP4 | **271.8** | **1,371.2** | 1.36 / 2.36 s |
 
-| Route | C1 tok/s | C2 tok/s | C1 vs. stock8 | C2 vs. stock8 |
-|---|---:|---:|---:|---:|
-| Stock SGLang AR | 71.21 | 131.79 | — | — |
-| Stock DFlash2 block 8 | 141.78 | 267.78 | — | — |
-| AX GDN replay, block 8 | 152.15 | 288.48 | +7.31% | +7.73% |
-| AX 32-node tree | **169.50** | **299.60** | **+19.55%** | **+11.88%** |
+AX Engine against the faster stock route with the same drafter family, with 95% intervals:
 
-![RTX PRO 6000 SGLang v1.0.0 and AX Engine v1.0.0 throughput at one and two clients. AX replay and the AX tree both lead stock DFlash2 block 8.](docs/figures/rtx-pro-6000-sglang-v1-throughput.svg)
+- DFlash2: +26.4% [+22.1%, +30.3%] at 1 client and +25.8% [+22.1%, +29.8%] at 8 clients
+- DFlash2, stock also with `--min-free-slots-delay 1`: +19.5% [+16.0%, +23.2%] at 8 clients
+- Tendem: +41.6% [+38.0%, +45.0%] at 1 client and +33.3% [+29.7%, +36.8%] at 8 clients
 
-The PRO 6000 used FlashInfer attention, CuteDSL FP4 GEMMs and FP8 KV cache.
-Both AX routes led stock DFlash2 at C1 and C2 on this server.
-[Configuration and per-pass results](results/rtx_pro_6000_sglang_v1_speed/REPORT.md)
+![RTX PRO 6000 throughput of stock SGLang v1.0.1 and AX Engine v1.1.0 with the DFlash2 and Tendem drafters.](docs/figures/rtx-pro-6000-sglang-1-0-1-throughput.svg)
+
+Stock SGLang 1.0.1 cannot load the NVFP4 Tendem drafter, so its Tendem row uses the BF16 one.
+[Method and all runs](results/sglang_1_0_1_port/REPORT.md#stock-sglang-101-against-ax-110)
 
 ##### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
@@ -904,15 +915,28 @@ AX DFlash2 led matched stock SGLang on the first launch. Stock SGLang led after 
 
 #### Qwen3.8-27B
 
-##### SGLang 1.0.0
+##### SGLang 1.0.1
 
-On the 32 GB RTX 5090, stock AR reached **76.36 tok/s at C1** and
-**133.35 tok/s at C2**. The stock DFlash2 block-4 lane could not start;
-attempts included four slots, eager prefill and one slot. Loaded weights left
-no memory for the KV cache. No speculative or AX speedup is reported for that card.
-AX Engine 1.0.1 later started with both drafters there after
-[lowering the memory use](#gpu-memory); its speed was not measured.
-[RTX 5090 result and failed-launch record](results/rtx_5090_sglang_v1_speed/REPORT.md)
+| Route on SGLang 1.0.1 | Drafter | 1 client (tok/s) | Grouped clients (tok/s) | Request p50 / p95, grouped |
+|---|---|---:|---:|---:|
+| Stock SGLang, no speculation | none | 76.3 | 146.3 (2 clients) | 3.50 / 3.51 s |
+| Stock SGLang, draft block 8 | DFlash2 | 195.1 | 357.7 (2 clients) | 1.30 / 2.25 s |
+| Stock SGLang, draft block 16 | DFlash2 | 194.3 | 374.6 (2 clients) | 1.17 / 2.29 s |
+| **AX Engine 1.1.0** | DFlash2 | **246.2** | **457.8** (2 clients) | 1.04 / 1.80 s |
+| Stock SGLang, draft block 8 | Tendem BF16 | 203.6 | 686.9 (4 clients) | 1.32 / 2.35 s |
+| **AX Engine 1.1.0** | Tendem NVFP4 | **279.1** | **852.4** (4 clients) | 1.12 / 1.89 s |
+
+AX Engine against the faster stock route with the same drafter family, with 95% intervals:
+
+- DFlash2: +26.2% [+22.5%, +30.0%] at 1 client and +22.2% [+18.8%, +25.7%] at 2 clients
+- Tendem: +37.1% [+33.4%, +40.9%] at 1 client and +24.4% [+21.5%, +27.2%] at 4 clients
+
+![RTX 5090 throughput of stock SGLang v1.0.1 and AX Engine v1.1.0 with the DFlash2 and Tendem drafters.](docs/figures/rtx-5090-sglang-1-0-1-throughput.svg)
+
+Stock SGLang 1.0.1 cannot load the NVFP4 Tendem drafter, so its Tendem row uses the BF16 one.
+Both sides used the [32 GB memory flags](#gpu-memory): two slots with DFlash2 and four with
+Tendem. The row without speculation ran at two clients.
+[Method and all runs](results/sglang_1_0_1_port/REPORT.md#stock-sglang-101-against-ax-110)
 
 ##### Tendem DFlash2 on Qwen3.8-27B NVFP4
 
@@ -1042,6 +1066,30 @@ throughput at that width.
 [Historical Qwen4 per-host tables and charts](docs/performance.md#jetson-thor-qwen4-35b-a3b)
 
 #### Qwen3.8-27B
+
+##### SGLang 1.0.1
+
+| Route on SGLang 1.0.1 | Drafter | 1 client (tok/s) | 8 clients (tok/s) | Request p50 / p95, grouped |
+|---|---|---:|---:|---:|
+| Stock SGLang, no speculation | none | 13.8 | 87.4 | 10.62 / 10.64 s |
+| Stock SGLang, draft block 8 | DFlash2 | 39.5 | 180.2 | 5.22 / 8.40 s |
+| Stock SGLang, draft block 16 | DFlash2 | 40.6 | 162.0 | 5.30 / 10.26 s |
+| **AX Engine 1.1.0** | DFlash2 | **57.8** | **243.5** | 3.74 / 6.55 s |
+| Stock SGLang, draft block 8 | Tendem BF16 | 40.2 | 184.9 | 4.97 / 8.44 s |
+| **AX Engine 1.1.0** | Tendem NVFP4 | **65.9** | **269.3** | 3.33 / 5.91 s |
+
+AX Engine against the faster stock route with the same drafter family, with 95% intervals:
+
+- DFlash2: +42.2% [+37.2%, +47.1%] at 1 client and +35.5% [+31.0%, +40.3%] at 8 clients
+- Tendem: +64.0% [+57.4%, +71.3%] at 1 client and +46.0% [+42.0%, +50.1%] at 8 clients
+
+![Jetson Thor throughput of stock SGLang v1.0.1 and AX Engine v1.1.0 with the DFlash2 and Tendem drafters.](docs/figures/jetson-thor-sglang-1-0-1-throughput.svg)
+
+Stock SGLang 1.0.1 cannot load the NVFP4 Tendem drafter, so its Tendem row uses the BF16 one.
+This run used 100 prompts of 128 tokens, half the size of the runs on the other GPUs.
+[Method and all runs](results/sglang_1_0_1_port/REPORT.md#stock-sglang-101-against-ax-110)
+
+##### Tendem launcher on SGLang 1.0.0
 
 On SGLang 1.0.0, export `TARGET` for Qwen3.8-27B NVFP4 and
 `DRAFT` for the **mixed NVFP4 Tendem drafter**. Run
