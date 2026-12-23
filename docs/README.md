@@ -8,8 +8,9 @@ hosts with NVIDIA GPUs. Install the `ax-engine-sglang` Python package and run
 ## Installation and release status
 
 This checkout is version 1.1.0. It supports Python 3.11 and 3.12 and pins
-SGLang 1.0.1. It is not released yet and has no recorded GPU run. The
-published version 1.0.1 pins SGLang 1.0.0 and is on
+SGLang 1.0.1. It is not released yet. It has run on an RTX PRO 6000 and a
+Jetson Thor ([checks](../results/sglang_1_0_1_port/REPORT.md)), not yet on the
+other GPUs. The published version 1.0.1 pins SGLang 1.0.0 and is on
 [PyPI](https://pypi.org/project/ax-engine-sglang/1.0.1/) and on the
 [release page](https://github.com/defai-digital/ax-engine-sglang/releases/tag/v1.0.1). Use a CUDA 13-compatible NVIDIA driver. The v0.8.3 release wheel
 is a separate legacy install that pins SGLang 0.5.23.
@@ -46,6 +47,11 @@ These options changed:
 | `AX_NVFP4_PARITY_ROWS` other than 0, 1, 2, 4 or 8 | Refused. With PyTorch's CUDA 13.4 build, groups of 12 and 16 rows no longer gave a row the same bits at every position. The default 0 is unchanged. |
 | `AX_DFLASH_KV_GRAPH`, `AX_DFLASH_KV_DIRECT` or `AX_DFLASH_PLAN_REUSE` with `FC1_DFLASH_TREE` | Refused. They never took effect on the tree route. Use them with `--speculative-algorithm DFLASH`. |
 | `AX_DFLASH_KV_DIRECT=1` | Works again. On SGLang 1.0.0 it logged `fused prefix-direct KV append failed` and fell back to a slower write. |
+
+On an RTX PRO 6000, greedy texts of batched requests can now change with the
+order in which the requests arrive. Repeating a batch in the same order gives
+the same texts. Speed at eight clients did not measurably change.
+[Measurements](../results/sglang_1_0_1_port/REPORT.md#why-batched-outputs-now-depend-on-request-order)
 
 ### Upgrade from 0.8.x
 
@@ -134,6 +140,9 @@ and two Thors with pipeline parallelism.
 Version 1.0.1, on SGLang 1.0.0, started and answered requests with both `--ax-auto` drafters on
 B200, H200, RTX PRO 6000, RTX 5090 and Jetson Thor. The RTX 5090 needed fewer
 slots and extra memory flags. [Launch checks](../results/wheel_smoke_1.0.1/REPORT.md)
+
+Version 1.1.0, on SGLang 1.0.1, has run on RTX PRO 6000 and Jetson Thor only.
+[Checks and comparison with 1.0.1](../results/sglang_1_0_1_port/REPORT.md)
 
 ## Model routes
 

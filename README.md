@@ -60,8 +60,9 @@ batched trees, or chains according to the batch and configuration.
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
 13-compatible driver. This source checkout is `ax-engine-sglang` 1.1.0
-and pins SGLang 1.0.1. It has passed CPU checks only; no GPU run is recorded
-yet. The benchmarks below used the SGLang versions they name.
+and pins SGLang 1.0.1. It has run on an RTX PRO 6000 and a Jetson Thor, not
+yet on the other GPUs. The benchmarks below used the SGLang versions they name.
+[Checks for 1.1.0](results/sglang_1_0_1_port/REPORT.md)
 
 ```bash
 git clone https://github.com/defai-digital/ax-engine-sglang.git
