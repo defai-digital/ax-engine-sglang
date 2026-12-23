@@ -18,7 +18,7 @@ from functools import wraps
 import json
 import sys
 
-from .compat import already_installed, check_sglang, mark_installed, patch_attribute
+from .compat import SGLANG_RELEASE, already_installed, check_sglang, mark_installed, patch_attribute
 from .config import get_config
 
 FEATURE = "AX_NVFP4_HUMMING"
@@ -127,8 +127,8 @@ def _cached(factory):
 def install():
     if already_installed(sys.modules[__name__]):
         return
-    if check_sglang(get_config()).split("+")[0] != "1.0.0":
-        raise RuntimeError(f"{FEATURE} requires SGLang 1.0.0")
+    if check_sglang(get_config()).split("+")[0] != SGLANG_RELEASE:
+        raise RuntimeError(f"{FEATURE} requires SGLang {SGLANG_RELEASE}")
     import torch
 
     if not torch.cuda.is_available() or torch.cuda.get_device_capability()[0] != 9:

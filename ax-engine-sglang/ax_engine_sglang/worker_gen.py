@@ -37,8 +37,8 @@ EDITS = [
      "            self.block_size = int(os.environ.get('FC1_DRAFT_BLOCK', '24')) if os.environ.get('FC1_TREE64') == '1' "
      "else int(get_spec().speculative_num_draft_tokens)\n"),
     ("tree verify branch",
-     "        grammar_tree = GrammarTree.from_linear_chain(draft_tokens) if batch.has_grammar else None\n",
-     "        grammar_tree = GrammarTree.from_linear_chain(draft_tokens) if batch.has_grammar else None\n"
+     "        verify = self.target_worker.model_runner.sampling_pipeline.bind_verify("
+     "batch, VerifyRows.block(draft_tokens, positions=positions_2d))\n",
      "        if __import__('os').environ.get('FC1_BRANCH_PILOT') == '1':\n"
      "            import ax_chain\n"
      "            draft_features_ready = self._draft_sampler is not None and draft_out.can_run_graph\n"
@@ -48,18 +48,39 @@ EDITS = [
      "            draft_tokens, positions, verify_out_cache_loc, verify_out_cache_loc_2d, iteration_ids, block_size = "
      "ax_chain.narrow(self, batch, draft_tokens, positions, verify_out_cache_loc_2d, prefix_lens, iteration_ids, block_size)\n"
      "            positions_2d = positions_2d[:, :block_size].contiguous()\n"
-     "            grammar_tree = GrammarTree.from_linear_chain(draft_tokens) if batch.has_grammar else None\n"),
+     # Bound last: the verify step keeps the rows it is bound to, so a narrowed round binds its own width.
+     "        verify = self.target_worker.model_runner.sampling_pipeline.bind_verify("
+     "batch, VerifyRows.block(draft_tokens, positions=positions_2d))\n"),
     ("restore the drafter block at the start of a call (ax_chain)",
      "        self._validate_phase1_sampling_support(batch)\n",
      "        self._validate_phase1_sampling_support(batch)\n        __import__('ax_chain').begin_round(self, batch)\n"),
     ("record the accepted length of a chain round (ax_chain)",
      "        sampling_mask_capture = SpeculativeSamplingMaskCapture.from_logits(",
-     "        __import__('ax_chain').record_accept(self, batch, candidates, accept_len)\n"
+     # After verify.commit, which can cut an accept: accept_lens counts the committed tokens with the bonus.
+     "        __import__('ax_chain').record_accept(self, batch, draft_tokens, accept.accept_lens - 1)\n"
      "        sampling_mask_capture = SpeculativeSamplingMaskCapture.from_logits("),
     ("keep the drafter logits for the tree builder",
      "        logits = torch.matmul(hs, self.weight[:self.num_org].T)\n",
      "        logits = torch.matmul(hs, self.weight[:self.num_org].T)\n        self.fc1_logits = logits\n"),
 ]
+
+# Worker buffers sized by the block, per method that allocates them. ax_chain keeps one set per width, so a
+# name it does not know would keep another width's shape.
+ACCEPT_BUFFERS = ("_accept_bonus_buffer_cap", "_num_correct_drafts_buf", "_accept_lens_bufs", "_bonus_tokens_bufs",
+                  "_accept_tokens_bufs", "_new_seq_lens_bufs")
+DRAFT_BUFFERS = ("_draft_block_ids_buf", "_draft_block_positions_buf", "_draft_block_tokens_buf",
+                 "_draft_verify_out_cache_loc_buf", "_draft_block_end_buf", "_draft_seq_lens_cpu_buf")
+BUFFERS = {"_ensure_accept_bonus_buffers": ACCEPT_BUFFERS, "_ensure_draft_block_buffers": DRAFT_BUFFERS}
+
+
+def _check_buffers(src, path):
+    methods = {node.name: node for node in ast.walk(ast.parse(src)) if isinstance(node, ast.FunctionDef)}
+    for method, names in BUFFERS.items():
+        found = {node.attr for node in ast.walk(methods[method]) if isinstance(node, ast.Attribute)
+                 and isinstance(node.ctx, ast.Store)} if method in methods else set()
+        if found != set(names):
+            raise RuntimeError(f"ax-engine-sglang: {method} in {path} allocates {sorted(found)}, expected "
+                               f"{sorted(names)}. This SGLang version needs a port.")
 
 
 def stock_path():
@@ -79,6 +100,7 @@ def generate(path=None):
             raise RuntimeError(f"ax-engine-sglang: cannot build the tree worker from {path or stock_path()}: the anchor of "
                                f"'{name}' occurs {n} times (expected 1). This SGLang version needs a port.")
         src = src.replace(old, new)
+    _check_buffers(src, path or stock_path())
     return src
 
 

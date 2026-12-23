@@ -7,11 +7,8 @@ not fit next to the KV cache on one B200. Only chain rounds need the cache: a tr
 accepted state straight into the slot's persistent state (fc1_fused, when this cap is on), and the
 chain runs at width <= p. With p = 8 the cache is the size of stock chain 8.
 
-The conv windows (small) keep the full draft count, the tree's conv rollback still uses them.
-
-The two SGLang functions that size the cache, MambaPool.__init__ (allocation) and
-KVCacheConfigurator._handle_max_mamba_cache (memory budget), are rebuilt from their installed source
-with exact-match edits; start-up fails with the function's name if an edit does not match.
+Conv windows keep the full draft count for rollback. Lossless tuple verify keeps its full
+window, and ReplaySSM has no snapshots. The fused tree also uses POS to select its direct commit.
 """
 from __future__ import annotations
 
@@ -26,12 +23,6 @@ POS = get_config().ssm_positions
 _installed = False
 
 
-# Conv share of SGLang's per-slot mamba state (stage_per_req prices SSM + conv together). Qwen3.8-27B:
-# conv 0.18 GB vs SSM 9.14 GB at 64 slots, about 2%. The budget uses 5% (an upper bound) for the
-# positions whose conv windows stay allocated above the cap.
-CONV_SHARE = get_config().ssm_conv_share
-
-
 def positions(n):
     """Draft positions to reserve in the intermediate SSM cache for a draft count n."""
     if n is None or not POS:
@@ -39,12 +30,11 @@ def positions(n):
     return min(int(n), POS)
 
 
-def budget_positions(n):
-    """Position count the memory budget charges per slot: the capped SSM + conv positions, plus the
-    conv share of the positions above the cap (their conv windows are still allocated)."""
-    if n is None or not POS or int(n) <= POS:
-        return n
-    return POS + (int(n) - POS) * CONV_SHARE
+def snapshot_bytes(cache_params, width, full_bytes):
+    hv, v_dim, k_dim = cache_params.shape.temporal
+    omitted = width - positions(width)
+    bytes_per_position = len(cache_params.layers) * hv * v_dim * k_dim * cache_params.dtype.temporal.itemsize
+    return full_bytes - omitted * bytes_per_position
 
 
 _dummy_runs = [0]   # depth of BaseRunner._dummy_run (FlashInfer autotune / PP DeepGEMM warmup forwards)
@@ -66,8 +56,8 @@ def guard_verify(native):
     """Keep SGLang's GDN verify kernel inside the capped intermediate SSM cache.
 
     The kernel writes one snapshot per draft token at row * pitch + step, with the pitch taken from
-    the buffer (POS here). Served rounds never exceed it (check_widths; tree rounds take the fused
-    hooks), but the FlashInfer autotune dummy forward (BaseRunner._dummy_run, before any graph
+    the buffer (POS here). Chain widths fit the cap and tree hooks either bypass the cache or flatten
+    its rows. The FlashInfer autotune dummy forward (BaseRunner._dummy_run, before any graph
     capture sets the round kind) verifies max_running_requests rows at the tree's full draft count:
     rows overlap and the last GDN layer writes past the end of the cache (illegal address). The dummy
     only needs the GEMM shapes, so its snapshot rows are set to -1, which the kernel skips (no
@@ -98,26 +88,45 @@ def install():
         "speculative_num_draft_tokens,\n                        temporal_state_shape[0],",
         "_ax_ssm_positions(speculative_num_draft_tokens),\n                        temporal_state_shape[0],",
         1)])
-    # budget: the intermediate reservation in every branch (explicit cache size, radix off, ratio fit)
+    intermediate_bytes = None if replay else _rebuild(KVCacheConfigurator, "_spec_intermediate_bytes", [(
+        "return (\n"
+        "            stage_per_req\n"
+        "            * n_slots\n"
+        "            * (\n"
+        "                max_speculative_num_draft_tokens()\n"
+        "                or get_spec().speculative_num_draft_tokens\n"
+        "            )\n"
+        "        )",
+        "params = self.mambaish_config.mamba2_cache_params\n"
+        "        width = max_speculative_num_draft_tokens() or get_spec().speculative_num_draft_tokens\n"
+        "        topk = get_spec().speculative_eagle_topk\n"
+        "        full_bytes = spec_intermediate_bytes_per_req(params, width, speculative_eagle_topk=topk)\n"
+        "        return round(_ax_snapshot_bytes(params, width, full_bytes) * pp_layer_scale) * n_slots",
+        1)])
     budget = None if replay else _rebuild(KVCacheConfigurator, "_handle_max_mamba_cache", [
-        ("* get_spec().speculative_num_draft_tokens", "* _ax_budget_positions(get_spec().speculative_num_draft_tokens)", 2),
-        ("D = get_spec().speculative_num_draft_tokens", "D = _ax_budget_positions(get_spec().speculative_num_draft_tokens)", 1),
+        ("D = max_speculative_num_draft_tokens()",
+         "D = max_speculative_num_draft_tokens()\n"
+         "            snapshot_row = (per_req * D if self._linear_lossless_verify_enabled()\n"
+         "                            else self._spec_intermediate_bytes(1, per_req, pp_layer_scale))", 1),
+        ("spec_pre_alloc_rows * per_req * D", "spec_pre_alloc_rows * snapshot_row", 1),
+        ("per_req * (1 + D) - extra_per_slot", "per_req - snapshot_row - extra_per_slot", 1),
+        ("per_req * (1 + D / ratio) + extra_per_slot", "per_req + snapshot_row / ratio + extra_per_slot", 1),
     ])
     from sglang.srt.layers.attention.linear.kernels.gdn_triton import TritonGDNKernel
     from sglang.srt.model_executor.runner.base_runner import BaseRunner
-    # Compile both replacements first. A failed anchor must leave allocation and budget paired.
+    # A failed anchor must leave allocation and budget paired.
     with installation():
-        for fn in () if replay else (init, budget):
-            namespace = sys.modules[fn.__module__].__dict__
-            patch_item(namespace, "_ax_ssm_positions", positions)
-            patch_item(namespace, "_ax_budget_positions", budget_positions)
         if not replay:
+            patch_item(init.__globals__, "_ax_ssm_positions", positions)
+            patch_item(intermediate_bytes.__globals__, "_ax_snapshot_bytes", snapshot_bytes)
             patch_attribute(MambaPool, "__init__", init)
+            patch_attribute(KVCacheConfigurator, "_spec_intermediate_bytes", intermediate_bytes)
             patch_attribute(KVCacheConfigurator, "_handle_max_mamba_cache", budget)
         patch_attribute(TritonGDNKernel, "target_verify", guard_verify(TritonGDNKernel.target_verify))
         patch_attribute(BaseRunner, "_dummy_run", mark_dummy_run(BaseRunner._dummy_run))
         mark_installed(sys.modules[__name__])
-    print(f"[ax_state_cap] intermediate SSM cache capped at {POS} draft positions per slot", flush=True)
+    if not replay:
+        print(f"[ax_state_cap] snapshot cache cap is {POS} draft positions per slot", flush=True)
 
 
 def check_widths(widths, nn):

@@ -366,8 +366,8 @@ def main():
                         help="baseline --random-seed; the candidate uses the next seed for server RNG cohorts")
     parser.add_argument("--nvfp4-verify-parity", action="store_true",
                         help="use the RTX dense NVFP4 matched projection and attention profile")
-    parser.add_argument("--nvfp4-parity-rows", type=int, choices=range(0, 65), metavar="0..64",
-                        help="0 (default) uses the row-count-invariant FP8 path; 1..64 keeps SGLang's "
+    parser.add_argument("--nvfp4-parity-rows", type=int, choices=(0, 1, 2, 4, 8),
+                        help="0 (default) uses the row-count-invariant FP8 path; 1, 2, 4 or 8 keeps SGLang's "
                              "kernels and pads AR decode and verification to groups of that many rows")
     parser.add_argument("--enable-deterministic-inference", action="store_true")
     parser.add_argument("--candidate-only", action="store_true")

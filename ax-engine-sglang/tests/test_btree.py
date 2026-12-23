@@ -588,7 +588,6 @@ class ConfigTests(unittest.TestCase):
         # Each rank of a parallel launch would time its own rounds and choose its own node count.
         from ax_engine_sglang.config import server_args_error, unresolved_table_error
         self.assertIsNone(server_args_error(config, SimpleNamespace(tp_size=1, pp_size=None)))
-        self.assertIn("does not support --enable-pdmux", server_args_error(config, SimpleNamespace(enable_pdmux=True)))
         # the margin belongs to the adaptive setting: a launch without it does not read the variable
         self.assertEqual(PluginConfig.from_env({**BTREE_ENV, "AX_BTREE_NODES_MARGIN": "typo"}).btree_nodes_margin, 0.03)
         # The fused tree itself refuses TP and PP before the adaptive rule is reached.
@@ -1041,8 +1040,9 @@ class RoutingTests(unittest.TestCase):
         self.addCleanup(runtime._active.reset, runtime._active.set(None))
 
     def batch(self, requests, **kw):
-        info = SimpleNamespace(has_custom_logit_processor=False, is_all_greedy=kw.pop("greedy", True),
-                               need_min_p_sampling=False)
+        info = SimpleNamespace(facts=SimpleNamespace(
+            custom_logit_processor=kw.pop("custom", False), all_greedy=kw.pop("greedy", True), need_min_p=False),
+            sampling_mask_batch_indices=kw.pop("mask", None))
         values = dict(reqs=[SimpleNamespace(rid=str(i)) for i in range(requests)], has_grammar=False,
                       return_logprob=False, sampling_info=info)
         values.update(kw)
@@ -1054,11 +1054,14 @@ class RoutingTests(unittest.TestCase):
         for requests, ready, kw, kind in ((1, True, {}, "tree"), (2, True, {}, "btree"), (4, True, {}, "btree"),
                                           (5, True, {}, "chain"), (2, False, {}, "chain"),
                                           (3, True, {"greedy": False}, "chain"),
-                                          (2, True, {"has_grammar": True}, "chain")):
+                                          (2, True, {"has_grammar": True}, "chain"),
+                                          (1, True, {"custom": True}, "chain"),
+                                          (1, True, {"mask": torch.tensor([0])}, "chain"),
+                                          (2, True, {"mask": torch.tensor([1])}, "chain")):
             with self.subTest(requests=requests, ready=ready, kw=kw):
                 self.assertEqual(chain.choose(worker, self.batch(requests, **kw), draft_features_ready=ready), kind)
         stats = chain.current_runtime().stats
-        self.assertEqual((stats["tree"], stats["btree"], stats["chain"]), (1, 2, 4))
+        self.assertEqual((stats["tree"], stats["btree"], stats["chain"]), (1, 2, 7))
         # Four rounds wanted a tree; the one whose draft features were not ready ran as a chain.
         self.assertEqual((stats["tree_eligible"], stats["tree_fallback"]), (4, {"no_sampler": 1}))
         chain.current_runtime().kind = "btree"

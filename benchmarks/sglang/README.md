@@ -513,8 +513,8 @@ reason on an already closed connection.
 
 ### AX Draft greedy parity
 
-This recipe is for the historical SGLang 0.5.23 setup. The 1.0.0 plugin
-rejects `AX_DRAFT_MODEL`.
+This recipe is for the historical SGLang 0.5.23 setup. The plugin rejects
+`AX_DRAFT_MODEL` on SGLang 1.0.x.
 
 ```sh
 python benchmarks/sglang/bench_27b_nvfp4.py --ax-draft-parity --eager-decode \
@@ -1092,11 +1092,11 @@ take throughput from a separate run without the flag.
 
 ## DFlash2 FP8 verification tactics
 
-`ab_fp8_verify.py` requires one RTX PRO 6000 or RTX 5090 with SGLang 1.0.0,
-FlashInfer 0.7.4, and the AX plugin installed. Use local Qwen3.8-27B NVFP4
+`ab_fp8_verify.py` requires one RTX PRO 6000 or RTX 5090 with SGLang 1.0.1,
+FlashInfer 0.7.7, and the AX plugin installed. Use local Qwen3.8-27B NVFP4
 and DFlash2 checkpoints. Capture and qualify profiles separately for each
-GPU model and runtime. Profiles from SGLang 0.5.23 and FlashInfer 0.7.2 are
-not accepted by the 1.0.0 benchmark. Set `TUNE_IDS` and `EVAL_IDS` to JSON files
+GPU model and runtime. Profiles from earlier SGLang and FlashInfer versions
+are not accepted. Set `TUNE_IDS` and `EVAL_IDS` to JSON files
 containing arrays of token-ID lists. Use distinct held-out evaluation prompts
 and keep both files fixed across comparable runs.
 

@@ -8,6 +8,7 @@ import torch
 from sglang.srt.speculative.eagle_info import EagleVerifyInput
 from sglang.srt.speculative.eagle_worker_common import STOCK_SPECULATIVE_RUNTIME_HOOKS, run_eagle_verify
 from sglang.srt.model_executor.forward_batch_info import CaptureHiddenMode
+from sglang.srt.runtime_context import get_schedule
 
 
 def _tree_bound(runner, batch, bs, nodes):
@@ -56,7 +57,7 @@ def _tree_plan(w, batch, prefix, nodes):
         # them before forward, indexing the GPU by future_indices and the
         # CPU by request slots. Reuse only when the scheduler handed off
         # the same index tensor. Filtering and merging rebuild it separately.
-        if (old_host is not None and ax_fast.ENABLED and getattr(batch, 'enable_overlap', False)
+        if (old_host is not None and ax_fast.ENABLED and get_schedule().launches_before_result
                 and getattr(batch.spec_info, 'future_indices', None) is batch.req_pool_indices):
             host = old_host
             if ax_fast.CHECK and not torch.equal(host, prefix.detach().cpu()):
@@ -92,7 +93,7 @@ def _run_tree_verify(w, batch, n, dev, on_publish):
         req_to_token_pool=target.model_runner.req_to_token_pool,
         token_to_kv_pool_allocator=target.model_runner.token_to_kv_pool_allocator,
         plan_stream=None, plan_stream_ctx=nullcontext(), topk=2, num_draft_tokens=n, device=str(dev),
-        metadata_ready_pre_pad=False, finalize_tree_path=True)
+        finalize_tree_path=True, sampling_barrier=target.sampling_barrier)
     current_runtime().host_kv_len = None   # the drafter plans with its own lengths
     if on_publish is not None:
         on_publish(result.new_seq_lens)

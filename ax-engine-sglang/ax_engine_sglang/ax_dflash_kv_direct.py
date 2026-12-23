@@ -69,7 +69,7 @@ def _compatible_pool(worker, helper, pool):
     expected = (helper.num_kv_heads, helper.head_dim)
     if (pool.kv_cache_layout != "nhd" or pool.dtype != torch.bfloat16 or pool.store_dtype != pool.dtype
             or pool.layer_num != helper.n_layers or not 0 < helper.rotary_dim <= helper.head_dim
-            or helper.rotary_dim % 2 or helper.flat_kv_weight_t.dtype != pool.dtype):
+            or helper.rotary_dim % 2 or helper.flat_kv_weight.dtype != pool.dtype):
         return False
 
     # The pointer tables are ordered by layer_id - pool.start_layer.

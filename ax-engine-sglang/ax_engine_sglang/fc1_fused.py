@@ -280,7 +280,7 @@ def install():
             slots = target_worker.model_runner.attn_backend.forward_state_slots(
                 accept_index.shape[0], batch.mamba_track_indices).working
             import ax_state_cap
-            if ax_state_cap.POS:
+            if ax_state_cap.POS or state.intermediate_ssm is None:
                 # The intermediate SSM cache has fewer positions than a tree has nodes (ax_state_cap.py),
                 # as in the one-request branch below: each request's accepted state goes straight into its
                 # slot's persistent state (an out view with node stride 0), then only the conv windows,
@@ -304,14 +304,14 @@ def install():
             return commit(target_worker, batch, accept_lens, accept_index, draft_token_num, prepared_step_indices, state_slots)
         if context() is not None and draft_token_num == NN and accept_index.numel() and _tree_round():
             last, track = _verify_commit_step_indices(batch=batch, accept_index=accept_index, accept_lens=accept_lens, draft_token_num=draft_token_num)
+            pool = target_worker.model_runner.req_to_token_pool
+            state = _spec_state(pool)
             import ax_state_cap
-            if ax_state_cap.POS:
+            if ax_state_cap.POS or state.intermediate_ssm is None:
                 # ax-engine-sglang: the intermediate SSM cache has fewer positions than the tree has nodes
                 # (ax_state_cap.py): write the accepted state straight into the slot's persistent
                 # state (same values the commit would copy from the intermediate), then roll back only
                 # the conv windows, which keep one position per node
-                pool = target_worker.model_runner.req_to_token_pool
-                state = _spec_state(pool)
                 slots = target_worker.model_runner.attn_backend.forward_state_slots(
                     accept_index.shape[0], batch.mamba_track_indices).working
                 if batch.mamba_track_indices is not None:
@@ -338,8 +338,6 @@ def install():
                 if track is None:
                     track = torch.full_like(last, -1)
                 ends = torch.cat((last, track)).contiguous()
-            pool = target_worker.model_runner.req_to_token_pool
-            state = _spec_state(pool)
             slots = target_worker.model_runner.attn_backend.forward_state_slots(
                 accept_index.shape[0], batch.mamba_track_indices).working
             snapshots[GL * GH, 4, ax_q](state.temporal, context().keys, context().values, context().gains, context().anc, accept_index, ends, slots, context().inter_indices, state.intermediate_ssm, NN, accept_index.shape[1], *state.temporal.stride(), *state.intermediate_ssm.stride(), GH=GH, num_warps=4)

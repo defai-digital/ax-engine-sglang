@@ -90,6 +90,6 @@ def install(directory):
         return
     check_sglang(get_config())
     raise RuntimeError(
-        "AX_DRAFT_MODEL is not supported on SGLang 1.0.0; its worker integration still targets "
+        "AX_DRAFT_MODEL is not supported on SGLang 1.0.1; its worker integration still targets "
         "SGLang 0.5.23. Use a DFlash2 drafter instead."
     )

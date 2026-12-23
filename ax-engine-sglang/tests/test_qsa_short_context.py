@@ -12,6 +12,19 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang.qsa_short_context import install
+from ax_engine_sglang.ax_qsa import _native_ring_init
+
+
+class RingSizeTests(unittest.TestCase):
+    def test_native_pool_keeps_its_request_count_and_larger_verify_capacity(self):
+        native = Mock()
+        pool = object()
+        init = _native_ring_init(native, 16)
+        init(pool, qsa_compress_ratio=4, num_request_slots=32, qsa_max_rows_per_request=8)
+        native.assert_called_once_with(pool, qsa_compress_ratio=4, num_request_slots=32,
+                                       qsa_max_rows_per_request=13)
+        init(pool, qsa_compress_ratio=4, num_request_slots=32, qsa_max_rows_per_request=24)
+        self.assertEqual(native.call_args.kwargs["qsa_max_rows_per_request"], 24)
 
 
 @unittest.skipIf(torch is None, "requires PyTorch")

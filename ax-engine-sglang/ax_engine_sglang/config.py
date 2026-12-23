@@ -49,7 +49,6 @@ class PluginConfig:
     tree_tail: bool = True
     tree_lmax: int = 99
     ssm_positions: int = 0
-    ssm_conv_share: float = 0.05
     qsa_ring: int = 0
     qsa_stable_topk: bool = False
     qsa_short_context: bool = False
@@ -71,7 +70,6 @@ class PluginConfig:
     nvfp4_b12x_down128: bool = False
     nvfp4_humming: bool = False
     norm_fp4: bool = False
-    minimax_pp_eagle3: bool = False
     minimax_attention_w8a16: bool = False
     gdn_verify_tiles: bool = False
     gdn_tree_conv: bool = False
@@ -80,6 +78,7 @@ class PluginConfig:
     gdn_tree_snapshot: bool = False
     gdn_verify_views: bool = False
     gdn_verify_conv: bool = False
+    verify_combine: bool = False
     gdn_prefill_pool: bool = False
     gdn_prefill_graph: bool = False
     nvfp4_verify_parity: bool = False
@@ -182,7 +181,10 @@ class PluginConfig:
             except ValueError as error:
                 raise ValueError(f"{name} must be a number") from error
 
-        share = number("AX_SSM_CONV_SHARE", 0.05)
+        if flag("AX_MINIMAX_PP_EAGLE3"):
+            raise ValueError("AX_MINIMAX_PP_EAGLE3=1 is not available on SGLang 1.0.1, which changed the "
+                             "pipeline-parallel verify step it extends; use AX Engine 1.0.1 with SGLang 1.0.0, "
+                             "or serve MiniMax M2.7 without speculative decoding")
         config = cls(
             tree=flag("AX_TREE", True), tree_sampling=flag("AX_TREE_SAMPLING"),
             tree64=flag("FC1_TREE64"), branch_pilot=flag("FC1_BRANCH_PILOT"),
@@ -202,7 +204,7 @@ class PluginConfig:
             btree_nodes_margin=number("AX_BTREE_NODES_MARGIN", 0.03) if nodes_adaptive else 0.03,
             tree_temp=number("AX_TREE_TEMP", 1.0), tree_branch_penalty=number("AX_TREE_BRANCH_PENALTY", 0.0),
             tree_tail=flag("AX_TREE_TAIL", True), tree_lmax=integer("AX_TREE_LMAX", 99),
-            ssm_positions=integer("AX_SSM_POSITIONS", 0), ssm_conv_share=share,
+            ssm_positions=integer("AX_SSM_POSITIONS", 0),
             qsa_ring=integer("AX_QSA_RING", 0),
             qsa_stable_topk=flag("AX_QSA_STABLE_TOPK"),
             qsa_short_context=flag("AX_QSA_SHORT_CONTEXT"),
@@ -224,7 +226,6 @@ class PluginConfig:
             nvfp4_b12x_down128=flag("AX_NVFP4_B12X_DOWN128"),
             nvfp4_humming=flag("AX_NVFP4_HUMMING"),
             norm_fp4=flag("AX_NORM_FP4"),
-            minimax_pp_eagle3=flag("AX_MINIMAX_PP_EAGLE3"),
             minimax_attention_w8a16=flag("AX_MINIMAX_ATTN_W8A16"),
             gdn_verify_tiles=flag("AX_GDN_VERIFY_TILES"),
             gdn_tree_conv=flag("AX_GDN_TREE_CONV"),
@@ -233,6 +234,7 @@ class PluginConfig:
             gdn_tree_snapshot=flag("AX_GDN_TREE_SNAPSHOT"),
             gdn_verify_views=flag("AX_GDN_VERIFY_VIEWS"),
             gdn_verify_conv=flag("AX_GDN_VERIFY_CONV"),
+            verify_combine=flag("AX_VERIFY_COMBINE"),
             gdn_prefill_pool=flag("AX_GDN_PREFILL_POOL"),
             gdn_prefill_graph=flag("AX_GDN_PREFILL_GRAPH"),
             nvfp4_verify_parity=flag("AX_NVFP4_VERIFY_PARITY"),
@@ -276,6 +278,9 @@ class PluginConfig:
         if self.quality_profile == "verified" and not self.nvfp4_verify_parity:
             raise ValueError("AX_QUALITY_PROFILE=verified runs the parity path: it needs the launch defaults or "
                              "AX_NVFP4_VERIFY_PARITY=1, and AX_NVFP4_VERIFY_PARITY=0 contradicts it")
+        if self.verify_combine and self.nvfp4_verify_parity:
+            raise ValueError("AX_VERIFY_COMBINE=1 changes the order of attention sums; unset it with "
+                             "AX_NVFP4_VERIFY_PARITY=1")
         if self.quality_profile == "fast" and self.nvfp4_verify_parity:
             raise ValueError("AX_QUALITY_PROFILE=fast contradicts AX_NVFP4_VERIFY_PARITY=1; use verified or unset one")
         if self.policy_mode not in ("static", "adaptive"):
@@ -376,6 +381,12 @@ class PluginConfig:
             raise ValueError("AX_DFLASH_KV_DIRECT and AX_DFLASH_KV_GRAPH are separate experiments")
         if self.dflash_plan_reuse and not self.gdn_chain_replay:
             raise ValueError("AX_DFLASH_PLAN_REUSE requires AX_GDN_CHAIN_REPLAY=1")
+        if self.tree_requested:
+            # The tree worker is generated from SGLang's source, so patches on DFlashWorkerV2 do not reach it.
+            for name, on in (("AX_DFLASH_KV_GRAPH", self.dflash_kv_graph), ("AX_DFLASH_KV_DIRECT", self.dflash_kv_direct),
+                             ("AX_DFLASH_PLAN_REUSE", self.dflash_plan_reuse)):
+                if on:
+                    raise ValueError(f"{name} works with --speculative-algorithm DFLASH only, not with FC1_DFLASH_TREE")
         if self.dflash_draft_vocab:
             if not (self.gdn_chain_replay or self.qwen4_stable_hc):
                 raise ValueError("AX_DFLASH_DRAFT_VOCAB requires AX_GDN_CHAIN_REPLAY=1 or "
@@ -417,8 +428,10 @@ class PluginConfig:
         if self.nvfp4_verify_parity and self.chain_attention:
             # ax_chain builds that backend by name, outside the FlashInfer verification patch.
             raise ValueError("AX_NVFP4_VERIFY_PARITY does not support AX_CHAIN_ATTN")
-        if not 0 <= self.nvfp4_parity_rows <= 64:
-            raise ValueError("AX_NVFP4_PARITY_ROWS must be between 0 and 64")
+        if self.nvfp4_parity_rows not in (0, 1, 2, 4, 8):
+            # The sizes checked on SGLang 1.0.1 (RTX PRO 6000). With 12 or 16 rows more projections go to cuBLASLt,
+            # whose CUDA 13.4 build gave a row different last bits at different positions.
+            raise ValueError("AX_NVFP4_PARITY_ROWS must be 0, 1, 2, 4 or 8")
         if self.gdn_recurrent_verify and self.fused:
             raise ValueError("AX_GDN_RECURRENT_VERIFY requires FC1_FUSED=0 for native convolution and state commit")
         for name, value, minimum in (
@@ -432,8 +445,6 @@ class PluginConfig:
             raise ValueError("FC1_DRAFT_BLOCK must be at most 32 with FC1_TREE64=1")
         if self.qsa_ring and (self.qsa_ring < 4 or self.qsa_ring % 4):
             raise ValueError("AX_QSA_RING must be 0 or a positive multiple of 4")
-        if not math.isfinite(self.ssm_conv_share) or not 0 <= self.ssm_conv_share <= 1:
-            raise ValueError("AX_SSM_CONV_SHARE must be finite and between 0 and 1")
         if self.chain_attention and not self.graph_widths:
             raise ValueError("AX_CHAIN_ATTN needs AX_CHAIN_GRAPH_WIDTHS")
         chain = self.configured_chain_widths
@@ -524,6 +535,9 @@ def server_args_error(config: PluginConfig, server_args) -> str | None:
     if config.ssm_positions and config.gdn_recurrent_verify and (getattr(server_args, "pp_size", 1) or 1) != 1:
         # verify() collapses every request's snapshot rows into one; PP stable-row commits index them separately.
         return "AX_SSM_POSITIONS with AX_GDN_RECURRENT_VERIFY requires PP1"
+    if config.ssm_positions and getattr(server_args, "enable_unified_memory", False):
+        # The unified arena sizes and allocates its verify snapshots itself, at the full draft count.
+        return "AX_SSM_POSITIONS does not support --enable-unified-memory"
     if config.fused and config.tree and any((getattr(server_args, name, 1) or 1) != 1 for name in ("tp_size", "pp_size")):
         # The fused tree kernels index every Gated-DeltaNet layer and value head of the target
         # (AX_GDN_LAYERS / AX_GDN_HEADS) in one rank's state pool; a TP or PP rank holds a part.
@@ -541,10 +555,6 @@ def server_args_error(config: PluginConfig, server_args) -> str | None:
                                            for name in ("tp_size", "pp_size", "dp_size")):
         # Each rank would time its own rounds and could verify another node count in the same step.
         return "AX_BTREE_NODES_BY_BATCH=adaptive supports one GPU (TP1, PP1 and DP1)"
-    if config.btree_nodes_adaptive and getattr(server_args, "enable_pdmux", False):
-        # PD multiplexing replays decode graphs through one shared backend group; the 16-node runner
-        # needs an attention backend of its own, and the combination was not run.
-        return "AX_BTREE_NODES_BY_BATCH=adaptive does not support --enable-pdmux"
     graph_feature = ("AX_CHAIN_WIDTH_BY_BATCH" if config.chain_width_table else
                      "AX_BTREE_NODES_BY_BATCH=adaptive" if config.btree_nodes_adaptive else
                      "AX_CHAIN_ATTN" if config.chain_attention else None)
@@ -621,7 +631,7 @@ def startup_config(environ=None, hooks_available=None):
             if hooks_available is None:
                 hooks_available = resolution_hooks_available()
             if not hooks_available or environ.get("AX_AUTO_DEFAULTS", "1") == "0":
-                raise LookupError("AX_QUALITY_PROFILE=verified needs SGLang 1.0.0 launch defaults "
+                raise LookupError("AX_QUALITY_PROFILE=verified needs SGLang 1.0.1 launch defaults "
                                   "(resolution hooks, AX_AUTO_DEFAULTS on) to check the qualification")
         return config, False
     except LookupError as error:

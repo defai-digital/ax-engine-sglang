@@ -24,6 +24,9 @@ SLOTS = 8
 # A Jetson Thor shares its memory with the CPU. SGLang's default fraction (0.83) left about 11 GB there: one
 # of three starts stalled for over ten minutes re-reading evicted file pages. These are the README settings.
 THOR_MEMORY_NVFP4, THOR_MEMORY_BF16 = "0.70", "0.80"
+# FlashInfer compiles its kernels on the first start with one job per core, and one compiler process took
+# 3.4 GB there. Sixteen of them need more than the 35 GB a loaded server leaves (a first start hung a host).
+THOR_COMPILE_JOBS = "4"
 # The launch benchmarks/sglang/run_tendem_thor.sh and the tree32 lane of bench_27b_nvfp4.py use. The plugin
 # reads them before SGLang resolves its arguments, so the launch defaults cannot supply them.
 CHAIN_ENV = {"AX_TREE": "1", "AX_LATTICE": "1", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8",
@@ -122,10 +125,12 @@ def expand(argv, environ: Mapping[str, str], load: Callable = read_json,
     if all(value is None for value in (options.cuda_graph_max_bs_decode, options.cuda_graph_bs_decode,
                                        options.cuda_graph_config)):
         added += ["--cuda-graph-max-bs-decode", str(slots)]
-    if (not any(token.startswith("--mem-f") for token in options.unchecked)
-            and (options.sm or capability(options)) == (11, 0)):
-        added += ["--mem-fraction-static", THOR_MEMORY_NVFP4 if is_nvfp4(target, quant) else THOR_MEMORY_BF16]
     env = {} if slots < 2 or custom_chain(environ) else dict(CHAIN_ENV)
+    if (options.sm or capability(options)) == (11, 0):
+        if not any(token.startswith("--mem-f") for token in options.unchecked):
+            added += ["--mem-fraction-static", THOR_MEMORY_NVFP4 if is_nvfp4(target, quant) else THOR_MEMORY_BF16]
+        if not environ.get("MAX_JOBS"):
+            env["MAX_JOBS"] = THOR_COMPILE_JOBS
     return Launch([*argv, *added], added, env)
 
 

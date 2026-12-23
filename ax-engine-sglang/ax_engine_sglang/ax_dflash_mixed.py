@@ -5,15 +5,14 @@ from inspect import signature
 import logging
 import sys
 
-from .compat import already_installed, installation, mark_installed, patch_attribute
+from .compat import QWEN4_DAY0_SGLANG, already_installed, installation, mark_installed, patch_attribute
 
 _installed = False
 
 
-def wrap_selector(original):
+def wrap_selector(original, *, day0=False):
     import torch
     from sglang.kernels.ops.speculative.dspark.dspark_accept import AcceptGreedy, SelectMixedAccept
-    from sglang.srt.speculative.dspark_components.dspark_draft import resolve_greedy_mask
 
     params = signature(original).parameters
     if (tuple(params) != ("self", "candidates", "next_token_logits", "candidate_ids", "q_rows",
@@ -27,7 +26,10 @@ def wrap_selector(original):
     @wraps(original)
     def accept(worker, *, candidates, next_token_logits, sampling_info, **kwargs):
         nonlocal announced
-        mixed = sampling_info.is_any_greedy and not sampling_info.is_all_greedy
+        if day0:
+            mixed = sampling_info.is_any_greedy and not sampling_info.is_all_greedy
+        else:
+            mixed = sampling_info.facts.any_greedy and not sampling_info.facts.all_greedy
         if mixed:
             # Only inspect metadata here. A device reduction on the current
             # top-k values would serialize every step on the host.
@@ -53,7 +55,7 @@ def wrap_selector(original):
                 or any(t.shape != (bs,) or t.device != candidates.device or t.dtype != dtype
                        for t, dtype in zip(sampled, (torch.int32, torch.int64, torch.int32)))):
             raise RuntimeError("Unexpected DFlash2 selector tensors for AX_DFLASH_MIXED_GREEDY")
-        mask = resolve_greedy_mask(bs=bs, sampling_info=sampling_info, device=candidates.device)
+        mask = (sampling_info.top_ks <= 1).view(-1)
         length, bonus, trim = AcceptGreedy.execute(
             candidates=candidates, target_logits=None, target_predict=torch.argmax(next_token_logits, dim=-1),
             verify_num_draft_tokens=width,
@@ -71,12 +73,30 @@ def wrap_selector(original):
     return accept
 
 
+def _sparse_eligible(original):
+    @wraps(original)
+    def eligible(self, *, verify, max_top_k, shard_width):
+        facts = verify.batch.sampling_info.facts
+        # Sparse verify bypasses the dense selector hook and has no full logits for argmax.
+        if facts.any_greedy and not facts.all_greedy:
+            return False
+        return original(self, verify=verify, max_top_k=max_top_k, shard_width=shard_width)
+
+    return eligible
+
+
 def install():
     if already_installed(sys.modules[__name__]):
         return
+    import sglang
     from sglang.srt.speculative.dflash_worker_v2 import DFlashWorkerV2
 
+    day0 = sglang.__version__ == QWEN4_DAY0_SGLANG
     with installation():
         patch_attribute(DFlashWorkerV2, "_selector_sampling_accept",
-                        wrap_selector(DFlashWorkerV2._selector_sampling_accept))
+                        wrap_selector(DFlashWorkerV2._selector_sampling_accept, day0=day0))
+        if not day0:
+            from sglang.srt.speculative.dflash_sparse_verify import DFlashSparseVerify
+
+            patch_attribute(DFlashSparseVerify, "eligible", _sparse_eligible(DFlashSparseVerify.eligible))
         mark_installed(sys.modules[__name__])

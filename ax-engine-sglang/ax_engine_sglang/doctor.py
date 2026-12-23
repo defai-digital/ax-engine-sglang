@@ -6,16 +6,19 @@ config.json and reports the derived settings, the exact-output qualification and
 from __future__ import annotations
 
 import argparse
+import ast
 from decimal import Decimal
 from importlib import metadata
 import json
 import os
 import re
+import shlex
+import sys
 from types import SimpleNamespace
 from typing import Callable, Mapping
 
 from . import __version__
-from .compat import QWEN4_DAY0_SGLANG, QWEN4_MTP3_SGLANG, TESTED_SGLANG, mixed_selector_version
+from .compat import QWEN4_DAY0_SGLANG, QWEN4_MTP3_SGLANG, SGLANG_RELEASE, TESTED_SGLANG, mixed_selector_version
 from .config import server_args_error, startup_config, unresolved_table_error
 from .tendem import PAIRING_SCHEMA
 from .defaults import (TREE_ALGORITHM, LaunchConfigError, Plan, _plan_gdn_chain_replay, cuda_device_name, device_capability,
@@ -120,7 +123,7 @@ SERVER_FLAGS = (
     ("--enable-dynamic-chunking", "enable_dynamic_chunking", None, False),
     ("--rl-on-policy-target", "rl_on_policy_target", str, None),
     ("--enable-mis", "enable_mis", None, False),
-    ("--enable-pdmux", "enable_pdmux", None, False),
+    ("--enable-linear-replayssm", "enable_linear_replayssm", None, False),
     ("--mamba-ssm-dtype", "mamba_ssm_dtype", str, None),
     ("--moe-runner-backend", "moe_runner_backend", str, "auto"),
     ("--speculative-moe-runner-backend", "speculative_moe_runner_backend", str, None),
@@ -204,8 +207,38 @@ def _sglang_version():
         return None
 
 
+def _runtime_versions():
+    versions = {"torch": None, "cuda": None, "flashinfer": None}
+    try:
+        torch = metadata.distribution("torch")
+        versions["torch"] = torch.version
+        cuda_build = re.search(r"\+cu(\d{2})(\d+)$", torch.version)
+        if cuda_build:
+            versions["cuda"] = ".".join(cuda_build.groups())
+        elif "+" not in torch.version:
+            # PyPI's wheel has no CUDA suffix. Its generated version file declares the build.
+            try:
+                tree = ast.parse(torch.locate_file("torch/version.py").read_text())
+                versions["cuda"] = next(
+                    (node.value.value for node in tree.body
+                     if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+                     and node.target.id == "cuda" and isinstance(node.value, ast.Constant)),
+                    None,
+                )
+            except (OSError, SyntaxError):
+                pass
+    except metadata.PackageNotFoundError:
+        pass
+    try:
+        versions["flashinfer"] = metadata.version("flashinfer-python")
+    except metadata.PackageNotFoundError:
+        pass
+    return versions
+
+
 def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
-             capability: tuple[int, int] | None = None, sglang: str | None = None) -> dict:
+             capability: tuple[int, int] | None = None, sglang: str | None = None,
+             runtime_versions: dict | None = None) -> dict:
     environ = dict(environ)
     model = options.model_path
     args = SimpleNamespace(**{field: getattr(options, field) for _, field, _, _ in SERVER_FLAGS})
@@ -215,6 +248,16 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
     pairing = load(options.speculative_draft_model_path, "tendem.json", options.speculative_draft_model_revision)
     algorithm = (options.speculative_algorithm or "").upper()
     errors, warnings = [], []
+    if sglang and sglang.split("+")[0] == SGLANG_RELEASE and runtime_versions is not None:
+        fix = (f"{shlex.quote(sys.executable)} -m pip install --force-reinstall "
+               "--extra-index-url https://download.pytorch.org/whl/cu134 "
+               "'torch==2.15.0+cu134' 'flashinfer_python[cu13]==0.7.7'")
+        # SGLang 1.0.1 is built and tested with these. A plain `pip install` takes PyPI's CUDA 13.2 build.
+        for key, label, expected in (("torch", "PyTorch", "2.15.0+cu134"), ("cuda", "PyTorch CUDA build", "13.4"),
+                                     ("flashinfer", "FlashInfer", "0.7.7")):
+            found = runtime_versions[key]
+            if found != expected:
+                warnings.append(f"{label} should be {expected}, found {found or 'unavailable'}. Run: {fix}")
 
     if not model:
         errors.append("no target model: pass the model directory or repository of the launch")
@@ -247,7 +290,7 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
             errors.append(f"AX_QWEN4_MTP3=1 requires SGLang {QWEN4_MTP3_SGLANG}; "
                           f"found {sglang or 'no installed SGLang'}")
     elif sglang is None:
-        warnings.append("SGLang is not installed in this environment; assuming 1.0.0")
+        warnings.append("SGLang is not installed in this environment; assuming " + SGLANG_RELEASE)
     elif sglang.split("+")[0] not in TESTED_SGLANG:
         message = f"SGLang {sglang} is untested (tested: {', '.join(TESTED_SGLANG)})"
         if environ.get("AX_ALLOW_UNTESTED_SGLANG") == "1":
@@ -267,7 +310,7 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         try:
             settings = plan(args, environ, target, drafter, quant, capability,
                             device_name=cuda_device_name(args) if capability and capability[0] == 9 else None,
-                            pairing=pairing, runtime=sglang or "1.0.0")
+                            pairing=pairing, runtime=sglang or SGLANG_RELEASE)
         except LaunchConfigError as error:
             errors.append(str(error))
     if args.page_size is not None:
@@ -336,7 +379,6 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         ("AX_NVFP4_B12X_DOWN128=1", bool(config and config.nvfp4_b12x_down128)),
         ("AX_NVFP4_HUMMING=1", bool(config and config.nvfp4_humming)),
         ("AX_NORM_FP4=1", bool(config and config.norm_fp4)),
-        ("AX_MINIMAX_PP_EAGLE3=1", bool(config and config.minimax_pp_eagle3)),
         ("AX_MINIMAX_ATTN_W8A16=1", bool(config and config.minimax_attention_w8a16)),
         ("AX_GDN_VERIFY_TILES=1", bool(config and config.gdn_verify_tiles)),
         ("AX_GDN_TREE_CONV=1", bool(config and config.gdn_tree_conv)),
@@ -345,6 +387,7 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         ("AX_GDN_TREE_SNAPSHOT=1", bool(config and config.gdn_tree_snapshot)),
         ("AX_GDN_VERIFY_VIEWS=1", bool(config and config.gdn_verify_views)),
         ("AX_GDN_VERIFY_CONV=1", bool(config and config.gdn_verify_conv)),
+        ("AX_VERIFY_COMBINE=1", bool(config and config.verify_combine)),
         ("AX_GDN_PREFILL_POOL=1", bool(config and config.gdn_prefill_pool)),
         ("AX_GDN_PREFILL_GRAPH=1", bool(config and config.gdn_prefill_graph)),
         ("AX_QWEN4_STABLE_HC=1", bool(config and config.qwen4_stable_hc)),
@@ -364,7 +407,8 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         "warnings": warnings,
         "experimental_features": experimental,
         "unchecked_flags": list(getattr(options, "unchecked", None) or ()),
-        "versions": {"ax_engine_sglang": __version__, "sglang": sglang, "tested_sglang": list(TESTED_SGLANG)},
+        "versions": {"ax_engine_sglang": __version__, "sglang": sglang, "tested_sglang": list(TESTED_SGLANG),
+                     **(runtime_versions or {})},
         "gpu": {"compute_capability": list(capability) if capability else None},
         "target": {
             "path": model, "readable": target is not None, "qualified_as": target_key(target, quant),
@@ -378,7 +422,7 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         "quality": {
             "profile": environ.get("AX_QUALITY_PROFILE") or None,
             "claims_exact_output": bool(config and config.quality_profile == "verified" and not errors),
-            "exact_output": lookup(capability, target_key(target, quant), route, sglang or "1.0.0").as_dict(),
+            "exact_output": lookup(capability, target_key(target, quant), route, sglang or SGLANG_RELEASE).as_dict(),
         },
         "gdn_chain_replay": replay,
         "policy_mode": config.policy_mode if config else environ.get("AX_POLICY_MODE") or "static",
@@ -404,6 +448,10 @@ def render(report: dict) -> str:
          else "exact output: not claimed by this launch; AX_QUALITY_PROFILE=verified would find: ")
         + f"{quality['status']}. {quality['reason']}",
     ]
+    versions = report["versions"]
+    if "torch" in versions:
+        lines.insert(2, f"PyTorch {versions['torch'] or 'unavailable'}, CUDA {versions['cuda'] or 'unavailable'}, "
+                        f"FlashInfer {versions['flashinfer'] or 'unavailable'}")
     if replay["eligible"]:
         if replay.get("automatic"):
             lines.append("GDN chain replay: eligible (selected automatically)")
@@ -428,6 +476,8 @@ def render(report: dict) -> str:
 def main(argv) -> int:
     options = parse(argv)
     capability = options.sm or device_capability(options)
-    report = diagnose(options, os.environ, capability=capability, sglang=_sglang_version())
+    sglang = _sglang_version()
+    runtime_versions = _runtime_versions() if sglang and sglang.split("+")[0] == SGLANG_RELEASE else None
+    report = diagnose(options, os.environ, capability=capability, sglang=sglang, runtime_versions=runtime_versions)
     print(json.dumps(report, indent=2) if options.json else render(report))
     return 1 if report["status"] == UNSUPPORTED else 0

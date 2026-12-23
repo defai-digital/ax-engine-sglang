@@ -2,6 +2,7 @@
 
 from contextvars import ContextVar
 from functools import wraps
+from importlib import import_module
 from inspect import signature
 import logging
 import sys
@@ -50,11 +51,13 @@ def request_in_subset(req):
     return history_in_subset(req.origin_input_ids, req.output_ids)
 
 
-def use_subset(batch):
+def use_subset(batch, *, day0=False):
     mode = batch.forward_mode
     sampling = batch.sampling_info
     if (mode.is_idle() or mode.is_extend() or batch.is_extend_in_batch or batch.has_grammar
-            or sampling is None or not sampling.is_all_greedy):
+            or sampling is None):
+        return False
+    if not (sampling.is_all_greedy if day0 else sampling.facts.all_greedy):
         return False
     return bool(batch.reqs) and all(request_in_subset(req) for req in batch.reqs)
 
@@ -254,6 +257,7 @@ def _topk(dflash):
 def install(*, qwen4=False):
     if already_installed(sys.modules[__name__]):
         return
+    import sglang
     import torch
     from sglang.srt.layers.attention.flashinfer_backend import FlashInferAttnBackend
     from sglang.srt.layers.quantization.fp4_utils import get_fp4_gemm_runner_backend
@@ -263,6 +267,15 @@ def install(*, qwen4=False):
     from sglang.srt.model_executor.runner_backend.full_cuda_graph_backend import FullCudaGraphBackend
     from sglang.srt.speculative.dflash_worker_v2 import DFlashWorkerV2, _SelectorDraftSampler
 
+    day0 = sglang.__version__ == QWEN4_DAY0_SGLANG
+    if day0:
+        should_apply_lm_head_quant_method = import_module(
+            "sglang.srt.models.dflash").should_apply_lm_head_quant_method
+        topk = _topk(dflash)
+    else:
+        from sglang.kernels.ops.sampling.topk import radix_topk as topk
+        from sglang.srt.layers.logits_processor import should_apply_lm_head_quant_method
+
     build_sampler = DFlashWorkerV2._maybe_build_draft_sampler
     forward_batch = DFlashWorkerV2.forward_batch_generation
     compute_candidates = dflash.DFlash2DraftModel.compute_candidates
@@ -270,23 +283,27 @@ def install(*, qwen4=False):
     create_prefill_wrappers = FlashInferAttnBackend._create_prefill_wrappers
     graph_key = DecodeCudaGraphRunner._make_graph_key
     execute = DecodeCudaGraphRunner.execute
-    topk = _topk(dflash)
 
     @wraps(build_sampler)
     def build(worker):
         sampler = build_sampler(worker)
         if not isinstance(sampler, _SelectorDraftSampler):
             return sampler
+        if not day0 and sampler.fused_select is not None:
+            logger.info("%s kept the native fused selector, which projects its own head", FEATURE)
+            return sampler
         model = sampler.draft_model
         head = model.lm_head
         args = worker.draft_model_runner.server_args
-        if args.enable_lora or getattr(args, "enable_pdmux", False) or not _supported_head(head):
+        if args.enable_lora or (day0 and getattr(args, "enable_pdmux", False)) or not _supported_head(head):
             logger.info("%s kept the native draft head for this model or runner", FEATURE)
             return sampler
+        if not day0 and args.cuda_graph_persistence == "load":
+            raise RuntimeError(f"{FEATURE} requires draft graph capture to verify the subset projection")
 
         weight = head.weight
         method = getattr(head, "quant_method", None)
-        quantized = dflash.should_apply_lm_head_quant_method(head, method)
+        quantized = should_apply_lm_head_quant_method(head, method)
         if qwen4:
             if (quantized or weight.dtype != torch.bfloat16 or weight.shape != (VOCAB_SIZE, 2048)
                     or not weight.is_contiguous()
@@ -336,7 +353,7 @@ def install(*, qwen4=False):
         return create_prefill_wrappers(attention, bs, use_custom_mask)
 
     triton_backend = None
-    if qwen4 and getattr(sys.modules.get("sglang"), "__version__", None) == QWEN4_DAY0_SGLANG:
+    if qwen4 and day0:
         from sglang.srt.layers.attention.triton_backend import TritonAttnBackend
         triton_backend = TritonAttnBackend
     capture, key = _graph_hooks(capture_shape, graph_key, FullCudaGraphBackend, FlashInferAttnBackend,
@@ -351,10 +368,10 @@ def install(*, qwen4=False):
             raise RuntimeError(f"{FEATURE} draft head storage changed, rebuild the target and draft graphs")
         if activity is not None and activity.timing:
             started = time.perf_counter()
-            selected = use_subset(batch)
+            selected = use_subset(batch, day0=day0)
             activity.add_host("draft_vocab_check", time.perf_counter() - started)
         else:
-            selected = use_subset(batch)
+            selected = use_subset(batch, day0=day0)
         if not selected:
             return forward_batch(worker, batch, *args, **kwargs)
         token = _replay_subset.set(model)

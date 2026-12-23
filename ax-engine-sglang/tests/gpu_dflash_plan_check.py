@@ -1,4 +1,4 @@
-"""Check native and in-place DFlash replay indices on SGLang 1.0.0."""
+"""Check native and in-place DFlash replay indices on SGLang 1.0.1."""
 
 from pathlib import Path
 import sys

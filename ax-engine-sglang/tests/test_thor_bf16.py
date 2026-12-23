@@ -46,7 +46,7 @@ class LaunchTests(unittest.TestCase):
         self.assertFalse(PluginConfig.from_env({}).thor_bf16_tiles)
         config = PluginConfig.from_env(ENV)
         self.assertTrue(config.thor_bf16_tiles)
-        for version in (QWEN4_DAY0_SGLANG, "1.0.0", QWEN4_DAY0_SGLANG + ".patched"):
+        for version in (QWEN4_DAY0_SGLANG, "1.0.1", QWEN4_DAY0_SGLANG + ".patched"):
             with patch.dict(sys.modules, {"sglang": SimpleNamespace(__version__=version)}):
                 if version == QWEN4_DAY0_SGLANG:
                     self.assertEqual(check_sglang(config), version)
@@ -95,7 +95,7 @@ class LaunchTests(unittest.TestCase):
         valid = report(argv)
         self.assertEqual(valid["status"], "experimental", valid)
         self.assertIn(FLAG + "=1", valid["experimental_features"])
-        for invalid in (report(argv, "1.0.0"), report(argv[:-2])):
+        for invalid in (report(argv, "1.0.1"), report(argv[:-2])):
             self.assertEqual(invalid["status"], "unsupported", invalid)
             self.assertIn(FLAG, " ".join(invalid["errors"]))
         short = argv + ["--chunked-prefill-size", "1024"]

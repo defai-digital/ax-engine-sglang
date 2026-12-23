@@ -66,7 +66,9 @@ cd "$WORK"
 python -m venv "$WORK/venv"
 VENV="$WORK/venv/bin"
 export PATH="$VENV:$PATH"
-"$VENV/python" -m pip install --no-cache-dir --timeout 120 --retries 5 "$WHEEL"
+# SGLang is tested with PyTorch's CUDA 13.4 build, which PyPI does not carry.
+"$VENV/python" -m pip install --no-cache-dir --timeout 120 --retries 5 \
+    --extra-index-url https://download.pytorch.org/whl/cu134 "$WHEEL" 'torch==2.15.0+cu134'
 if [[ "$GPU" == h200 ]]; then
     "$VENV/python" -m pip install --no-cache-dir --timeout 120 --retries 5 --no-deps humming-kernels==0.1.20
 fi
@@ -105,6 +107,10 @@ for NODES in 16 32; do
         FC1_DRAFT_BLOCK=16 AX_BTREE=8 "$VENV/python" "$SCRIPT_DIR/../../ax-engine-sglang/tests/gpu_btree_kernels.py"
 done
 unset PYTHONPATH
+
+# Kernel and graph checks without model weights: a port error stops here instead of after two server starts.
+"$VENV/python" "$SCRIPT_DIR/../../ax-engine-sglang/tests/gpu_dflash_sampling_check.py"
+"$VENV/python" "$SCRIPT_DIR/../../ax-engine-sglang/tests/gpu_gdn_prefill_graph.py"
 
 free_port() {
     "$VENV/python" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'

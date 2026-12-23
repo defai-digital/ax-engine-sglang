@@ -1,6 +1,6 @@
 """Run SGLang's FlashInfer Gated-DeltaNet prefill in place on the state pool (AX_GDN_PREFILL_POOL).
 
-On SM100, SGLang 0.5.23's FlashInferGDNKernel.extend gathers each request's SSM state out of the pool
+On SM100, SGLang 1.0.1's FlashInferGDNKernel.extend gathers each request's SSM state out of the pool
 (`ssm_states[idx]`), widens the slot indices and cu_seqlens to int64, runs FlashInfer's chunked prefill
 into a fresh state buffer and copies it back with `index_copy_`. Every Gated-DeltaNet layer does this on
 every prefill, eagerly: SGLang's breakable prefill CUDA graph runs attention and linear attention outside
@@ -26,7 +26,7 @@ _installed = False
 
 def pool_call(kernel, q, v, ssm_states, num_state_checkpoints, output, torch) -> bool:
     """Whether this extend call can run in place on the pool."""
-    return bool(kernel.use_state_pool and not kernel._prefill_needs_fp32_state and num_state_checkpoints == 0
+    return bool(not kernel._prefill_needs_fp32_state and num_state_checkpoints == 0
                 and ssm_states.dtype == torch.float32 and output is not None
                 and tuple(output.shape) == (1, q.shape[1], v.shape[2], v.shape[3])
                 and output.dtype == v.dtype and output.device == v.device and output[0].is_contiguous())
@@ -46,7 +46,8 @@ def _wrap_extend(original, prepare, torch):
                             state_checkpoint_every_n_tokens=state_checkpoint_every_n_tokens, **kwargs)
         q_fi, k_fi, v_fi = prepare(q[0], k[0], v[0])
         output_fi = output[0]
-        # Negative indices mark unassigned slots; SGLang clamps them to the reserved dummy slot 0.
+        # Negative indices mark unassigned slots; they go to the reserved slot 0, as in SGLang. Passing
+        # output_state_indices as well would turn off FlashInfer's context-parallel kernels.
         self._prefill_fn(
             q=q_fi, k=k_fi, v=v_fi, g=torch.exp(g[0].to(torch.float32)), beta=beta[0].to(torch.float32),
             scale=None, initial_state=ssm_states, output_final_state=True, cu_seqlens=query_start_loc,

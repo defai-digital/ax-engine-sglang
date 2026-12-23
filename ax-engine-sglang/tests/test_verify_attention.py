@@ -44,6 +44,14 @@ class VerifyWriteTests(unittest.TestCase):
                 self.token_to_kv_pool = runner.token_to_kv_pool
                 self.indices_updater_decode = SimpleNamespace(update=Mock())
                 self.forward_metadata = SimpleNamespace(swa_out_cache_loc="swa")
+                self.max_kv_len = 16
+                self.cuda_graph_kv_indices = [torch.empty(32)]
+                self.decode_wrappers = [object()]
+                self.decode_backend = "fa2"
+                self.workspace_buffer = object()
+                self.indices_updater_prefill = SimpleNamespace(
+                    num_qo_heads=2, num_kv_heads=1, head_dim=4, q_data_type=torch.bfloat16,
+                    data_type=torch.float8_e4m3fn)
 
             def init_forward_metadata(self, batch):
                 pass
@@ -60,8 +68,10 @@ class VerifyWriteTests(unittest.TestCase):
         write_loc = object()
         kv_write = SimpleNamespace(for_layer=Mock(return_value=write_loc))
         window_write_locs = Mock(return_value="translated-swa")
+        decode_wrapper = Mock()
         modules = {
-            "flashinfer": SimpleNamespace(BatchDecodeWithPagedKVCacheWrapper=object),
+            "sglang": SimpleNamespace(__version__="1.0.1"),
+            "flashinfer": SimpleNamespace(BatchDecodeWithPagedKVCacheWrapper=decode_wrapper),
             "sglang.srt.layers.attention.flashinfer_backend": SimpleNamespace(
                 FlashInferAttnBackend=Backend, KVWriteLoc=kv_write),
             "sglang.srt.mem_cache.memory_pool": SimpleNamespace(window_write_locs=window_write_locs),
@@ -71,10 +81,22 @@ class VerifyWriteTests(unittest.TestCase):
         with patch.dict(sys.modules, modules), patch.object(ax_verify_attention, "_installed", False):
             ax_verify_attention.install()
             backend = Backend(runner)
-        backend._ax_decode_wrapper = SimpleNamespace(forward=Mock(return_value=torch.zeros(2, 2, 4)))
         layer = SimpleNamespace(tp_q_head_num=2, head_dim=4, layer_id=3, scaling=1.0,
                                 logit_cap=0.0, k_scale_float=0.5, v_scale_float=0.25)
-        batch = SimpleNamespace(forward_mode=SimpleNamespace(is_target_verify=lambda: True))
+        # The tree verifies with EagleVerifyInput, which has no ragged_verify_layout field.
+        spec = SimpleNamespace(draft_token_num=2,
+                               generate_attn_arg_prefill=Mock(return_value=(
+                                   torch.tensor([1, 2, 3]), torch.tensor([0, 3]), None, None)))
+        batch = SimpleNamespace(forward_mode=SimpleNamespace(is_target_verify=lambda: True), spec_info=spec,
+                                req_pool_indices=torch.tensor([1]), seq_lens=torch.tensor([3]),
+                                seq_lens_sum=3, iteration_ids=None)
+        backend.init_forward_metadata_out_graph(batch, in_capture=True)
+        self.assertEqual(decode_wrapper.call_args.kwargs["paged_kv_indices_buffer"].numel(), 36)
+        spec.ragged_verify_layout = object()  # DFlashVerifyInput with windows of several lengths
+        with self.assertRaisesRegex(ValueError, "uniform draft window"):
+            backend.init_forward_metadata_out_graph(batch, in_capture=True)
+        spec.ragged_verify_layout = None
+        decode_wrapper.return_value.forward.return_value = torch.zeros(2, 2, 4)
         q = torch.zeros(2, 8)
         k, v = torch.ones(2, 4), torch.ones(2, 4)
         output = backend.forward_extend(q, k, v, layer, batch)

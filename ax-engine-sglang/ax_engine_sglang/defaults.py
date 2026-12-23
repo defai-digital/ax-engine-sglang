@@ -22,8 +22,8 @@ import re
 import sys
 from typing import Callable, Mapping
 
-from .compat import patch_item
-from .config import SILU_FP4_FUSION_ENV, _decode_graph_bounds, btree_nodes_setting
+from .compat import QWEN4_DAY0_SGLANG, SGLANG_RELEASE, patch_item
+from .config import SILU_FP4_FUSION_ENV, _decode_graph_backend, _decode_graph_bounds, btree_nodes_setting
 from .tendem import PAIRING_REASON, PAIRING_SCHEMA, is_tendem_nvfp4, pairing_block_size, pairing_notes
 
 TREE_ALGORITHM = "FC1_DFLASH_TREE"
@@ -380,7 +380,9 @@ def _plan_gdn_chain_replay(result, args, environ, target, drafter, capability):
     if getattr(args, "disaggregation_mode", "null") not in (None, "null"):
         raise LaunchConfigError(f"{feature} requires a non-disaggregated server")
     if getattr(args, "enable_unified_memory", False):
-        raise LaunchConfigError(f"{feature} does not support unified memory on SGLang 1.0.0")
+        raise LaunchConfigError(f"{feature} does not support unified memory on SGLang 1.0.1")
+    if getattr(args, "enable_linear_replayssm", False):
+        raise LaunchConfigError(f"{feature} cannot be combined with --enable-linear-replayssm")
     if (environ.get("SGLANG_RAGGED_VERIFY_MODE", "static") != "static"
             or getattr(args, "enable_page_major_kv_layout", False)
             or getattr(args, "speculative_adaptive", False)):
@@ -867,6 +869,10 @@ def _plan_gdn_verify_sm100(result: Plan, args, environ: Mapping[str, str], targe
     result.default_env(environ, "AX_GDN_VERIFY_TILES", "1",
                        "GDN verify on SM100: the narrower ring and conv tiles measured faster "
                        "(the ring tile changes fp32 summation order)")
+    if capability == (10, 0) and not environ.get("AX_CHAIN_ATTN"):   # chain rounds on SGLang's Triton verify
+        result.default_env(environ, "AX_VERIFY_COMBINE", "1",
+                           "chain verify attention on SM100: four warps join prefix and draft with half the machine "
+                           "code (changes fp32 summation order)")
     if algorithm == TREE_ALGORITHM and not replay:   # both act on the ReplaySSM ring verify of chain rounds
         return
     result.default_env(environ, "AX_GDN_VERIFY_VIEWS", "1",
@@ -907,7 +913,7 @@ def _plan_gdn_prefill_sm100(result: Plan, args, environ: Mapping[str, str], targ
 def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapping | None,
          target_quant: Mapping | None = None, capability: tuple[int, int] | None = None,
          device_name: str | None = None, pairing: Mapping | None = None,
-         runtime: str = "1.0.0") -> Plan:
+         runtime: str = SGLANG_RELEASE) -> Plan:
     """Decide defaults for one launch. `args` is the raw (unresolved) ServerArgs.
 
     `pairing` is the drafter's optional tendem.json record: it supplies the trained draft block
@@ -1260,7 +1266,7 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
         if environ.get("AX_CHAIN_WIDTH_BY_BATCH"):
             result.notes.append("AX_CHAIN_WIDTH_BY_BATCH has no effect with one running request: "
                                 "set --max-running-requests")
-        if getattr(args, "cuda_graph_max_bs_decode", None) is None:
+        if _decode_graph_bounds(args) == (None, None) and _decode_graph_backend(args) != "disabled":
             result.args["cuda_graph_max_bs_decode"] = (1, "one running request")
     return result
 
@@ -1461,16 +1467,21 @@ def resolution_hooks_available() -> bool:
 
 def install():
     """Run `resolve()` inside SGLang's resolution pipeline."""
+    import sglang
+
+    day0 = sglang.__version__ == QWEN4_DAY0_SGLANG
     try:
         from sglang.srt.arg_groups.overrides import declare_resolution
         from sglang.srt.arg_groups.resolution_hooks import register_resolution_hook
     except (ImportError, AttributeError):   # No resolution hooks; explicit settings only
+        if not day0:
+            raise
         return False
     from .config import get_config, unresolved_table_error
     resolution_registry = importlib.import_module("sglang.srt.arg_groups.resolution_hooks")
 
     patch_item(vars(resolution_registry), "_HOOKS",
-               {name: list(hooks) for name, hooks in getattr(resolution_registry, "_HOOKS", {}).items()})
+               {name: list(hooks) for name, hooks in resolution_registry._HOOKS.items()})
 
     def declare(server_args, source, **fields):
         # SGLang builds cuda_graph_config from the graph flags before these hooks run, so a flag
@@ -1536,7 +1547,7 @@ def install():
     register_resolution_hook("handle_cuda_graph_config")(graph_hook)
     # Both Thor builds run graph config, deterministic inference, attention, then MoE.
     register_resolution_hook("handle_attention_backend_compatibility")(attention_hook)
-    # MoE backends resolve first (pipeline order), the speculative step reads the tree settings.
-    register_resolution_hook("handle_moe_kernel_config")(hook)
+    # ReplaySSM and the prefill backend must reach linear attention validation and memory sizing.
+    register_resolution_hook("handle_moe_kernel_config" if day0 else "handle_linear_attn_backend")(hook)
     register_resolution_hook("handle_speculative_decoding")(hook)
     return True

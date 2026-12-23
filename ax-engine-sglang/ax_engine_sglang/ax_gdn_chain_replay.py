@@ -4,14 +4,15 @@ from functools import wraps
 import sys
 
 from .ax_dflash_activity import activity
-from .compat import already_installed, check_sglang, installation, mark_installed, patch_attribute, patch_item, rebuild_function
+from .compat import SGLANG_RELEASE, already_installed, check_sglang, installation, mark_installed, patch_attribute, patch_item, rebuild_function
 from .config import get_config
 from .runtime import current_runtime
 
 FEATURE = "AX_GDN_CHAIN_REPLAY"
 COMMIT = "_update_target_mamba_state_after_verify"
 FOLD = """self.replayssm_spec_fold = bool(
-        enable_linear_replayssm_spec and cache_params.is_kda
+        enable_linear_replayssm_spec
+        and (cache_params.is_kda or self.replayssm_is_mamba2)
     )"""
 _installed = False
 _tree_installed = False
@@ -26,19 +27,6 @@ def track_steps(seq_lens_pre_verify, seq_lens_post_verify, commit_lens, grid):
     step = torch.clamp(point - seq_lens_pre_verify - 1, min=0)
     crossed = (seq_lens_pre_verify // grid != seq_lens_post_verify // grid) & (step < commit_lens.to(step.dtype))
     return torch.where(crossed, step.to(torch.int64), torch.full_like(step, -1, dtype=torch.int64))
-
-
-def track_checkpoint(pool, batch, seq_lens_pre_verify, seq_lens_post_verify, commit_lens):
-    """Track slots and steps for the fold when the radix cache keeps state checkpoints (SGLang's
-    extra-buffer strategy); (None, None) without them. The fold writes the state after the tracked step
-    into the request's track slot and scatters its conv window there."""
-    if batch.mamba_track_indices is None:
-        return None, None
-    from sglang.srt.speculative.spec_utils import mamba_track_grid
-    bs = commit_lens.shape[0]
-    steps = track_steps(seq_lens_pre_verify[:bs], seq_lens_post_verify[:bs], commit_lens,
-                        mamba_track_grid(batch.tree_cache.page_size))
-    return pool.translate_mamba_indices(batch.mamba_track_indices[:bs]), steps
 
 
 def fold_record_len(draft_tokens):
@@ -66,38 +54,29 @@ def _replay_commit(original, fold):
         model_runner = self.target_worker.model_runner
         pool = model_runner.req_to_token_pool
         mamba_pool = getattr(pool, "mamba_pool", None)
-        if (not getattr(mamba_pool, "replayssm_spec_fold", False)
-                or getattr(mamba_pool, "replayssm_is_kda", False)):
+        if (mamba_pool is None or not mamba_pool.replayssm_spec_fold
+                or mamba_pool.replayssm_is_kda or mamba_pool.replayssm_is_mamba2):
             return original(self, batch=batch, seq_lens_pre_verify=seq_lens_pre_verify,
                             seq_lens_post_verify=seq_lens_post_verify, commit_lens=commit_lens)
         if batch.forward_mode.is_idle() or commit_lens.numel() == 0:
             return
-        # The single-GPU verify already translated the live Mamba slots.
-        # Its CUDA graph metadata may also contain padding after those rows.
         bs = commit_lens.shape[0]
-        linear_backend = getattr(model_runner.attn_backend, "linear_attn_backend", None)
-        metadata = getattr(linear_backend, "forward_metadata", None)
-        state_indices = getattr(metadata, "mamba_cache_indices", None)
-        state_slots = None
-        if state_indices is None or state_indices.shape[0] < bs:
-            state_indices = pool.translate_mamba_indices(pool.get_mamba_indices(batch.req_pool_indices[:bs]))
-        else:
-            state_slots = model_runner.attn_backend.forward_state_slots(bs, batch.mamba_track_indices)
-            state_indices = state_slots.working
+        state_slots = model_runner.attn_backend.forward_state_slots(bs, batch.mamba_track_indices)
+        steps = None
+        if state_slots.track is not None:
+            from sglang.srt.speculative.spec_utils import mamba_track_grid
 
-        track_slots, track_steps = track_checkpoint(pool, batch, seq_lens_pre_verify, seq_lens_post_verify,
-                                                    commit_lens)
-        if state_slots is not None and track_slots is not None:
-            track_slots = state_slots.track
+            steps = track_steps(seq_lens_pre_verify[:bs], seq_lens_post_verify[:bs], commit_lens,
+                                mamba_track_grid(batch.tree_cache.page_size))
         # Both upstream accept paths already produce int32 lengths. The conv
         # scatter consumes int32 step indices, so keep the subtraction in int32.
         fold(
             spec_state=mamba_pool.get_speculative_mamba2_params_all_layers(),
-            state_batch_indices=state_indices,
+            state_batch_indices=state_slots.working,
             accept_lens=commit_lens,
             last_correct_step_indices=commit_lens - 1,
-            mamba_track_indices=track_slots,
-            mamba_steps_to_track=track_steps,
+            mamba_track_indices=state_slots.track,
+            mamba_steps_to_track=steps,
             src_indices_raw=None,
             null_block_id=-1,
         )
@@ -148,8 +127,8 @@ def install_tree(worker, nodes):
 def install():
     if already_installed(sys.modules[__name__]):
         return
-    if check_sglang(get_config()).split("+")[0] != "1.0.0":
-        raise RuntimeError(f"{FEATURE} requires SGLang 1.0.0")
+    if check_sglang(get_config()).split("+")[0] != SGLANG_RELEASE:
+        raise RuntimeError(f"{FEATURE} requires SGLang {SGLANG_RELEASE}")
 
     from sglang.kernels.ops.attention.linear.gdn_replayssm_spec_fold import (
         commit_gdn_replayssm_fold_after_verify,
@@ -158,9 +137,9 @@ def install():
     from sglang.srt.mem_cache.memory_pool import MambaPool
     from sglang.srt.speculative.dflash_worker_v2 import DFlashWorkerV2
 
-    # Enable v1's raw-input GDN fold instead of its compact replay ring.
+    # GDN raw records are indexed by persistent state slot, as are the fold's reads.
     pool_init = rebuild_function(MambaPool, "__init__", (
-        (FOLD, "self.replayssm_spec_fold = enable_linear_replayssm_spec", 1),
+        (FOLD, "self.replayssm_spec_fold = bool(enable_linear_replayssm_spec)", 1),
         ("if enable_linear_replayssm_spec and not cache_params.is_kda",
          "if enable_linear_replayssm_spec and not self.replayssm_spec_fold", 1),
         ("record_len = (\n"
@@ -174,10 +153,9 @@ def install():
          "enable_linear_replayssm_spec\n"
          "                    and cache_params.is_kda and replayssm_request_ring", 1),
     ), feature=FEATURE)
-    build_pool = rebuild_function(KVCacheConfigurator, "_build_hybrid_req_pool", (
-        ("get_exec().mamba.enable_linear_replayssm_spec\n",
-         "get_exec().mamba.enable_linear_replayssm_spec\n"
-         "                and self.spec_algorithm.is_dflash()\n", 1),
+    replay_model = rebuild_function(KVCacheConfigurator, "_replayssm_spec_model", (
+        ("self.hybrid_gdn_config is not None",
+         "(self.hybrid_gdn_config is not None and self.spec_algorithm.is_dflash())", 1),
     ), feature=FEATURE)
 
     budget = rebuild_function(KVCacheConfigurator, "_handle_max_mamba_cache", (
@@ -191,11 +169,16 @@ def install():
          "(_ax_raw_gdn_ring_bytes(config.mamba2_cache_params, record_len)\n"
          "                 if self.hybrid_gdn_config is not None else\n"
          "                 config.mamba2_cache_params.replayssm_ring_bytes_per_req(record_len=record_len))", 1),
-        ("request_scoped = replayssm_active and (\n"
-         "        self.hybrid_kda_config is None or host_only_mamba_checkpoint()\n"
+        ("request_scoped = (\n"
+         "        replayssm_active\n"
+         "        and not mamba2_replay\n"
+         "        and (self.hybrid_kda_config is None or host_only_mamba_checkpoint())\n"
          "    )",
-         "request_scoped = replayssm_active and (\n"
-         "        self.hybrid_kda_config is not None and host_only_mamba_checkpoint()\n"
+         "request_scoped = (\n"
+         "        replayssm_active\n"
+         "        and not mamba2_replay\n"
+         "        and self.hybrid_kda_config is not None\n"
+         "        and host_only_mamba_checkpoint()\n"
          "    )", 1),
     ), feature=FEATURE)
     commit = _replay_commit(getattr(DFlashWorkerV2, COMMIT), commit_gdn_replayssm_fold_after_verify)
@@ -205,7 +188,7 @@ def install():
         patch_item(budget.__globals__, "_ax_gdn_fold_width", fold_record_len)
         patch_item(budget.__globals__, "_ax_raw_gdn_ring_bytes", raw_gdn_ring_bytes)
         patch_attribute(MambaPool, "__init__", pool_init)
-        patch_attribute(KVCacheConfigurator, "_build_hybrid_req_pool", build_pool)
+        patch_attribute(KVCacheConfigurator, "_replayssm_spec_model", replay_model)
         patch_attribute(KVCacheConfigurator, "_handle_max_mamba_cache", budget)
         patch_attribute(DFlashWorkerV2, COMMIT, commit)
         mark_installed(sys.modules[__name__])

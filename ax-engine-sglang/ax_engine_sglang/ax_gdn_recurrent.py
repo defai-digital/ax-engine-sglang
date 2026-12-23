@@ -13,9 +13,10 @@ tree has candidates. A tree round verifies one request, and snapshots live only 
 that round commits, so the round uses the whole buffer as one long row (`one_row`).
 """
 
+from functools import lru_cache
 import sys
 
-from .compat import already_installed, installation, mark_installed, patch_attribute, patch_item
+from .compat import QWEN4_DAY0_SGLANG, already_installed, installation, mark_installed, patch_attribute, patch_item
 
 
 # Value columns per program in SGLang's recurrent GDN kernel under the parity profile.
@@ -24,35 +25,70 @@ from .compat import already_installed, installation, mark_installed, patch_attri
 # AR outputs do not change; 4 changed bits.
 PARITY_VALUE_TILE = 8
 _installed = False
-_value_tile_installed = False
+_parity_installed = False
 
 
-def install_value_tile():
-    """Give GDN decode and verification the same narrower value tile on SM12x.
+class UnfusedKernel:
+    """Launch a Triton kernel without multiply-add fusion while `unfused()` is true."""
 
-    Both call SGLang's `_select_recurrent_launch_config`, so AR decode and every
-    verification window keep one tile shape. Other GPUs, KDA and other head sizes
-    keep SGLang's choice.
+    def __init__(self, kernel, unfused):
+        self.kernel, self.unfused = kernel, unfused
+
+    def __getitem__(self, grid):
+        launch = self.kernel[grid]
+
+        def run(*args, **kwargs):
+            if self.unfused():
+                kwargs["enable_fp_fusion"] = False
+            return launch(*args, **kwargs)
+        return run
+
+    def __getattr__(self, name):
+        return getattr(self.kernel, name)
+
+
+def install_parity():
+    """Make GDN decode and verification compile to the same arithmetic.
+
+    Both launch one SGLang kernel with different constants. On SM12x they get the same
+    narrower value tile, so AR decode and every verification window keep one tile shape.
+    On SM100 Triton fused different multiply-adds in the two builds and verification
+    missed decode by a last bit at every tile (results/sglang_1_0_1_port); without
+    fusion they match. Other GPUs, KDA and other head sizes keep SGLang's tile.
+
+    Plain chains keep one state snapshot per candidate, as in the measured lanes. SGLang
+    1.0.1 replays the accepted state from (u, k, g) tuples with another kernel, and on a
+    B200 its last bits differed from the state that verification computed.
     """
-    if already_installed(sys.modules[__name__], "_value_tile_installed"):
+    if already_installed(sys.modules[__name__], "_parity_installed"):
         return
+    import sglang
     from sglang.kernels.ops.attention.linear import fused_sigmoid_gating_recurrent as kernels
+    from sglang.srt.mem_cache.kv_cache_configurator import KVCacheConfigurator
 
     native = kernels._select_recurrent_launch_config
-    sm12 = []
+    name = "fused_sigmoid_gating_delta_rule_update_kernel"
+    kernel = getattr(kernels, name)
+    if not hasattr(type(kernel), "__getitem__"):
+        raise TypeError(f"AX_NVFP4_VERIFY_PARITY: SGLang's {name} is not a Triton kernel")
+
+    @lru_cache(maxsize=None)
+    def capability():  # read at the first launch, not while the plugin loads
+        import torch
+
+        return torch.cuda.get_device_capability() if torch.cuda.is_available() else (0, 0)
 
     def select(n, h, hv, k, v, is_kda, target_verify=False, *, cache_steps=0):
-        if not sm12:
-            import torch
-
-            sm12.append(torch.cuda.is_available() and torch.cuda.get_device_capability()[0] == 12)
-        if sm12[0] and not is_kda and k == 128 and v == 128:
+        if capability()[0] == 12 and not is_kda and k == 128 and v == 128:
             return PARITY_VALUE_TILE, 1
         return native(n, h, hv, k, v, is_kda, target_verify, cache_steps=cache_steps)
 
     with installation():
         patch_item(vars(kernels), "_select_recurrent_launch_config", select)
-        mark_installed(sys.modules[__name__], "_value_tile_installed")
+        patch_attribute(kernels, name, UnfusedKernel(kernel, lambda: capability() == (10, 0)))
+        if sglang.__version__ != QWEN4_DAY0_SGLANG:  # the Qwen4 build has no tuple replay
+            patch_attribute(KVCacheConfigurator, "_linear_lossless_verify_enabled", lambda self: False)
+        mark_installed(sys.modules[__name__], "_parity_installed")
 
 
 def one_row(snapshots, layers=0):
@@ -63,6 +99,12 @@ def one_row(snapshots, layers=0):
 def verify(native, A_log, dt_bias, q, k, v, a, b, *, query_start_loc, cache_steps,
            intermediate_states_buffer, intermediate_state_indices, retrieve_parent_token=None, **kwargs):
     import torch
+
+    if kwargs.get("u_states_buffer") is not None:
+        return native(A_log, dt_bias, q, k, v, a, b, query_start_loc=query_start_loc, cache_steps=cache_steps,
+                      intermediate_states_buffer=intermediate_states_buffer,
+                      intermediate_state_indices=intermediate_state_indices,
+                      retrieve_parent_token=retrieve_parent_token, **kwargs)
 
     batch_size = query_start_loc.numel() - 1
     if batch_size <= 0 or cache_steps <= 0 or q.shape[:2] != (1, batch_size * cache_steps):

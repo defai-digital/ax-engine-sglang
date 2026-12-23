@@ -169,7 +169,7 @@ class GpuRuntimeTests(unittest.TestCase):
         activate_worker(worker)
         indices = torch.tensor([5, 2], device=device)
         info = SimpleNamespace(future_indices=indices)
-        batch = SimpleNamespace(enable_overlap=True, spec_info=info, req_pool_indices=indices,
+        batch = SimpleNamespace(spec_info=info, req_pool_indices=indices,
                                 req_pool_indices_cpu=indices.cpu())
         anc = torch.eye(16, device=device).expand(2, -1, -1).clone()
         # Use v1's publish and gather on the exact same index tensor, including
@@ -185,6 +185,8 @@ class GpuRuntimeTests(unittest.TestCase):
                 self.assertEqual(batch.seq_lens.tolist(), lengths)
                 info.nxt_kv_lens_cpu = torch.tensor(lengths, dtype=torch.int32) + 32
                 with patch.object(ax_fast, "ENABLED", True), patch.object(ax_fast, "CHECK", False), \
+                        patch.object(fc1_branch64, "get_schedule",
+                                     return_value=SimpleNamespace(launches_before_result=True)), \
                         fc1_branch64._tree_plan(worker, batch, batch.seq_lens, 16) as (plan, bound, checked):
                     self.assertIsNone(checked)
                     self.assertIs(plan["seq_lens"], batch.seq_lens)

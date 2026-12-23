@@ -2,6 +2,8 @@
 import unittest
 
 from flashinfer.sampling import top_k_top_p_sampling_from_probs
+from sglang.srt import runtime_context
+from sglang.srt.server_args import ServerArgs
 from sglang.srt.speculative import eagle_utils, eagle_worker_common
 import torch
 
@@ -10,6 +12,10 @@ from ax_engine_sglang.compat import installation
 
 
 class EagleSamplingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        runtime_context.publish(ServerArgs(model_path="dummy", device="cuda"), role="scheduler")
+
     def test_joint_top_k_and_top_p_on_the_same_probabilities(self):
         probs = torch.tensor([[0.4, 0.27, 0.18, 0.15]], device="cuda")
         top_ks = torch.tensor([2], dtype=torch.int32, device="cuda")

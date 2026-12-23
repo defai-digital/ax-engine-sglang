@@ -8,7 +8,8 @@ import sys
 import textwrap
 
 
-TESTED_SGLANG = ("1.0.0",)
+SGLANG_RELEASE = "1.0.1"
+TESTED_SGLANG = (SGLANG_RELEASE,)
 QWEN4_DAY0_SGLANG = "0.5.24.dev1+gcd1dc28"
 QWEN4_MTP3_SGLANG = QWEN4_DAY0_SGLANG
 _missing = object()
@@ -95,7 +96,7 @@ def mark_installed(module, flag="_installed"):
 
 def mixed_selector_version(replay: bool) -> str:
     """The two selector paths use different upstream sampling batch implementations."""
-    return "1.0.0" if replay else QWEN4_DAY0_SGLANG
+    return SGLANG_RELEASE if replay else QWEN4_DAY0_SGLANG
 
 
 def check_sglang(config):

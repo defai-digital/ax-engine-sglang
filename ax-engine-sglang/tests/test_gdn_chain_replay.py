@@ -56,19 +56,19 @@ class GdnChainReplayTests(unittest.TestCase):
     def setUp(self):
         self.pool = SimpleNamespace(
             mamba_pool=SimpleNamespace(
-                replayssm_spec_fold=True, replayssm_is_kda=False,
+                replayssm_spec_fold=True, replayssm_is_kda=False, replayssm_is_mamba2=False,
                 get_speculative_mamba2_params_all_layers=Mock(return_value=object()),
             ),
             get_mamba_indices=Mock(return_value=IndexVector((18, 7))),
             translate_mamba_indices=Mock(return_value=IndexVector((4, 1))),
         )
         self.metadata = SimpleNamespace(mamba_cache_indices=IndexVector((4, 1, -1, -1)))
-        backend = SimpleNamespace(
+        self.backend = SimpleNamespace(
             linear_attn_backend=SimpleNamespace(forward_metadata=self.metadata),
             forward_state_slots=Mock(side_effect=lambda bs, track: SimpleNamespace(
-                working=self.metadata.mamba_cache_indices[:bs], track="slots")),
+                working=self.metadata.mamba_cache_indices[:bs], track=track[:bs] if track is not None else None)),
         )
-        runner = SimpleNamespace(req_to_token_pool=self.pool, attn_backend=backend)
+        runner = SimpleNamespace(req_to_token_pool=self.pool, attn_backend=self.backend)
         self.worker = SimpleNamespace(target_worker=SimpleNamespace(model_runner=runner))
         self.batch = SimpleNamespace(
             forward_mode=SimpleNamespace(is_idle=lambda: False),
@@ -110,12 +110,12 @@ class GdnChainReplayTests(unittest.TestCase):
             self.assertEqual(observed["last_correct_step_indices"], tuple(row["gdn_step"] for row in batch))
         self.original.assert_not_called()
 
-    def test_fallback_translates_pool_slots(self):
-        self.metadata.mamba_cache_indices = None
-        self.run_commit(IndexVector((2, 5)))
-        self.pool.get_mamba_indices.assert_called_once_with((9, 3))
-        self.pool.translate_mamba_indices.assert_called_once_with((18, 7))
-        self.assertEqual(self.fold.call_args.kwargs["state_batch_indices"], (4, 1))
+    def test_commit_requires_the_verify_slots(self):
+        self.backend.forward_state_slots.side_effect = AssertionError("no forward has prepared its state slots")
+        with self.assertRaisesRegex(AssertionError, "no forward"):
+            self.run_commit(IndexVector((2, 5)))
+        self.fold.assert_not_called()
+        self.pool.get_mamba_indices.assert_not_called()
 
     def test_idle_and_empty_rounds_skip_commit(self):
         self.run_commit(IndexVector())
@@ -133,12 +133,15 @@ class GdnChainReplayTests(unittest.TestCase):
     def test_radix_checkpoints_reach_the_fold(self):
         self.batch.mamba_track_indices = IndexVector((7, 8, 0, 0))
         lengths = IndexVector((1, 8))
-        with patch.object(ax_gdn_chain_replay, "track_checkpoint", return_value=("slots", "steps")) as track:
-            self.commit(self.worker, batch=self.batch, seq_lens_pre_verify="pre", seq_lens_post_verify="post",
-                        commit_lens=lengths)
-        track.assert_called_once_with(self.pool, self.batch, "pre", "post", lengths)
+        spec_utils = SimpleNamespace(mamba_track_grid=lambda page_size: 256)
+        self.batch.tree_cache = SimpleNamespace(page_size=1)
+        with patch.dict(sys.modules, {"sglang.srt.speculative.spec_utils": spec_utils}), \
+                patch.object(ax_gdn_chain_replay, "track_steps", return_value="steps") as track:
+            self.commit(self.worker, batch=self.batch, seq_lens_pre_verify=IndexVector((250, 255, 0)),
+                        seq_lens_post_verify=IndexVector((251, 263, 0)), commit_lens=lengths)
+        track.assert_called_once_with((250, 255), (251, 263), lengths, 256)
         args = self.fold.call_args.kwargs
-        self.assertEqual((args["mamba_track_indices"], args["mamba_steps_to_track"]), ("slots", "steps"))
+        self.assertEqual((args["mamba_track_indices"], args["mamba_steps_to_track"]), ((7, 8), "steps"))
         self.assertEqual(args["state_batch_indices"], (4, 1))
 
     @unittest.skipIf(torch is None, "needs torch")
@@ -156,30 +159,17 @@ class GdnChainReplayTests(unittest.TestCase):
         self.assertEqual(got.dtype, torch.int64)
         self.assertEqual(got.tolist(), want.tolist())
 
-    @unittest.skipIf(torch is None, "needs torch")
-    def test_checkpoint_slots_are_translated_for_the_live_rows(self):
-        from ax_engine_sglang.ax_gdn_chain_replay import track_checkpoint
-        pool = SimpleNamespace(translate_mamba_indices=Mock(side_effect=lambda slots: slots + 100))
-        batch = SimpleNamespace(mamba_track_indices=None, tree_cache=SimpleNamespace(page_size=1))
-        self.assertEqual(track_checkpoint(pool, batch, None, None, None), (None, None))
-        batch.mamba_track_indices = torch.tensor([7, 8, 0, 0])      # graph padding after the live rows
-        spec_utils = SimpleNamespace(mamba_track_grid=Mock(return_value=256))
-        with patch.dict(sys.modules, {"sglang": Mock(), "sglang.srt": Mock(), "sglang.srt.speculative": Mock(),
-                                      "sglang.srt.speculative.spec_utils": spec_utils}):
-            slots, steps = track_checkpoint(pool, batch, torch.tensor([250, 100, 0, 0]),
-                                            torch.tensor([258, 108, 0, 0]), torch.tensor([8, 8], dtype=torch.int32))
-        spec_utils.mamba_track_grid.assert_called_once_with(1)
-        self.assertEqual((slots.tolist(), steps.tolist()), ([107, 108], [5, -1]))
-
-    def test_kda_commit_keeps_upstream_path(self):
-        self.pool.mamba_pool.replayssm_is_kda = True
-        lengths = IndexVector((1, 8))
-        self.run_commit(lengths)
-        self.original.assert_called_once_with(
-            self.worker, batch=self.batch, seq_lens_pre_verify=None,
-            seq_lens_post_verify=None, commit_lens=lengths,
-        )
-        self.fold.assert_not_called()
+    def test_other_models_keep_the_upstream_commit(self):
+        for flag in ("replayssm_is_kda", "replayssm_is_mamba2"):
+            with self.subTest(flag=flag), patch.object(self.pool.mamba_pool, flag, True):
+                self.original.reset_mock()
+                lengths = IndexVector((1, 8))
+                self.run_commit(lengths)
+                self.original.assert_called_once_with(
+                    self.worker, batch=self.batch, seq_lens_pre_verify=None,
+                    seq_lens_post_verify=None, commit_lens=lengths,
+                )
+                self.fold.assert_not_called()
 
 
 class TreeRoundVerifyTests(unittest.TestCase):

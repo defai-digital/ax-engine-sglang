@@ -1,0 +1,1097 @@
+{
+ "b200": {
+  "label": "B200",
+  "clients": 8,
+  "tendem_clients": 8,
+  "lanes": {
+   "ax-dflash2": {
+    "grouped": {
+     "tok_s": 2091.24,
+     "orders": [
+      2048.1,
+      2081.9,
+      2103.0,
+      2133.8
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 0.884,
+     "request_s_p95": 1.537,
+     "tokens_per_round": 3.773
+    },
+    "one": {
+     "tok_s": 530.32,
+     "orders": [
+      530.3
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.216,
+     "request_s_p95": 0.383,
+     "tokens_per_round": 5.703
+    }
+   },
+   "ax-tendem": {
+    "grouped": {
+     "tok_s": 2260.76,
+     "orders": [
+      2247.5,
+      2247.4,
+      2257.6,
+      2291.1
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 0.82,
+     "request_s_p95": 1.392,
+     "tokens_per_round": 3.974
+    },
+    "one": {
+     "tok_s": 571.83,
+     "orders": [
+      571.8
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.196,
+     "request_s_p95": 0.354,
+     "tokens_per_round": 6.021
+    }
+   },
+   "stock-ar": {
+    "grouped": {
+     "tok_s": 1342.13,
+     "orders": [
+      1342.1
+     ],
+     "requests": 200,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.525,
+     "request_s_p95": 1.535,
+     "tokens_per_round": null
+    },
+    "one": {
+     "tok_s": 192.84,
+     "orders": [
+      192.8
+     ],
+     "requests": 60,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.663,
+     "request_s_p95": 0.67,
+     "tokens_per_round": null
+    }
+   },
+   "stock-dflash2-b8": {
+    "grouped": {
+     "tok_s": 1971.19,
+     "orders": [
+      1971.1,
+      1966.2,
+      1971.0,
+      1976.5
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 0.971,
+     "request_s_p95": 1.577,
+     "tokens_per_round": 3.806
+    },
+    "one": {
+     "tok_s": 454.31,
+     "orders": [
+      454.3
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.256,
+     "request_s_p95": 0.427,
+     "tokens_per_round": 3.974
+    }
+   },
+   "stock-dflash2-b16": {
+    "grouped": {
+     "tok_s": 1773.47,
+     "orders": [
+      1781.4,
+      1757.9,
+      1779.6,
+      1775.2
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.073,
+     "request_s_p95": 1.871,
+     "tokens_per_round": 4.311
+    },
+    "one": {
+     "tok_s": 423.22,
+     "orders": [
+      423.2
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.263,
+     "request_s_p95": 0.499,
+     "tokens_per_round": 4.287
+    }
+   },
+   "stock-tendem-bf16-b8": {
+    "grouped": {
+     "tok_s": 2076.76,
+     "orders": [
+      2104.3,
+      2088.3,
+      2075.9,
+      2039.7
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 0.951,
+     "request_s_p95": 1.496,
+     "tokens_per_round": 3.965
+    },
+    "one": {
+     "tok_s": 475.93,
+     "orders": [
+      475.9
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.242,
+     "request_s_p95": 0.403,
+     "tokens_per_round": 4.116
+    }
+   }
+  },
+  "gains": {
+   "ax-dflash2 / stock-dflash2-b8": {
+    "grouped": {
+     "percent": 6.0,
+     "low": 2.8,
+     "high": 9.3,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 16.7,
+     "low": 13.1,
+     "high": 20.5,
+     "prompts": 200
+    }
+   },
+   "ax-dflash2 / stock-dflash2-b16": {
+    "grouped": {
+     "percent": 18.2,
+     "low": 14.0,
+     "high": 22.4,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 25.3,
+     "low": 21.7,
+     "high": 29.2,
+     "prompts": 200
+    }
+   },
+   "ax-tendem / stock-tendem-bf16-b8": {
+    "grouped": {
+     "percent": 8.6,
+     "low": 5.9,
+     "high": 11.3,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 20.2,
+     "low": 17.3,
+     "high": 23.1,
+     "prompts": 200
+    }
+   }
+  }
+ },
+ "h200": {
+  "label": "H200",
+  "clients": 8,
+  "tendem_clients": 8,
+  "lanes": {
+   "ax-dflash2": {
+    "grouped": {
+     "tok_s": 1435.84,
+     "orders": [
+      1406.1,
+      1439.5,
+      1438.7,
+      1460.2
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.26,
+     "request_s_p95": 2.263,
+     "tokens_per_round": 3.874
+    },
+    "one": {
+     "tok_s": 328.66,
+     "orders": [
+      328.7
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.35,
+     "request_s_p95": 0.602,
+     "tokens_per_round": 5.895
+    }
+   },
+   "ax-tendem": {
+    "grouped": {
+     "tok_s": 1508.55,
+     "orders": [
+      1507.1,
+      1501.2,
+      1508.1,
+      1517.9
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.208,
+     "request_s_p95": 2.093,
+     "tokens_per_round": 4.039
+    },
+    "one": {
+     "tok_s": 347.26,
+     "orders": [
+      347.3
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.314,
+     "request_s_p95": 0.582,
+     "tokens_per_round": 6.16
+    }
+   },
+   "stock-ar": {
+    "grouped": {
+     "tok_s": 782.09,
+     "orders": [
+      782.1
+     ],
+     "requests": 200,
+     "tokens_per_request": 256,
+     "request_s_p50": 2.62,
+     "request_s_p95": 2.632,
+     "tokens_per_round": null
+    },
+    "one": {
+     "tok_s": 109.74,
+     "orders": [
+      109.7
+     ],
+     "requests": 60,
+     "tokens_per_request": 128,
+     "request_s_p50": 1.168,
+     "request_s_p95": 1.17,
+     "tokens_per_round": null
+    }
+   },
+   "stock-dflash2-b8": {
+    "grouped": {
+     "tok_s": 1252.04,
+     "orders": [
+      1244.3,
+      1258.6,
+      1247.0,
+      1258.5
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.535,
+     "request_s_p95": 2.451,
+     "tokens_per_round": 3.959
+    },
+    "one": {
+     "tok_s": 308.25,
+     "orders": [
+      308.3
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.372,
+     "request_s_p95": 0.614,
+     "tokens_per_round": 4.046
+    }
+   },
+   "stock-dflash2-b16": {
+    "grouped": {
+     "tok_s": 925.65,
+     "orders": [
+      917.7,
+      943.7,
+      914.3,
+      927.5
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 2.029,
+     "request_s_p95": 3.511,
+     "tokens_per_round": 4.337
+    },
+    "one": {
+     "tok_s": 300.6,
+     "orders": [
+      300.6
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.368,
+     "request_s_p95": 0.696,
+     "tokens_per_round": 4.445
+    }
+   },
+   "stock-dflash2-b8-delay1": {
+    "grouped": {
+     "tok_s": 1359.48,
+     "orders": [
+      1350.5,
+      1369.3,
+      1355.3,
+      1363.0
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.334,
+     "request_s_p95": 2.328,
+     "tokens_per_round": 3.945
+    },
+    "one": null
+   },
+   "stock-tendem-bf16-b8": {
+    "grouped": {
+     "tok_s": 1292.27,
+     "orders": [
+      1286.4,
+      1304.3,
+      1276.1,
+      1302.6
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.464,
+     "request_s_p95": 2.391,
+     "tokens_per_round": 4.072
+    },
+    "one": {
+     "tok_s": 313.47,
+     "orders": [
+      313.5
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.364,
+     "request_s_p95": 0.615,
+     "tokens_per_round": 4.131
+    }
+   }
+  },
+  "gains": {
+   "ax-dflash2 / stock-dflash2-b8": {
+    "grouped": {
+     "percent": 14.2,
+     "low": 11.7,
+     "high": 16.8,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 6.6,
+     "low": 3.9,
+     "high": 9.4,
+     "prompts": 200
+    }
+   },
+   "ax-dflash2 / stock-dflash2-b16": {
+    "grouped": {
+     "percent": 55.3,
+     "low": 51.8,
+     "high": 58.7,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 9.3,
+     "low": 6.5,
+     "high": 12.1,
+     "prompts": 200
+    }
+   },
+   "ax-dflash2 / stock-dflash2-b8-delay1": {
+    "grouped": {
+     "percent": 5.4,
+     "low": 3.4,
+     "high": 7.4,
+     "prompts": 200
+    }
+   },
+   "ax-tendem / stock-tendem-bf16-b8": {
+    "grouped": {
+     "percent": 17.0,
+     "low": 14.9,
+     "high": 19.1,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 10.8,
+     "low": 8.4,
+     "high": 13.0,
+     "prompts": 200
+    }
+   }
+  }
+ },
+ "rtx-pro-6000": {
+  "label": "RTX PRO 6000",
+  "clients": 8,
+  "tendem_clients": 8,
+  "lanes": {
+   "ax-dflash2": {
+    "grouped": {
+     "tok_s": 1256.95,
+     "orders": [
+      1248.2,
+      1255.5,
+      1252.6,
+      1271.7
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.512,
+     "request_s_p95": 2.599,
+     "tokens_per_round": 5.033
+    },
+    "one": {
+     "tok_s": 242.41,
+     "orders": [
+      242.4
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.482,
+     "request_s_p95": 0.866,
+     "tokens_per_round": 5.689
+    }
+   },
+   "ax-tendem": {
+    "grouped": {
+     "tok_s": 1371.23,
+     "orders": [
+      1369.2,
+      1357.3,
+      1379.0,
+      1379.7
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.358,
+     "request_s_p95": 2.362,
+     "tokens_per_round": 5.262
+    },
+    "one": {
+     "tok_s": 271.81,
+     "orders": [
+      271.8
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.421,
+     "request_s_p95": 0.773,
+     "tokens_per_round": 6.076
+    }
+   },
+   "stock-ar": {
+    "grouped": {
+     "tok_s": 488.06,
+     "orders": [
+      488.1
+     ],
+     "requests": 200,
+     "tokens_per_request": 256,
+     "request_s_p50": 4.189,
+     "request_s_p95": 4.23,
+     "tokens_per_round": null
+    },
+    "one": {
+     "tok_s": 69.4,
+     "orders": [
+      69.4
+     ],
+     "requests": 60,
+     "tokens_per_request": 128,
+     "request_s_p50": 1.844,
+     "request_s_p95": 1.846,
+     "tokens_per_round": null
+    }
+   },
+   "stock-dflash2-b8": {
+    "grouped": {
+     "tok_s": 999.77,
+     "orders": [
+      998.9,
+      994.4,
+      1006.9,
+      998.9
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.945,
+     "request_s_p95": 3.118,
+     "tokens_per_round": 3.866
+    },
+    "one": {
+     "tok_s": 185.98,
+     "orders": [
+      186.0
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.61,
+     "request_s_p95": 1.141,
+     "tokens_per_round": 3.932
+    }
+   },
+   "stock-dflash2-b16": {
+    "grouped": {
+     "tok_s": 999.48,
+     "orders": [
+      990.8,
+      1007.2,
+      996.2,
+      1003.8
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.866,
+     "request_s_p95": 3.235,
+     "tokens_per_round": 4.274
+    },
+    "one": {
+     "tok_s": 191.78,
+     "orders": [
+      191.8
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.581,
+     "request_s_p95": 1.127,
+     "tokens_per_round": 4.427
+    }
+   },
+   "stock-dflash2-b8-delay1": {
+    "grouped": {
+     "tok_s": 1053.1,
+     "orders": [
+      1050.2,
+      1060.5,
+      1054.7,
+      1047.0
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.793,
+     "request_s_p95": 3.017,
+     "tokens_per_round": 3.854
+    },
+    "one": null
+   },
+   "stock-tendem-bf16-b8": {
+    "grouped": {
+     "tok_s": 1031.29,
+     "orders": [
+      1034.5,
+      1043.8,
+      1025.5,
+      1021.5
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.834,
+     "request_s_p95": 2.98,
+     "tokens_per_round": 4.018
+    },
+    "one": {
+     "tok_s": 192.01,
+     "orders": [
+      192.0
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.606,
+     "request_s_p95": 1.07,
+     "tokens_per_round": 4.07
+    }
+   }
+  },
+  "gains": {
+   "ax-dflash2 / stock-dflash2-b8": {
+    "grouped": {
+     "percent": 25.8,
+     "low": 22.1,
+     "high": 29.8,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 30.3,
+     "low": 26.1,
+     "high": 34.9,
+     "prompts": 200
+    }
+   },
+   "ax-dflash2 / stock-dflash2-b16": {
+    "grouped": {
+     "percent": 25.8,
+     "low": 22.3,
+     "high": 29.0,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 26.4,
+     "low": 22.1,
+     "high": 30.3,
+     "prompts": 200
+    }
+   },
+   "ax-dflash2 / stock-dflash2-b8-delay1": {
+    "grouped": {
+     "percent": 19.5,
+     "low": 16.0,
+     "high": 23.2,
+     "prompts": 200
+    }
+   },
+   "ax-tendem / stock-tendem-bf16-b8": {
+    "grouped": {
+     "percent": 33.3,
+     "low": 29.7,
+     "high": 36.8,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 41.6,
+     "low": 38.0,
+     "high": 45.0,
+     "prompts": 200
+    }
+   }
+  }
+ },
+ "rtx-5090": {
+  "label": "RTX 5090",
+  "clients": 2,
+  "tendem_clients": 4,
+  "lanes": {
+   "ax-dflash2": {
+    "grouped": {
+     "tok_s": 457.82,
+     "orders": [
+      456.6,
+      454.0,
+      460.4,
+      460.4
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.041,
+     "request_s_p95": 1.797,
+     "tokens_per_round": 5.606
+    },
+    "one": {
+     "tok_s": 246.15,
+     "orders": [
+      246.1
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.455,
+     "request_s_p95": 0.85,
+     "tokens_per_round": 5.608
+    }
+   },
+   "ax-tendem": {
+    "grouped": {
+     "tok_s": 852.35,
+     "orders": [
+      839.0,
+      866.6,
+      842.6,
+      861.8
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.122,
+     "request_s_p95": 1.891,
+     "tokens_per_round": 5.357
+    },
+    "one": {
+     "tok_s": 279.14,
+     "orders": [
+      279.1
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.414,
+     "request_s_p95": 0.718,
+     "tokens_per_round": 6.091
+    }
+   },
+   "stock-ar": {
+    "grouped": {
+     "tok_s": 146.26,
+     "orders": [
+      146.3
+     ],
+     "requests": 200,
+     "tokens_per_request": 256,
+     "request_s_p50": 3.5,
+     "request_s_p95": 3.507,
+     "tokens_per_round": null
+    },
+    "one": {
+     "tok_s": 76.31,
+     "orders": [
+      76.3
+     ],
+     "requests": 60,
+     "tokens_per_request": 128,
+     "request_s_p50": 1.677,
+     "request_s_p95": 1.679,
+     "tokens_per_round": null
+    }
+   },
+   "stock-dflash2-b8": {
+    "grouped": {
+     "tok_s": 357.74,
+     "orders": [
+      357.6,
+      354.6,
+      359.1,
+      359.8
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.301,
+     "request_s_p95": 2.254,
+     "tokens_per_round": 3.804
+    },
+    "one": {
+     "tok_s": 195.08,
+     "orders": [
+      195.1
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.577,
+     "request_s_p95": 1.054,
+     "tokens_per_round": 3.949
+    }
+   },
+   "stock-dflash2-b16": {
+    "grouped": {
+     "tok_s": 374.61,
+     "orders": [
+      373.4,
+      376.5,
+      375.0,
+      373.5
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.172,
+     "request_s_p95": 2.285,
+     "tokens_per_round": 4.316
+    },
+    "one": {
+     "tok_s": 194.35,
+     "orders": [
+      194.4
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.545,
+     "request_s_p95": 1.113,
+     "tokens_per_round": 4.284
+    }
+   },
+   "stock-tendem-bf16-b8": {
+    "grouped": {
+     "tok_s": 686.91,
+     "orders": [
+      684.7,
+      687.4,
+      690.5,
+      685.0
+     ],
+     "requests": 800,
+     "tokens_per_request": 256,
+     "request_s_p50": 1.319,
+     "request_s_p95": 2.346,
+     "tokens_per_round": 4.066
+    },
+    "one": {
+     "tok_s": 203.55,
+     "orders": [
+      203.5
+     ],
+     "requests": 200,
+     "tokens_per_request": 128,
+     "request_s_p50": 0.562,
+     "request_s_p95": 0.973,
+     "tokens_per_round": 4.101
+    }
+   }
+  },
+  "gains": {
+   "ax-dflash2 / stock-dflash2-b8": {
+    "grouped": {
+     "percent": 27.9,
+     "low": 24.3,
+     "high": 31.6,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 26.2,
+     "low": 22.5,
+     "high": 30.0,
+     "prompts": 200
+    }
+   },
+   "ax-dflash2 / stock-dflash2-b16": {
+    "grouped": {
+     "percent": 22.2,
+     "low": 18.8,
+     "high": 25.7,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 26.7,
+     "low": 22.5,
+     "high": 30.9,
+     "prompts": 200
+    }
+   },
+   "ax-tendem / stock-tendem-bf16-b8": {
+    "grouped": {
+     "percent": 24.4,
+     "low": 21.5,
+     "high": 27.2,
+     "prompts": 200
+    },
+    "one": {
+     "percent": 37.1,
+     "low": 33.4,
+     "high": 40.9,
+     "prompts": 200
+    }
+   }
+  }
+ },
+ "jetson-thor": {
+  "label": "Jetson Thor",
+  "clients": 8,
+  "tendem_clients": 8,
+  "lanes": {
+   "ax-dflash2": {
+    "grouped": {
+     "tok_s": 243.46,
+     "orders": [
+      244.9,
+      245.7,
+      239.9
+     ],
+     "requests": 300,
+     "tokens_per_request": 128,
+     "request_s_p50": 3.736,
+     "request_s_p95": 6.549,
+     "tokens_per_round": 5.21
+    },
+    "one": {
+     "tok_s": 57.83,
+     "orders": [
+      57.8
+     ],
+     "requests": 50,
+     "tokens_per_request": 128,
+     "request_s_p50": 1.93,
+     "request_s_p95": 3.641,
+     "tokens_per_round": 6.262
+    }
+   },
+   "ax-tendem": {
+    "grouped": {
+     "tok_s": 269.26,
+     "orders": [
+      271.7,
+      273.1,
+      263.2
+     ],
+     "requests": 300,
+     "tokens_per_request": 128,
+     "request_s_p50": 3.331,
+     "request_s_p95": 5.908,
+     "tokens_per_round": 5.472
+    },
+    "one": {
+     "tok_s": 65.88,
+     "orders": [
+      65.9
+     ],
+     "requests": 50,
+     "tokens_per_request": 128,
+     "request_s_p50": 1.641,
+     "request_s_p95": 3.33,
+     "tokens_per_round": 6.557
+    }
+   },
+   "stock-ar": {
+    "grouped": {
+     "tok_s": 87.44,
+     "orders": [
+      87.4
+     ],
+     "requests": 50,
+     "tokens_per_request": 128,
+     "request_s_p50": 10.62,
+     "request_s_p95": 10.637,
+     "tokens_per_round": null
+    },
+    "one": {
+     "tok_s": 13.78,
+     "orders": [
+      13.8
+     ],
+     "requests": 25,
+     "tokens_per_request": 128,
+     "request_s_p50": 9.287,
+     "request_s_p95": 9.294,
+     "tokens_per_round": null
+    }
+   },
+   "stock-dflash2-b8": {
+    "grouped": {
+     "tok_s": 180.2,
+     "orders": [
+      179.9,
+      181.5,
+      179.2
+     ],
+     "requests": 300,
+     "tokens_per_request": 128,
+     "request_s_p50": 5.222,
+     "request_s_p95": 8.404,
+     "tokens_per_round": 3.934
+    },
+    "one": {
+     "tok_s": 39.54,
+     "orders": [
+      39.5
+     ],
+     "requests": 50,
+     "tokens_per_request": 128,
+     "request_s_p50": 2.846,
+     "request_s_p95": 5.12,
+     "tokens_per_round": 4.092
+    }
+   },
+   "stock-dflash2-b16": {
+    "grouped": {
+     "tok_s": 162.04,
+     "orders": [
+      165.0,
+      160.5,
+      160.7
+     ],
+     "requests": 300,
+     "tokens_per_request": 128,
+     "request_s_p50": 5.299,
+     "request_s_p95": 10.256,
+     "tokens_per_round": 4.301
+    },
+    "one": {
+     "tok_s": 40.65,
+     "orders": [
+      40.7
+     ],
+     "requests": 50,
+     "tokens_per_request": 128,
+     "request_s_p50": 2.681,
+     "request_s_p95": 5.445,
+     "tokens_per_round": 4.479
+    }
+   },
+   "stock-tendem-bf16-b8": {
+    "grouped": {
+     "tok_s": 184.89,
+     "orders": [
+      183.8,
+      184.7,
+      186.1
+     ],
+     "requests": 300,
+     "tokens_per_request": 128,
+     "request_s_p50": 4.969,
+     "request_s_p95": 8.441,
+     "tokens_per_round": 4.105
+    },
+    "one": {
+     "tok_s": 40.18,
+     "orders": [
+      40.2
+     ],
+     "requests": 50,
+     "tokens_per_request": 128,
+     "request_s_p50": 2.809,
+     "request_s_p95": 5.003,
+     "tokens_per_round": 4.18
+    }
+   }
+  },
+  "gains": {
+   "ax-dflash2 / stock-dflash2-b8": {
+    "grouped": {
+     "percent": 35.5,
+     "low": 31.0,
+     "high": 40.3,
+     "prompts": 100
+    },
+    "one": {
+     "percent": 46.3,
+     "low": 41.9,
+     "high": 51.3,
+     "prompts": 50
+    }
+   },
+   "ax-dflash2 / stock-dflash2-b16": {
+    "grouped": {
+     "percent": 50.0,
+     "low": 44.9,
+     "high": 54.9,
+     "prompts": 100
+    },
+    "one": {
+     "percent": 42.2,
+     "low": 37.2,
+     "high": 47.1,
+     "prompts": 50
+    }
+   },
+   "ax-tendem / stock-tendem-bf16-b8": {
+    "grouped": {
+     "percent": 46.0,
+     "low": 42.0,
+     "high": 50.1,
+     "prompts": 100
+    },
+    "one": {
+     "percent": 64.0,
+     "low": 57.4,
+     "high": 71.3,
+     "prompts": 50
+    }
+   }
+  }
+ }
+}

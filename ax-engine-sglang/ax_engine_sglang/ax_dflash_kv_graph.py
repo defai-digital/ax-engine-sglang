@@ -66,14 +66,15 @@ class _AppendGraph:
 def _wrap_append(original, torch, pool_type, draft_tp_context):
     @wraps(original)
     def append(self, *, target_hidden, cache_loc, positions, cache_loc_2d=None,
-               commit_lens=None, extend_lens=None, swa_cache_loc=None, projected=False):
+               commit_lens=None, extend_lens=None, swa_cache_loc=None, projected=False, corrector_locs=None):
         inputs = target_hidden, positions, cache_loc_2d, commit_lens
-        if (extend_lens is None and swa_cache_loc is None and not projected
+        if (extend_lens is None and swa_cache_loc is None and not projected and corrector_locs is None
                 and _try_replay(self, inputs, cache_loc, torch, pool_type, draft_tp_context)):
             return
+        corrector = {"corrector_locs": corrector_locs} if corrector_locs is not None else {}
         return original(self, target_hidden=target_hidden, cache_loc=cache_loc, positions=positions,
                         cache_loc_2d=cache_loc_2d, commit_lens=commit_lens, extend_lens=extend_lens,
-                        swa_cache_loc=swa_cache_loc, projected=projected)
+                        swa_cache_loc=swa_cache_loc, projected=projected, **corrector)
 
     return append
 

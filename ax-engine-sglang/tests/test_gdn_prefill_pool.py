@@ -33,7 +33,6 @@ torch = SimpleNamespace(float32="fp32", exp=lambda t: Tensor(f"exp({t.name})", t
 
 
 class Kernel:
-    use_state_pool = True
     _prefill_needs_fp32_state = False
 
     def __init__(self):
@@ -81,6 +80,7 @@ class PrefillPool(unittest.TestCase):
         self.assertIs(kw["initial_state"], kw["output_state"])
         self.assertEqual(kw["initial_state"].name, "pool")
         self.assertEqual(kw["state_indices"].name, "ci.clamp(0)")
+        self.assertNotIn("output_state_indices", kw)   # it turns off the context-parallel kernels
         self.assertEqual(kw["cu_seqlens"].name, "qsl")
         self.assertEqual(kw["output"].name, "out[0]")
         self.assertEqual(kw["g"].name, "exp(g[0].to(fp32))")
@@ -99,9 +99,7 @@ class PrefillPool(unittest.TestCase):
             self.assertEqual(self.call(Kernel(), a), "sglang")
         sm120 = Kernel(); sm120._prefill_needs_fp32_state = True
         self.assertEqual(self.call(sm120, args()), "sglang")
-        hopper = Kernel(); hopper.use_state_pool = False
-        self.assertEqual(self.call(hopper, args()), "sglang")
-        self.assertEqual(len(self.fallback), len(cases) + 2)
+        self.assertEqual(len(self.fallback), len(cases) + 1)
         self.assertEqual(self.fallback[0]["cache_indices"].name, "ci")
 
     def test_pool_call_predicate(self):

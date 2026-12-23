@@ -15,7 +15,7 @@ import check_tendem_mixed as mixed
 class TendemTrafficTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch("sys.stdout", io.StringIO()))
-        self.info = dict(version="1.0.0", context_length=4096, random_seed=42, disable_radix_cache=True,
+        self.info = dict(version="1.0.1", context_length=4096, random_seed=42, disable_radix_cache=True,
                          enable_deterministic_inference=True, attention_backend="triton", max_running_requests=8,
                          speculative_algorithm="DFLASH", speculative_num_draft_tokens=8,
                          enable_linear_replayssm_spec=True, speculative_draft_attention_backend="triton",
@@ -62,7 +62,7 @@ class TendemTrafficTests(unittest.TestCase):
         for kind in ("target", "tree"):
             with self.assertRaises(ValueError):
                 mixed.settings(self.info, kind)
-        for key, value in dict(version="1.0.1", enable_linear_replayssm_spec=False, speculative_dflash_block_size=4,
+        for key, value in dict(version="1.0.0", enable_linear_replayssm_spec=False, speculative_dflash_block_size=4,
                                speculative_num_draft_tokens=8.0, max_running_requests=2, disable_radix_cache=False,
                                attention_backend="flashinfer", speculative_draft_attention_backend="flashinfer",
                                speculative_use_block_verification=True, enable_deterministic_inference=False).items():

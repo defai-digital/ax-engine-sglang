@@ -34,6 +34,7 @@ class VerifyStateTests(unittest.TestCase):
             "sglang.srt.speculative.eagle_info",
             "sglang.srt.speculative.eagle_worker_common",
             "sglang.srt.model_executor.forward_batch_info",
+            "sglang.srt.runtime_context",
             "sglang.kernels.ops.speculative.spec_tree",
             "sglang.srt.mem_cache.kv.alloc.id_space",
             "sglang.srt.layers.attention.triton_backend",
@@ -44,6 +45,8 @@ class VerifyStateTests(unittest.TestCase):
         self.modules["sglang.srt.speculative.eagle_worker_common"].run_eagle_verify = Mock()
         self.modules["sglang.srt.speculative.eagle_worker_common"].STOCK_SPECULATIVE_RUNTIME_HOOKS = "stock-hooks"
         self.modules["sglang.srt.model_executor.forward_batch_info"].CaptureHiddenMode = SimpleNamespace(FULL="full")
+        self.schedule = SimpleNamespace(launches_before_result=False)
+        self.modules["sglang.srt.runtime_context"].get_schedule = lambda: self.schedule
         self.modules["sglang.srt.mem_cache.kv.alloc.id_space"].IdSpaceKind = SimpleNamespace(
             FULL="full", SLIDING_WINDOW="sliding")
         self.modules["sglang.kernels.ops.speculative.spec_tree"].TreeMaskMode = SimpleNamespace(FULL_MASK="full")
@@ -92,7 +95,7 @@ class VerifyStateTests(unittest.TestCase):
         runner = SimpleNamespace(req_to_token_pool=SimpleNamespace(req_to_token="tokens"),
                                  runner_ids=translator)
         runner.token_to_kv_pool_allocator = "allocator"
-        target = SimpleNamespace(model_runner=runner)
+        target = SimpleNamespace(model_runner=runner, sampling_barrier="barrier")
         sampler = object()
         return SimpleNamespace(_draft_sampler=sampler, fc1_btree_builders={(batch_size, 4): builder},
                                fc1_builder=builder, target_worker=target, model_runner=runner, block_size=16)
@@ -158,6 +161,7 @@ class VerifyStateTests(unittest.TestCase):
         self.assertIs(plan.call_args.kwargs["seq_lens_cpu"], batch.spec_info.seq_lens_cpu)
         call = self.branch.run_eagle_verify.call_args.kwargs
         self.assertEqual(call["speculative_runtime_hooks"], "stock-hooks")
+        self.assertEqual(call["sampling_barrier"], "barrier")
 
     def mirrorless(self, bs=2):
         worker = self.worker(bs)
@@ -291,7 +295,7 @@ class VerifyStateTests(unittest.TestCase):
         worker = self.worker(1)
         original = torch.tensor([12])
         batch = self.batch(1, original)
-        batch.enable_overlap = True
+        self.schedule.launches_before_result = True
         batch.spec_info = SimpleNamespace(future_indices=None)
         with self.assertRaisesRegex(RuntimeError, "injected verify failure"):
             self.branch.verify_branch(worker, batch, torch.zeros((1, 1), dtype=torch.long),
@@ -311,7 +315,7 @@ class VerifyStateTests(unittest.TestCase):
             self.modules["ax_fast"].ENABLED = enabled
             original = torch.tensor([10, 11] if reuse else [12, 12])
             batch = self.batch(2, original)
-            batch.enable_overlap = overlap
+            self.schedule.launches_before_result = overlap
             batch.spec_info = SimpleNamespace(future_indices=batch.req_pool_indices if future else None)
             with self.branch._tree_plan(worker, batch, torch.tensor([10, 11]), 4) as (_, lengths, _):
                 self.assertEqual(lengths.tolist(), [10, 11])
@@ -324,7 +328,7 @@ class VerifyStateTests(unittest.TestCase):
         worker = self.worker(2)
         original = torch.tensor([12, 12])
         batch = self.batch(2, original)
-        batch.enable_overlap = True
+        self.schedule.launches_before_result = True
         batch.spec_info = SimpleNamespace(future_indices=batch.req_pool_indices)
         self.modules["ax_fast"].CHECK = True
         with self.assertRaisesRegex(RuntimeError, "mirror"):
@@ -338,7 +342,7 @@ class VerifyStateTests(unittest.TestCase):
         for future in (torch.tensor([1, 0]), torch.tensor([0, 1])):
             original = torch.tensor([15, 7])
             batch = self.batch(2, original)
-            batch.enable_overlap = True
+            self.schedule.launches_before_result = True
             batch.spec_info = SimpleNamespace(future_indices=future)
             with self.branch._tree_plan(worker, batch, torch.tensor([7, 15]), 4) as (_, lengths, _):
                 self.assertEqual(lengths.tolist(), [7, 15])

@@ -59,6 +59,7 @@ from ax_engine_sglang.policy import (BUCKET_LIMITS, NodeController, RoundFeature
                                      chain_width, round_nodes, use_btree, use_tree)
 from ax_engine_sglang.runtime import activate_worker, current_runtime, runtime_statistics
 from ax_engine_sglang.compat import patch_attribute
+from ax_engine_sglang.worker_gen import ACCEPT_BUFFERS, DRAFT_BUFFERS as _DRAFT_BUFFERS
 
 _CONFIG = get_config()
 _TREE = _CONFIG.tree
@@ -279,9 +280,10 @@ def tree_round(batch):
     rule = use_tree if requests == 1 else use_btree
     return rule(_CONFIG, RoundFeatures(
         requests=len(batch.reqs), grammar=batch.has_grammar, logprobs=batch.return_logprob,
-        custom_processor=bool(info is not None and info.has_custom_logit_processor),
-        greedy=info is None or info.is_all_greedy,
-        min_p=bool(info is not None and not info.is_all_greedy and info.need_min_p_sampling),
+        custom_processor=bool(info is not None and info.facts.custom_logit_processor),
+        greedy=info is None or info.facts.all_greedy,
+        min_p=bool(info is not None and not info.facts.all_greedy and info.facts.need_min_p),
+        sampling_mask=info is not None and info.sampling_mask_batch_indices is not None,
     ))
 
 
@@ -346,23 +348,10 @@ def begin_round(w, batch=None):
 
 
 def install():
-    """With CUDA graphs for one request only (tree rounds), SGLang's in-graph draft sampler has
-    buffers for one request, but the stock draft step stages its sampling parameters for every
-    batch. A batch larger than the sampler runs the drafter eager and never reads the sampler, so the
-    staging is skipped there."""
+    """Graph runners per round kind and width on the generated worker."""
     import fc1_dflash_worker as W
-    cls = getattr(W, "_SelectorDraftSampler", None)
-    if cls is None or getattr(cls, "_ax_chain_guard", False):
+    if getattr(W.DFlashTreeWorkerV2, "_ax_checked", False):
         return
-    original = cls.stage_sampling_params
-
-    def stage_sampling_params(self, *, bs, sampling_info):
-        if bs > self.greedy_mask.shape[0]:
-            return None
-        return original(self, bs=bs, sampling_info=sampling_info)
-
-    patch_attribute(cls, 'stage_sampling_params', stage_sampling_params)
-    patch_attribute(cls, '_ax_chain_guard', True)
     if _CHAIN_ATTN and not _GRAPH_WIDTHS:
         raise RuntimeError(f"ax-engine: AX_CHAIN_ATTN={_CHAIN_ATTN} needs AX_CHAIN_GRAPH_WIDTHS (a graph runner per "
                            "chain width); without them every chain round would run on the main backend")
@@ -370,14 +359,14 @@ def install():
         _install_graphs(W)
     else:
         _install_main_only()
-    if not getattr(cls_w := W.DFlashTreeWorkerV2, "_ax_checked", False):
-        init0 = cls_w.init_cuda_graphs
+    cls = W.DFlashTreeWorkerV2
+    init0 = cls.init_cuda_graphs
 
-        def init_cuda_graphs(self):
-            activate_worker(self)
-            return init0(self)
-        patch_attribute(cls_w, 'init_cuda_graphs', init_cuda_graphs)
-        patch_attribute(cls_w, '_ax_checked', True)
+    def init_cuda_graphs(self):
+        activate_worker(self)
+        return init0(self)
+    patch_attribute(cls, 'init_cuda_graphs', init_cuda_graphs)
+    patch_attribute(cls, '_ax_checked', True)
     if os.environ.get("AX_NXT_DEBUG") == "1":
         import ax_nxt_debug   # loaded next to ax_chain (the plugin puts this directory on sys.path)
         ax_nxt_debug.install(W.DFlashTreeWorkerV2)
@@ -463,7 +452,7 @@ def _install_shape_kind(R):
         return     # without AX_BTREE every main-runner shape is a tree round (the capture sets it)
     original = getattr(R, "capture_one_shape", None)
     if original is None:
-        raise RuntimeError("ax-engine: AX_BTREE needs DecodeCudaGraphRunner.capture_one_shape (SGLang 1.0.0); "
+        raise RuntimeError("ax-engine: AX_BTREE needs DecodeCudaGraphRunner.capture_one_shape (SGLang 1.0.1); "
                            "this SGLang version needs a port")
 
     def capture_one_shape(self, size, *args, **kwargs):
@@ -703,8 +692,6 @@ def _use_tree_runner(w):
 # every buffer `_ensure_draft_block_buffers` (re)allocates together: it sizes them all from the capacity
 # of _draft_block_ids_buf, so a set that swapped only some of them would mix capacities (a width-16 host
 # length buffer for 14 requests next to width-8 buffers for 15 crashed the stress run)
-_DRAFT_BUFFERS = ("_draft_block_ids_buf", "_draft_block_positions_buf", "_draft_block_tokens_buf",
-                  "_draft_verify_out_cache_loc_buf", "_draft_block_end_buf", "_draft_seq_lens_cpu_buf")
 
 
 def _check_buffer_set(w, where):
@@ -901,14 +888,13 @@ def choose(w, batch, *, draft_features_ready):
 
 def _swap_accept_buffers(w, wid):
     """Keep one set of stock accept/bonus buffers per width (they are sized by block_size)."""
-    names = ("_accept_bonus_buffer_cap", "_accept_len_buf", "_commit_lens_bufs", "_bonus_id_bufs",
-             "_out_tokens_bufs", "_new_seq_lens_bufs", "_accept_bonus_buffer_slot")
+    names = (*ACCEPT_BUFFERS, "_accept_bonus_buffer_slot")
     cur = getattr(w, "_ax_accept_width", None)
     if cur == wid:
         return
     store = w.__dict__.setdefault("_ax_accept_sets", {})
     if cur is not None:
-        store[cur] = {n: getattr(w, n, None) for n in names}
+        store[cur] = {n: getattr(w, n) for n in names}
     saved = store.get(wid)
     if saved is not None:
         for n, v in saved.items():

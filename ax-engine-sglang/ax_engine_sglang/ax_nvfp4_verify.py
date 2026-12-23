@@ -42,8 +42,12 @@ def install(rows=0):
     from sglang.srt.models import qwen3_5
     from sglang.srt.models.qwen3_5 import Qwen3_5ForConditionalGeneration
 
+    @wraps(qwen3_5.maybe_enable_silu_fp4_quant_fusion)
+    def skip_silu_fp4_quant_fusion(mlp):
+        return None
+
     patch_attribute(qwen3_5, "_gdn_decode_fused_proj_conv", False)
-    patch_attribute(qwen3_5, "_maybe_enable_silu_fp4_quant_fusion", lambda mlp: None)
+    patch_attribute(qwen3_5, "maybe_enable_silu_fp4_quant_fusion", skip_silu_fp4_quant_fusion)
 
     # Keep request RNG and the FlashInfer sampler available for independent cohorts.
     # SGLang's deterministic serving flag also changes both sampling settings.
@@ -53,10 +57,14 @@ def install(rows=0):
     def enable_invariant(self):
         if not self.is_draft_worker:
             config = self.model_config
-            if (str(self.device).split(":")[0] != "cuda" or torch.cuda.get_device_capability(self.device)[0] != 12
-                    or config.quantization != "modelopt_mixed"
+            capability = (torch.cuda.get_device_capability(self.device)
+                          if str(self.device).split(":")[0] == "cuda" else (0, 0))
+            sm100 = capability == (10, 0)  # B200. SM103 and SM107 have not been measured.
+            if (not (sm100 or capability[0] == 12) or config.quantization != "modelopt_mixed"
                     or "Qwen3_5ForConditionalGeneration" not in config.hf_config.architectures):
-                raise ValueError("AX_NVFP4_VERIFY_PARITY requires a dense Qwen ModelOpt mixed target on SM12x")
+                raise ValueError("AX_NVFP4_VERIFY_PARITY requires a dense Qwen ModelOpt mixed target on SM100 or SM12x")
+            if sm100 and rows > 0:
+                raise ValueError("AX_NVFP4_PARITY_ROWS > 0 requires SM12x. Use AX_NVFP4_PARITY_ROWS=0 on SM100")
             # The launch resolver reports this too; it is skipped with AX_AUTO_DEFAULTS=0.
             error = parity_algorithm_error(getattr(self.server_args, "speculative_algorithm", None))
             if error:
@@ -114,12 +122,12 @@ def install(rows=0):
             scale = layer.input_scale
             if scale is None or scale.numel() != 1 or scale.ndim >= 2 or layer.weight_scale.numel() != 1 or not x.numel():
                 return apply_fp8_linear(input=x, weight=layer.weight, weight_scale=layer.weight_scale,
-                                        input_scale=scale, bias=bias, cutlass_fp8_supported=True)
+                                        input_scale=scale, bias=bias, cutlass_fp8_supported=True,
+                                        pre_quant_output_dtype=layer.orig_dtype)
 
             flat = x.reshape(-1, x.shape[-1]).contiguous()
             if flat.dtype == fp8_dtype:
-                # Match apply_fp8_linear's default for prequantized activations.
-                quantized, out_dtype = flat, torch.bfloat16
+                quantized, out_dtype = flat, layer.orig_dtype
             else:
                 quantized, scale = static_quant_fp8(flat, scale)
                 out_dtype = flat.dtype

@@ -159,7 +159,7 @@ class AnswerTests(unittest.TestCase):
                           for call in self.post.call_args_list}, {64, 384})
 
     def test_tendem_chain_reports_width_in_the_token_count(self):
-        info = dict(self.info, version="1.0.0", context_length=4096, attention_backend="triton",
+        info = dict(self.info, version="1.0.1", context_length=4096, attention_backend="triton",
                     speculative_use_block_verification=False, speculative_dflash_block_size=None,
                     enable_linear_replayssm_spec=True)
         for change in (dict(enable_linear_replayssm_spec=False), dict(speculative_num_draft_tokens=4),

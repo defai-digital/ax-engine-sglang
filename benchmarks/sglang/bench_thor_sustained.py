@@ -22,7 +22,7 @@ def digest(value):
 
 def is_tendem_chain(info):
     """Distinguish the Thor replay profile from Qwen4's native DFLASH."""
-    return (info.get("speculative_algorithm") == "DFLASH" and info.get("version") == "1.0.0"
+    return (info.get("speculative_algorithm") == "DFLASH" and info.get("version") == "1.0.1"
             and info.get("context_length") == 4096 and info.get("enable_deterministic_inference") is True
             and type(info.get("speculative_num_draft_tokens")) is int and info["speculative_num_draft_tokens"] == 8
             and info.get("speculative_dflash_block_size") in (None, 8)

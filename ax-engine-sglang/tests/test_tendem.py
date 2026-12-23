@@ -183,7 +183,7 @@ class ThorLauncherTests(unittest.TestCase):
                 self.assertEqual(flags[flags.index("--max-total-tokens") + 1], str(4608 * slots))
                 files = {("/models/a target", "config.json"): QWEN38_27B_NVFP4, ("/draft", "config.json"): TENDEM,
                          ("/draft", "tendem.json"): PAIRING}
-                report = doctor.diagnose(doctor.parse(flags), env, capability=(11, 0), sglang="1.0.0",
+                report = doctor.diagnose(doctor.parse(flags), env, capability=(11, 0), sglang="1.0.1",
                                          load=lambda p, n, revision=None: files.get((p, n)))
                 self.assertEqual(report["status"], "experimental", report["errors"])
                 self.assertIn("AX_DFLASH_MIXED_GREEDY=1", report["experimental_features"])
@@ -261,7 +261,6 @@ class TendemDraftTest(unittest.TestCase):
             supports_quantization = True
 
         constructor = NativeDraft.__init__
-        enable_tendem_quantization(None)
         enable_tendem_quantization(NativeDraft)
         self.assertIs(NativeDraft.__init__, constructor)
 
@@ -332,7 +331,7 @@ class PairingRecordTest(unittest.TestCase):
                  ("draft", "tendem.json"): PAIRING}
         report = doctor.diagnose(doctor.parse(argv), {},
                                  load=lambda path, name, revision=None: files.get((path, name)),
-                                 capability=RTX, sglang="1.0.0")
+                                 capability=RTX, sglang="1.0.1")
         self.assertEqual(report["errors"], [], report)
         self.assertEqual(report["drafter"]["pairing"], "tendem-pairing-v1")
         self.assertEqual(report["derived"]["args"]["speculative_num_draft_tokens"]["value"], 16)
@@ -436,7 +435,7 @@ class PairingRecordTest(unittest.TestCase):
                  ("draft", "tendem.json"): {"schema": "other-v9"}}
         report = doctor.diagnose(doctor.parse(argv), {},
                                  load=lambda path, name, revision=None: files.get((path, name)),
-                                 capability=RTX, sglang="1.0.0")
+                                 capability=RTX, sglang="1.0.1")
         self.assertIsNone(report["drafter"]["pairing"])
         self.assertTrue(any("unknown schema" in note for note in report["derived"]["notes"]))
 
@@ -451,6 +450,8 @@ class PairingRecordTest(unittest.TestCase):
             "sglang", "sglang.srt", "sglang.srt.arg_groups", "sglang.srt.arg_groups.overrides",
             "sglang.srt.arg_groups.resolution_hooks", "sglang.srt.model_executor",
             "sglang.srt.model_executor.cuda_graph_config")}
+        fake["sglang"].__version__ = "1.0.1"
+        fake["sglang.srt.arg_groups.resolution_hooks"]._HOOKS = {}
         fake["sglang.srt.arg_groups.overrides"].declare_resolution = (
             lambda server_args, source, **fields: events.append(fields))
         fake["sglang.srt.arg_groups.overrides"].resolving_view = (
@@ -472,7 +473,7 @@ class PairingRecordTest(unittest.TestCase):
                 patch.object(defaults, "describe", return_value=""):
             self.assertTrue(defaults.install())
             hooks["handle_attention_backend_compatibility"](launch, lambda server_args: None)
-            hooks["handle_moe_kernel_config"](launch, lambda server_args: None)
+            hooks["handle_linear_attn_backend"](launch, lambda server_args: None)
         # The early hook planned with the record's 16, exactly as with the flag: Triton is declared
         # early and survives the late resolve(). Without resolve_attention() reading the record, the
         # early plan would see config 8 against FC1_DRAFT_BLOCK=16, refuse it and drop the choice.
@@ -488,9 +489,9 @@ class PairingRecordTest(unittest.TestCase):
                 files = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2,
                          ("draft", "tendem.json"): PAIRING}
                 load = lambda path, name, revision=None: files.get((path, name))
-                record = doctor.diagnose(doctor.parse(argv), {}, load=load, capability=RTX, sglang="1.0.0")
+                record = doctor.diagnose(doctor.parse(argv), {}, load=load, capability=RTX, sglang="1.0.1")
                 flag = doctor.diagnose(doctor.parse(argv + ["--speculative-num-draft-tokens", "16"]), {},
-                                       load=load, capability=RTX, sglang="1.0.0")
+                                       load=load, capability=RTX, sglang="1.0.1")
                 self.assertTrue(record["gdn_chain_replay"]["eligible"], record["gdn_chain_replay"])
                 self.assertEqual(record["gdn_chain_replay"]["eligible"], flag["gdn_chain_replay"]["eligible"])
                 self.assertEqual(record["errors"], flag["errors"])

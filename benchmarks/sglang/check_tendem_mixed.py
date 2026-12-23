@@ -15,7 +15,7 @@ from check_thor_capacity import TENDEM_DIGESTS, allocations, retractions
 
 def settings(info, expect):
     algorithm = {"chain": "DFLASH", "tree": "FC1_DFLASH_TREE", "target": None}[expect]
-    expected = dict(version="1.0.0", context_length=4096, random_seed=42, disable_radix_cache=True,
+    expected = dict(version="1.0.1", context_length=4096, random_seed=42, disable_radix_cache=True,
                     enable_deterministic_inference=True, attention_backend="triton", speculative_algorithm=algorithm)
     if expect == "tree":
         expected.update(speculative_num_draft_tokens=32, enable_linear_replayssm_spec=True)

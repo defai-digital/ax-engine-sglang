@@ -173,8 +173,8 @@ def run_pp(args, ips, interface, suffix):
                               f"http://127.0.0.1:{port}/server_info").stdout)
         (run / "server_info.json").write_text(json.dumps(info, indent=2) + "\n")
         if (info.get("version"), info.get("pp_size"), info.get("tp_size"), info.get("nnodes"),
-                info.get("speculative_algorithm")) != ("1.0.0", 2, 1, 2, None):
-            raise RuntimeError("expected stock SGLang 1.0.0 PP2/TP1 AR on two nodes")
+                info.get("speculative_algorithm")) != ("1.0.1", 2, 1, 2, None):
+            raise RuntimeError("expected stock SGLang 1.0.1 PP2/TP1 AR on two nodes")
         # Drive HTTP from rank 0 to keep SSH or management RTT out of timing.
         # Read the same frozen prompts on rank 0 for both link conditions.
         script = r"""

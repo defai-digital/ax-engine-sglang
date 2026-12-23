@@ -1,6 +1,6 @@
 """Exercise v1 GDN metadata, layer routing and breakable graph replay without weights.
 
-Run with SGLang 1.0.0 and the installed plugin. SM100 runs the FlashInfer kernel
+Run with SGLang 1.0.1 and the installed plugin. SM100 runs the FlashInfer kernel
 against its eager gather/scatter path. Other CUDA devices substitute only the final
 FlashInfer operation, so they check graph plumbing, not FlashInfer numerics.
 """
@@ -21,7 +21,7 @@ from sglang.srt.model_executor.runner_backend_utils.breakable_cuda_graph.breakab
 )
 
 from ax_engine_sglang.ax_gdn_prefill_graph import _patch_backend, launch_exact, launch_padded, supported
-from ax_engine_sglang.ax_gdn_qkv_prepare import make_prepare
+from ax_engine_sglang.ax_gdn_qkv_prepare import fusable, make_prepare
 
 
 def check_slots(*, q, k, v, g, beta, cu_seqlens, initial_state, output, output_state,
@@ -33,7 +33,8 @@ def check_slots(*, q, k, v, g, beta, cu_seqlens, initial_state, output, output_s
         output_state.copy_(initial_state)
         output_state[:, 0, 0, 0].add_(lengths)
     else:
-        output_state[:, 0, 0, 0].index_add_(0, state_indices.long(), lengths)
+        output_state[:, 0, 0, 0].index_add_(0, state_indices.clamp_min(0).long(),
+                                             lengths.masked_fill(state_indices < 0, 0))
     return output, output_state
 
 
@@ -106,7 +107,6 @@ def check(mode):
     else:
         kernel = FlashInferGDNKernel.__new__(FlashInferGDNKernel)
         kernel._prefill_fn = check_slots
-        kernel.use_state_pool = True
         kernel._prefill_needs_fp32_state = False
         label = "slot probe (no FlashInfer)"
     deps = dict(torch=torch, conv=conv.causal_conv1d_fn, prepare=make_prepare(gdn_prefill_qkv_prepare_fwd),
@@ -159,7 +159,7 @@ def check(mode):
         assert meta.num_seqs == n
         assert torch.equal(backend.forward_metadata.mamba_cache_indices[:n], indices)
         assert ((meta.state_indices[:n] > 0) & (meta.state_indices[:n] < slots)).all()
-        assert not meta.state_indices[n:].any()
+        assert (meta.state_indices[n:] == -1).all()
         assert not meta.has_initial_state[n:].any()
         assert (meta.cache_indices[n:] == conv.PAD_SLOT_ID).all()
         x.normal_()
@@ -175,7 +175,24 @@ def check(mode):
     print(f"{mode} ({label}): six replays including slot reuse matched eager output and all state slots")
 
 
+@torch.inference_mode()
+def check_prepare():
+    """The one-launch Q/K/V prepare must equal SGLang's three launches bit for bit."""
+    torch.manual_seed(7)
+    prepare = make_prepare(gdn_prefill_qkv_prepare_fwd)
+    for width, sizes in ((128, (1, 15, 16, 17, 511, 4096)), (32, (17,)), (64, (17,)), (256, (17,)), (512, (17,))):
+        for tokens in sizes:
+            x = torch.randn(tokens, 80 * width, device="cuda", dtype=torch.bfloat16)
+            parts = [part.view(tokens, -1, width) for part in x.split((16 * width, 16 * width, 48 * width), dim=1)]
+            assert fusable(*parts) == (tokens > 1)  # one token is contiguous and keeps SGLang's function
+            for ours, native in zip(prepare(*parts), gdn_prefill_qkv_prepare_fwd(*parts), strict=True):
+                assert ours.is_contiguous()
+                torch.testing.assert_close(ours, native, rtol=0, atol=0)
+    print("one-launch Q/K/V prepare matched SGLang bit for bit for 15 to 4,096 tokens")
+
+
 if __name__ == "__main__":
+    check_prepare()
     with torch.cuda.stream(torch.cuda.Stream()):
         for mode in ("break", "graph"):
             check(mode)

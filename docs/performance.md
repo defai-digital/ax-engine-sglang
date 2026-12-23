@@ -12,16 +12,43 @@
   joins. Its DFlash2 lanes use `num_speculative_tokens: 7`, the drafter's
   eight-position block.
 
-New comparisons follow GPU order: B200, H200, RTX PRO 6000, GeForce RTX 5090, then Jetson Thor. Within a GPU, read Qwen4-35B-A3B with DFlash2 before Qwen3.8-27B. The landing [README](../README.md#measured-throughput) uses that order. The current SGLang 1.0.0 sections below follow it for the boards measured on that runtime. Older campaigns stay grouped by the study that produced them.
+New comparisons follow GPU order: B200, H200, RTX PRO 6000, GeForce RTX 5090, then Jetson Thor. Within a GPU, read Qwen4-35B-A3B with DFlash2 before Qwen3.8-27B. The landing [README](../README.md#measured-throughput) uses that order. The SGLang 1.0.1 section below is the current measurement. The SGLang 1.0.0 sections after it follow the same order. Older campaigns stay grouped by the study that produced them.
 
 Each row compares output tokens per second within one workload and platform.
 The reports record runtime versions, checkpoint revisions, request limits and
-kernel settings. Results collected on SGLang 0.5.x do not establish SGLang
-1.0.0 throughput, memory use or exact-output parity.
+kernel settings. Results collected on SGLang 0.5.x or 1.0.0 do not
+establish throughput, memory use or exact-output parity on SGLang 1.0.1.
 Compare bar lengths across panels that share a scale. In panels with separate
 scales, use the printed values. Startup failures and missing runs have no
 measured rate. The tables and linked reports give the underlying values.
 [Model routes and precision support](README.md#model-routes)
+
+## SGLang 1.0.1 on five GPUs
+
+Stock SGLang 1.0.1 and AX Engine 1.1.0 ran Qwen3.8-27B NVFP4 from one Python
+environment on the same GPU, one server at a time. Stock kept SGLang's defaults
+and AX used `--ax-auto`. The table gives the gain of AX over the faster stock
+draft block (8 or 16), with 95% intervals from resampling the prompts. The
+number of grouped clients is in brackets.
+
+| GPU | Drafter | 1 client | Grouped clients | Grouped, stock with delay 1 |
+|---|---|---:|---:|---:|
+| B200 | DFlash2 | +16.7% [+13.1, +20.5] | +6.0% [+2.8, +9.3] (8) | not run |
+| B200 | Tendem | +20.2% [+17.3, +23.1] | +8.6% [+5.9, +11.3] (8) | not run |
+| H200 | DFlash2 | +6.6% [+3.9, +9.4] | +14.2% [+11.7, +16.8] (8) | +5.4% [+3.4, +7.4] |
+| H200 | Tendem | +10.8% [+8.4, +13.0] | +17.0% [+14.9, +19.1] (8) | not run |
+| RTX PRO 6000 | DFlash2 | +26.4% [+22.1, +30.3] | +25.8% [+22.1, +29.8] (8) | +19.5% [+16.0, +23.2] |
+| RTX PRO 6000 | Tendem | +41.6% [+38.0, +45.0] | +33.3% [+29.7, +36.8] (8) | not run |
+| RTX 5090 | DFlash2 | +26.2% [+22.5, +30.0] | +22.2% [+18.8, +25.7] (2) | not run |
+| RTX 5090 | Tendem | +37.1% [+33.4, +40.9] | +24.4% [+21.5, +27.2] (4) | not run |
+| Jetson Thor | DFlash2 | +42.2% [+37.2, +47.1] | +35.5% [+31.0, +40.3] (8) | not run |
+| Jetson Thor | Tendem | +64.0% [+57.4, +71.3] | +46.0% [+42.0, +50.1] (8) | not run |
+
+"Delay 1" gives the stock server `--min-free-slots-delay 1`, which `--ax-auto`
+sets at eight slots. Stock cannot load the NVFP4 Tendem drafter, so its Tendem
+lanes use the BF16 one. Tok/s for each GPU are in the
+[README](../README.md#measured-throughput).
+[Method, tables, checks and the comparison with AX 1.0.1](../results/sglang_1_0_1_port/REPORT.md) · [Measurement data](reports/data/2026-12-23-sglang-1-0-1/throughput.json)
 
 ## SGLang 1.0.0 on B200
 
