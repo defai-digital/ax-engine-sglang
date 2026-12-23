@@ -48,7 +48,11 @@ finished 5/8.
 
 ## Optional EAGLE3 speculative decoding
 
-AX Engine supports an optional EAGLE3 path for the MiniMax M2.7
+> This option needs AX Engine 1.0.x with SGLang 1.0.0. AX Engine 1.1.0
+> refuses `AX_MINIMAX_PP_EAGLE3=1`, because SGLang 1.0.1 changed the
+> pipeline-parallel verify step that it extends.
+
+AX Engine 1.0.x supports an optional EAGLE3 path for the MiniMax M2.7
 architecture on SGLang 1.0.0. The extension passes the target's
 early-layer features across pipeline stages. SGLang still verifies
 the draft tokens against the target model. This feature is off by

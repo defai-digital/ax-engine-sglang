@@ -113,7 +113,7 @@ def measure(base, prompts, info, reverse=False, *, cap=CAP):
     if (slots not in (4, 8) or info.get("random_seed") != 42 or not info.get("disable_radix_cache")
             or algorithm not in (None, "DFLASH", "FC1_DFLASH_TREE")):
         raise ValueError("expected a Thor launch with four or eight slots, seed 42 and the radix cache disabled")
-    # 1.0.0 can report only speculative_num_draft_tokens for the native
+    # SGLang can report only speculative_num_draft_tokens for the native
     # replay chain. The Qwen4 day-0 server resolves both width fields.
     if algorithm == "DFLASH" and not is_tendem_chain(info):
         width = info.get("speculative_dflash_block_size")

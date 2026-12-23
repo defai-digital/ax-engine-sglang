@@ -13,16 +13,17 @@ HAS_SGLANG = bool(importlib.util.find_spec("torch") and importlib.util.find_spec
 
 
 class ParityRowsConfigTests(unittest.TestCase):
-    def test_default_covers_a_sixteen_node_tree_in_one_group(self):
+    def test_supported_row_groups(self):
         self.assertEqual(PluginConfig.from_env(PARITY).nvfp4_parity_rows, 0)
-        self.assertEqual(PluginConfig.from_env({**PARITY, "AX_NVFP4_PARITY_ROWS": "1"}).nvfp4_parity_rows, 1)
+        for rows in (1, 2, 4, 8):
+            self.assertEqual(PluginConfig.from_env({**PARITY, "AX_NVFP4_PARITY_ROWS": str(rows)}).nvfp4_parity_rows, rows)
         PluginConfig.from_env({})  # the default must not require the parity profile
 
     def test_row_groups_need_the_parity_profile_and_a_supported_size(self):
         with self.assertRaisesRegex(ValueError, "needs AX_NVFP4_VERIFY_PARITY=1"):
             PluginConfig.from_env({"AX_NVFP4_PARITY_ROWS": "8"})
-        for rows in ("-1", "65"):
-            with self.subTest(rows=rows), self.assertRaisesRegex(ValueError, "between 0 and 64"):
+        for rows in ("-1", "3", "9", "16", "64"):
+            with self.subTest(rows=rows), self.assertRaisesRegex(ValueError, "0, 1, 2, 4 or 8"):
                 PluginConfig.from_env({**PARITY, "AX_NVFP4_PARITY_ROWS": rows})
 
     def test_snapshot_cap_works_with_recurrent_verify(self):
@@ -103,6 +104,29 @@ class ForwardModeTests(unittest.TestCase):
     def test_prefill_is_not_regrouped(self):
         self.assertEqual(self.calls(16, "prefill", 5), [5])
         self.assertEqual(self.calls(1, "prefill", 5), [5])
+
+    def test_native_silu_hook_and_fp8_fallback(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        import torch
+        from sglang.srt.layers.quantization import fp8_utils
+        from sglang.srt.layers.quantization.modelopt_quant import ModelOptFp8LinearMethod
+        from sglang.srt.models import qwen3_5
+
+        from ax_engine_sglang import ax_nvfp4_verify
+        from ax_engine_sglang.compat import installation
+
+        method = SimpleNamespace(use_marlin=False, cutlass_fp8_supported=True)
+        layer = SimpleNamespace(input_scale=None, weight=torch.ones(4, 4),
+                                weight_scale=torch.ones(1), orig_dtype=torch.float16)
+        with (patch.object(fp8_utils, "apply_fp8_linear") as fp8,
+              self.assertRaisesRegex(RuntimeError, "end patch scope"), installation()):
+            ax_nvfp4_verify.install()
+            self.assertIsNone(qwen3_5.maybe_enable_silu_fp4_quant_fusion(object()))
+            ModelOptFp8LinearMethod.apply(method, layer, torch.ones(1, 4))
+            self.assertEqual(fp8.call_args.kwargs["pre_quant_output_dtype"], torch.float16)
+            raise RuntimeError("end patch scope")
 
 
 @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch is required for the tensor check")

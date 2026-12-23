@@ -25,7 +25,7 @@ import os
 import sys
 
 from ax_engine_sglang.ax_ranks import server_ranks
-from ax_engine_sglang.compat import patch_attribute
+from ax_engine_sglang.compat import QWEN4_DAY0_SGLANG, patch_attribute
 
 
 def _fresh(allocate, table_module, world_size=server_ranks):
@@ -53,10 +53,15 @@ def _fresh(allocate, table_module, world_size=server_ranks):
 def install():
     if os.environ.get("AX_PLE_FRESH_FILE", "1") == "0":
         return
-    try:
-        table_module = importlib.import_module("sglang.srt.models.qwen4_exp_ple_table")
-    except (ImportError, AttributeError):
-        return   # an SGLang without the Qwen4-Exp PLE file backend
+    import sglang
+
+    if sglang.__version__ == QWEN4_DAY0_SGLANG:
+        try:
+            table_module = importlib.import_module("sglang.srt.models.qwen4_exp_ple_table")
+        except (ImportError, AttributeError):
+            return
+    else:
+        from sglang.srt.layers import ple_host_table as table_module
     allocate = table_module.allocate_ple_host_table
     if getattr(allocate, "_ax_fresh", False):
         return

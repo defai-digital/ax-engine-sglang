@@ -71,6 +71,12 @@ class AutoTests(unittest.TestCase):
         for flags in (["--mem-fraction-static", "0.5"], ["--mem-fraction-static=0.5"], ["--mem-fract", "0.5"]):
             self.assertNotIn("0.70", auto("--ax-auto", *flags, sm=(11, 0)).argv)
 
+    def test_a_thor_limits_its_compile_jobs(self):
+        self.assertEqual(auto("--ax-auto", sm=(11, 0)).env, {**CHAIN_ENV, "MAX_JOBS": "4"})
+        self.assertEqual(auto("--ax-auto", "--mem-fraction-static", "0.5", sm=(11, 0)).env["MAX_JOBS"], "4")
+        self.assertEqual(auto("--ax-auto", "--max-running-requests", "1", sm=(11, 0)).env, {"MAX_JOBS": "4"})
+        self.assertEqual(auto("--ax-auto", environ={"MAX_JOBS": "9"}, sm=(11, 0)).env, CHAIN_ENV)
+
     def test_the_model_may_follow_the_option(self):
         for argv in (["--ax-auto", "model"], ["--ax-auto", "tendem", "model"], ["--ax-auto", "model", "--port", "1"]):
             self.assertEqual(expand(argv, {}, load=loader(NVFP4), capability=lambda options: None).argv[0], "model")
@@ -105,7 +111,7 @@ class AutoTests(unittest.TestCase):
                 with self.subTest(option=option, sm=sm):
                     launch = auto("--ax-auto", option, sm=sm)
                     report = doctor.diagnose(doctor.parse(launch.argv), launch.env, load=loader(NVFP4),
-                                             capability=sm, sglang="1.0.0")
+                                             capability=sm, sglang="1.0.1")
                     self.assertEqual(report["errors"], [])
                     self.assertEqual(report["route"], "tree")
                     self.assertEqual("AX_GDN_CHAIN_REPLAY" in report["derived"]["env"], sm[0] != 9)

@@ -64,6 +64,12 @@ def verify(native, A_log, dt_bias, q, k, v, a, b, *, query_start_loc, cache_step
            intermediate_states_buffer, intermediate_state_indices, retrieve_parent_token=None, **kwargs):
     import torch
 
+    if kwargs.get("u_states_buffer") is not None:
+        return native(A_log, dt_bias, q, k, v, a, b, query_start_loc=query_start_loc, cache_steps=cache_steps,
+                      intermediate_states_buffer=intermediate_states_buffer,
+                      intermediate_state_indices=intermediate_state_indices,
+                      retrieve_parent_token=retrieve_parent_token, **kwargs)
+
     batch_size = query_start_loc.numel() - 1
     if batch_size <= 0 or cache_steps <= 0 or q.shape[:2] != (1, batch_size * cache_steps):
         raise ValueError("AX GDN recurrent verify requires a uniform verification window")

@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang import cli, doctor
+from ax_engine_sglang.compat import QWEN4_DAY0_SGLANG, SGLANG_RELEASE
 from ax_engine_sglang.config import PluginConfig, startup_config
 from ax_engine_sglang.defaults import ATTENTION_FLAGS, LaunchConfigError, plan as upstream_plan
 from ax_engine_sglang.qualification import EXACT_MEASURED, EXPERIMENTAL, UNSUPPORTED, lookup, target_key
@@ -60,10 +61,10 @@ class QualificationTests(unittest.TestCase):
 
     def test_v1_does_not_inherit_the_v0_qualification(self):
         for route in ("ar", "tree", "chain"):
-            row = lookup(RTX, "qwen3.8-27b-nvfp4", route, "1.0.0")
+            row = lookup(RTX, "qwen3.8-27b-nvfp4", route, "1.0.1")
             self.assertEqual(row.status, UNSUPPORTED)
-            self.assertIn("SGLang 1.0.0", row.reason)
-        with self.assertRaisesRegex(LaunchConfigError, "SGLang 1.0.0"):
+            self.assertIn("SGLang 1.0.1", row.reason)
+        with self.assertRaisesRegex(LaunchConfigError, "SGLang 1.0.1"):
             upstream_plan(chain_args(), CHAIN, QWEN38_27B_NVFP4, DFLASH2, capability=RTX)
 
     def test_unmeasured_combinations_are_unsupported(self):
@@ -170,6 +171,8 @@ class VerifiedProfileTests(unittest.TestCase):
             "sglang.srt.arg_groups.resolution_hooks", "sglang.srt.model_executor",
             "sglang.srt.model_executor.cuda_graph_config")}
         overrides = fake["sglang.srt.arg_groups.overrides"]
+        fake["sglang"].__version__ = SGLANG_RELEASE
+        fake["sglang.srt.arg_groups.resolution_hooks"]._HOOKS = {}
         overrides.declare_resolution = lambda server_args, source, **fields: declared.update(fields)
         overrides.resolving_view = lambda server_args: SimpleNamespace(cuda_graph_config=built)
         fake["sglang.srt.arg_groups.resolution_hooks"].register_resolution_hook = (
@@ -179,14 +182,16 @@ class VerifiedProfileTests(unittest.TestCase):
                                                                                          DECODE="decode")
         graph.with_phase = lambda config, phase, **changes: {**config, phase: {**config[phase], **changes}}
         result = defaults.Plan()
-        result.args.update(disable_prefill_cuda_graph=(True, ""), cuda_graph_max_bs_decode=(1, ""))
+        result.args.update(disable_prefill_cuda_graph=(True, ""), cuda_graph_max_bs_decode=(1, ""),
+                           enable_linear_replayssm_spec=(True, ""))
         with patch.dict(sys.modules, fake), patch.object(defaults, "plan", return_value=result), \
                 patch.object(defaults, "read_json", return_value=None), \
                 patch.object(defaults, "device_capability", return_value=RTX), \
                 patch.object(defaults, "describe", return_value=""), \
                 patch.dict("os.environ", {"AX_BTREE_NODES_BY_BATCH": "", "AX_AUTO_DEFAULTS": ""}, clear=False):
             self.assertTrue(defaults.install())
-            hooks["handle_moe_kernel_config"](SimpleNamespace(), lambda server_args: None)
+            hooks["handle_linear_attn_backend"](
+                SimpleNamespace(), lambda _: self.assertTrue(declared["enable_linear_replayssm_spec"]))
         self.assertEqual(declared["cuda_graph_config"],
                          {"prefill": {"backend": "disabled"}, "decode": {"max_bs": 1}})
         self.assertTrue(declared["disable_prefill_cuda_graph"])
@@ -207,6 +212,8 @@ class VerifiedProfileTests(unittest.TestCase):
             fake = {name: ModuleType(name) for name in (
                 "sglang", "sglang.srt", "sglang.srt.arg_groups", "sglang.srt.arg_groups.overrides",
                 "sglang.srt.arg_groups.resolution_hooks")}
+            fake["sglang"].__version__ = SGLANG_RELEASE
+            fake["sglang.srt.arg_groups.resolution_hooks"]._HOOKS = {}
             fake["sglang.srt.arg_groups.overrides"].declare_resolution = lambda server_args, source, **fields: None
             fake["sglang.srt.arg_groups.resolution_hooks"].register_resolution_hook = (
                 lambda name: lambda hook: hooks.setdefault(name, hook))
@@ -246,6 +253,8 @@ class VerifiedProfileTests(unittest.TestCase):
         fake = {name: ModuleType(name) for name in (
             "sglang", "sglang.srt", "sglang.srt.arg_groups", "sglang.srt.arg_groups.overrides",
             "sglang.srt.arg_groups.resolution_hooks", "sglang.srt.configs", "sglang.srt.configs.qwen4_exp")}
+        fake["sglang"].__version__ = QWEN4_DAY0_SGLANG
+        fake["sglang.srt.arg_groups.resolution_hooks"]._HOOKS = {}
         fake["sglang.srt.configs.qwen4_exp"].Qwen4MoeConfig = object
         fake["sglang.srt.arg_groups.overrides"].declare_resolution = (
             lambda server_args, source, **fields: events.append(("declare", fields)))
@@ -406,7 +415,7 @@ class VerifiedProfileTests(unittest.TestCase):
 
 class DoctorTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.object(doctor, "TESTED_SGLANG", ("0.5.23", "1.0.0")))
+        self.enterContext(patch.object(doctor, "TESTED_SGLANG", ("0.5.23", "1.0.1")))
 
     def report(self, argv, environ=None, capability=RTX, sglang="0.5.23", target=QWEN38_27B_NVFP4):
         files = {("target", "config.json"): target, ("draft", "config.json"): DFLASH2}
@@ -664,8 +673,8 @@ class DoctorTests(unittest.TestCase):
         report = self.report(self.TREE_ARGV + ["--cuda-graph-bs-decode", "1", "2"], manual)
         self.assertEqual(report["errors"], [], report)   # native DFlash defaults an omitted request limit to 48
         report = self.report(argv + ["--enable-pdmux"], adaptive_env)
-        self.assertIn("does not support --enable-pdmux", report["errors"][0])
-        self.assertEqual(report["unchecked_flags"], [])
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["unchecked_flags"], ["--enable-pdmux"])
 
         for extra in (["--cuda-graph-backend-decode", "bogus"], ["--cuda-graph-config", "[]"]):
             with self.subTest(extra=extra), contextlib.redirect_stderr(io.StringIO()), \
@@ -843,6 +852,42 @@ class DoctorTests(unittest.TestCase):
             cli.main()
         self.assertEqual(stopped.exception.code, 1)
         self.assertEqual(json.loads(output.getvalue())["status"], "unsupported")
+
+    def test_untested_runtime_versions_are_warnings_with_a_repair_command(self):
+        versions = {"torch": "2.15.0", "cuda": "13.2", "flashinfer": "0.7.4"}
+        options = doctor.parse(self.TREE_ARGV)
+        files = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2}
+        load = lambda path, name, revision: files.get((path, name))
+        report = doctor.diagnose(options, {}, load=load, capability=RTX, sglang=SGLANG_RELEASE,
+                                 runtime_versions=versions)
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["status"], "experimental")
+        self.assertIn("PyTorch CUDA build should be 13.4, found 13.2", report["warnings"][1])
+        self.assertEqual(len(report["warnings"]), 3)
+        for issue in report["warnings"]:
+            self.assertIn("'torch==2.15.0+cu134' 'flashinfer_python[cu13]==0.7.7'", issue)
+        report = doctor.diagnose(options, {}, load=load, capability=RTX, sglang=SGLANG_RELEASE,
+                                 runtime_versions={"torch": "2.15.0+cu134", "cuda": "13.4", "flashinfer": "0.7.7"})
+        self.assertEqual(report["warnings"], [])
+
+    def test_reads_cuda_build_without_importing_torch(self):
+        distribution = SimpleNamespace(
+            version="2.15.0",
+            locate_file=lambda _: SimpleNamespace(read_text=lambda: 'cuda: Optional[str] = "13.2"'),
+        )
+        with patch.dict(sys.modules, {"torch": None}), \
+                patch.object(doctor.metadata, "distribution", return_value=distribution), \
+                patch.object(doctor.metadata, "version", return_value="0.7.7"):
+            self.assertEqual(doctor._runtime_versions(), {"torch": "2.15.0", "cuda": "13.2", "flashinfer": "0.7.7"})
+            distribution.version = "2.15.0+cu134"
+            self.assertEqual(doctor._runtime_versions()["cuda"], "13.4")
+
+    def test_day0_doctor_skips_runtime_version_probe(self):
+        with patch.object(doctor, "_sglang_version", return_value=QWEN4_DAY0_SGLANG), \
+                patch.object(doctor, "_runtime_versions") as versions, \
+                patch.object(doctor, "read_json", return_value=None), contextlib.redirect_stdout(io.StringIO()):
+            doctor.main(["--sm", "11.0"])
+        versions.assert_not_called()
 
     def test_text_report_lists_the_refusal(self):
         text = doctor.render(self.report(self.TREE_ARGV, VERIFIED, capability=B200))

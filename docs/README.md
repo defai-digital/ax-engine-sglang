@@ -7,26 +7,49 @@ hosts with NVIDIA GPUs. Install the `ax-engine-sglang` Python package and run
 
 ## Installation and release status
 
-Version 1.0.1 supports Python 3.11 and 3.12 and pins SGLang 1.0.0. It is
-on [PyPI](https://pypi.org/project/ax-engine-sglang/1.0.1/) and on the
+This checkout is version 1.1.0. It supports Python 3.11 and 3.12 and pins
+SGLang 1.0.1. It is not released yet and has no recorded GPU run. The
+published version 1.0.1 pins SGLang 1.0.0 and is on
+[PyPI](https://pypi.org/project/ax-engine-sglang/1.0.1/) and on the
 [release page](https://github.com/defai-digital/ax-engine-sglang/releases/tag/v1.0.1). Use a CUDA 13-compatible NVIDIA driver. The v0.8.3 release wheel
 is a separate legacy install that pins SGLang 0.5.23.
 
 | Environment | Install command |
 |---|---|
 | New virtual environment, from the repository root | `bash scripts/install.sh` creates `.venv`, or the directory you name |
-| Your own virtual environment, without a checkout | `python -m pip install ax-engine-sglang==1.0.1` |
-| Your own virtual environment, from the repository root | `python -m pip install ./ax-engine-sglang` |
-| Existing SGLang 1.0.0 stack, from the repository root | `python -m pip install --no-deps ./ax-engine-sglang` |
+| Your own virtual environment, from the repository root | `python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 ./ax-engine-sglang 'torch==2.15.0+cu134'` |
+| SGLang 1.0.0, without a checkout | `python -m pip install ax-engine-sglang==1.0.1` |
+| Existing SGLang 1.0.1 stack, from the repository root | `python -m pip install --no-deps ./ax-engine-sglang` |
 | Legacy SGLang 0.5.23 deployment | `python -m pip install ./ax_engine_sglang-0.8.3-py3-none-any.whl` after downloading the [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl). Add `--no-deps` if SGLang 0.5.23 is already installed. |
 
 Run `ax-engine-sglang --version` to verify the install. `serve` forwards
 SGLang server flags, enables AX and reports a startup error if AX fails to load.
 [Launch defaults and checkpoint validation](../ax-engine-sglang/README.md#launch-defaults)
 
+SGLang 1.0.1 is built and tested with PyTorch 2.15.0 for CUDA 13.4. PyPI's
+build of that version uses CUDA 13.2, so the commands above add PyTorch's own
+package index.
+
+### Upgrade from 1.0.x
+
+Install 1.1.0 in a new virtual environment and keep the old one for rollback.
+The upgrade also moves PyTorch from 2.14.1 to 2.15.0 and FlashInfer from
+0.7.4 to 0.7.7. AX 1.1.0 refuses to start on SGLang 1.0.0.
+
+These options changed:
+
+| Option on AX 1.0.x | On AX 1.1.0 |
+|---|---|
+| `AX_MINIMAX_PP_EAGLE3=1` | Refused at startup. SGLang 1.0.1 changed the pipeline-parallel verify step that this option extends. Keep the old environment for it, or serve MiniMax M2.7 [without speculative decoding](minimax-thor.md). |
+| `AX_SSM_CONV_SHARE` | Removed and ignored. The memory budget now uses the exact size of the convolution states. |
+| `AX_SSM_POSITIONS` with `--enable-unified-memory` | Refused. Remove one of the two. |
+| `AX_NVFP4_PARITY_ROWS` other than 0, 1, 2, 4 or 8 | Refused. With PyTorch's CUDA 13.4 build, groups of 12 and 16 rows no longer gave a row the same bits at every position. The default 0 is unchanged. |
+| `AX_DFLASH_KV_GRAPH`, `AX_DFLASH_KV_DIRECT` or `AX_DFLASH_PLAN_REUSE` with `FC1_DFLASH_TREE` | Refused. They never took effect on the tree route. Use them with `--speculative-algorithm DFLASH`. |
+| `AX_DFLASH_KV_DIRECT=1` | Works again. On SGLang 1.0.0 it logged `fused prefix-direct KV append failed` and fell back to a slower write. |
+
 ### Upgrade from 0.8.x
 
-Keep your old virtual environment for rollback and install 1.0.1 in a
+Keep your old virtual environment for rollback and install 1.1.0 in a
 new one. `--no-deps` does not upgrade an existing SGLang 0.5.23 stack.
 Check both installed versions and the dependency set before starting a
 server:
@@ -37,11 +60,11 @@ python -c 'from importlib.metadata import version; print(version("sglang"))'
 python -m pip check
 ```
 
-They should report `1.0.1` for AX and `1.0.0` for SGLang. Before reusing a launch,
+They should report `1.1.0` for AX and `1.0.1` for SGLang. Before reusing a launch,
 run `ax-engine-sglang doctor` with the same model and speculative flags.
 Some options from the older runtime do not carry over:
 
-| Previous launch option | On SGLang 1.0.0 |
+| Previous launch option | On SGLang 1.0.x |
 |---|---|
 | `AX_DRAFT_MODEL` | Not supported. Use a compatible DFlash2 drafter, or keep the old environment for AX Draft. |
 | `AX_QUALITY_PROFILE=verified` | Refused because exact-output qualification is specific to SGLang 0.5.23. Use the old environment if that qualification is required. |
@@ -79,7 +102,7 @@ formats. [Shared contracts](../contracts/) · [AX Engine](https://github.com/def
 ## Platforms
 
 The supported deployment scope is Linux with NVIDIA CUDA on amd64
-(`x86_64`) or arm64 (`aarch64`). SGLang 1.0.0 is the supported runtime for
+(`x86_64`) or arm64 (`aarch64`). SGLang 1.0.1 is the supported runtime for
 the regular AX routes. The [opt-in Qwen4 MTP3 profile](../ax-engine-sglang/README.md#qwen4-35b-a3b-native-mtp3)
 uses a pinned Qwen4 build. The benchmark reports apply only to their
 recorded runtimes and configurations.
@@ -108,7 +131,7 @@ Each report records its exact model, precision, CUDA stack and workload.
 The Flash Next arm64 reports cover one Thor with the PLE table on NVMe
 and two Thors with pipeline parallelism.
 
-Version 1.0.1 started and answered requests with both `--ax-auto` drafters on
+Version 1.0.1, on SGLang 1.0.0, started and answered requests with both `--ax-auto` drafters on
 B200, H200, RTX PRO 6000, RTX 5090 and Jetson Thor. The RTX 5090 needed fewer
 slots and extra memory flags. [Launch checks](../results/wheel_smoke_1.0.1/REPORT.md)
 
@@ -166,7 +189,7 @@ Published benchmarks are ordered by GPU: B200, H200, RTX PRO 6000, GeForce RTX 5
   rules to a planned launch without loading weights. It reports whether the
   launch is supported, which settings it would derive, and whether that GPU,
   target, and route have an exact-output measurement.
-- `AX_QUALITY_PROFILE=verified` refuses SGLang 1.0.0 because the exact-output
+- `AX_QUALITY_PROFILE=verified` refuses SGLang 1.0.x because the exact-output
   qualification only covers SGLang 0.5.23. On RTX PRO 6000, the historical
   AR and width-eight DFlash2 chain routes matched serialized AR at 128 and
   1,024 tokens. The profile refuses the tree route.

@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Mapping
 
+from .compat import SGLANG_RELEASE
+
 # Passed the release gate: at least 1,000 greedy sequences, concurrency 1, 2 and 8, 128 and 1,024 tokens.
 EXACT_VERIFIED = "exact_verified"
 # Every measured sequence equalled the reference, on fewer sequences than the release gate asks.
@@ -77,7 +79,7 @@ def target_key(target: Mapping | None, quant: Mapping | None = None) -> str | No
 
 
 def lookup(capability: tuple[int, int] | None, target: str | None, route: str,
-           runtime: str = "1.0.0") -> Qualification:
+           runtime: str = SGLANG_RELEASE) -> Qualification:
     if capability is None:
         return Qualification(UNSUPPORTED, "no CUDA GPU was detected")
     if target is None:

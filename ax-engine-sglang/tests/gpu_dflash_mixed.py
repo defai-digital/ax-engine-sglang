@@ -1,6 +1,6 @@
 """Exercise the pinned Qwen4 or Tendem selector without loading model weights.
 
-Run in a fresh process on an idle Thor. Add --tendem on the 1.0.0 build.
+Run in a fresh process on an idle Thor. Add --tendem on the 1.0.1 build.
 SGLANG_PLUGINS=benchmark-no-plugins python ax-engine-sglang/tests/gpu_dflash_mixed.py
 """
 import argparse
@@ -55,43 +55,38 @@ def check_sampler_pool():
 
 
 def check_sampling_flags():
-    """SGLang 1.0.0 refreshes flags after filtering, then merges new arrivals."""
-    from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
+    """SGLang 1.0.1 gathers fresh facts in the current request slot order."""
     from sglang.srt.sampling.sampling_params import SamplingParams, TOP_K_ALL
-    from sglang.srt.speculative.dspark_components.dspark_draft import resolve_greedy_mask
+    from sglang.srt.sampling.sampling_params_pool import SamplingParamsPool
 
-    def batch(keys):
-        params = [SamplingParams(temperature=0) if k == 1 else SamplingParams(temperature=.8, top_k=k)
-                  for k in keys]
-        top_ks = [p.top_k for p in params]
-        info = SamplingBatchInfo(
-            temperatures=torch.ones((len(keys), 1), device="cuda"), top_ps=torch.ones(len(keys), device="cuda"),
-            top_ks=torch.tensor(top_ks, device="cuda", dtype=torch.int32), min_ps=torch.zeros(len(keys), device="cuda"),
-            vocab_size=248320, is_all_greedy=False, is_any_greedy=False, need_top_p_sampling=False,
-            need_top_k_sampling=False, need_min_p_sampling=False,
-            penalizer_orchestrator=SimpleNamespace(filter=lambda indices: None, merge=lambda other: None),
-        )
-        info.refresh_top_k_flags(top_ks)
-        return info
+    pool = SamplingParamsPool(num_rows=8, vocab_size=248320, device="cuda")
 
-    def check(info, expected):
-        mask = resolve_greedy_mask(bs=len(expected), sampling_info=info, device=info.top_ks.device)
+    def write(slot, top_k):
+        params = (SamplingParams(temperature=0) if top_k == 1 else
+                  SamplingParams(temperature=.8, top_k=top_k, top_p=.9 if top_k > 1 else 1.))
+        pool.write([SimpleNamespace(kv=SimpleNamespace(req_pool_idx=slot), sampling_params=params,
+                                    penalty_index=None, logit_bias_entries=None, filler_seed=None)])
+
+    def check(slots, expected):
+        host = torch.tensor(slots)
+        info = pool.gather(host.cuda(), host)
         greedy = [k == 1 for k in expected]
-        if (info.top_ks.tolist() != expected or mask.tolist() != greedy
-                or info.is_any_greedy != any(greedy) or info.is_all_greedy != all(greedy)):
-            raise AssertionError(f"inconsistent host flags or device mask for {expected}")
+        if (info.top_ks.tolist() != expected or (info.top_ks <= 1).tolist() != greedy
+                or info.facts.any_greedy != any(greedy) or info.facts.all_greedy != all(greedy)):
+            raise AssertionError(f"inconsistent sampler state for {slots} and {expected}")
 
-    info = batch([1, 20, -1, 1])
-    check(info, [1, 20, TOP_K_ALL, 1])
-    for keep, expected, new in [([3, 0], [1, 1], [2, 20]), ([2, 3], [2, 20], [1, 1])]:
-        info.filter_batch(keep, torch.tensor(keep, device="cuda"))
-        info.refresh_top_k_flags(expected)
-        check(info, expected)
-        info.merge_batch(batch(new))
-        check(info, expected + new)
+    write(3, 20)
+    write(4, -1)
+    write(7, 1)
+    check([3, 4, 7], [20, TOP_K_ALL, 1])
+    check([7, 3], [1, 20])
+    write(3, 1)
+    check([7, 3], [1, 1])
+    write(7, -1)
+    check([7, 3], [TOP_K_ALL, 1])
 
 
-def example(batch, width, *, mode, top_k, reverse, cutoff):
+def example(batch, width, *, mode, top_k, reverse, cutoff, day0):
     """Tied maxima, one-ULP differences, hard masks and interleaved request types."""
     device = "cuda"
     vocab = 248320
@@ -138,6 +133,16 @@ def example(batch, width, *, mode, top_k, reverse, cutoff):
         is_any_greedy=mode != "sampling", is_all_greedy=mode == "greedy",
         need_top_k_sampling=True, need_top_p_sampling=top_k > 0 and mode != "greedy", need_min_p_sampling=False,
     )
+    if not day0:
+        from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo, SamplingFacts
+
+        info = SamplingBatchInfo(
+            vocab_size=vocab, temperatures=info.temperatures, top_ks=info.top_ks, top_ps=info.top_ps,
+            min_ps=torch.zeros_like(info.top_ps),
+            facts=SamplingFacts.from_top_ks(
+                int(info.top_ks.min()), int(info.top_ks.max()),
+                need_top_p=info.need_top_p_sampling, need_min_p=False),
+        )
     kwargs = dict(candidates=candidates, next_token_logits=logits.reshape(-1, vocab),
                   candidate_ids=proposals, q_rows=probs, sampling_info=info,
                   cutoff_verify_lens=lens if cutoff else None,
@@ -171,12 +176,12 @@ def graph_times(methods, replays=25):
             for label, times in zip(("native", "wrapped"), samples)}
 
 
-def check(native, wrapped, batch, width, mode, top_k, reverse, cutoff, seeds, seeded=True, *, block_verification=True):
+def check(native, wrapped, batch, width, mode, top_k, reverse, cutoff, seeds, seeded=True, *, day0):
     from flashinfer.sampling import get_seed_and_offset
     from sglang.kernels.ops.speculative.dspark.dspark_accept import AcceptGreedy
 
     kwargs, sampling, oracle = example(batch, width, mode=mode, top_k=top_k,
-                                       reverse=reverse, cutoff=cutoff)
+                                       reverse=reverse, cutoff=cutoff, day0=day0)
     logits = kwargs["next_token_logits"]
     original_logits = logits.clone()
     greedy = AcceptGreedy.execute(
@@ -188,13 +193,18 @@ def check(native, wrapped, batch, width, mode, top_k, reverse, cutoff, seeds, se
     generator = torch.cuda.default_generators[torch.cuda.current_device()]
     # Use independent input storage and dense proposal buffers in both
     # comparisons and graph replays. Each worker reuses its own buffers.
-    other, _, _ = example(batch, width, mode=mode, top_k=top_k, reverse=reverse, cutoff=cutoff)
+    other, _, _ = example(batch, width, mode=mode, top_k=top_k, reverse=reverse, cutoff=cutoff, day0=day0)
     if seeded:
         # Deterministic serving sets this field on every launch. It selects a
         # different top-p adjustment from the unseeded fast path.
         for request in (kwargs, other):
-            request["sampling_info"].sampling_seed = torch.arange(batch, device="cuda") + 42
-    workers = [SimpleNamespace(_draft_probs_buf=None, _block_verification=block_verification) for _ in range(2)]
+            info = request["sampling_info"]
+            seeds_by_row = torch.arange(batch, device="cuda") + 42
+            if day0:
+                info.sampling_seed = seeds_by_row
+            else:
+                info.sampling_seeds = seeds_by_row
+    workers = [SimpleNamespace(_draft_probs_buf=None, _block_verification=day0) for _ in range(2)]
     methods = [lambda: native(workers[0], **kwargs), lambda: wrapped(workers[1], **other)]
     for fn in methods:
         fn()
@@ -254,7 +264,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", type=int, default=2000)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--tendem", action="store_true", help="test the native width-eight replay chain on 1.0.0")
+    parser.add_argument("--tendem", action="store_true", help="test the native width-eight replay chain on 1.0.1")
     args = parser.parse_args()
     if args.seeds < 1:
         parser.error("--seeds must be positive")
@@ -271,7 +281,7 @@ def main():
         raise RuntimeError("Run this selector check on SM110")
     publish(ServerArgs(model_path="dummy", enable_deterministic_inference=True, device="cuda"), role="scheduler")
     native = DFlashWorkerV2._selector_sampling_accept
-    wrapped = wrap_selector(native)
+    wrapped = wrap_selector(native, day0=not args.tendem)
     rows = []
     controls = min(args.seeds, 100)
     with torch.inference_mode(), torch.cuda.stream(torch.cuda.Stream()):
@@ -287,7 +297,7 @@ def main():
                                ("mixed", -1, True, False, controls), ("greedy", 2, True, True, controls),
                                ("mixed", 20, True, False, controls, False),
                                ("sampling", 20, False, True, controls)]:
-                    rows.append(check(native, wrapped, batch, width, *sample, block_verification=not args.tendem))
+                    rows.append(check(native, wrapped, batch, width, *sample, day0=not args.tendem))
                     print(batch, width, *sample, "OK", flush=True)
     torch.cuda.synchronize()
     differences = sum(r.get("native_greedy_differences", 0) for r in rows)

@@ -80,6 +80,15 @@ class TreeDefaultsTests(unittest.TestCase):
         self.assertEqual(result.args["cuda_graph_max_bs_decode"][0], 1)
         self.assertNotIn("moe_runner_backend", result.args)   # dense target
 
+    def test_single_request_default_preserves_explicit_decode_graph_settings(self):
+        for values in ({"cuda_graph_bs_decode": [1, 4]},
+                       {"cuda_graph_config": {"decode": {"max_bs": 4}}},
+                       {"cuda_graph_backend_decode": "disabled"}):
+            with self.subTest(values=values):
+                result = plan(args(**values), {}, QWEN38_27B, DFLASH2)
+                self.assertEqual(result.args["max_running_requests"][0], 1)
+                self.assertNotIn("cuda_graph_max_bs_decode", result.args)
+
     def test_lattice_tree_gets_the_measured_tree_temperature(self):
         result = plan(args(), {}, QWEN38_27B, DFLASH2)
         env = env_of(result)
@@ -702,6 +711,7 @@ class StockRouteDefaultsTests(unittest.TestCase):
             ({"mamba_ssm_dtype": "bfloat16"}, "mamba-ssm-dtype float32"),
             ({"linear_attn_verify_backend": "flashinfer"}, "linear-attn-verify-backend triton"),
             ({"enable_unified_memory": True}, "does not support unified memory"),
+            ({"enable_linear_replayssm": True}, "cannot be combined with --enable-linear-replayssm"),
         )
         for overrides, message in cases:
             with self.subTest(overrides=overrides), self.assertRaisesRegex(LaunchConfigError, message):
@@ -711,7 +721,7 @@ class StockRouteDefaultsTests(unittest.TestCase):
                      QWEN38_27B, DFLASH2, capability=(12, 0))
 
     def test_gdn_chain_replay_serves_the_radix_cache(self):
-        # The fold writes the cache's state checkpoints (ax_gdn_chain_replay.track_checkpoint).
+        # The fold writes the cache's state checkpoints (ax_gdn_chain_replay.track_steps).
         result = plan(args("DFLASH", speculative_num_draft_tokens=8, disable_radix_cache=False),
                       {"AX_GDN_CHAIN_REPLAY": "1"}, QWEN38_27B, DFLASH2, capability=(12, 0))
         self.assertIs(result.args["enable_linear_replayssm_spec"][0], True)

@@ -4,7 +4,7 @@ from functools import lru_cache, wraps
 import logging
 import sys
 
-from .compat import already_installed, mark_installed, patch_attribute
+from .compat import SGLANG_RELEASE, already_installed, mark_installed, patch_attribute
 
 
 FEATURE = "AX_MINIMAX_ATTN_W8A16"
@@ -90,8 +90,8 @@ def install():
     from sglang.srt.models.minimax_m2 import MiniMaxM2Attention
     from sglang.srt.runtime_context import get_parallel, get_spec
 
-    if sglang.__version__.split("+")[0] != "1.0.0":
-        raise RuntimeError(f"{FEATURE} requires SGLang 1.0.0")
+    if sglang.__version__.split("+")[0] != SGLANG_RELEASE:
+        raise RuntimeError(f"{FEATURE} requires SGLang {SGLANG_RELEASE}")
     _, scalar_types = get_scalar_types()
 
     class AttentionW8A16Method(UnquantizedLinearMethod):

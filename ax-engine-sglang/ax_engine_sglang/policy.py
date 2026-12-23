@@ -12,11 +12,12 @@ class RoundFeatures:
     custom_processor: bool = False
     greedy: bool = True
     min_p: bool = False
+    sampling_mask: bool = False   # only SGLang's chain round captures one
 
 
 def use_tree(config: PluginConfig, features: RoundFeatures) -> bool:
     if (not config.tree or features.requests != 1 or features.grammar
-            or features.logprobs or features.custom_processor):
+            or features.logprobs or features.custom_processor or features.sampling_mask):
         return False
     return features.greedy or (config.tree_sampling and not features.min_p)
 
@@ -24,7 +25,8 @@ def use_tree(config: PluginConfig, features: RoundFeatures) -> bool:
 def use_btree(config: PluginConfig, features: RoundFeatures) -> bool:
     """AX_BTREE: one lattice tree per request for a greedy batch of 2..AX_BTREE requests."""
     return (config.tree and 2 <= features.requests <= config.btree and not features.grammar
-            and not features.logprobs and not features.custom_processor and features.greedy)
+            and not features.logprobs and not features.custom_processor and not features.sampling_mask
+            and features.greedy)
 
 
 def btree_nodes(config: PluginConfig, requests: int) -> int:

@@ -102,8 +102,8 @@ class InstallOnceTests(unittest.TestCase):
     def test_ax_draft_is_explicitly_unsupported_on_v1(self):
         from ax_engine_sglang import ax_draft
 
-        with patch.object(ax_draft, "_installed", False), patch.object(ax_draft, "check_sglang", return_value="1.0.0"):
-            with self.assertRaisesRegex(RuntimeError, "not supported on SGLang 1.0.0"):
+        with patch.object(ax_draft, "_installed", False), patch.object(ax_draft, "check_sglang", return_value="1.0.1"):
+            with self.assertRaisesRegex(RuntimeError, "not supported on SGLang 1.0.1"):
                 ax_draft.install("/checkpoints/a")
         self.assertFalse(ax_draft._installed)
 

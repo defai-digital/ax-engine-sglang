@@ -1,4 +1,5 @@
 """AX_LATTICE_TRACE and the offline tree simulator: encoding, the trace writer and the tree rule."""
+from contextlib import nullcontext
 import importlib.util
 import json
 import os
@@ -259,6 +260,53 @@ class TraceWriterTests(unittest.TestCase):
         self.assertTrue(torch.equal(sampler.fc1_lat[2:], calls[0].fc1_lat[2:]))
         rows = ax_lattice.trace_rows(sampler, 2)
         self.assertEqual(sim.decode_lattice(rows[1]).cand, tuple(tuple(r) for r in calls[2].fc1_cand[1].tolist()))
+
+    def test_the_sampler_reads_each_request_slot_before_it_drafts(self):
+        ax_lattice = __import__("ax_lattice")
+        seen = {}
+
+        class Sampler:
+            block_size, ax_chain_only = 3, False
+
+            def _resolve_rows(self, bs, req_pool_indices):
+                self.greedy_mask[:bs] = req_pool_indices[:bs] != 7       # slot 7 holds a sampled request
+
+            def __call__(self, hidden_states, input_ids, req_pool_indices):
+                seen["stock"] = req_pool_indices
+
+        def sample_path(**kw):
+            seen.update(kw)
+            return kw["candidate_ids"][..., 0], torch.zeros(2, 2, 4)
+
+        def topk(hidden, head, k, with_partition):
+            ids = torch.arange(4).expand(hidden.shape[0], 4)
+            return ids, torch.zeros(hidden.shape[0], 4), torch.full((hidden.shape[0],), 5.0)
+
+        worker = SimpleNamespace(_SelectorDraftSampler=Sampler, draft_model_scope=nullcontext,
+                                 _draft_rows=lambda model, hidden: hidden[:, :-1] if model.shift_label else hidden[:, 1:])
+        with patch.dict(sys.modules, {"fc1_dflash_worker": worker,
+                                      "sglang.srt.models.dflash": SimpleNamespace(candidate_topk=topk)}), \
+                patch.object(ax_lattice, "_installed", False), \
+                patch("ax_engine_sglang.config.get_config", return_value=SimpleNamespace(lattice_read=True)):
+            ax_lattice.install()
+        sampler = Sampler()
+        sampler.selector = SimpleNamespace(top_k=4, sample_path=sample_path,
+                                           build_lattice=lambda **kw: torch.zeros(2, 2, 4, 4) + kw["hidden_states"].sum())
+        sampler.draft_model = SimpleNamespace(
+            shift_label=True, lm_head=None, _transform_unary_logits=lambda values: values,
+            draft_config=SimpleNamespace(output_multiplier=1.0, final_logit_softcapping=None))
+        sampler.greedy_mask, sampler.temperatures = torch.ones(2, dtype=torch.bool), torch.ones(2)
+        sampler.uniforms, sampler.q_out = torch.zeros(2, 2), torch.zeros(2, 2, 4)
+        sampler.out, sampler.candidate_out = torch.zeros(4, dtype=torch.int64), torch.zeros(2, 2, 4, dtype=torch.int64)
+        hidden = torch.zeros(2, 3, 1)
+        hidden[:, 0] = 1                    # a shifted drafter predicts from the first rows
+        slots = torch.tensor([3, 7])
+        sampler(hidden.view(6, 1), torch.arange(6), slots)
+        self.assertEqual(seen["greedy_mask"].tolist(), [True, False])
+        self.assertEqual(float(sampler.fc1_lat[0, 0, 0, 0]), 2.0)
+        sampler.ax_chain_only = True
+        sampler(hidden.view(6, 1), torch.arange(6), slots)
+        self.assertIs(seen["stock"], slots)
 
     def test_a_sampler_without_a_lattice_is_written_without_one(self):
         worker = SimpleNamespace(_draft_sampler=SimpleNamespace())

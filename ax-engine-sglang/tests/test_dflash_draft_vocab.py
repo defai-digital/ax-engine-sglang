@@ -23,7 +23,7 @@ class DraftVocabularyTests(unittest.TestCase):
                  ("draft", "config.json"): {"architectures": ["DFlash2DraftModel"], "dflash_config": {"block_size": 8}}}
         args = doctor.parse(["target", "--speculative-algorithm", "DFLASH", "--speculative-draft-model-path", "draft",
                              "--speculative-num-draft-tokens", "4", "--speculative-use-block-verification"])
-        for version in ("1.0.0", QWEN4_DAY0_SGLANG + "1", QWEN4_DAY0_SGLANG):
+        for version in ("1.0.1", QWEN4_DAY0_SGLANG + "1", QWEN4_DAY0_SGLANG):
             with self.subTest(version=version), patch.dict(sys.modules, sglang=SimpleNamespace(__version__=version)):
                 report = doctor.diagnose(args, env, load=lambda p, n, revision=None: files.get((p, n)),
                                          capability=(11, 0), sglang=version)
@@ -35,10 +35,10 @@ class DraftVocabularyTests(unittest.TestCase):
                         check_sglang(config)
                     self.assertEqual(report["status"], "unsupported")
                     self.assertIn("AX_DFLASH_DRAFT_VOCAB", " ".join(report["errors"]))
-        with patch.dict(sys.modules, sglang=SimpleNamespace(__version__="1.0.0")):
+        with patch.dict(sys.modules, sglang=SimpleNamespace(__version__="1.0.1")):
             replay = PluginConfig.from_env({"AX_DFLASH_DRAFT_VOCAB": "1", "AX_GDN_CHAIN_REPLAY": "1"})
-            self.assertEqual(check_sglang(replay), "1.0.0")
-            self.assertEqual(check_sglang(PluginConfig(qwen4_stable_hc=True)), "1.0.0")
+            self.assertEqual(check_sglang(replay), "1.0.1")
+            self.assertEqual(check_sglang(PluginConfig(qwen4_stable_hc=True)), "1.0.1")
 
     def test_biased_or_incomplete_heads_keep_native_sampler(self):
         weight = SimpleNamespace(is_cuda=True, ndim=2, shape=(VOCAB_SIZE, 2048))
@@ -112,16 +112,19 @@ class DraftVocabularyTests(unittest.TestCase):
 
     def test_batch_requires_greedy_and_all_recent_histories_in_subset(self):
         mode = SimpleNamespace(is_idle=lambda: False, is_extend=lambda: False)
-        greedy = SimpleNamespace(is_all_greedy=True)
+        greedy = SimpleNamespace(facts=SimpleNamespace(all_greedy=True))
         req = SimpleNamespace(origin_input_ids=[1], output_ids=[2])
         batch = SimpleNamespace(forward_mode=mode, is_extend_in_batch=False, has_grammar=False,
                                 sampling_info=greedy, reqs=[req, req])
         self.assertTrue(use_subset(batch))
         for changes in ({"has_grammar": True}, {"is_extend_in_batch": True}, {"reqs": []},
-                        {"sampling_info": None}, {"sampling_info": SimpleNamespace(is_all_greedy=False)},
+                        {"sampling_info": None},
+                        {"sampling_info": SimpleNamespace(facts=SimpleNamespace(all_greedy=False))},
                         {"reqs": [req, SimpleNamespace(origin_input_ids=[LEADING_ROWS], output_ids=[])]}):
             with self.subTest(changes=changes):
                 self.assertFalse(use_subset(SimpleNamespace(**{**vars(batch), **changes})))
+        batch.sampling_info = SimpleNamespace(is_all_greedy=True)
+        self.assertTrue(use_subset(batch, day0=True))
 
     @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch is required for the tensor check")
     def test_projection_excludes_gap_and_remaps_tail_ids(self):

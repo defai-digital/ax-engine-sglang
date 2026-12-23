@@ -77,6 +77,51 @@ class AnchorTests(unittest.TestCase):
         errors = self.errors(plugin=PLUGIN.replace('"total = rows"', '"total = ("'))
         self.assertIn("does not compile", errors[0])
 
+    def test_removed_runtime_names_are_reported_even_when_a_getattr_has_a_default(self):
+        plugin = PLUGIN + """
+SLOT = "use_state_pool"
+
+def probe(info, worker):
+    worker.run(obsolete_keyword=1)
+    getattr(info, SLOT, False)
+    hasattr(info, "old_flag")
+    patch_attribute(worker, "removed_method", object())
+    return info.is_all_greedy
+"""
+        upstream = UPSTREAM + "\ndef sample(is_all_greedy):\n    pass\n"
+        errors = self.errors(upstream, plugin)
+        self.assertEqual(len(errors), 5)
+        for name in ("obsolete_keyword", "use_state_pool", "old_flag", "removed_method", "is_all_greedy"):
+            self.assertIn(f"undefined runtime name {name!r}", "\n".join(errors))
+
+    def test_day0_names_pass_only_behind_a_day0_test(self):
+        guarded = """
+def probe(info, day0):
+    if day0:
+        return info.is_all_greedy
+    if not day0 or info.is_any_greedy:
+        return info.need_top_k_sampling if day0 else 0
+    return day0 and info.enable_pdmux
+"""
+        self.assertEqual(self.errors(plugin=PLUGIN + guarded), [])
+        for body in ("if day0:\n        pass\n    return info.is_all_greedy",
+                     "return 0 if day0 else info.is_all_greedy",
+                     "return day0 or info.is_all_greedy",
+                     "if day0 or info.ready():\n        return info.is_all_greedy"):
+            with self.subTest(body=body):
+                errors = self.errors(plugin=PLUGIN + f"\ndef ready():\n    pass\n\ndef probe(info, day0):\n    {body}\n")
+                self.assertEqual(len(errors), 1, errors)
+                self.assertIn("undefined runtime name 'is_all_greedy'", errors[0])
+
+    def test_runtime_names_in_class_fields_and_parameters_are_recognized(self):
+        plugin = PLUGIN + """
+def probe(info, worker, tensor):
+    worker.run(rows=1)
+    return info.facts, getattr(info, "facts"), tensor.new_empty(1)
+"""
+        upstream = UPSTREAM + "\nclass Sampling:\n    facts: object\n"
+        self.assertEqual(self.errors(upstream, plugin), [])
+
 
 if __name__ == "__main__":
     unittest.main()

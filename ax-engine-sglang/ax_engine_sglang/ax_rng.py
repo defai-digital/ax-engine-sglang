@@ -12,9 +12,9 @@ install() makes get_seed_and_offset return the old offset (the start of the rese
 flashinfer.sampling and in modules that imported it by name. Greedy decoding draws nothing and is
 unchanged. AX_FI_OFFSET_FIX=0 leaves flashinfer as it is.
 
-Upstream fixed this in flashinfer PR 5651 (released in 0.7.3; 0.7.4 also serialises reservations
-with a lock, PR 9148), and SGLang main pins flashinfer 0.7.4; SGLang 0.5.23 pins 0.7.2. install()
-therefore patches only flashinfer versions below 0.7.3 and leaves newer ones alone.
+Upstream fixed this in flashinfer PR 5651 (released in 0.7.3). FlashInfer 0.7.7, pinned by
+SGLang 1.0.1, serializes reservations and also returns the starting offset on its scalar
+generator path. install() patches only flashinfer versions below 0.7.3.
 """
 from ax_engine_sglang.compat import patch_attribute
 import os

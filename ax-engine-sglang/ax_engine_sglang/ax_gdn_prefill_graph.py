@@ -1,6 +1,6 @@
 """Capture the Gated-DeltaNet prefill inside SGLang's breakable prefill CUDA graphs (AX_GDN_PREFILL_GRAPH).
 
-SGLang 1.0.0 captures the Triton GDN extend itself. For the SM100 FlashInfer extend, reuse its
+SGLang 1.0.1 captures the Triton GDN extend itself. For the SM100 FlashInfer extend, reuse its
 metadata lifecycle and state routing, changing only eligibility, bucket allocation and the layer
 body. Other backends keep their own graph support, including external prefill bodies.
 
@@ -19,8 +19,9 @@ as much as a real one (the state round trip): captured over eight table slots it
 one-sequence batch against 35 us, and about 60% of eight-client prefill steps carry one sequence. Leaving
 it out raises the host time of a prefill step from 2.8 to 4.8 ms (65 segments) and lowered the mean
 request time at eight clients by 5 to 6% on code, math and chat (results/b200_gdn_prefill_break). "graph"
-captures it over every table slot: padded sequences then read the reserved slot 0 (FlashInfer takes no
-negative slot and reads but does not change an empty sequence's state; slot 0 never holds a request).
+captures it over every table slot. FlashInfer 0.7.7 starts a padded slot marked -1 from the zero state and
+skips its write, but only with output_state_indices, which also turns off its context-parallel kernels.
+The exact launch therefore leaves that argument out: on a B200 those kernels serve one sequence of 32 heads.
 """
 
 import os
@@ -57,7 +58,7 @@ class GDNPrefillGraphMetadata:
         self.num_logical_tokens = views[2]
         self.host = np.zeros(sum(sizes), dtype=np.int32)
         self.cache_indices = torch.full((self.max_seqs,), pad_slot_id, dtype=cache_index_dtype, device=device)
-        self.state_indices = torch.zeros(self.max_seqs, dtype=cache_index_dtype, device=device)
+        self.state_indices = torch.full_like(self.cache_indices, -1)
         self.has_initial_state = torch.zeros(self.max_seqs, dtype=torch.bool, device=device)
         self.track_dst = torch.zeros(self.max_seqs, dtype=torch.int64, device=device)
         self.token_index = torch.arange(num_tokens, dtype=torch.int32, device=device)
@@ -107,34 +108,31 @@ class GDNPrefillGraphMetadata:
         self.num_seqs = bs
         self.cache_indices[:bs].copy_(cache_indices[:bs])
         self.cache_indices[bs:].fill_(self.pad_slot_id)
-        # FlashInfer takes no negative slot: empty padded sequences read the reserved slot 0.
-        torch.clamp(self.cache_indices, min=0, out=self.state_indices)
+        # Rows of the batch name a pool slot (0 is the reserved one), padded rows take no slot.
+        torch.clamp(self.cache_indices[:bs], min=0, out=self.state_indices[:bs])
+        self.state_indices[bs:].fill_(-1)
         torch.gt(extend_prefix_lens[:bs], 0, out=self.has_initial_state[:bs])
         self.has_initial_state[bs:].fill_(False)
         torch.ge(self.token_index, self.num_logical_tokens, out=self.pad_mask)
 
 
 def supported(backend, flashinfer_kernel_cls, extra_buffer, fp32) -> bool:
-    """Match v1's routed, contiguous target state and the in-place FlashInfer kernel."""
-    kernel = getattr(getattr(backend, "kernel_dispatcher", None), "extend_kernel", None)
-    cache = getattr(getattr(backend, "state_pool", None), "mamba_cache", None)
-    temporal = getattr(cache, "temporal", None)
-    conv = getattr(cache, "conv", None)
-    return bool(isinstance(kernel, flashinfer_kernel_cls) and callable(getattr(kernel, "_prefill_fn", None))
-                and getattr(kernel, "use_state_pool", False)
-                and not getattr(kernel, "_prefill_needs_fp32_state", True) and not extra_buffer
-                and not getattr(backend, "is_draft_worker", True) and not getattr(backend, "enable_mis", True)
-                # Slot zero is reserved by the static MambaSlotAllocator.
-                and not getattr(backend, "enable_unified_memory", True)
-                and temporal is not None and temporal.dtype == fp32 and temporal.is_contiguous()
-                and conv and all(t.is_contiguous() for t in conv))
+    """Require a packed FP32 pool and a FlashInfer target without checkpoint tracking."""
+    kernel = backend.kernel_dispatcher.extend_kernel
+    if (not isinstance(kernel, flashinfer_kernel_cls) or not callable(kernel._prefill_fn)
+            or kernel._prefill_needs_fp32_state or extra_buffer
+            or backend.is_draft_worker or backend.enable_mis or backend.enable_unified_memory):
+        return False
+    cache = backend.state_pool.mamba_cache
+    return (cache.temporal.dtype == fp32 and cache.temporal.is_contiguous()
+            and all(t.is_contiguous() for t in cache.conv))
 
 
 def launch_padded(prefill_fn, meta, q, k, v, g, beta, ssm_states, out):
     """FlashInfer over every table slot, captured in the segment (AX_GDN_PREFILL_GRAPH_KERNEL=graph)."""
     prefill_fn(q=q, k=k, v=v, g=g, beta=beta, scale=None, initial_state=ssm_states, output_final_state=True,
                cu_seqlens=meta.cu_seqlens, use_qk_l2norm_in_kernel=False, output=out, output_state=ssm_states,
-               state_indices=meta.state_indices)
+               state_indices=meta.state_indices, output_state_indices=meta.state_indices)
 
 
 def launch_exact(prefill_fn, meta, q, k, v, g, beta, ssm_states, out):

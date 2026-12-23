@@ -9,10 +9,11 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ax_engine_sglang import ax_ple
+from ax_engine_sglang.compat import QWEN4_DAY0_SGLANG, SGLANG_RELEASE
 
 
 def table_module(directory, calls):
-    module = ModuleType("sglang.srt.models.qwen4_exp_ple_table")
+    module = ModuleType("sglang.srt.layers.ple_host_table")
     module.envs = SimpleNamespace(SGLANG_QWEN4_PLE_FILE_DIR=SimpleNamespace(get=lambda: directory))
     module.ple_table_file_name = lambda shape, dtype, tag: f"table_{shape[0]}x{shape[1]}_{dtype}_{tag}.bin"
 
@@ -31,9 +32,9 @@ class FreshPleFileTests(unittest.TestCase):
         self.calls = []
         self.table = table_module(self.dir.name, self.calls)
         self.modules = {"sglang": ModuleType("sglang"), "sglang.srt": ModuleType("sglang.srt"),
-                        "sglang.srt.models": ModuleType("sglang.srt.models"),
-                        "sglang.srt.models.qwen4_exp_ple_table": self.table}
-        self.modules["sglang.srt.models"].qwen4_exp_ple_table = self.table
+                        "sglang.srt.layers": ModuleType("sglang.srt.layers"),
+                        "sglang.srt.layers.ple_host_table": self.table}
+        self.modules["sglang"].__version__ = SGLANG_RELEASE
 
     def tearDown(self):
         self.dir.cleanup()
@@ -93,9 +94,10 @@ class FreshPleFileTests(unittest.TestCase):
         self.assertTrue(path.exists())
         self.assertEqual(self.calls, [("file", True)])
 
-    def test_without_the_ple_module_nothing_happens(self):
-        with patch.dict(sys.modules, {"sglang.srt.models.qwen4_exp_ple_table": None}):
-            ax_ple.install()
+    def test_day0_uses_the_model_module(self):
+        self.modules["sglang"].__version__ = QWEN4_DAY0_SGLANG
+        self.install(extra={"sglang.srt.models.qwen4_exp_ple_table": self.table})
+        self.assertTrue(self.table.allocate_ple_host_table._ax_fresh)
 
 
 if __name__ == "__main__":

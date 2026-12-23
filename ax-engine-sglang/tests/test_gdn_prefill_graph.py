@@ -74,18 +74,27 @@ class Fill(unittest.TestCase):
             meta.fill(extend_seq_lens=[9, 1], cache_indices=torch.tensor([3, 4], dtype=torch.int32),
                       extend_prefix_lens=torch.tensor([0, 5], dtype=torch.int32))
             self.assertEqual(meta.pad_mask.tolist(), [False] * 10 + [True] * 6)
-            self.assertEqual(meta.state_indices[:3].tolist(), [3, 4, 0])
+            self.assertEqual(meta.state_indices[:3].tolist(), [3, 4, -1])
             self.assertEqual(meta.has_initial_state[:3].tolist(), [False, True, False])
             meta.fill(extend_seq_lens=[3], cache_indices=torch.tensor([7], dtype=torch.int32),
                       extend_prefix_lens=torch.tensor([4], dtype=torch.int32))
         self.assertIs(meta.pad_mask, mask)
         self.assertEqual(meta.pad_mask.tolist(), [False] * 3 + [True] * 13)
-        self.assertEqual(meta.state_indices[:3].tolist(), [7, 0, 0])
+        self.assertEqual(meta.state_indices[:3].tolist(), [7, -1, -1])
         self.assertEqual(meta.has_initial_state[:3].tolist(), [True, False, False])
         with patch.object(torch.Tensor, "pin_memory", lambda tensor: tensor):
             meta.fill(extend_seq_lens=[16], cache_indices=torch.tensor([9], dtype=torch.int32),
                       extend_prefix_lens=torch.tensor([0], dtype=torch.int32))
         self.assertFalse(meta.pad_mask.any())
+
+    def test_an_unassigned_row_of_the_batch_takes_the_reserved_slot(self):
+        meta = GDNPrefillGraphMetadata(num_tokens=16, max_seqs_cap=4, cache_index_dtype=torch.int32,
+                                       device="cpu", torch=torch, np=np, block_m=8, pad_slot_id=-1)
+        with patch.object(torch.Tensor, "pin_memory", lambda tensor: tensor):
+            meta.fill(extend_seq_lens=[4, 9], cache_indices=torch.tensor([-1, 5], dtype=torch.int32),
+                      extend_prefix_lens=torch.tensor([0, 0], dtype=torch.int32))
+        self.assertEqual(meta.state_indices.tolist(), [0, 5, -1, -1])
+        self.assertEqual(meta.state_views[2].tolist(), [0, 5])
 
     def test_request_padding_does_not_launch_dummy_sequences(self):
         meta = GDNPrefillGraphMetadata(num_tokens=16, max_seqs_cap=4, cache_index_dtype=torch.int32,
@@ -99,7 +108,7 @@ class Fill(unittest.TestCase):
                 self.assertEqual(meta.num_seqs, count)
                 self.assertEqual(meta.pad_mask.sum(), 16 - sum(lengths))
                 self.assertEqual(meta.cache_indices.tolist(), [3, 1][:count] + [-1] * (4 - count))
-                self.assertEqual(meta.state_indices.tolist(), [3, 1][:count] + [0] * (4 - count))
+                self.assertEqual(meta.state_indices.tolist(), [3, 1][:count] + [-1] * (4 - count))
                 self.assertEqual(meta.has_initial_state.tolist(), [True] * count + [False] * (4 - count))
                 call = Mock()
                 launch_exact(call, meta, *([None] * 7))
@@ -129,15 +138,18 @@ class Launch(unittest.TestCase):
 
     def test_exact_reads_the_batch_prefix(self):
         self.assertEqual(self.launch(launch_exact), ("cu[:3]", "slots[:2]"))
+        # FlashInfer turns its context-parallel kernels off for a call with this argument.
+        self.assertNotIn("output_state_indices", self.calls[0])
 
     def test_padded_reads_every_slot(self):
         self.assertEqual(self.launch(launch_padded), ("cu[:9]", "slots[:8]"))
+        # A padded slot (-1) is only allowed, and its write only skipped, with this argument.
+        self.assertEqual(self.calls[0]["output_state_indices"], "slots[:8]")
 
 
 class Support(unittest.TestCase):
     class Kernel:
         _prefill_fn = staticmethod(lambda **kwargs: None)
-        use_state_pool = True
         _prefill_needs_fp32_state = False
 
     def backend(self, kernel=None, mis=False, dtype="fp32"):
@@ -157,8 +169,6 @@ class Support(unittest.TestCase):
         unavailable = self.Kernel()
         unavailable._prefill_fn = None
         self.assertFalse(supported(self.backend(kernel=unavailable), self.Kernel, False, "fp32"))
-        hopper = self.Kernel(); hopper.use_state_pool = False
-        self.assertFalse(supported(self.backend(kernel=hopper), self.Kernel, extra_buffer=False, fp32="fp32"))
         sm120 = self.Kernel(); sm120._prefill_needs_fp32_state = True
         self.assertFalse(supported(self.backend(kernel=sm120), self.Kernel, extra_buffer=False, fp32="fp32"))
         # SGLang runs the FlashInfer extend on a bf16 pool on SM100; the captured path needs fp32.
@@ -169,13 +179,6 @@ class Support(unittest.TestCase):
         unified = self.backend()
         unified.enable_unified_memory = True
         self.assertFalse(supported(unified, self.Kernel, False, "fp32"))
-        del unified.enable_unified_memory
-        self.assertFalse(supported(unified, self.Kernel, False, "fp32"))
-        # A compatible-looking request pool must not override the routed state pool.
-        backend = self.backend()
-        backend.req_to_token_pool = SimpleNamespace(mamba_pool=backend.state_pool)
-        backend.state_pool = None
-        self.assertFalse(supported(backend, self.Kernel, False, "fp32"))
         for attr in ("temporal", "conv"):
             backend = self.backend()
             tensor = SimpleNamespace(dtype="fp32", is_contiguous=lambda: False)

@@ -56,7 +56,7 @@ def is_tendem_nvfp4(metadata) -> bool:
 
 def enable_tendem_quantization(draft_class):
     """Keep layer names so ModelOpt excludes BF16 attention when loading the NVFP4 MLPs."""
-    if getattr(draft_class, "supports_quantization", None) is not False:
+    if draft_class.supports_quantization is not False:
         return
     original = draft_class.__init__
     if getattr(original, "_ax_tendem_quantization", False):
@@ -76,6 +76,6 @@ def enable_tendem_quantization(draft_class):
 
 
 def install():
-    from sglang.srt.models import dflash
+    from sglang.srt.models.dflash import DFlash2DraftModel
 
-    enable_tendem_quantization(getattr(dflash, "DFlash2DraftModel", None))
+    enable_tendem_quantization(DFlash2DraftModel)

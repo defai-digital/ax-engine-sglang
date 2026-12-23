@@ -59,8 +59,9 @@ batched trees, or chains according to the batch and configuration.
 
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
-13-compatible driver. This source checkout is `ax-engine-sglang` 1.0.1
-and pins SGLang 1.0.0.
+13-compatible driver. This source checkout is `ax-engine-sglang` 1.1.0
+and pins SGLang 1.0.1. It has passed CPU checks only; no GPU run is recorded
+yet. The benchmarks below used the SGLang versions they name.
 
 ```bash
 git clone https://github.com/defai-digital/ax-engine-sglang.git
@@ -71,7 +72,7 @@ ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
 ```
 
 `install.sh` checks the driver and the Python version, creates `.venv` and
-installs the package with SGLang. `--ax-auto` picks the drafter and fills in
+installs the package with SGLang and PyTorch's CUDA 13.4 build. `--ax-auto` picks the drafter and fills in
 the speculative flags for Qwen3.8-27B, with eight request slots:
 
 | Option | Drafter |
@@ -80,8 +81,9 @@ the speculative flags for Qwen3.8-27B, with eight request slots:
 | `--ax-auto tendem` | `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2-NVFP4` for an NVFP4 target, `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2` otherwise |
 
 The first start downloads the target and the drafter and compiles GPU kernels.
-With empty caches the server took up to 14 minutes on an H200 and 34 on a
-B200, and about 12 on an RTX PRO 6000; later starts took under five. Flags you add yourself
+With AX 1.0.1 on SGLang 1.0.0 and empty caches, the server took up to 14
+minutes on an H200 and 34 on a B200, and about 12 on an RTX PRO 6000; later
+starts took under five. Flags you add yourself
 are kept, so `--max-running-requests 2` or a local
 `--speculative-draft-model-path` works with it. A 32 GB card needs
 [extra memory flags](#gpu-memory).
@@ -89,9 +91,18 @@ Use `ax-engine-sglang doctor` with the same arguments to see the full launch
 without loading weights.
 [What `--ax-auto` sets](ax-engine-sglang/README.md#automatic-launch)
 
-To install by hand, run `python -m pip install ax-engine-sglang==1.0.1` in a
-Python 3.11 or 3.12 virtual environment. Use `--no-deps` only if SGLang
-1.0.0 and the other dependencies are already installed. Keep SGLang 0.5.23 deployments on the separate
+To install by hand, run this from the checkout in a Python 3.11 or 3.12
+virtual environment. PyPI's own PyTorch 2.15.0 is built for CUDA 13.2, and
+SGLang 1.0.1 is built and tested with CUDA 13.4:
+
+```bash
+python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 \
+  ./ax-engine-sglang 'torch==2.15.0+cu134'
+```
+
+Use `--no-deps` only if SGLang 1.0.1 and the other dependencies are already
+installed. For SGLang 1.0.0, install the published package with
+`python -m pip install ax-engine-sglang==1.0.1`. Keep SGLang 0.5.23 deployments on the separate
 [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl).
 [Install matrix](docs/README.md#installation-and-release-status) · [Upgrade from 0.8.x](docs/README.md#upgrade-from-08x)
 
@@ -200,7 +211,7 @@ by compute capability:
 | Triton attention for the Qwen3.8-27B NVFP4 tree server as a launch default | SM110 | FlashInfer attention; `--attention-backend triton` opts in |
 | 16-node batched trees from five grouped requests for the Qwen3.8-27B NVFP4 tree server as a launch default outside deterministic inference (`AX_BTREE_NODES_BY_BATCH=2:32,5:16`, since 0.7.0) | SM110 | 32 nodes at every batch size; `AX_BTREE_NODES_BY_BATCH` opts in where `AX_BTREE` is on |
 
-The regular AX routes target SGLang 1.0.0. The opt-in Qwen4 MTP3 profile
+The regular AX routes target SGLang 1.0.1. The opt-in Qwen4 MTP3 profile
 uses a pinned Qwen4 build instead. Use `ax-engine-sglang doctor` with your
 launch arguments to see which settings apply to your model and GPU.
 [Platform records](docs/README.md#platforms)
@@ -240,7 +251,9 @@ RTX PRO 6000 (96 GB), eager prefill. Prefill CUDA graphs for chunks up to
 - **BF16** needs an 80 GB card or larger, such as an H100; it was
   measured on the 96 GB RTX PRO 6000 and the H200.
 - **Jetson Thor** shares memory with the host:
-  [Thor settings](ax-engine-sglang/README.md#jetson-thor).
+  [Thor settings](ax-engine-sglang/README.md#jetson-thor). The first start
+  compiles kernels beside the loaded model. `--ax-auto` limits that to four
+  compiler processes. For another launch command, set `MAX_JOBS=4`.
 
 On a 32 GB card, start four slots with the Tendem drafter:
 

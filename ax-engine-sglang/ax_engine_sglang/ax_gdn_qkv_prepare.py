@@ -5,7 +5,7 @@ When q/k/v are strided views of the conv output (q+k+v wider than SGLang's fused
 on Q and on K: three Triton launches, 67 us of host time on a B200 against 20 us for this kernel. One
 program normalizes one token's 16 Q (or K) heads as a [16, D] tile, the tile l2norm_fwd_kernel reduces
 (BT=16 rows of D, eight warps), and copies V in 16-head tiles; outputs were bitwise equal to SGLang's for
-1 to 4,096 tokens. Other shapes keep SGLang's function.
+15 to 4,096 tokens. Other shapes and a single token keep SGLang's function.
 """
 
 import torch
@@ -20,20 +20,19 @@ def _qkv_prepare_l2norm_kernel(q, k, v, q_out, k_out, v_out, stride_t, eps, T,
                                H_QK: tl.constexpr, H_V: tl.constexpr, D: tl.constexpr, BD: tl.constexpr):
     i_t = tl.program_id(0)
     i_b = tl.program_id(1)
+    # Triton 3.9 has no block pointers. fusable() admits full tiles only, so no element needs a mask.
+    offsets = tl.arange(0, H_QK)[:, None] * D + tl.arange(0, BD)[None, :]
     if i_b < 2:
         src = q if i_b == 0 else k
         dst = q_out if i_b == 0 else k_out
-        p_x = tl.make_block_ptr(src + i_t * stride_t, (H_QK, D), (D, 1), (0, 0), (H_QK, BD), (1, 0))
-        b_x = tl.load(p_x, boundary_check=(0, 1)).to(tl.float32)
+        b_x = tl.load(src + i_t * stride_t + offsets).to(tl.float32)
         b_var = tl.sum(b_x * b_x, axis=1)
         b_y = b_x / tl.sqrt(b_var + eps)[:, None]
-        p_y = tl.make_block_ptr(dst + i_t * H_QK * D, (H_QK, D), (D, 1), (0, 0), (H_QK, BD), (1, 0))
-        tl.store(p_y, b_y.to(p_y.dtype.element_ty), boundary_check=(0, 1))
+        p_y = dst + i_t * H_QK * D + offsets
+        tl.store(p_y, b_y.to(p_y.dtype.element_ty))
     else:
         h0 = (i_b - 2) * H_QK
-        p_v = tl.make_block_ptr(v + i_t * stride_t + h0 * D, (H_QK, D), (D, 1), (0, 0), (H_QK, BD), (1, 0))
-        p_o = tl.make_block_ptr(v_out + i_t * H_V * D + h0 * D, (H_QK, D), (D, 1), (0, 0), (H_QK, BD), (1, 0))
-        tl.store(p_o, tl.load(p_v, boundary_check=(0, 1)), boundary_check=(0, 1))
+        tl.store(v_out + i_t * H_V * D + h0 * D + offsets, tl.load(v + i_t * stride_t + h0 * D + offsets))
 
 
 def fusable(q, k, v) -> bool:

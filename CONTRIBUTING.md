@@ -98,7 +98,7 @@ source at startup; check those edits against the pinned release, with no GPU:
 
 ```bash
 python -m pip download --no-deps --only-binary :all: --platform manylinux_2_34_x86_64 \
-  --python-version 3.12 -d /tmp/sglang-wheel sglang==1.0.0
+  --python-version 3.12 -d /tmp/sglang-wheel sglang==1.0.1
 python scripts/check_sglang_anchors.py /tmp/sglang-wheel/sglang-*.whl
 ```
 

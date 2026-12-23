@@ -2,7 +2,7 @@
 from functools import wraps
 import sys
 
-from .compat import already_installed, installation, mark_installed, patch_attribute
+from .compat import QWEN4_DAY0_SGLANG, already_installed, installation, mark_installed, patch_attribute
 
 _installed = False
 
@@ -36,6 +36,7 @@ def branch_pages(indices, kv_bounds, width, mask):
 def install():
     if already_installed(sys.modules[__name__]):
         return
+    import sglang
     import torch
     from flashinfer import BatchDecodeWithPagedKVCacheWrapper
     from sglang.srt.layers.attention.flashinfer_backend import FlashInferAttnBackend, KVWriteLoc
@@ -43,6 +44,7 @@ def install():
 
     cls = FlashInferAttnBackend
     original_init = cls.__init__
+    day0 = sglang.__version__ == QWEN4_DAY0_SGLANG
 
     @wraps(original_init)
     def init(self, model_runner, *args, **kwargs):
@@ -92,8 +94,9 @@ def install():
                     return torch.empty(size, dtype=torch.int32, device=indices.device)
 
                 if self._ax_graph_pages is None:
-                    max_rows = self.cuda_graph_kv_indices[0].numel() // self.max_context_len
-                    self._ax_graph_pages = buffer(max_rows * (self.max_context_len + spec.draft_token_num))
+                    max_kv_len = self.max_context_len if day0 else self.max_kv_len
+                    max_rows = self.cuda_graph_kv_indices[0].numel() // max_kv_len
+                    self._ax_graph_pages = buffer(max_rows * (max_kv_len + spec.draft_token_num))
                 self._ax_verify_graphs[rows] = BatchDecodeWithPagedKVCacheWrapper(
                     self.workspace_buffer, "NHD", backend=self.decode_backend,
                     use_cuda_graph=True, use_tensor_cores=self.decode_use_tensor_cores,

@@ -2,7 +2,7 @@
 
 `ax-engine-sglang` is the SGLang add-on for AX Engine's Linux CUDA edition.
 Deploy it on Linux amd64 (x86_64) or arm64 (aarch64) with a CUDA-enabled
-SGLang environment and NVIDIA GPU. SGLang 1.0.0 is the reference release.
+SGLang environment and NVIDIA GPU. SGLang 1.0.1 is the reference release.
 [Platform and model support](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/README.md) · [Side-by-side throughput](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/performance.md)
 
 The Python distribution is `ax-engine-sglang`, the import is
@@ -15,16 +15,19 @@ SGLang code and validates the expected upstream integration points.
 ## Install and run
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
-fresh virtual environment, this installs add-on version 1.0.1 and SGLang
-1.0.0:
+fresh virtual environment, run this from the checkout to install add-on
+version 1.1.0, SGLang 1.0.1 and PyTorch's CUDA 13.4 build:
 
 ```bash
-python -m pip install ax-engine-sglang==1.0.1
+python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 \
+  ./ax-engine-sglang 'torch==2.15.0+cu134'
 ```
 
-From a checkout, use `python -m pip install ./ax-engine-sglang` instead.
+Without the extra index, pip takes PyTorch's CUDA 13.2 build from PyPI.
+SGLang 1.0.1 is built and tested with CUDA 13.4. For SGLang 1.0.0, install
+the published `ax-engine-sglang==1.0.1`.
 
-Add `--no-deps` only when SGLang 1.0.0 and the other dependencies are
+Add `--no-deps` only when SGLang 1.0.1 and the other dependencies are
 already installed. The separate v0.8.3 release wheel pins SGLang 0.5.23.
 [Upgrade from 0.8.x](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/README.md#upgrade-from-08x)
 
@@ -52,6 +55,7 @@ ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto tendem
 | `--speculative-num-draft-tokens` | 16 | you pass it or `--speculative-dflash-block-size` |
 | `--max-running-requests` | 8 | you pass it |
 | `--mem-fraction-static` | on a Jetson Thor only: 0.70 for an NVFP4 target, 0.80 for BF16 | you pass it |
+| `MAX_JOBS=4` | on a Jetson Thor only: compiler processes at one time. The first start compiles FlashInfer kernels, and each process can take more than 3 GB of the shared memory | you set it |
 | `--cuda-graph-max-bs-decode` | the number of slots | you pass a decode graph size or `--cuda-graph-config` |
 | `AX_TREE=1 AX_LATTICE=1 AX_CHAIN_WIDTH=8 AX_CHAIN_GRAPH_WIDTHS=8 AX_CHAIN_DRAFT_WIDTHS=8 AX_SSM_POSITIONS=8` | width-8 chain rounds beside the tree | one slot, or you already set one of them, `AX_CHAIN_SCHEDULE`, `AX_CHAIN_WIDTH_BY_BATCH`, `AX_DRAFT_MODEL` or `AX_POLICY_MODE=adaptive` |
 
@@ -80,7 +84,7 @@ That check records startup and serving for the 0.2.1 candidate wheel.
 Use a Qwen4-capable SGLang runtime with DFlash hidden-state capture, such
 as `lmsysorg/sglang:qwen4`. In that environment, install the plugin from
 the checkout with `python -m pip install --no-deps ./ax-engine-sglang`.
-If this build uses a different version than the default SGLang 1.0.0 pin,
+If this build uses a different version than the default SGLang 1.0.1 pin,
 the recipe below is an explicit compatibility override. It still requires
 Qwen4 DFlash hidden-state capture.
 
@@ -230,7 +234,7 @@ is separate from these uninstrumented timings.
 ## Experimental AX Draft checkpoint
 
 SGLang 0.5.23 could run a seven-token AX Draft checkpoint with the native
-chain verifier and accepted-prefix GDN replay. **SGLang 1.0.0 currently rejects
+chain verifier and accepted-prefix GDN replay. **SGLang 1.0.x currently rejects
 `AX_DRAFT_MODEL` at startup; use a DFlash2 drafter instead.** The following
 historical recipe is not a supported v1 launch. In this mode the
 proposal model uses the target's last committed normalized hidden row. It
@@ -274,7 +278,7 @@ AX_GDN_CHAIN_REPLAY=1 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
 AX selects FP32 GDN state, Triton verify, and fold-after-accept replay for
 this standalone chain. The option is experimental and currently covers
 the dense Qwen3.8-27B target with static, width-eight verification. On
-SGLang 1.0.0 it rejects unified memory; the TreeSpec route also rejects
+SGLang 1.0.1 it rejects unified memory; the TreeSpec route also rejects
 `--speculative-dflash-draft-kv-ring` and non-static
 `SGLANG_RAGGED_VERIFY_MODE` until those layouts are ported.
 [RTX 5090 validation](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/rtx_5090_gdn_chain_replay/REPORT.md)
@@ -288,7 +292,7 @@ only to that runtime. [RTX PRO 6000 hot-path validation](../results/rtx_pro_6000
 
 Add `AX_NVFP4_B12X_DOWN128=1` to this launch to try FlashInfer's b12x kernel
 only for the 27B NVFP4 down projection at 128 rows. It requires an SM12x GPU,
-a dense ModelOpt NVFP4 target, SGLang 1.0.0 and
+a dense ModelOpt NVFP4 target, SGLang 1.0.1 and
 `--fp4-gemm-backend flashinfer_cutedsl` (derived by the launcher), and is not
 available with the parity or verified profiles. Other projections and row
 counts stay on cute-dsl, so C1 is unchanged. On the earlier runtime, RTX PRO 6000 A/B
@@ -442,7 +446,7 @@ in the measured configuration above.
 
 ## Launch defaults
 
-On SGLang 1.0.0 the plugin fills in launch defaults while SGLang resolves
+On SGLang 1.0.1 the plugin fills in launch defaults while SGLang resolves
 the server arguments. The launcher prints each derived value and its origin
 (`auto` or `env`). Explicit values take priority. A mismatch with the
 checkpoint stops the launch and reports the reason. `AX_AUTO_DEFAULTS=0`
@@ -689,7 +693,7 @@ Use the native MTP head inside the target checkpoint. The profile
 validates three draft steps, top-k one, and four verification positions
 including the bonus slot, then leaves serving to SGLang's native worker.
 It does not install AX optimization patches and makes no speed or
-exact-output claim. The regular SGLang 1.0.0 installation pin is unchanged.
+exact-output claim. The regular SGLang 1.0.1 installation pin is unchanged.
 
 In an environment with the Qwen4 build already installed, install the AX
 checkout without resolving its regular SGLang dependency. From the
@@ -844,7 +848,7 @@ complete outputs per pass.
 On SGLang 0.5.23, `AX_QUALITY_PROFILE=verified` with `AX_TREE=0` and a draft
 block of 8 matched serialized AR on RTX PRO 6000 at 128 and 1,024 tokens.
 The profile rejects the tree route on that runtime and rejects all routes
-on SGLang 1.0.0 pending new qualification.
+on SGLang 1.0.x pending new qualification.
 
 **Batched lattice trees.** `AX_BTREE=K` gives each of two to K greedy requests its own tree in one
 target pass, in place of a chain round. With replay chain rounds it is the SM120 default
@@ -1048,9 +1052,9 @@ mamba state cache`. Eight slots became three on a 97 GB GPU at
 Startup parses and validates the tree/chain configuration before installing
 upstream hooks. QSA/RNG fixes can load without constructing a DFlash worker;
 tree hooks load when their flags or the custom algorithm request them.
-Regular routes support SGLang 1.0.0. The [Qwen4 native MTP3 profile](#qwen4-35b-a3b-native-mtp3)
-opts into a specific Qwen4 build. Earlier 0.5.x measurements do not
-qualify 1.0.0. `AX_ALLOW_UNTESTED_SGLANG=1` permits an explicit porting
+Regular routes support SGLang 1.0.1. The [Qwen4 native MTP3 profile](#qwen4-35b-a3b-native-mtp3)
+opts into a specific Qwen4 build. Earlier 0.5.x and 1.0.0 measurements do
+not qualify 1.0.1. `AX_ALLOW_UNTESTED_SGLANG=1` permits an explicit porting
 experiment for regular routes, subject to exact source-anchor checks.
 
 Round policy is pure Python in `policy.py`. `runtime.py` keeps round decisions,
@@ -1152,14 +1156,15 @@ launches and across both pairs of serial passes. Stock default AR reproduced
 target-only EAGLE verification on SGLang 0.5.23. Both filters use the original
 probabilities. The option applies when both cutoffs are active and min-p is
 disabled. NVFP4 model logits can still differ between AR and block verification.
-SGLang 1.0.0 applies the same joint filter itself, so the option changes nothing
-there.
+SGLang 1.0.0 and 1.0.1 apply the same joint filter themselves, so the option
+changes nothing there.
 `gpu_eagle_sampling_check.py` checks the filter against FlashInfer's AR sampler.
 
 `AX_DFLASH_JOINT_SAMPLING=1` (runner flag `--dflash-joint-sampling`) applies
 FlashInfer AR's joint top-k/top-p filter to target probabilities in
-`FC1_DFLASH_TREE` chain rounds on SGLang 0.5.23. It applies when both cutoffs
-are active and min-p is disabled. Rejection sampling retains the drafter's
+`FC1_DFLASH_TREE` chain rounds. It keeps tokens tied at the top-k cutoff, which
+SGLang's own filter drops. It applies when both cutoffs are active, min-p is
+disabled and the batch has no seeded or watermarked request. Rejection sampling retains the drafter's
 proposal probabilities, and sampling-mask capture uses the same target filter.
 `gpu_dflash_sampling_check.py` checks the target support and frequencies against
 the FlashInfer AR sampler on CUDA.
@@ -1185,9 +1190,11 @@ decode and verification to keep the accumulation order stable. The serving
 Python must be able to import `cutlass.cute` from NVIDIA CUTLASS DSL. Use the
 option on both sides of a greedy comparison, because it changes the AR
 numerical reference. `--nvfp4-parity-rows` (`AX_NVFP4_PARITY_ROWS`, default 0)
-must also match on both sides. A value from 1 to 64 keeps SGLang's FP8 kernels
+must also match on both sides. A value of 1, 2, 4 or 8 keeps SGLang's FP8 kernels
 and pads AR decode and verification to groups of that many rows; that mode
-matched only with one request in flight.
+matched only with one request in flight. Version 1.1.0 refuses other values:
+with 12 or 16 rows, cuBLASLt's CUDA 13.4 build changed a row's last bits with
+its position in the group.
 
 With the current source checkout on GeForce RTX 5090, AR, tree and chain
 each matched the serialized AR reference on 100 of 100 fixed-length

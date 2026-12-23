@@ -19,7 +19,7 @@ With AX_QSA_RING=R (a multiple of ratio, e.g. 16) the ring holds R slots per req
 (ratio - 1) + W positions, so windows up to W = R - ratio + 1 tokens never overwrite a pending member,
 and the backend's W <= ratio check is relaxed to that bound. AX_QSA_RING unset or 0 leaves SGLang as is.
 """
-from ax_engine_sglang.compat import patch_attribute
+from ax_engine_sglang.compat import QWEN4_DAY0_SGLANG, patch_attribute
 from ax_engine_sglang.config import get_config
 import os
 import sys
@@ -187,6 +187,18 @@ def max_window(ratio):
     return ratio if ring == ratio else ring - ratio + 1   # ring == ratio: SGLang's own cap
 
 
+def _native_ring_init(original, ring):
+    def pool_init(self, *args, **kwargs):
+        ratio = kwargs["qsa_compress_ratio"]
+        if ring % ratio:
+            raise RuntimeError(f"ax-engine: AX_QSA_RING={ring} must be a multiple of the QSA compress ratio {ratio}")
+        kwargs["qsa_max_rows_per_request"] = max(
+            kwargs.get("qsa_max_rows_per_request", 1), ring - ratio + 1)
+        original(self, *args, **kwargs)
+
+    return pool_init
+
+
 CHECK = {}
 
 
@@ -261,6 +273,9 @@ def install():
     checking = os.environ.get("AX_QSA_CHECK") == "1"
     if ring <= 0 and not (checking or config.qsa_stable_topk or config.qsa_short_context):
         return
+    import sglang
+
+    day0 = sglang.__version__ == QWEN4_DAY0_SGLANG
     try:
         import sglang.srt.mem_cache.qsa_kv_pool as pool_mod
         import sglang.srt.layers.attention.qsa.metadata as md
@@ -268,7 +283,9 @@ def install():
         import sglang.srt.layers.attention.qsa.graph_metadata as gm
         import sglang.srt.layers.attention.qwen_sparse_attn_backend as be
     except ImportError:
-        return   # an SGLang without QSA: nothing to widen
+        if day0:
+            return
+        raise
     if getattr(pool_mod, "_ax_qsa_ring", None):
         return
     if config.qsa_short_context and not (checking or config.qsa_stable_topk):
@@ -280,7 +297,9 @@ def install():
         from ax_engine_sglang.qsa_topk import stable_topk
         import sglang.srt.layers.attention.qsa.kernel as kernel
         # QSAIndexerMetadata.topk_transform holds its own imported callable on Qwen4.
-        if getattr(md, "qsa_fast_topk", None) is kernel.qsa_fast_topk:
+        if not day0 and md.qsa_fast_topk is not kernel.qsa_fast_topk:
+            raise RuntimeError("ax-engine: unexpected QSA metadata top-k binding")
+        if not day0 or getattr(md, "qsa_fast_topk", None) is kernel.qsa_fast_topk:
             patch_attribute(md, "qsa_fast_topk", stable_topk)
         patch_attribute(kernel, 'qsa_fast_topk', stable_topk)
         patch_attribute(qi, 'qsa_fast_topk', stable_topk)
@@ -304,6 +323,11 @@ def install():
     patch_attribute(sys.modules[__name__], 'RING', ring)
 
     init = pool_mod.QSATokenToKVPool.__init__
+    if not day0:
+        patch_attribute(pool_mod.QSATokenToKVPool, '__init__', _native_ring_init(init, ring))
+        patch_attribute(pool_mod, '_ax_qsa_ring', ring)
+        print(f"ax-engine: QSA pending ring requested at least {ring} slots per request", file=sys.stderr)
+        return
 
     def pool_init(self, *args, **kwargs):
         ratio = kwargs["qsa_compress_ratio"]

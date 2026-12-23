@@ -64,30 +64,33 @@ def install():
     cls = W._SelectorDraftSampler
     original = cls.__call__
 
-    def call(self, hidden_states, input_ids):
+    def call(self, hidden_states, input_ids, req_pool_indices):
         if getattr(self, "ax_chain_only", False):
             # a narrower drafting width's sampler (ax_chain._build_draft_runners) serves chain rounds
             # only: same tokens without the lattice and the full-vocabulary partition, which only the
             # tree builder reads (about 0.3 ms per round on the 27B). The main sampler keeps them, so
             # chain rounds at the full block width still pay for them.
-            return original(self, hidden_states, input_ids)
+            return original(self, hidden_states, input_ids, req_pool_indices)
         bs = hidden_states.shape[0] // self.block_size
+        self._resolve_rows(bs, req_pool_indices)
         block_ids = input_ids.view(bs, self.block_size)
-        hs = hidden_states.view(bs, self.block_size, -1)[:, 1:, :]
         dm = self.draft_model
+        hs = W._draft_rows(dm, hidden_states.view(bs, self.block_size, -1))
         k = self.selector.top_k
-        # Mirrors the release __call__ (`_selector_lattice` -> `compute_candidates` -> `build_lattice`
-        # -> `sample_path`, same outputs) with the partition added. The outside-top-k mass below is on
+        # Mirrors the release __call__ without the SM100 fused selection, which returns no scores
+        # (`_selector_lattice` -> `compute_candidates` -> `build_lattice` -> `sample_path`, same outputs),
+        # with the partition added. The outside-top-k mass below is on
         # the raw logit scale, so the unary transform must be the identity (true for the public
         # DFlash2 checkpoints); refuse anything else instead of mis-scaling the rows.
         cfg = dm.draft_config
         if cfg.output_multiplier != 1.0 or cfg.final_logit_softcapping is not None:
             raise RuntimeError("AX_LATTICE needs an identity unary transform (output_multiplier 1.0, no softcap)")
-        ids, vals, lse = candidate_topk(hs.reshape(-1, hs.shape[-1]), dm.lm_head, k, with_partition=True)
-        unary = dm._transform_unary_logits(vals)
-        cand = ids.view(bs, -1, k)
-        lat = self.selector.build_lattice(candidate_ids=cand, unary_logits=unary.view(bs, -1, k),
-                                          hidden_states=hs, anchor_token_ids=block_ids[:, 0])
+        with W.draft_model_scope():
+            ids, vals, lse = candidate_topk(hs.reshape(-1, hs.shape[-1]), dm.lm_head, k, with_partition=True)
+            unary = dm._transform_unary_logits(vals)
+            cand = ids.view(bs, -1, k)
+            lat = self.selector.build_lattice(candidate_ids=cand, unary_logits=unary.view(bs, -1, k),
+                                              hidden_states=hs, anchor_token_ids=block_ids[:, 0])
         # mass of the target head outside the top-k, on the unary logit scale (exact when the unary
         # transform is the identity, which the public DFlash2 checkpoints use)
         lse_top = torch.logsumexp(vals.float(), -1)

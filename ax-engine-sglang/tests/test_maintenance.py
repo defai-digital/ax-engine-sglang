@@ -101,7 +101,7 @@ class ConfigTests(unittest.TestCase):
             {"AX_CHAIN_GRAPH_WIDTHS": "8"}, {"AX_CHAIN_DRAFT_WIDTHS": "8"},
             {"AX_CHAIN_ATTN": "triton"}, {"AX_CHAIN_SCHEDULE": "8x0"},
             {"AX_CHAIN_SCHEDULE": "8x10001"}, {"AX_CHAIN_SCHEDULE": "8xbad"},
-            {"AX_SSM_CONV_SHARE": "nan"}, {"AX_SSM_CONV_SHARE": "1.5"},
+            {"AX_MINIMAX_PP_EAGLE3": "1"},
             {"AX_SSM_POSITIONS": "8"},
             {"FC1_FUSED": "1", "AX_CHAIN_WIDTH": "16", "AX_SSM_POSITIONS": "8"},
             {"FC1_TREE64": "1", "FC1_DRAFT_BLOCK": "33"},
@@ -216,7 +216,7 @@ class PatchTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "untested SGLang"):
                 check_sglang(PluginConfig())
             self.assertEqual(check_sglang(config), QWEN4_MTP3_SGLANG)
-        with patch.dict(sys.modules, {"sglang": SimpleNamespace(__version__="1.0.0")}):
+        with patch.dict(sys.modules, {"sglang": SimpleNamespace(__version__="1.0.1")}):
             with self.assertRaisesRegex(RuntimeError, "AX_QWEN4_MTP3=1 requires"):
                 check_sglang(config)
 
@@ -238,12 +238,21 @@ class StartupTests(unittest.TestCase):
                     registry[name] = factory
                     return factory
                 return decorate
+
+            def uses_block_verify(self):
+                return True
+
+            def create_worker(self, server_args):
+                raise AssertionError("the registry makes the tree worker")
+        Algorithm.DFLASH = Algorithm()
         modules = {
-            "sglang": SimpleNamespace(__version__="1.0.0"),
+            "sglang": SimpleNamespace(__version__="1.0.1"),
             "sglang.srt.speculative.spec_info": SimpleNamespace(SpeculativeAlgorithm=Algorithm),
             "sglang.srt.speculative.spec_registry": SimpleNamespace(CustomSpecAlgo=object),
             "sglang.srt.arg_groups.overrides": SimpleNamespace(
                 resolving_view=lambda args: args, declare_resolution=lambda *args, **kwargs: None),
+            "sglang.srt.arg_groups.resolution_hooks": SimpleNamespace(
+                _HOOKS={}, register_resolution_hook=lambda name: lambda hook: hook),
         }
         context = patch.dict(sys.modules, modules)
         context.start()
@@ -261,14 +270,20 @@ class StartupTests(unittest.TestCase):
         plugin, registry = self.load_plugin()
         calls = []
         fixes = {name: SimpleNamespace(install=lambda n=name: calls.append(n))
-                 for name in ("ax_rng", "ax_qsa")}
+                 for name in ("ax_rng", "ax_qsa", "ax_ple")}
         with patch.dict(sys.modules, fixes), patch.object(plugin, "_install_tree_hooks") as tree, patch.object(sys, "path", list(sys.path)):
             plugin.register()
             plugin.register()
-        self.assertEqual(calls, ["ax_rng", "ax_qsa"])
+        self.assertEqual(calls, ["ax_rng", "ax_qsa", "ax_ple"])
         tree.assert_not_called()
         self.assertIn("FC1_DFLASH_TREE", registry)
         self.assertFalse(plugin._tree_installed)
+
+    def test_the_tree_algorithm_answers_as_dflash(self):
+        plugin, _ = self.load_plugin()
+        self.assertTrue(plugin.TreeSpec().uses_block_verify())     # CustomSpecAlgo's own answer is False
+        self.assertNotIn("create_worker", vars(plugin.TreeSpec))
+        self.assertIs(plugin.TreeSpec.get_num_tokens_per_req_for_target_verify, plugin._verify_width)
 
     def test_standalone_replay_loads_tendem_without_tree_hooks(self):
         from ax_engine_sglang import ax_dflash_activity, ax_gdn_chain_replay, defaults, tendem
@@ -666,6 +681,36 @@ class StartupTests(unittest.TestCase):
         dummy(None)
         self.assertEqual(seen[-1], [-1] * 8)   # the warmup dummy skips every snapshot
         self.assertEqual(ax_state_cap._dummy_runs[0], 0)
+
+    def test_dflash_worker_options_are_refused_on_the_tree_worker(self):
+        tree = {"AX_GDN_CHAIN_REPLAY": "1", "FC1_FUSED": "1", "AX_CHAIN_WIDTH": "8", "AX_SSM_POSITIONS": "8"}
+        PluginConfig.from_env(tree)
+        for name in ("AX_DFLASH_KV_GRAPH", "AX_DFLASH_KV_DIRECT", "AX_DFLASH_PLAN_REUSE"):
+            with self.subTest(name=name):
+                PluginConfig.from_env({"AX_GDN_CHAIN_REPLAY": "1", name: "1"})
+                with self.assertRaisesRegex(ValueError, f"{name} works with .*DFLASH only"):
+                    PluginConfig.from_env({**tree, name: "1"})
+
+    def test_state_cap_refuses_the_unified_arena(self):
+        from ax_engine_sglang.config import server_args_error
+        config = PluginConfig(ssm_positions=8, fused=True)
+        launch = dict(disable_radix_cache=True, tp_size=1, pp_size=1, dp_size=1)
+        self.assertIsNone(server_args_error(config, SimpleNamespace(**launch)))
+        self.assertIn("--enable-unified-memory",
+                      server_args_error(config, SimpleNamespace(**launch, enable_unified_memory=True)))
+
+    def test_state_cap_budget_only_removes_snapshot_bytes(self):
+        params = SimpleNamespace(
+            layers=[0, 1],
+            shape=SimpleNamespace(temporal=(4, 8, 2)),
+            dtype=SimpleNamespace(temporal=SimpleNamespace(itemsize=4)),
+        )
+        with patch.object(ax_state_cap, "POS", 8):
+            per_position = 2 * 4 * 8 * 2 * 4
+            for conv_bytes in (1024, 4096):  # deduplicated and dense layouts
+                for width in (4, 8, 32):
+                    reserved = ax_state_cap.snapshot_bytes(params, width, conv_bytes + width * per_position)
+                    self.assertEqual(reserved, conv_bytes + min(width, 8) * per_position)
 
 
 if __name__ == "__main__":

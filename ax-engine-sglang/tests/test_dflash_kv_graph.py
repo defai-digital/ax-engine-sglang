@@ -88,6 +88,12 @@ class DraftKVGraphTests(unittest.TestCase):
         self.builder.return_value.replay.assert_called_once()
         self.assertEqual(self.original.call_count, 2)
 
+    def test_corrector_locations_go_to_native_append(self):
+        locs = Tensor(64)
+        self.append_batch(corrector_locs=locs)
+        self.assertIs(self.original.call_args.kwargs["corrector_locs"], locs)
+        self.builder.assert_not_called()
+
     def test_failed_capture_uses_eager_once_per_call_without_retrying_capture(self):
         self.builder.side_effect = RuntimeError("capture failed")
         with self.assertLogs(kv_graph.logger, level="WARNING"):

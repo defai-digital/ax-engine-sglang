@@ -105,6 +105,15 @@ class VerifyParentTableTests(unittest.TestCase):
         parents = torch.tensor([[-1, 0, 0, 1]], dtype=torch.int32)
         self.assertIs(self.call(batch=1, width=4, parents=parents), parents)
 
+    def test_lossless_tuples_keep_native_chain_verification(self):
+        seen = {}
+        buffers = {f"{name}_states_buffer": object() for name in ("u", "k", "g")}
+        verify(lambda *args, **kwargs: seen.update(kwargs), None, None, None, None, None, None, None,
+               query_start_loc=None, cache_steps=8, intermediate_states_buffer=None,
+               intermediate_state_indices=None, **buffers)
+        self.assertIsNone(seen["retrieve_parent_token"])
+        self.assertEqual({name: seen[name] for name in buffers}, buffers)
+
     def test_ragged_windows_and_wrong_tables_are_refused(self):
         import torch
 

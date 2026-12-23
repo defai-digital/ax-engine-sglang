@@ -42,8 +42,12 @@ def install(rows=0):
     from sglang.srt.models import qwen3_5
     from sglang.srt.models.qwen3_5 import Qwen3_5ForConditionalGeneration
 
+    @wraps(qwen3_5.maybe_enable_silu_fp4_quant_fusion)
+    def skip_silu_fp4_quant_fusion(mlp):
+        return None
+
     patch_attribute(qwen3_5, "_gdn_decode_fused_proj_conv", False)
-    patch_attribute(qwen3_5, "_maybe_enable_silu_fp4_quant_fusion", lambda mlp: None)
+    patch_attribute(qwen3_5, "maybe_enable_silu_fp4_quant_fusion", skip_silu_fp4_quant_fusion)
 
     # Keep request RNG and the FlashInfer sampler available for independent cohorts.
     # SGLang's deterministic serving flag also changes both sampling settings.
@@ -114,12 +118,12 @@ def install(rows=0):
             scale = layer.input_scale
             if scale is None or scale.numel() != 1 or scale.ndim >= 2 or layer.weight_scale.numel() != 1 or not x.numel():
                 return apply_fp8_linear(input=x, weight=layer.weight, weight_scale=layer.weight_scale,
-                                        input_scale=scale, bias=bias, cutlass_fp8_supported=True)
+                                        input_scale=scale, bias=bias, cutlass_fp8_supported=True,
+                                        pre_quant_output_dtype=layer.orig_dtype)
 
             flat = x.reshape(-1, x.shape[-1]).contiguous()
             if flat.dtype == fp8_dtype:
-                # Match apply_fp8_linear's default for prequantized activations.
-                quantized, out_dtype = flat, torch.bfloat16
+                quantized, out_dtype = flat, layer.orig_dtype
             else:
                 quantized, scale = static_quant_fp8(flat, scale)
                 out_dtype = flat.dtype

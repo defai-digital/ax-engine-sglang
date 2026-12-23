@@ -30,7 +30,7 @@ class MixedRouteTests(unittest.TestCase):
         for value in ("true", "on", "2"):
             with self.assertRaisesRegex(ValueError, FLAG):
                 PluginConfig.from_env({FLAG: value})
-        for version in ("1.0.0", "0.5.24.dev1", QWEN4_DAY0_SGLANG + "1", QWEN4_DAY0_SGLANG):
+        for version in ("1.0.1", "0.5.24.dev1", QWEN4_DAY0_SGLANG + "1", QWEN4_DAY0_SGLANG):
             with patch.dict(sys.modules, sglang=SimpleNamespace(__version__=version)):
                 if version == QWEN4_DAY0_SGLANG:
                     self.assertEqual(check_sglang(config), version)
@@ -50,9 +50,9 @@ class MixedRouteTests(unittest.TestCase):
     def test_replay_requires_a_different_pinned_runtime_and_native_draft_path(self):
         env = {**ENV, "AX_GDN_CHAIN_REPLAY": "1"}
         config = PluginConfig.from_env(env)
-        for version in ("1.0.0", QWEN4_DAY0_SGLANG, "1.0.1", "1.0.0+modified"):
+        for version in ("1.0.1", QWEN4_DAY0_SGLANG, "1.0.0", "1.0.1+modified"):
             with self.subTest(version=version), patch.dict(sys.modules, {"sglang": SimpleNamespace(__version__=version)}):
-                if version == "1.0.0":
+                if version == "1.0.1":
                     self.assertEqual(check_sglang(config), version)
                 else:
                     with self.assertRaisesRegex(RuntimeError, FLAG):
@@ -92,7 +92,7 @@ class MixedRouteTests(unittest.TestCase):
         valid = report(argv)
         self.assertEqual(valid["status"], "experimental", valid)
         self.assertIn(FLAG + "=1", valid["experimental_features"])
-        for invalid in (report(argv, "1.0.0"), report(argv[:-1])):
+        for invalid in (report(argv, "1.0.1"), report(argv[:-1])):
             self.assertEqual(invalid["status"], "unsupported", invalid)
             self.assertIn(FLAG, " ".join(invalid["errors"]))
 
@@ -120,17 +120,23 @@ class SelectorTests(unittest.TestCase):
         self.greedy = Mock(return_value=(torch.tensor([3, 0, 1], dtype=torch.int32), torch.tensor([0, 2, 1]),
                                          torch.tensor([0, 0, 2], dtype=torch.int32)))
         self.choose = Mock(side_effect=select)
+
+        class SparseVerify:
+            eligible = Mock(return_value=True)
+
+        self.sparse = SparseVerify()
         modules = {
+            "sglang": SimpleNamespace(__version__="1.0.1"),
             "sglang.srt.speculative.dflash_worker_v2": SimpleNamespace(DFlashWorkerV2=Worker),
+            "sglang.srt.speculative.dflash_sparse_verify": SimpleNamespace(DFlashSparseVerify=SparseVerify),
             "sglang.kernels.ops.speculative.dspark.dspark_accept": SimpleNamespace(
                 AcceptGreedy=SimpleNamespace(execute=self.greedy), SelectMixedAccept=SimpleNamespace(execute=self.choose)),
-            "sglang.srt.speculative.dspark_components.dspark_draft": SimpleNamespace(
-                resolve_greedy_mask=lambda **kw: kw["sampling_info"].top_ks <= 1),
         }
         self.enterContext(patch.dict(sys.modules, modules))
         self.enterContext(patch.object(mixed, "_installed", False))
         self.worker = Worker()
-        self.info = SimpleNamespace(is_all_greedy=False, is_any_greedy=True, top_ks=torch.tensor([1, 20, 1], dtype=torch.int32))
+        self.info = SimpleNamespace(facts=SimpleNamespace(all_greedy=False, any_greedy=True),
+                                    top_ks=torch.tensor([1, 20, 1], dtype=torch.int32))
         self.kwargs = dict(candidates=torch.zeros((3, 4), dtype=torch.int64),
                            next_token_logits=torch.tensor([[0., 3., -torch.inf, 3.]] * 12),
                            candidate_ids=object(), q_rows=object(), sampling_info=self.info, draft_input=object(),
@@ -179,15 +185,26 @@ class SelectorTests(unittest.TestCase):
     def test_homogeneous_and_native_errors(self):
         mixed.install()
         for greedy in (True, False):
-            self.info.is_all_greedy = self.info.is_any_greedy = greedy
+            self.info.facts.all_greedy = self.info.facts.any_greedy = greedy
             self.assertIs(self.worker._selector_sampling_accept(**self.kwargs), self.regular.return_value)
-        self.info.is_any_greedy = True
+        self.info.facts.any_greedy = True
         self.regular.side_effect = ValueError("native failure")
         with self.assertRaisesRegex(ValueError, "native failure"):
             self.worker._selector_sampling_accept(**self.kwargs)
         self.assertEqual(self.regular.call_count, 3)
         self.greedy.assert_not_called()
+
         self.choose.assert_not_called()
+
+    def test_sparse_verify_defers_mixed_batches_to_the_dense_selector(self):
+        native = self.sparse.eligible
+        mixed.install()
+        verify = SimpleNamespace(batch=SimpleNamespace(sampling_info=self.info))
+        self.assertFalse(self.sparse.eligible(verify=verify, max_top_k=20, shard_width=64))
+        native.assert_not_called()
+        self.info.facts.any_greedy = False
+        self.assertTrue(self.sparse.eligible(verify=verify, max_top_k=20, shard_width=64))
+        native.assert_called_once_with(self.sparse, verify=verify, max_top_k=20, shard_width=64)
 
     def test_rollback_and_api_drift(self):
         original = self.worker._selector_sampling_accept.__func__

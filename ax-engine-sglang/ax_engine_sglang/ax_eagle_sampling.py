@@ -30,11 +30,27 @@ def joint_probs(probs, top_ks, top_ps, top_k_renorm, top_p_renorm):
     return kept / kept.sum(dim=-1, keepdim=True)
 
 
-def _patched_source(original):
-    """eagle_sample with the joint filter, or None when SGLang (1.0.0 and later) already applies it."""
-    source = ast.unparse(ast.parse(dedent(original)))
-    if "target_probs = _apply_joint_top_k_top_p(" in source:
+def _has_joint_filter(tree):
+    target = "target_probs"
+    return any(isinstance(node, ast.Assign) and len(node.targets) == 1
+               and isinstance(node.targets[0], ast.Name) and node.targets[0].id == target
+               and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name)
+               and node.value.func.id == "_apply_joint_top_k_top_p" for node in ast.walk(tree))
+
+
+def _patched_source(original, *, tree_accept_source=None):
+    """eagle_sample with the joint filter, or None when SGLang already applies it."""
+    tree = ast.parse(dedent(original))
+    if _has_joint_filter(tree):
         return None
+    body = tree.body[0].body if tree.body and isinstance(tree.body[0], ast.FunctionDef) else ()
+    tail = body[-1].value if body and isinstance(body[-1], ast.Return) else None
+    if (isinstance(tail, ast.Call) and isinstance(tail.func, ast.Name) and tail.func.id == "_tree_accept"
+            and {"verify_input", "next_token_logits", "sampling_info"} <= {kw.arg for kw in tail.keywords}):
+        if tree_accept_source is not None and not _has_joint_filter(ast.parse(dedent(tree_accept_source()))):
+            raise RuntimeError("ax-engine-sglang: EAGLE sampling filter changed in _tree_accept")
+        return None
+    source = ast.unparse(tree)
     stock = indent(ast.unparse(ast.parse(_STOCK_FILTER)), "        ")
     if source.count(stock) != 1:
         raise RuntimeError("ax-engine-sglang: EAGLE sampling filter changed in SGLang")
@@ -62,7 +78,8 @@ def install():
     original = eagle_utils.eagle_sample
     if getattr(original, "_ax_joint_sampling", False):
         return
-    source = _patched_source(inspect.getsource(original))
+    source = _patched_source(inspect.getsource(original),
+                             tree_accept_source=lambda: inspect.getsource(eagle_utils._tree_accept))
     if source is None:
         print("ax-engine-sglang: AX_EAGLE_JOINT_SAMPLING has nothing to do, this SGLang filters jointly", flush=True)
         return
