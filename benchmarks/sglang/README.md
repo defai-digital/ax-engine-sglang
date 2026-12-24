@@ -1013,6 +1013,51 @@ how often it appeared in the top four and gives its observed gap from the
 top score. An ID absent from every returned list has a null gap. These
 observations apply to requests made with logprobs enabled.
 
+## Agent requests with long cached contexts
+
+The published tables use short greedy prompts with the radix cache off.
+AX Code sends another kind of request. This script counts it from AX
+Code's local event log. It opens the databases read-only and prints
+counts only.
+
+```bash
+python benchmarks/sglang/axcode_tree_eligibility.py
+```
+
+Agent requests are usually sampled, so by default they get chain rounds, and
+they read most of a long context from the cache.
+
+`bench_agent_context.py` measures that shape with one client on
+Qwen3.8-27B NVFP4 with DFlash2 and the radix cache on. It compares stock
+SGLang, `--ax-auto`, and `--ax-auto` with `AX_TREE_SAMPLING=1` at
+temperature 0.55, at 1.0 and greedy. Each session loads 98,304 tokens of
+SGLang's own source once and continues from them for six turns.
+No results are recorded yet.
+
+Download the target and the drafter first: the servers start offline.
+Run the route check before the timed run. It records every round, so its
+times are not speed measurements. It fails if a setting does not get the
+expected tree or chain rounds.
+
+```bash
+python benchmarks/sglang/bench_agent_context.py routes --out results/agent_context/raw/routes
+python benchmarks/sglang/bench_agent_context.py run --out results/agent_context/raw/run
+python benchmarks/sglang/bench_agent_context.py summarize results/agent_context/raw/run
+```
+
+On a Jetson Thor add `--server-arg=--mem-fraction-static=0.70
+--server-arg=--max-mamba-cache-size=128
+--server-arg=--max-total-tokens=262144` to `routes` and `run`. The script
+stops the server there when less than 12 GB of host memory is free.
+
+Repeat the same `run` command after an interruption: finished lanes are
+kept. `--sessions 2 --turns 2 --rounds 1` with another `--out` gives a
+short trial for estimating the full run time. Add `stock16` to `--lanes`
+to include stock SGLang's 16-token draft block. The summary reports turn
+time, time to first token, decode rate, accepted tokens, cached share and
+GPU memory. Check the lowest cached share: a small value means a turn
+had to prefill its context again.
+
 ## DFlash2 draft vocabulary subset
 
 Use a local Qwen3.8-27B NVFP4 target and DFlash2 drafter with SGLang 0.5.23.
