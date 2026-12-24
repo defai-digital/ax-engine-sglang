@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from chart_style import bar_chart, versioned
+from chart_style import AX, AX_DARK, dot_chart, versioned
 
 
 OUT = Path(__file__).resolve().parent
@@ -17,11 +17,11 @@ def main():
     routes = [
         ("stock-bf16", f"{stock} · BF16", "#e36a12"),
         ("stock-nvfp4", f"{stock} · NVFP4", "#a34108"),
-        ("ax-bf16", f"{ax} · BF16", "#37b67c"),
-        ("ax-nvfp4", f"{ax} · NVFP4", "#0b5d36"),
+        ("ax-bf16", f"{ax} · BF16", AX),
+        ("ax-nvfp4", f"{ax} · NVFP4", AX_DARK),
     ]
     values = [data["lanes"][key]["mean_output_tok_s_per_host"] for key, _, _ in routes]
-    bar_chart(
+    dot_chart(
         OUT / "jetson-thor-tendem-v1-throughput.svg",
         title="Jetson Thor · Qwen3.8-27B NVFP4 · Tendem DFlash2",
         subtitle="Two-host mean · 24 matched prompts · 128 greedy tokens per request",
@@ -36,7 +36,7 @@ def main():
         note="AX Engine is built from source. Precision labels refer to the drafter, not the common target.",
         description=f"Mean throughput per Jetson Thor at one and four clients for {stock} and {ax}, "
                     "with the BF16 and NVFP4 Tendem drafters. Missing results are not zero throughput.",
-        fmt=lambda v: f"{v:.2f}", legend_columns=2,
+        fmt=lambda v: f"{v:.2f}",
     )
 
 

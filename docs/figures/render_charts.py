@@ -13,7 +13,10 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from statistics import median
 
-from chart_style import AXIS, BACKGROUND, GRID, INK, MUTED, WIDTH, bar_chart, percent, plt, save_chart, versioned
+from chart_style import (
+    AX, AX_DARK, AX_LIGHT, AX_MID, AXIS, BACKGROUND, GRID, INK, MUTED, WIDTH,
+    bar_chart, dot_chart, percent, plt, save_chart, versioned,
+)
 
 OUT = Path(__file__).resolve().parent
 THOR_HC = OUT.parent / "reports" / "data" / "2026-12-06-qwen4-thor-hc"
@@ -36,11 +39,6 @@ EDGE = "#8b939e"           # TensorRT speculative route
 EDGE_DARK = "#3e4650"      # TensorRT tree
 # A fourth TensorRT route sits between the standard and dark greys.
 EDGE_MID = "#646c76"
-AX_LIGHT = "#91d7b7"
-AX = "#37b67c"             # standard green, the README banner mark
-AX_DARK = "#0b5d36"
-# A fourth AX route sits between the standard and dark greens.
-AX_MID = "#1f8a56"
 WORKLOADS = ["Code", "Math", "Chat"]
 
 
@@ -50,7 +48,7 @@ def split(*cells):
 
 
 def against(values, ref=1):
-    """Bar-label suffixes: each series' change against series `ref` (stock vLLM), none on `ref` itself."""
+    """Label suffixes for each series' change against the reference, usually stock vLLM."""
     return [[None if s == ref or v is None else percent((v / values[ref][c] - 1) * 100, 1)
              for c, v in enumerate(row)] for s, row in enumerate(values)]
 
@@ -61,7 +59,7 @@ def vs_vllm(panel):
 
 def tendem_throughput():
     path = OUT / "rtx-pro-6000-tendem-throughput.svg"
-    bar_chart(
+    dot_chart(
         path,
         title="RTX PRO 6000 · Qwen3.8-27B NVFP4 · Tendem DFlash2",
         subtitle="128 greedy output tokens per request · 24 prompts · two server launches per route",
@@ -75,7 +73,7 @@ def tendem_throughput():
         ],
         xlabel="End-to-end output tokens per second · same scale in both panels",
         note="All stock engines use the BF16 drafter. Each pass interleaves code, math and chat.",
-        fmt=lambda v: f"{v:.2f}", legend_columns=5,
+        fmt=lambda v: f"{v:.2f}",
         description="Pooled Tendem DFlash2 throughput for two launches per row. With the BF16 drafter, "
                     "AX leads vLLM at four clients in both launches. The one-client winner changes by launch.",
     )
@@ -155,14 +153,14 @@ def thor_sglang_v1_throughput():
                  data["lanes"]["stock8"]["8"]["pooled_output_tokens_per_second"] - 1) * 100, 1)
         for route in ("replay8", "tree32")
     )
-    bar_chart(
+    dot_chart(
         OUT / "jetson-thor-sglang-v1-throughput.svg",
         title=f"Jetson Thor · {stock} vs. {ax_engine}",
         subtitle="Qwen3.8-27B NVFP4 · 128 greedy output tokens per request · two timed passes per client count",
         series=[(label, color) for _, label, color in routes],
         panels=[panel(clients[:2]), panel(clients[2:])],
         xlabel="End-to-end output tokens per second · same scale in both panels",
-        fmt=lambda value: f"{value:.2f}", legend_columns=3,
+        fmt=lambda value: f"{value:.2f}",
         note=f"At C8 vs. fastest stock: AX replay {replay_gain}, AX Tree {tree_gain}.",
         description=f"Throughput of {stock} and {ax_engine} at one, two, four and eight clients on one Jetson Thor. "
                     "At eight clients, stock DFlash2 block 8 reaches 114.76 tokens/s, AX replay 139.96 and AX Tree 150.51.",
@@ -204,7 +202,7 @@ def thor_minimax_m27_w8a16_throughput():
     clients = data["clients"]
     values = [[data["lanes"][lane][str(n)]["pooled_output_tok_s"] for n in clients]
               for lane in ("stock", "ax_w8a16")]
-    bar_chart(
+    dot_chart(
         OUT / "dual-thor-minimax-m27-w8a16.svg",
         title="Two Jetson Thor hosts · MiniMax M2.7 NVFP4",
         subtitle="One PP2 replica over the same 10GbE QSFP link · 64 greedy output tokens per request",
@@ -212,7 +210,7 @@ def thor_minimax_m27_w8a16_throughput():
         panels=[{"title": "Autoregressive serving", "categories": [f"C{n}" for n in clients],
                  "values": values, "suffix": against(values, ref=0)}],
         xlabel="End-to-end output tokens per second for the replica",
-        fmt=lambda value: f"{value:.2f}", legend_columns=2,
+        fmt=lambda value: f"{value:.2f}",
         note="Opt-in W8A16 uses INT8 weights for small-row projections. NVFP4 experts and BF16 KV stay unchanged.",
         description=f"Matched MiniMax M2.7 throughput with {stock} and {ax}. "
                     "The AX run uses the optional mixed-precision attention projection route.",
@@ -360,7 +358,7 @@ def thor_qwen4_engines(data):
 def tendem_gpu_throughput(filename, gpu, grouped_clients, series, rates, *,
                           subtitle="128 greedy output tokens per request · 24 prompts · two timed passes per client count"):
     path = OUT / filename
-    bar_chart(
+    dot_chart(
         path,
         title=f"{gpu} · Qwen3.8-27B NVFP4 · Tendem DFlash2",
         subtitle=subtitle,
@@ -373,7 +371,7 @@ def tendem_gpu_throughput(filename, gpu, grouped_clients, series, rates, *,
         ],
         xlabel="End-to-end output tokens per second · same scale in both panels",
         note="Precision labels refer to the drafter. Each pass interleaves code, math, and chat.",
-        fmt=lambda value: f"{value:.2f}", legend_columns=len(series) if len(series) <= 5 else 3,
+        fmt=lambda value: f"{value:.2f}",
         description=f"Tendem DFlash2 throughput on one {gpu} at one and {grouped_clients} clients.",
     )
 
@@ -511,7 +509,7 @@ def qwen4_rtx_5090_launch_safeguards():
 
 def qwen4_rtx_5090_main_retest():
     categories = ["1 client", "2 clients", "4 clients"]
-    bar_chart(
+    dot_chart(
         OUT / "rtx-5090-qwen4-main-retest.svg",
         title="RTX 5090 · Qwen4-35B-A3B NVFP4",
         subtitle="Matched width-four DFlash2 · AX main 0a0e722 · 24 prompts × 128 output tokens per pass",
@@ -523,8 +521,7 @@ def qwen4_rtx_5090_main_retest():
              "values": [[257.1, 422.1, 673.8], [261.4, 424.2, 689.2]]},
         ],
         xlabel="End-to-end output tokens per second",
-        legend_columns=2,
-        note="Each bar is the median of two passes. AX led at four clients in both pairs.",
+        note="Each ring is the median of two passes. AX led at four clients in both pairs.",
         description="Throughput on one RTX 5090 at one, two, and four concurrent requests. "
                     "Stock SGLang is shown first and AX last in each group. "
                     "AX reached 674.5 and 689.2 output tokens per second at four clients.",
@@ -600,10 +597,10 @@ def qwen4_cross_engine():
     ax_tuned = ("ax-engine-sglang (earlier tuned)", AX_DARK)
     launches = ["RTX 5090 · C4\nFirst launch", "RTX 5090 · C4\nRestart",
                 "RTX PRO 6000 · C8\nFirst launch", "RTX PRO 6000 · C8\nRestart"]
-    bar_chart(
+    dot_chart(
         path, title="Qwen4-35B-A3B NVFP4 · Serving throughput",
         subtitle="24 short prompts per pass · 128 output tokens per request · 4 clients on RTX 5090 and 8 on RTX PRO 6000",
-        series=[sglang, vllm, ax_defaults, ax_tuned], legend_columns=4,
+        series=[sglang, vllm, ax_defaults, ax_tuned],
         panels=[
             {"title": "Stock SGLang and AX defaults", "series": [sglang, ax_defaults], "categories": launches,
              "values": [[633.4, 671.1, 906.5, 892.3], [678.3, 655.4, 936.0, 834.4]]},
@@ -705,11 +702,11 @@ def qwen4_datacenter_dflash2(receipts):
             else:
                 panel["values"].append([None, None])
         panels.append(panel)
-    bar_chart(
+    dot_chart(
         OUT / "b200-h200-qwen4-v083-cross-engine.svg",
         title="B200 and H200 · Qwen4-35B-A3B NVFP4 · DFlash2",
         subtitle="24 prompts · 128 greedy output tokens · median of two passes per client count",
-        series=series, panels=panels, legend_columns=3,
+        series=series, panels=panels,
         xlabel="End-to-end output tokens per second · same scale in both panels",
         note="No result for vLLM. The tested build does not support the external Qwen4 DFlash2 drafter.",
         description="DFlash2 throughput on B200 and H200. Stock SGLang and AX Engine use the same "
@@ -733,12 +730,12 @@ def qwen4_b200_mtp3(receipt):
         ("throughput", "Throughput", throughput, "End-to-end output tokens per second · higher is better"),
         ("ttft", "First-token latency", ttft, "p95 time to first token (ms) · lower is better"),
     ):
-        bar_chart(
+        dot_chart(
             OUT / f"b200-qwen4-mtp3-{name}.svg",
             title=f"B200 · Qwen4-35B-A3B NVFP4 · native MTP3 · {measure}",
             subtitle="Same checkpoint and 24 prompts · 128 greedy output tokens · two passes per client count",
             series=series, panels=[{"title": "Single NVIDIA B200", "categories": ["1 client", "4 clients"],
-                                    "values": values}], legend_columns=3,
+                                    "values": values}],
             xlabel=xlabel,
             note="All three use the checkpoint's MTP head. The AX profile delegates to SGLang's native worker.",
             description=f"{measure} for Qwen4 native MTP3 on one B200 at one and four concurrent clients, "
@@ -845,11 +842,11 @@ def sglang_1_0_1_throughput():
                                        else None for size in ("one", "grouped")] for _, row in shown]})
         fast = "; ".join(f"{panel['title'].split()[0]} {lanes[lane]['one']['tok_s']:,.1f} and {lanes[lane]['grouped']['tok_s']:,.1f}"
                          for panel, lane in zip(panels, ("ax-dflash2", "ax-tendem")))
-        bar_chart(
+        dot_chart(
             OUT / f"{slug}-sglang-1-0-1-throughput.svg",
             title=f"{gpu['label']} · {stock} vs. {ax_engine}",
             subtitle="Qwen3.8-27B NVFP4 · greedy · one server per route in one environment · prefix cache off",
-            series=series, panels=panels, legend_columns=4,
+            series=series, panels=panels,
             xlabel="End-to-end output tokens per second · same scale in both panels",
             note="Stock routes run without the plugin on SGLang's own defaults."
                  + (" Stock Tendem uses the BF16 drafter, AX the NVFP4 one." if tendem and "bf16" in tendem else ""),
@@ -962,7 +959,7 @@ def main():
                     "MTP3's level at four and sixteen clients; AX MTP7 leads code at one and four clients.",
     )
 
-    bar_chart(
+    dot_chart(
         OUT / "rtx-5090-27b-nvfp4-prefill-graph.svg",
         title="RTX 5090 · Qwen3.8-27B NVFP4 · one pod",
         subtitle="128 greedy output tokens per request · 8 prompts at one request, 24 at two per workload · "
@@ -978,14 +975,13 @@ def main():
                              "498.0 / 499.7 / 298.3")}),
         ],
         xlabel="End-to-end output tokens per second · labels: change against stock vLLM · same scale in both panels",
-        headroom=0.34,
         note="AX tree 32: SM120 launch defaults (replay chain rounds; two requests get one tree each). "
              "First sweep of every server dropped.",
         description="On one RTX 5090 the AX tree server leads stock vLLM DFlash2 on every workload at one and "
                     "two requests (+40/+32/+21% and +26/+35/+18%).",
     )
 
-    bar_chart(
+    dot_chart(
         OUT / "rtx-pro-6000-27b-nvfp4-prefill-graph.svg",
         title="RTX PRO 6000 · Qwen3.8-27B NVFP4 · one pod",
         subtitle="128 greedy output tokens per request · 8 prompts at C1, 24 at C8 per workload · "
@@ -1001,14 +997,13 @@ def main():
                              "1,350.0 / 1,291.3 / 802.3")}),
         ],
         xlabel="End-to-end output tokens per second · labels: change against stock vLLM · same scale in both panels",
-        headroom=0.34,
         note="AX tree 32 serves its grouped requests by GDN replay chain rounds (SM120 launch default). First "
              "sweep of every server dropped (both engines).",
         description="On one RTX PRO 6000 the AX tree server leads stock vLLM DFlash2 on every workload at one "
                     "and at eight clients.",
     )
 
-    bar_chart(
+    dot_chart(
         OUT / "b200-27b-nvfp4-prefill-graph.svg",
         title="B200 · Qwen3.8-27B NVFP4 · one pod",
         subtitle="128 greedy output tokens per request · 8 prompts at C1, 24 at C8 per workload · "
@@ -1024,7 +1019,6 @@ def main():
                              "3,295.9 / 3,494.4 / 2,088.3", "3,087.0 / 3,434.8 / 2,128.8")}),
         ],
         xlabel="Output tokens per second · labels: change against stock vLLM · each panel has its own scale",
-        headroom=0.34,
         note="AX lanes: SM100 launch defaults. The same vLLM build ran 9-27% faster on an earlier B200 pod. "
              "First sweep of every server dropped.",
         share_scale=False,
@@ -1038,7 +1032,7 @@ def main():
         {"title": "8 concurrent clients", "categories": WORKLOADS,
          "values": split("2,644.6 / 2,764.4 / 1,783.5", "3,088.7 / 3,192.8 / 1,961.9", "2,899.5 / 3,304.1 / 2,170.8")},
     ]
-    bar_chart(
+    dot_chart(
         OUT / "b200-27b-nvfp4-gdn-prefill-graph.svg",
         title="B200 · Qwen3.8-27B NVFP4 · AX GDN replay against stock vLLM",
         subtitle="128 greedy output tokens per request · 8 prompts at C1, 24 at C8 per workload · "
@@ -1047,7 +1041,6 @@ def main():
                 ("AX GDN replay, new defaults", AX_DARK)],
         panels=[{**panel, "suffix": against(panel["values"], ref=0)} for panel in gdn_graph],
         xlabel="Output tokens per second · labels: change against stock vLLM · each panel has its own scale",
-        legend_columns=3, headroom=0.34,
         note="New defaults: FlashInfer prefill between graph segments + one-store verify conv "
              "(AX_GDN_VERIFY_CONV). First sweep of every server dropped (both engines).",
         share_scale=False,
@@ -1101,7 +1094,7 @@ def main():
                     "2,957.3.",
     )
 
-    bar_chart(
+    dot_chart(
         OUT / "b200-flash-next-nvfp4-serving-retest.svg",
         title="B200 · Qwen3.8-Flash-Next NVFP4",
         subtitle="128 greedy output tokens per request · two passes per route · 8 prompts at C1, 24 at C8 per workload",
@@ -1126,7 +1119,7 @@ def main():
         {"title": "64 clients", "categories": ["Flash Next"],
          "values": [[4381.39], [3292.33], [4527.86]]},
     ]
-    bar_chart(
+    dot_chart(
         OUT / "b200x4-flash-next-nvfp4-throughput.svg",
         title="Four B200 GPUs · Qwen3.8-Flash-Next NVFP4",
         subtitle="One server per GPU · same 64 prompts · exactly 128 greedy tokens · MTP3 · "
@@ -1135,7 +1128,6 @@ def main():
         panels=[vs_vllm(panel) for panel in four_b200],
         xlabel="Output tokens per second · 8,192 tokens / batch wall time · labels: change against stock vLLM · "
                "same scale in both panels",
-        headroom=0.34, legend_columns=3,
         note="One warmed comparison. A later four-run check put AX 3.9% behind stock at 32 clients and 0.1% ahead at 64.",
         description="On four B200s, one server each, AX MTP3 leads stock SGLang and stock vLLM on one Flash Next "
                     "prompt set at 32 and 64 clients. A later check did not repeat the lead over stock.",
@@ -1237,7 +1229,7 @@ def main():
         )
 
     # README: NVFP4 only, the same-pod prefill-graph run (results/h200_prefill_graph).
-    bar_chart(
+    dot_chart(
         OUT / "h200-27b-nvfp4-throughput.svg",
         title="H200 · Qwen3.8-27B NVFP4 · one pod",
         subtitle="128 greedy output tokens per request · 8 prompts at C1, 24 at C8 per workload · "
@@ -1253,7 +1245,6 @@ def main():
                              "1,714.0 / 1,720.7 / 1,074.9", "1,658.4 / 1,687.0 / 1,075.7")}),
         ],
         xlabel="End-to-end output tokens per second · labels: change against stock vLLM · same scale in both panels",
-        headroom=0.34,
         note="AX lanes run the NVFP4 linears on Humming and admit one DFlash prefill at a time (launch defaults). "
              "TensorRT-LLM NVFP4 needs Blackwell.",
         description="On one H200 both AX routes lead stock vLLM DFlash2 on every workload at eight clients, and "
@@ -1304,7 +1295,7 @@ def main():
                     "adds about 3%.",
     )
 
-    bar_chart(
+    dot_chart(
         OUT / "rtx-pro-6000-flash-next-nvfp4-throughput.svg",
         title="RTX PRO 6000 · Qwen3.8-Flash-Next NVFP4",
         subtitle="128 greedy output tokens per request · two passes per route · 8 prompts at C1, 24 at C8 per workload",
