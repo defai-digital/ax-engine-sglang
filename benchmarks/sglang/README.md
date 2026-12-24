@@ -1034,6 +1034,10 @@ temperature 0.55, at 1.0 and greedy. Each session loads 98,304 tokens of
 SGLang's own source once and continues from them for six turns.
 No results are recorded yet.
 
+All servers run with `--hybrid-cache-checkpoints-level 3`. With SGLang
+1.0.1's default of 2, a request that branches from an already continued
+context prefilled all 98,304 tokens again on a Jetson Thor.
+
 Download the target and the drafter first: the servers start offline.
 Run the route check before the timed run. It records every round, so its
 times are not speed measurements. It fails if a setting does not get the

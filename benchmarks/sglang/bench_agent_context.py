@@ -22,6 +22,11 @@ context for --turns turns. A turn appends the server's own previous answer and a
 --tool-tokens tokens, and generates exactly --output-tokens tokens. The source comes from the installed SGLang
 package, so no private text is used and the prompts repeat on every host with that version.
 
+Every lane runs with --hybrid-cache-checkpoints-level 3. SGLang's default, 2, keeps one recurrent state per
+conversation path. A conversation that continues still hits the cache there, but a second one that branches from
+the same context finds its KV without a state and prefills everything again. The run stops if a turn misses the
+loaded context.
+
 Settings (what the server applies):
   axcode          temperature 0.55, top-p 1, top-k 20: AX Code's values for Qwen, with the model's top-k
   model-default   temperature 1.0, top-p 0.95, top-k 20: a request that sends no sampling parameters
@@ -192,6 +197,9 @@ def run_session(base_url, encode, session, index, round_index, args):
                 ids += encode(TOOL_RESULT) + session["tools"][turn - 1] + encode(TOOL_END)
             ids += encode("\n\n" + TASKS[(index + turn) % len(TASKS)] + ANSWER)
             row, output = generate(base_url, ids, SETTINGS[setting], args.output_tokens, f"{setting}-{index}-{turn}")
+            if row["cached_tokens"] < 0.9 * len(session["base"]):
+                raise RuntimeError(f"{setting}, session {index}, turn {turn}: only {row['cached_tokens']} of "
+                                   f"{row['prompt_tokens']} prompt tokens came from the cache")
             # ignore_eos keeps the length equal; text after an end marker is no longer an agent's answer.
             turns.append({"session": index, "setting": setting, "turn": turn, **row, "early_end": end in output[:-1]})
             ids += output
@@ -204,7 +212,8 @@ def launch(lane, args):
     """(command, environment settings) of one lane."""
     block, extra = LANES[lane]
     common = ["--host", "127.0.0.1", "--port", str(args.port), "--max-running-requests", str(args.slots),
-              "--context-length", str(args.context_length), "--random-seed", "42", *args.server_arg]
+              "--context-length", str(args.context_length), "--random-seed", "42",
+              "--hybrid-cache-checkpoints-level", "3", *args.server_arg]
     if block is None:
         command = [sys.executable, "-m", "ax_engine_sglang.cli", "serve", args.target, "--ax-auto",
                    "--speculative-draft-model-path", args.draft]
@@ -449,7 +458,7 @@ def check_routes(args, encode, sessions):
     for lane in (lane for lane in args.lanes if LANES[lane][0] is None):
         folder = args.out / lane
         dump = folder / "rounds.jsonl"
-        run_lane(lane, folder, encode, sessions, 0, args, dump)
+        write_json(folder / "result.json", run_lane(lane, folder, encode, sessions, 0, args, dump))
         counts = route_shares(dump.read_text().splitlines(), args.settings)
         write_json(folder / "routes.json", counts)
         for setting, kinds in counts.items():

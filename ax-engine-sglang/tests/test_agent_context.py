@@ -99,6 +99,7 @@ class AgentContextTests(unittest.TestCase):
         for command in (stock, ax):
             self.assertIn("--mem-fraction-static=0.8", command)
             self.assertNotIn("--disable-radix-cache", command)
+            self.assertEqual(command[command.index("--hybrid-cache-checkpoints-level") + 1], "3")
 
     def test_arguments(self):
         for extra in (["--lanes", "ax"], ["--turns", "0"], ["--server-arg=--disable-radix-cache"],
@@ -164,6 +165,16 @@ class AgentContextTests(unittest.TestCase):
         (self.out / "r1-ax/result.json").unlink()
         with self.assertRaises(SystemExit):
             bench.summarize(bench.finished_results(self.out), "stock8")
+
+    def test_a_turn_that_misses_the_context_stops_the_run(self):
+        args = self.args()
+        session = bench.build_sessions(encode, self.corpus, args)[0]
+        cached = iter([0, 600, 640, 500])        # the load, one full setting, then a branch that misses
+        reply = lambda url, ids, sampling, tokens, rid: (  # noqa: E731
+            {"prompt_tokens": len(ids), "cached_tokens": next(cached), "seconds": 1.0}, [7] * tokens)
+        with patch.object(bench, "flush"), patch.object(bench, "generate", reply), \
+                self.assertRaisesRegex(RuntimeError, "model-default, session 0, turn 0: only 500"):
+            bench.run_session("", encode, session, 0, 0, args)
 
     def test_shared_memory_and_guard(self):
         meminfo = self.folder / "meminfo"
