@@ -1024,12 +1024,14 @@ counts only.
 python benchmarks/sglang/axcode_tree_eligibility.py
 ```
 
-Agent requests are usually sampled, so by default they get chain rounds, and
-they read most of a long context from the cache.
+Agent requests are usually sampled, so by default they get chain rounds (on a
+Jetson Thor only past 65,536 tokens of context), and they read most of a long
+context from the cache.
 
 `bench_agent_context.py` measures that shape with one client on
 Qwen3.8-27B NVFP4 with DFlash2 and the radix cache on. It compares stock
-SGLang, `--ax-auto`, and `--ax-auto` with `AX_TREE_SAMPLING=1` at
+SGLang, `--ax-auto` with `AX_TREE_SAMPLING=0`, and the same with
+`AX_TREE_SAMPLING=1`, both without a context limit for trees, at
 temperature 0.55, at 1.0 and greedy. Each session loads 98,304 tokens of
 SGLang's own source once and continues from them for six turns.
 No results are recorded yet.
@@ -1069,8 +1071,9 @@ had to prefill its context again.
 
 `bench_tree_crossover.py` runs every prompt as tree and as chain rounds on one
 server behind the same cached context and reports the difference for each
-context length. `run --native` measures the sampled chain rounds of the default
-server, to check the chain that the first run uses. `--prompts` takes token-ID
+context length. `run --native` measures the usual sampled chain rounds, to check
+the chain that the first run uses. `run --defaults` runs the launch defaults
+alone, so the tree column shows the route the server picks. `--prompts` takes token-ID
 lists with the chat template and `--families` one family name for each.
 
 ```bash

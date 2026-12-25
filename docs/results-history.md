@@ -210,7 +210,7 @@ backends with their own CUDA graphs. Record: `docs/decisions/2026-11-16-dual-att
 | bf16 speed, 16 slots, 2 passes | c = 1: 1.09x / 1.15x / 1.15x (code / math / chat) vs. the faster stock block; c = 2-16: 0.93x-1.09x, below the 0.98x gate at math c8 and code c8 width 8 (scheduling, not rounds) | 11 |
 | NVFP4 speed, 32-64 slots | after the fix: c = 1 code 1.42x, math 1.33x, chat 1.14x; c = 2-64 1.01x-1.21x | 12, 14 |
 | Sampled, grammar, logprob requests | stopped the server before; now run as chain rounds; acceptance equals stock | 15 |
-| Sampled tree verify (`AX_TREE_SAMPLING=1`) | bf16: 0 of 28 distribution tests fail (stock DFlash2 sampling fails 7, an upstream defect); NVFP4 kernels give row-count-dependent distributions; kept off by default (no speed gain shown) | 16 |
+| Sampled tree verify (`AX_TREE_SAMPLING=1`) | bf16: 0 of 28 distribution tests fail (stock DFlash2 sampling fails 7, an upstream defect); NVFP4 kernels give row-count-dependent distributions; kept off by default (no speed gain shown); on by default on Jetson Thor since 1.2.0 ([report](../results/tree_context_crossover/REPORT.md)) | 16 |
 | TensorRT-LLM 1.4 DFlash2 | ours leads at c = 1 (1.07x-1.72x) and on code; TensorRT-LLM leads chat c = 16 (0.81x bf16, 0.90x NVFP4). Same acceptance; its batch-16 round is 14-20% cheaper, for stock SGLang too. Later retests did not repeat this TensorRT-LLM pair | 17 |
 
 ## 9. Qwen3.8-Flash-Next (2026-11-17) — MTP done, tree blocked

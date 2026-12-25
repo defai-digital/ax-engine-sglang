@@ -284,6 +284,7 @@ def tree_round(batch):
         greedy=info is None or info.facts.all_greedy,
         min_p=bool(info is not None and not info.facts.all_greedy and info.facts.need_min_p),
         sampling_mask=info is not None and info.sampling_mask_batch_indices is not None,
+        context=int(batch.reqs[0].kv.kv_committed_len) if requests == 1 and _CONFIG.tree_max_context else 0,
     ))
 
 

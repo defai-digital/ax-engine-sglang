@@ -5,11 +5,13 @@
         --prompts prompts.ids.json --families prompts.meta.json
     # sampled chain rounds as the default server runs them, to check the first run's chain cost
     python benchmarks/sglang/bench_tree_crossover.py run --native --per-family 3 --out .../native --prompts ... --families ...
+    # what a default launch does: `*-tree` is then the route the server picks for the length
+    python benchmarks/sglang/bench_tree_crossover.py run --defaults --out .../defaults --prompts ... --families ...
     # the tables again, without a GPU
     python benchmarks/sglang/bench_tree_crossover.py summarize .../full/result.json
 
-The server is `ax-engine-sglang serve --ax-auto` with AX_TREE_SAMPLING=1, which gives sampled and greedy requests the
-tree. A sampled request with min_p gets chain rounds there, and so does a greedy one that asks for logprobs, so every
+The server is `ax-engine-sglang serve --ax-auto` with AX_TREE_SAMPLING=1 and AX_TREE_MAX_CONTEXT=0, which gives sampled
+and greedy requests the tree at every length. A sampled request with min_p gets chain rounds there, and so does a greedy one that asks for logprobs, so every
 prompt runs as tree and as chain on one server, back to back, and the order alternates. min_p is 1e-6, which drops no
 token that top_k 20 keeps in practice. It also turns off SGLang's fast path for sampled verification: compare
 `sampled-chain` with `sampled-native` of a --native run before trusting a small difference.
@@ -33,7 +35,7 @@ import bench_agent_context as agent  # noqa: E402
 
 SAMPLED, GREEDY = agent.SETTINGS["axcode"], agent.SETTINGS["greedy"]
 MODES = {"sampled-tree": (SAMPLED, {}), "sampled-chain": ({**SAMPLED, "min_p": 1e-6}, {}),
-         "sampled-native": (SAMPLED, {}),   # chain rounds on a server without AX_TREE_SAMPLING
+         "sampled-native": (SAMPLED, {}),   # chain rounds on a server with AX_TREE_SAMPLING=0
          "greedy-tree": (GREEDY, {}), "greedy-chain": (GREEDY, {"return_logprob": True})}
 PAIRS = (("sampled-tree", "sampled-chain"), ("greedy-tree", "greedy-chain"))
 NATIVE_PAIRS = (("sampled-native",), ("greedy-tree", "greedy-chain"))
@@ -101,6 +103,12 @@ def run_length(base_url, encode, context, prompts, families, order, tokens):
     return rows
 
 
+def server_env(args):
+    if args.defaults:
+        return {}
+    return {"AX_TREE_SAMPLING": "0" if args.native else "1", "AX_TREE_MAX_CONTEXT": "0"}
+
+
 def run(args):
     from transformers import AutoTokenizer
     prompts, families = json.loads(args.prompts.read_text()), json.loads(args.families.read_text())["families"]
@@ -114,7 +122,7 @@ def run(args):
     pairs = NATIVE_PAIRS if args.native else PAIRS
     order = schedule(choose(families, args.per_family, args.seed), pairs, args.seed)
     args.out.mkdir(parents=True)
-    agent.LANES["crossover"] = (None, {} if args.native else {"AX_TREE_SAMPLING": "1"})
+    agent.LANES["crossover"] = (None, server_env(args))
     command, flags = agent.launch("crossover", args)
     agent.write_json(args.out / "launch.json", {"command": command, "flags": flags, "order": order, "seed": args.seed})
     env = {key: value for key, value in os.environ.items() if not key.startswith(("FC1_", "AX_", "SGLANG_"))}
@@ -209,7 +217,9 @@ def parse_args(argv=None):
     command.add_argument("--lengths", type=int, nargs="+", default=list(LENGTHS), help="0 is the prompt alone")
     command.add_argument("--per-family", type=int, default=12, help="prompts of each family at every length")
     command.add_argument("--output-tokens", type=int, default=256)
-    command.add_argument("--native", action="store_true", help="the server without AX_TREE_SAMPLING")
+    server = command.add_mutually_exclusive_group()
+    server.add_argument("--native", action="store_true", help="the server with AX_TREE_SAMPLING=0")
+    server.add_argument("--defaults", action="store_true", help="the server with the launch defaults alone")
     command.add_argument("--seed", type=int, default=0, help="prompts and text; an odd one starts at the longest context")
     command.add_argument("--slots", type=int, default=8)
     command.add_argument("--context-length", type=int, default=131072)

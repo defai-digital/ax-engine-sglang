@@ -49,8 +49,8 @@ sets at eight slots. Stock cannot load the NVFP4 Tendem drafter, so its Tendem
 lanes use the BF16 one. Tok/s for each GPU are in the
 [README](../README.md#measured-throughput).
 
-On the Jetson Thor, AX Engine 1.1.0 chose Triton attention. Version 1.1.1 keeps
-FlashInfer attention, which
+On the Jetson Thor, AX Engine 1.1.0 chose Triton attention. Since 1.1.1 it
+keeps FlashInfer attention, which
 [suits long contexts better](../ax-engine-sglang/README.md#attention-backend-on-jetson-thor),
 so its short-prompt results will differ from these rows. Both use 16-node trees
 from five requests.

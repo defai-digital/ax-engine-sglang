@@ -1005,6 +1005,40 @@ class StockRouteDefaultsTests(unittest.TestCase):
                 with self.subTest(expected=expected, case={k: v for k, v in case.items() if k in ("options", "environ")}):
                     self.assertEqual(name in select(**case).env, expected)
 
+    def test_sm110_nvfp4_tree_server_samples_with_trees_up_to_a_context_length(self):
+        from ax_engine_sglang.config import PluginConfig
+        from ax_engine_sglang.defaults import TREE_MAX_CONTEXT_SM110
+        tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
+        names = ("AX_TREE_SAMPLING", "AX_TREE_MAX_CONTEXT")
+
+        def select(options=(), environ=(), target=QWEN38_27B_NVFP4, capability=(11, 0)):
+            keep = dict(attention_backend=None, fp4_gemm_runner_backend="auto", linear_attn_verify_backend=None,
+                        max_running_requests=8)
+            return plan(args(**{**keep, **dict(options)}), {**tree_env, **dict(environ)}, target, DFLASH2,
+                        capability=capability)
+
+        for options in ({}, {"max_running_requests": 2}, {"attention_backend": "flashinfer"}):
+            with self.subTest(options=options):
+                result = select(options)
+                self.assertEqual([result.env[name][0] for name in names], ["1", str(TREE_MAX_CONTEXT_SM110)])
+                for name in names:
+                    self.assertIn(name + "=0", result.env[name][1])
+                config = PluginConfig.from_env({**tree_env, "AX_TREE": "1", **env_of(result)})
+                self.assertTrue(config.tree_sampling and config.btree >= 2)      # batched trees stay on
+        for name, other in (names, names[::-1]):
+            result = select(environ={name: "0"})                                 # each has its own opt-out
+            self.assertNotIn(name, result.env)
+            self.assertIn(other, result.env)
+        self.assertEqual(select(environ={"AX_TREE_SAMPLING": "1"}).env["AX_BTREE"][0], "8")
+        for case in ({"options": {"max_running_requests": 1}}, {"options": {"attention_backend": "triton"}},
+                     {"options": {"enable_deterministic_inference": True}}, {"target": QWEN38_27B},
+                     {"capability": (12, 0)}, {"capability": (10, 0)}, {"capability": None},
+                     *({"environ": {name: value}} for name, value in (
+                         ("AX_TREE", "0"), ("AX_BTREE", "0"), ("AX_GDN_CHAIN_REPLAY", "0"), ("AX_AUTO_DEFAULTS", "0"),
+                         ("AX_NVFP4_VERIFY_PARITY", "1"), ("FC1_TREE_N", "16")))):
+            with self.subTest(case={key: value for key, value in case.items() if key != "target"}):
+                self.assertFalse(set(names) & set(select(**case).env))
+
     def test_sm110_deterministic_tree_server_defaults_to_triton_attention(self):
         # SGLang would pick FA3 there, and turns the radix cache off with FlashInfer. The measured launch only.
         tree_env = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}

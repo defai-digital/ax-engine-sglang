@@ -13,12 +13,15 @@ class RoundFeatures:
     greedy: bool = True
     min_p: bool = False
     sampling_mask: bool = False   # only SGLang's chain round captures one
+    context: int = 0              # committed tokens of a single request
 
 
 def use_tree(config: PluginConfig, features: RoundFeatures) -> bool:
     if (not config.tree or features.requests != 1 or features.grammar
             or features.logprobs or features.custom_processor or features.sampling_mask):
         return False
+    if config.tree_max_context and features.context > config.tree_max_context:
+        return False     # the tree's extra cost per round grows with the context, its extra tokens do not
     return features.greedy or (config.tree_sampling and not features.min_p)
 
 

@@ -642,7 +642,9 @@ def _plan_btree(result: Plan, args, environ: Mapping[str, str], capability: tupl
             or route_of((getattr(args, "speculative_algorithm", None) or "").upper(), environ) != "tree"
             or any(environ.get(name, "1") != "1" for name in ("FC1_FUSED", "FC1_TREE64", "FC1_BRANCH_PILOT"))
             or environ.get("FC1_TREE_N", "32") not in ("16", "32")
-            or environ.get("AX_TREE_SAMPLING") == "1" or environ.get("AX_BTREE_NATIVE") == "1"):
+            # Measured together on SM110 only.
+            or (environ.get("AX_TREE_SAMPLING") == "1" and capability[0] != 11)
+            or environ.get("AX_BTREE_NATIVE") == "1"):
         return
     batch = min(BTREE_MAX, slots)
     result.default_env(environ, "AX_BTREE", batch,
@@ -716,6 +718,35 @@ def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str], table: str
 
 
 ATTENTION_FLAGS = ("attention_backend", "decode_attention_backend", "prefill_attention_backend")
+# Longest context, in tokens, at which a single request keeps its tree on the Jetson Thor tree server (_plan_tree_context).
+TREE_MAX_CONTEXT_SM110 = 65536
+
+
+def _plan_tree_context(result: Plan, args, environ: Mapping[str, str]) -> None:
+    """Trees for sampled single requests on the SM110 tree server, and chain rounds past a context length.
+
+    A tree round of the 27B NVFP4 target accepts 1.4 to 1.5 times the tokens of a width-8 chain round at any
+    context length, while its cost rises from 1.05 times a chain round's without a context to 1.6 times at
+    122,880 tokens. One client on two Thors, FlashInfer attention, sampled at temperature 0.55: the tree decoded
+    38-46% faster without a context, 25-33% at 16,384 cached tokens, 12-16% at 32,768 and 4-11% at 65,536;
+    the chain was 4-6% faster at 98,304 and 6-13% at 122,880. Greedy requests were alike
+    (results/tree_context_crossover).
+
+    The runs did not settle the lengths between, so the limit is a precaution and not a measured crossover: the
+    longest measured length at which the tree led on both hosts. Batched trees have no limit; they were not
+    measured by length. Not for Triton attention, deterministic inference or a single slot, where neither the
+    costs nor the chain rounds are the measured ones."""
+    if ((getattr(args, "max_running_requests", None) or 1) < 2      # one slot has no chain graph of its own
+            or any(getattr(args, name, None) == "triton" for name in ATTENTION_FLAGS)):
+        return
+    result.default_env(environ, "AX_TREE_SAMPLING", "1",
+                       "Qwen3.8-27B NVFP4 tree server on SM110: a sampled single request gets a tree too "
+                       "(AX_TREE_SAMPLING=0 keeps chain rounds)")
+    result.default_env(environ, "AX_TREE_MAX_CONTEXT", TREE_MAX_CONTEXT_SM110,
+                       "Qwen3.8-27B NVFP4 tree server on SM110: a single request with a longer context gets chain "
+                       "rounds (AX_TREE_MAX_CONTEXT=0 keeps the tree at every length)")
+
+
 TREE_ATTENTION_SM110 = (
     "triton", "Qwen3.8-27B NVFP4 tree server on SM110 with deterministic inference: SGLang would pick FA3 "
               "here, and turns the radix cache off with FlashInfer (--attention-backend overrides this)")
@@ -1225,6 +1256,7 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
             and not _deterministic_requested(args)
             and all(getattr(args, name, None) in (None, "flashinfer", "triton") for name in ATTENTION_FLAGS)):
         _plan_btree_nodes(result, args, environ, BTREE_NODES_SM110, 5)
+        _plan_tree_context(result, args, environ)
     attention = tree_attention_sm110(args, environ, target, target_quant, drafter, capability)
     if attention and tree_rounds_as_measured(args, environ, result):
         if _deterministic_requested(args):   # other launches keep SGLang's FlashInfer attention
