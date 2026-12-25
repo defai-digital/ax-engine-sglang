@@ -48,6 +48,12 @@ number of grouped clients is in brackets.
 sets at eight slots. Stock cannot load the NVFP4 Tendem drafter, so its Tendem
 lanes use the BF16 one. Tok/s for each GPU are in the
 [README](../README.md#measured-throughput).
+
+On the Jetson Thor, AX Engine 1.1.0 chose Triton attention. Version 1.1.1 keeps
+FlashInfer attention, which
+[suits long contexts better](../ax-engine-sglang/README.md#attention-backend-on-jetson-thor),
+so its short-prompt results will differ from these rows. Both use 16-node trees
+from five requests.
 [Method, tables, checks and the comparison with AX 1.0.1](../results/sglang_1_0_1_port/REPORT.md) · [Measurement data](reports/data/2026-12-23-sglang-1-0-1/throughput.json)
 
 ## SGLang 1.0.0 on B200
@@ -1724,8 +1730,8 @@ Edge-LLM's AR matched stock SGLang AR and its MTP3 ran 0–8% faster. Its
 DFlash2 chain verifies the drafter's `block_size` of 8 tokens per round,
 against SGLang's 16. The NVFP4 rows for stock chain 16, both Edge-LLM
 DFlash2 routes and tree 32 are the November 29 rerun on Thor-02, one host
-and one day. Since 0.6.5 the NVFP4 tree server on SM110 starts with Triton
-attention: its row is the mean of three servers (112.2 / 93.8 / 47.0 with
+and one day. From 0.6.5 to 1.1.0 the NVFP4 tree server on SM110 started with
+Triton attention: its row is the mean of three servers (112.2 / 93.8 / 47.0 with
 the flag given by hand, 113.9 / 95.4 / 47.8 and 113.4 / 95.0 / 47.6 from
 the default about four hours later). The FlashInfer row, the 0.6.4 launch
 and the BF16 launch, is the mean of two servers (109.4 / 94.0 / 44.4 and
@@ -1783,9 +1789,11 @@ With the 0.6.4 defaults one-client outputs are identical to the 0.6.3
 default on 24 of 24 prompts, and the lowest available memory during a lane
 was 82.8–84.1 GB against 74.1 GB.
 
-Since 0.6.5 the Qwen3.8-27B NVFP4 tree server on SM110 also starts with
-`--attention-backend triton` when the launch names no attention backend
-(`--attention-backend flashinfer` keeps the 0.6.4 launch). The comparison
+From 0.6.5 to 1.1.0 the Qwen3.8-27B NVFP4 tree server on SM110 also started
+with `--attention-backend triton` when the launch named no attention backend.
+Later versions do so only with deterministic inference, because Triton was
+[much slower with long contexts](../ax-engine-sglang/README.md#attention-backend-on-jetson-thor).
+The short prompts below did not show that. The comparison
 with FlashInfer attention ran two servers of each in turn in one evening;
 the vLLM and stock SGLang references are the servers above. A tree round
 took 101.5 ms against 104.6 ms. One-client outputs equal the FlashInfer
@@ -1804,9 +1812,9 @@ math +2.7 / +3.5 / +2.0 / +0.9% and chat +5.3 / +4.9 / +2.4 / +1.8%. A plain SGL
 0.5 nats from its choice were 1.07–1.43% of the Triton tree's tokens and
 1.19–1.46% of stock SGLang's with Triton attention (its DFlash2 chain and
 plain decoding), against 1.01–1.24% and 1.02–1.39% with FlashInfer
-attention (ranges over a FlashInfer and a Triton reference). The default
-applies with one slot, or with the replay chain rounds and batched trees
-above; a launch of two or more slots without them keeps FlashInfer
+attention (ranges over a FlashInfer and a Triton reference). That default
+applied with one slot, or with the replay chain rounds and batched trees
+above; a launch of two or more slots without them kept FlashInfer
 attention.
 Thor-01 reproduced the eight-slot rows within 2%, apart from code at eight
 clients with the defaults (304.1 tok/s), and with four slots the

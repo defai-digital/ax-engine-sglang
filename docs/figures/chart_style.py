@@ -1,9 +1,4 @@
-"""Shared style for the README benchmark charts: horizontal grouped bars, one panel per setting.
-
-Every chart has a title, a subtitle, a legend row, one or more panels (for example one per
-concurrency) with the same categories, values printed at the bar ends, and an optional footnote.
-Text stays text in the SVG (DejaVu Sans), and the output is deterministic.
-"""
+"""Deterministic benchmark SVGs with selectable text and accessible titles."""
 import math
 import os
 import re
@@ -14,12 +9,17 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.patches import FancyBboxPatch  # noqa: E402
 
 BACKGROUND = "#f5f8fc"
 INK = "#14243b"
 MUTED = "#485971"
 GRID = "#d6dfec"
 AXIS = "#8191a3"
+AX_LIGHT = "#91d7b7"
+AX = "#37b67c"
+AX_MID = "#1f8a56"
+AX_DARK = "#0b5d36"
 
 plt.rcParams.update({
     "font.family": "DejaVu Sans",
@@ -146,13 +146,129 @@ def bar_chart(path, *, title, subtitle, series, panels, xlabel, note=None, descr
     save_chart(fig, path, title, description or subtitle)
 
 
+def dot_chart(path, *, title, subtitle, series, panels, xlabel, note=None, description=None,
+              fmt=number, share_scale=True):
+    """Draw measured values as rings, using the same panel data as bar_chart."""
+    margin, panel_gap = 20, 24
+    top = 89
+    row_height = 20
+    category_count = max(len(p["categories"]) for p in panels)
+    group_heading = 23 if category_count > 1 else 0
+    group_height = group_heading + row_height * max(len(p.get("series", series)) for p in panels)
+    plot_height = category_count * group_height
+    bottom = top + plot_height
+    height = bottom + (76 if note else 59)
+    paper, grid = "#ffffff", "#d9e4ec"
+    green, highlight = "#006348", "#e2f5eb"
+    label_size = 10.5
+    fig = plt.figure(facecolor=paper)
+
+    def label(x, y, value, **kwargs):
+        return fig.text(x / width, 1 - y / height, value, va="center", **kwargs)
+
+    def value_label(panel, s, c, v):
+        if v is None:
+            return panel.get("missing", "No result")
+        suffix = panel.get("suffix")
+        return f"{fmt(v)} · {suffix[s][c]}" if suffix and suffix[s][c] else fmt(v)
+
+    def extent(values):
+        low, high = min(0, min(values, default=0)), max(0, max(values, default=0))
+        pad = (high - low or 1) * 0.04
+        return low - pad if low < 0 else 0, high + pad
+
+    panel_values = [[v for row in p["values"] for v in row if v is not None] for p in panels]
+    shared_extent = extent([v for values in panel_values for v in values])
+    renderer = fig.canvas.get_renderer()
+
+    def text_width(value, size=label_size, weight="bold"):
+        font = matplotlib.font_manager.FontProperties(size=size, weight=weight)
+        pixels, _, _ = renderer.get_text_width_height_descent(value, font, ismath=False)
+        return pixels * 72 / fig.dpi
+
+    left = 18 + max(text_width(name) for p in panels for name, _ in p.get("series", series))
+    right = 18 + max(
+        text_width(value_label(p, s, c, v))
+        for p in panels for s, row in enumerate(p["values"]) for c, v in enumerate(row)
+    )
+    gutters = 2 * margin + (len(panels) - 1) * panel_gap
+    # Keep room for scale labels on plots with long route names or comparison values.
+    width = math.ceil(max(
+        840, gutters + len(panels) * (left + 122 + right),
+        2 * margin + max(text_width(title, 21), text_width(subtitle, 11, "normal"),
+                         text_width(xlabel, 10, "normal"), text_width(note or "", 10, "normal")),
+    ))
+    panel_width = (width - gutters) / len(panels)
+    fig.set_size_inches(width / 72, height / 72)
+    label(margin, 29, title, color=INK, fontsize=21, fontweight="bold")
+    label(margin, 52, subtitle, color=MUTED, fontsize=11)
+    for i, (panel, values) in enumerate(zip(panels, panel_values, strict=True)):
+        start = margin + i * (panel_width + panel_gap)
+        end = start + panel_width
+        categories = panel["categories"]
+        routes = panel.get("series", series)
+        label(start, 76, panel.get("title", ""), color=INK, fontsize=14, fontweight="bold")
+        if len(categories) == 1:
+            label(end - 7, 76, categories[0], color=MUTED, fontsize=10, ha="right")
+
+        axis = fig.add_axes([(start + left) / width, 1 - bottom / height,
+                             (panel_width - left - right) / width, plot_height / height],
+                            facecolor="none")
+        locator = matplotlib.ticker.MaxNLocator(nbins=4, steps=[1, 2, 2.5, 5, 10])
+        ticks = locator.tick_values(*(shared_extent if share_scale else extent(values)))
+        axis.set(xlim=(ticks[0], ticks[-1]), ylim=(plot_height, 0), xticks=ticks, yticks=[])
+        axis.xaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.6g}"))
+        axis.tick_params(axis="x", length=0, pad=5, labelsize=9)
+        axis.set_axisbelow(True)
+        axis.grid(axis="x", color=grid, linewidth=0.7)
+        axis.spines[:].set_visible(False)
+
+        for c, category in enumerate(categories):
+            y = c * group_height
+            if len(categories) > 1:
+                label(start + 7, top + y + group_heading / 2, category.replace("\n", " · "),
+                      color=MUTED, fontsize=label_size, fontweight="bold")
+                y += group_heading
+            for s, (name, color) in enumerate(routes):
+                v = panel["values"][s][c]
+                is_ax = color in (AX_LIGHT, AX, AX_MID, AX_DARK)
+                text_color = green if is_ax else INK
+                if is_ax:
+                    fig.patches.append(FancyBboxPatch(
+                        (start / width, 1 - (top + y + row_height - 1) / height),
+                        panel_width / width, (row_height - 2) / height,
+                        boxstyle="round,pad=0,rounding_size=4",
+                        mutation_aspect=width / height, mutation_scale=1 / width,
+                        transform=fig.transFigure, facecolor=highlight, edgecolor="none", zorder=-1,
+                    ))
+                center = y + row_height / 2
+                label(start + 7, top + center, name, color=text_color, fontsize=label_size,
+                      fontweight="bold" if is_ax else "normal")
+                label(end - 7, top + center, value_label(panel, s, c, v), ha="right",
+                      color=text_color if v is not None else MUTED, fontsize=label_size,
+                      fontweight="bold" if v is not None else "normal")
+                if v is not None:
+                    axis.plot(v, center, marker="o", markersize=6.5, markeredgewidth=1.7,
+                              markerfacecolor=highlight if is_ax else paper,
+                              markeredgecolor=green if is_ax else "#526b80", clip_on=False)
+                y += row_height
+
+    rule_y = 1 - (bottom + 26) / height
+    fig.add_artist(plt.Line2D([margin / width, 1 - margin / width], [rule_y, rule_y],
+                             transform=fig.transFigure, color=grid, linewidth=0.8))
+    label(margin, bottom + 42, xlabel, color=MUTED, fontsize=10)
+    if note:
+        label(margin, bottom + 60, note, color=MUTED, fontsize=10)
+    save_chart(fig, path, title, description or subtitle)
+
+
 def save_chart(fig, path, title, description):
-    fig.savefig(path, facecolor=BACKGROUND, metadata={"Title": title, "Description": description,
+    fig.savefig(path, facecolor=fig.get_facecolor(), metadata={"Title": title, "Description": description,
                                                        "Date": None, "Creator": None})
     preview = os.environ.get("CHART_PREVIEW")
     if preview:
         fig.savefig(os.path.join(preview, os.path.basename(str(path)).replace(".svg", ".png")), dpi=90,
-                    facecolor=BACKGROUND)
+                    facecolor=fig.get_facecolor())
     plt.close(fig)
     path = Path(path)
     svg = path.read_text(encoding="utf-8")

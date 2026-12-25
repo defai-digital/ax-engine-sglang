@@ -58,6 +58,11 @@ case "${FC1_TREE_N:-32}" in
 esac
 if [[ "$profile" == throughput ]]; then
   options=(--page-size 1 --chunked-prefill-size 512)
+  # Measured for this 4,096-token context. The general launcher keeps
+  # FlashInfer attention, which is faster with long contexts.
+  if [[ "${FC1_TREE_N:-32}" == 32 ]]; then
+    options+=(--attention-backend triton)
+  fi
 else
   if [[ "$profile" != mixed ]]; then
     # Keep 32 nodes at every batch size to avoid a change in greedy replies.

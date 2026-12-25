@@ -317,7 +317,7 @@ class VerifiedProfileTests(unittest.TestCase):
                     # The following attention step must leave this decision alone.
                     thor.attention_backend = backend or declared["attention_backend"]
                     hooks["handle_attention_backend_compatibility"](thor, lambda _: None)
-        self.assertEqual(events, [("declare", {"attention_backend": "triton"}), "built-in",
+        self.assertEqual(events, ["built-in",   # no attention default without deterministic inference
                                   ("declare", {"speculative_draft_kv_cache_dtype": "bf16",
                                                "speculative_dflash_block_size": 4,
                                                "cuda_graph_bs_prefill": [32, 64, 128, 256]}), "graph built-in"])
@@ -502,14 +502,14 @@ class DoctorTests(unittest.TestCase):
         invalid = self.report(self.TREE_ARGV + ["--page-size", "0"], {})
         self.assertIn("--page-size must be positive", invalid["errors"])
 
-    def test_doctor_reports_the_thor_node_table_default(self):
-        # Jetson Thor, eight slots: the launch defaults write the table, unless the decode graph list
-        # would give four requests the graph of a larger batch.
+    def test_doctor_reports_the_node_table_default(self):
+        # SM120, eight slots: the launch defaults write the table, unless the decode graph list would
+        # give three requests the graph of a larger batch. A Jetson Thor gets its own table, without Triton attention.
         replay = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
         argv = self.TREE_ARGV + ["--max-running-requests", "8"]
-        report = self.report(argv, replay, capability=(11, 0))
+        report = self.report(argv, replay, capability=(12, 0))
         self.assertEqual((report["errors"], report["derived"]["env"]["AX_BTREE_NODES_BY_BATCH"]["value"]),
-                         ([], "2:32,5:16"), report)
+                         ([], "2:32,4:16"), report)
         self.assertFalse(report["gdn_chain_replay"]["requested"])
         self.assertTrue(report["gdn_chain_replay"]["automatic"])
         self.assertIn("GDN chain replay: eligible (selected automatically)", doctor.render(report))
@@ -527,12 +527,16 @@ class DoctorTests(unittest.TestCase):
         for extra, environ in ((["--cuda-graph-bs-decode", "1", "8"], replay),
                                ([], {**replay, "AX_BTREE_NODES_BY_BATCH": "0"})):
             with self.subTest(extra=extra, environ=environ):
-                report = self.report(argv + extra, environ, capability=(11, 0))
+                report = self.report(argv + extra, environ, capability=(12, 0))
                 self.assertEqual(report["errors"], [], report)
                 self.assertNotIn("AX_BTREE_NODES_BY_BATCH", report["derived"]["env"])
                 self.assertNotIn("AX_BTREE_NODES_BY_BATCH", report["experimental_features"])
-        kept = self.report(argv + ["--cuda-graph-bs-decode", "1", "2", "4", "8"], replay, capability=(11, 0))
-        self.assertEqual(kept["derived"]["env"]["AX_BTREE_NODES_BY_BATCH"]["value"], "2:32,5:16")
+        kept = self.report(argv + ["--cuda-graph-bs-decode", "1", "2", "3", "4", "8"], replay, capability=(12, 0))
+        self.assertEqual(kept["derived"]["env"]["AX_BTREE_NODES_BY_BATCH"]["value"], "2:32,4:16")
+        thor = self.report(argv, replay, capability=(11, 0))
+        self.assertEqual((thor["errors"], thor["derived"]["env"]["AX_BTREE"]["value"]), ([], "8"), thor)
+        self.assertEqual(thor["derived"]["env"]["AX_BTREE_NODES_BY_BATCH"]["value"], "2:32,5:16")
+        self.assertNotIn("attention_backend", thor["derived"]["args"])
 
     def test_a_tree_launch_is_supported_without_an_exact_output_claim(self):
         report = self.report(self.TREE_ARGV)
