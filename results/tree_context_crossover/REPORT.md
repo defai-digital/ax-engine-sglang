@@ -94,10 +94,71 @@ hosts and second run, chat -10.2%, code -2.8% and math +2.2% (sampled).
 - Every request read its whole context from the cache.
 - No server reported an error. The lowest free host memory was 44.7 GB.
 
+## The 1.2.0 defaults
+
+Release 1.2.0 uses these results on Jetson Thor: sampled single requests get
+trees (`AX_TREE_SAMPLING=1`), and a single request with more than 65,536 tokens
+gets chain rounds (`AX_TREE_MAX_CONTEXT=65536`). The limit is the longest
+measured length at which the tree led on both hosts. It is a precaution, not a
+measured crossover. The criteria below were fixed before the checks ran, with
+the 1.2.0 wheel on both hosts.
+
+**Speed with no setting changed**, against chain rounds on the same server, both
+hosts together, 24 prompts per host unless noted:
+
+| Cached context | Sampled | Greedy |
+|---:|---:|---:|
+| 0 | +29.6% [+19.7, +40.8] | +40.8% |
+| 16,384 | +21.7% [+15.2, +29.0] | +20.6% |
+| 49,152 | +13.6% [+5.9, +23.7] | +16.7% |
+| 98,304, chain rounds on both sides | -4.8% [-13.5, +3.0] | +0.1% |
+| 98,304, 120 other prompts per host | +0.9% [-2.4, +4.4] | not run |
+
+At 98,304 tokens both sides run chain rounds, so they should be equal within 3%.
+The sampled cell missed that at first, with equal cost per round (114.4 and
+114.6 ms). One follow-up with other prompts, to be judged alone, was fixed
+before it ran and passed. It also shows that the `min_p` chain used in this
+report is a fair reference.
+
+**Several clients.** Greedy requests at 2, 4, 6 and 8 clients, and at 8 clients
+with 24,576 cached tokens each: +0.05% [-0.54, +0.61] against
+`AX_TREE_SAMPLING=0`, 1,840 requests per setting.
+
+**Routes.** In 178 requests, alone and mixed, every round was of the expected
+kind. Requests that grew past the limit changed to chain rounds once, between
+65,543 and 65,564 tokens.
+
+**Distribution of sampled tokens.** 500 samples of each of four prompts, first six
+tokens, two servers per setting, at temperature 1, top-p 0.95 and top-k 20,
+compared with stock SGLang without speculation:
+
+| Target | Rounds | Tests below p = 0.001, of 28, four comparisons |
+|---|---|---|
+| NVFP4 | none (the two reference servers) | 0 |
+| NVFP4 | chain | 0, 0, 5, 1 |
+| NVFP4 | tree | 5, 8, 5, 7 |
+| BF16 | none (the two reference servers) | 0 |
+| BF16 | tree | 0, 0, 0, 0 |
+
+With NVFP4 the mean total variation distance is 0.074 for the tree and 0.071 for
+the chain, a difference of +0.003 [-0.007, +0.015], which met the criterion.
+Still, the tree's differences are clearer and repeat at the same prompt on both
+hosts. For example, one token has 5% to 6% without speculation and never appeared
+in the tree's 940 samples; its neighbor lies next to the top-p cut of 0.95. So a
+BF16 run was added, with its rule fixed beforehand: the same wheel and drafter
+with `Qwen/Qwen3.8-27B`, 9,120 rounds, all of them trees. It shows no difference,
+so the sampler is not the cause. The NVFP4 kernels compute slightly different
+probabilities for different numbers of rows, as
+[reported before](../../docs/decisions/2026-11-16-dual-attention-backend.md).
+Sampled NVFP4 output therefore follows the probabilities of a tree-shaped
+forward pass, which differ from those of plain decoding, as a chain's also do.
+
+No server reported an error. The memory guard never tripped.
+
 ## Limits
 
 - One client, one model pair, FlashInfer attention and one GPU family. Batched
   trees and other GPUs can cross elsewhere.
 - The context is one kind of text (Python source), and the outputs are 256
   tokens long.
-- This report changes no default.
+- The mixed load of the 1.2.0 checks tested the routes, not the speed.

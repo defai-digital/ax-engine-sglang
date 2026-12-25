@@ -13,8 +13,8 @@ tool measures that shape on Qwen3.8-27B NVFP4 with the radix cache on.
 
 Lanes, all with --min-free-slots-delay 1:
   stock8, stock16     SGLang without the plugin, DFlash2 with a draft block of 8 or 16
-  ax                  ax-engine-sglang serve --ax-auto
-  ax-tree-sampling    the same with AX_TREE_SAMPLING=1, which lets a sampled request use the tree
+  ax                  ax-engine-sglang serve --ax-auto with AX_TREE_SAMPLING=0
+  ax-tree-sampling    the same with AX_TREE_SAMPLING=1, which lets a sampled request use the tree at any length
 
 Workload. A session is a prompt of --context-tokens tokens of Python source. The cache is flushed, and a
 one-token request loads that context (the cold prefill). Then every sampling setting continues from the same
@@ -66,8 +66,9 @@ TARGET, DRAFT = "RadixArk/Qwen3.8-27B-NVFP4", "incoai/Qwen3.8-27B-DFlash2"
 LANES = {
     "stock8": (8, {}),
     "stock16": (16, {}),
-    "ax": (None, {}),
-    "ax-tree-sampling": (None, {"AX_TREE_SAMPLING": "1"}),
+    # Set by hand, so that the lanes stay the same on a GPU whose launch defaults set them.
+    "ax": (None, {"AX_TREE_SAMPLING": "0", "AX_TREE_MAX_CONTEXT": "0"}),
+    "ax-tree-sampling": (None, {"AX_TREE_SAMPLING": "1", "AX_TREE_MAX_CONTEXT": "0"}),
 }
 DEFAULT_LANES = ("stock8", "ax", "ax-tree-sampling")
 SETTINGS = {

@@ -126,7 +126,7 @@ def summarize(rows, server_temperature=1.0):
         group["output_share"] = group["output_tokens"] / output if output else None
     eligible = {}
     for name, sampling in (("default", False), ("AX_TREE_SAMPLING=1", True)):
-        config = SimpleNamespace(tree=True, tree_sampling=sampling)
+        config = SimpleNamespace(tree=True, tree_sampling=sampling, tree_max_context=0)
         count = sum(use_tree(config, features(row, server_temperature)) for row in kept)
         eligible[name] = {"requests": count, "share": count / len(kept) if kept else None}
     contexts = [row["context"] for row in answered if row["context"]]

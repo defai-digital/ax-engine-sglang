@@ -21,6 +21,7 @@ def btree_nodes_setting(environ: Mapping[str, str]) -> str:
 class PluginConfig:
     tree: bool = True
     tree_sampling: bool = False
+    tree_max_context: int = 0   # tokens; a longer single request takes chain rounds, 0 is no limit
     tree64: bool = False
     branch_pilot: bool = False
     fused: bool = False
@@ -187,6 +188,7 @@ class PluginConfig:
                              "or serve MiniMax M2.7 without speculative decoding")
         config = cls(
             tree=flag("AX_TREE", True), tree_sampling=flag("AX_TREE_SAMPLING"),
+            tree_max_context=integer("AX_TREE_MAX_CONTEXT", 0),
             tree64=flag("FC1_TREE64"), branch_pilot=flag("FC1_BRANCH_PILOT"),
             fused=flag("FC1_FUSED"), lattice=flag("AX_LATTICE"),
             tree_nodes=integer("FC1_TREE_N", 64), draft_block=integer("FC1_DRAFT_BLOCK", 24),
@@ -314,15 +316,17 @@ class PluginConfig:
                 raise ValueError("AX_CHAIN_WIDTH_BY_BATCH needs its widths in AX_CHAIN_GRAPH_WIDTHS")
         if self.lattice_trace and not self.lattice:
             raise ValueError("AX_LATTICE_TRACE records the DFlash2 lattice: it needs AX_LATTICE=1")
+        if self.tree_max_context < 0:
+            raise ValueError("AX_TREE_MAX_CONTEXT is a number of tokens, or 0 for no limit")
         if self.btree:
             if not 2 <= self.btree <= 8:
                 raise ValueError("AX_BTREE is the largest batch served by one tree per request: 0 (off) or 2..8")
             if not (self.tree and self.lattice and self.tree64 and self.branch_pilot):
                 raise ValueError("AX_BTREE extends the DFlash2 lattice tree: it needs AX_TREE=1, AX_LATTICE=1, "
                                  "FC1_TREE64=1 and FC1_BRANCH_PILOT=1")
-            if self.nvfp4_verify_parity or self.gdn_recurrent_verify or self.tree_sampling:
+            if self.nvfp4_verify_parity or self.gdn_recurrent_verify:
                 raise ValueError("AX_BTREE serves greedy rounds with the tree GDN kernels: unset "
-                                 "AX_NVFP4_VERIFY_PARITY, AX_GDN_RECURRENT_VERIFY and AX_TREE_SAMPLING")
+                                 "AX_NVFP4_VERIFY_PARITY and AX_GDN_RECURRENT_VERIFY")
             if self.ssm_positions and (self.btree_native or not self.fused):
                 # SGLang's native GDN tree verify keeps a state per node; the fused kernels commit the
                 # accepted state directly, as the one-request tree does.

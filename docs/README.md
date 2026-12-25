@@ -7,11 +7,12 @@ hosts with NVIDIA GPUs. Install the `ax-engine-sglang` Python package and run
 
 ## Installation and release status
 
-The current version is 1.1.1. It supports Python 3.11 and 3.12 and pins
-SGLang 1.0.1. It is on [PyPI](https://pypi.org/project/ax-engine-sglang/1.1.1/)
-and on the [release page](https://github.com/defai-digital/ax-engine-sglang/releases/tag/v1.1.1),
-and differs from 1.1.0 in the
-[launch defaults on a Jetson Thor](../ax-engine-sglang/README.md#attention-backend-on-jetson-thor).
+The current version is 1.2.0. It supports Python 3.11 and 3.12 and pins
+SGLang 1.0.1. It is on [PyPI](https://pypi.org/project/ax-engine-sglang/1.2.0/)
+and on the [release page](https://github.com/defai-digital/ax-engine-sglang/releases/tag/v1.2.0),
+and differs from 1.1.0 only in settings and launch defaults for a Jetson Thor:
+[FlashInfer attention](../ax-engine-sglang/README.md#attention-backend-on-jetson-thor) since 1.1.1, and
+[trees for sampled requests](../ax-engine-sglang/README.md#launch-defaults) up to a context length since 1.2.0.
 Version 1.1.0 has run on B200, H200, RTX PRO 6000, RTX 5090 and Jetson Thor
 ([checks and speed](../results/sglang_1_0_1_port/REPORT.md)). Version 1.0.1 pins
 SGLang 1.0.0. The v0.8.3 release wheel is a separate legacy install that pins
@@ -20,9 +21,9 @@ SGLang 0.5.23. Use a CUDA 13-compatible NVIDIA driver.
 | Environment | Install command |
 |---|---|
 | New virtual environment, from the repository root | `bash scripts/install.sh` creates `.venv`, or the directory you name |
-| Your own virtual environment, without a checkout | `python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 ax-engine-sglang==1.1.1 'torch==2.15.0+cu134'` |
+| Your own virtual environment, without a checkout | `python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 ax-engine-sglang==1.2.0 'torch==2.15.0+cu134'` |
 | SGLang 1.0.0 | `python -m pip install ax-engine-sglang==1.0.1` |
-| Existing SGLang 1.0.1 stack | `python -m pip install --no-deps ax-engine-sglang==1.1.1` |
+| Existing SGLang 1.0.1 stack | `python -m pip install --no-deps ax-engine-sglang==1.2.0` |
 | Legacy SGLang 0.5.23 deployment | `python -m pip install ./ax_engine_sglang-0.8.3-py3-none-any.whl` after downloading the [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl). Add `--no-deps` if SGLang 0.5.23 is already installed. |
 
 Run `ax-engine-sglang --version` to verify the install. `serve` forwards
@@ -57,15 +58,25 @@ a B200 and an H200 the two slowest modules, `topk` and `sampling`, then loaded i
 CUTLASS and AX kernels still compile on the first start. The RTX and Thor
 packages resolve with `pip` but were not run here.
 
+### Upgrade from 1.1.x
+
+Only the Qwen3.8-27B NVFP4 tree server on a Jetson Thor changes. There a
+sampled request that runs alone now gets tree rounds up to 65,536 tokens of
+context, and a longer single request gets chain rounds, also a greedy one. Texts
+can differ from 1.1.x, and NVFP4 token probabilities differ slightly between tree
+rounds, chain rounds and plain decoding
+([checks](../results/tree_context_crossover/REPORT.md#the-120-defaults)). Set
+`AX_TREE_SAMPLING=0 AX_TREE_MAX_CONTEXT=0` to keep the 1.1.1 rounds.
+
 ### Upgrade from 1.0.x
 
-Install 1.1.1 in a new virtual environment and keep the old one for rollback.
+Install 1.2.0 in a new virtual environment and keep the old one for rollback.
 The upgrade also moves PyTorch from 2.14.1 to 2.15.0 and FlashInfer from
-0.7.4 to 0.7.7. AX 1.1.x refuses to start on SGLang 1.0.0.
+0.7.4 to 0.7.7. AX 1.1 and 1.2 refuse to start on SGLang 1.0.0.
 
 These options changed:
 
-| Option on AX 1.0.x | On AX 1.1.x |
+| Option on AX 1.0.x | On AX 1.1 and 1.2 |
 |---|---|
 | `AX_MINIMAX_PP_EAGLE3=1` | Refused at startup. SGLang 1.0.1 changed the pipeline-parallel verify step that this option extends. Keep the old environment for it, or serve MiniMax M2.7 [without speculative decoding](minimax-thor.md). |
 | `AX_SSM_CONV_SHARE` | Removed and ignored. The memory budget now uses the exact size of the convolution states. |
@@ -83,7 +94,7 @@ the same texts. Speed at eight clients did not measurably change.
 
 ### Upgrade from 0.8.x
 
-Keep your old virtual environment for rollback and install 1.1.1 in a
+Keep your old virtual environment for rollback and install 1.2.0 in a
 new one. `--no-deps` does not upgrade an existing SGLang 0.5.23 stack.
 Check both installed versions and the dependency set before starting a
 server:
@@ -94,7 +105,7 @@ python -c 'from importlib.metadata import version; print(version("sglang"))'
 python -m pip check
 ```
 
-They should report `1.1.1` for AX and `1.0.1` for SGLang. Before reusing a launch,
+They should report `1.2.0` for AX and `1.0.1` for SGLang. Before reusing a launch,
 run `ax-engine-sglang doctor` with the same model and speculative flags.
 Some options from the older runtime do not carry over:
 

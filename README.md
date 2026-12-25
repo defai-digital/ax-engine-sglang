@@ -59,7 +59,7 @@ batched trees, or chains according to the batch and configuration.
 
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
-13-compatible driver. Version 1.1.1 pins SGLang 1.0.1. Version 1.1.0 has run on B200,
+13-compatible driver. Version 1.2.0 pins SGLang 1.0.1. Version 1.1.0 has run on B200,
 H200, RTX PRO 6000, RTX 5090 and Jetson Thor. The benchmarks below used the
 SGLang versions they name.
 [Checks and speed of 1.1.0](results/sglang_1_0_1_port/REPORT.md)
@@ -68,7 +68,7 @@ In a new virtual environment:
 
 ```bash
 python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 \
-  ax-engine-sglang==1.1.1 'torch==2.15.0+cu134'
+  ax-engine-sglang==1.2.0 'torch==2.15.0+cu134'
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
 ```
 
@@ -1088,7 +1088,7 @@ AX Engine against the faster stock route with the same drafter family, with 95% 
 
 Stock SGLang 1.0.1 cannot load the NVFP4 Tendem drafter, so its Tendem row uses the BF16 one.
 This run used 100 prompts of 128 tokens, half the size of the runs on the other GPUs.
-AX Engine 1.1.0 chose Triton attention here. Version 1.1.1 keeps FlashInfer attention, which is
+AX Engine 1.1.0 chose Triton attention here. Since version 1.1.1 it keeps FlashInfer attention, which is
 [faster with long contexts](ax-engine-sglang/README.md#attention-backend-on-jetson-thor) and was not
 measured in this table. On 1.1.0, add `--attention-backend flashinfer` for long contexts.
 [Method and all runs](results/sglang_1_0_1_port/REPORT.md#stock-sglang-101-against-ax-110)

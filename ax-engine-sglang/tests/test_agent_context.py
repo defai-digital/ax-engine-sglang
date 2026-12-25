@@ -95,7 +95,8 @@ class AgentContextTests(unittest.TestCase):
         ax, flags = bench.launch("ax", args)
         sampling, sampling_flags = bench.launch("ax-tree-sampling", args)
         self.assertEqual(ax, sampling)
-        self.assertEqual((flags, sampling_flags), ({}, {"AX_TREE_SAMPLING": "1"}))
+        self.assertEqual((flags, sampling_flags), ({"AX_TREE_SAMPLING": "0", "AX_TREE_MAX_CONTEXT": "0"},
+                                                   {"AX_TREE_SAMPLING": "1", "AX_TREE_MAX_CONTEXT": "0"}))
         for command in (stock, ax):
             self.assertIn("--mem-fraction-static=0.8", command)
             self.assertNotIn("--disable-radix-cache", command)

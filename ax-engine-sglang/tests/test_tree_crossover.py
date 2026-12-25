@@ -65,6 +65,14 @@ class ScheduleTests(unittest.TestCase):
             self.assertEqual(bench.MODES[mode][1], {})
 
 
+    def test_the_server_settings_do_not_depend_on_the_launch_defaults(self):
+        common = ["run", "--out", "o", "--prompts", "p", "--families", "f"]
+        for flags, expected in (([], {"AX_TREE_SAMPLING": "1", "AX_TREE_MAX_CONTEXT": "0"}), (["--defaults"], {}),
+                                (["--native"], {"AX_TREE_SAMPLING": "0", "AX_TREE_MAX_CONTEXT": "0"})):
+            with self.subTest(flags=flags):
+                self.assertEqual(bench.server_env(bench.parse_args(common + flags)), expected)
+
+
 class RequestTests(unittest.TestCase):
     def events(self, *metas):
         lines = [b"data: " + json.dumps({"meta_info": meta}).encode() + b"\n" for meta in metas] + [b"data: [DONE]\n"]

@@ -132,6 +132,18 @@ class ConfigTests(unittest.TestCase):
                                     self.assertEqual(use_tree(config, features), expected)
         self.assertFalse(use_tree(PluginConfig(tree=False), RoundFeatures(1)))
 
+    def test_a_long_single_request_leaves_the_tree(self):
+        config = PluginConfig.from_env({"AX_TREE_MAX_CONTEXT": "1000", "AX_TREE_SAMPLING": "1"})
+        for greedy in (True, False):
+            for context, expected in ((0, True), (1000, True), (1001, False)):
+                with self.subTest(greedy=greedy, context=context):
+                    self.assertEqual(use_tree(config, RoundFeatures(1, greedy=greedy, context=context)), expected)
+        for unlimited in (PluginConfig(), PluginConfig.from_env({"AX_TREE_MAX_CONTEXT": "0"})):
+            self.assertTrue(use_tree(unlimited, RoundFeatures(1, context=10 ** 6)))
+        for value in ("-1", "64k"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "AX_TREE_MAX_CONTEXT"):
+                PluginConfig.from_env({"AX_TREE_MAX_CONTEXT": value})
+
 
 class RuntimeTests(unittest.TestCase):
     def test_worker_state_does_not_leak(self):
