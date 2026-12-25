@@ -49,10 +49,11 @@ sets at eight slots. Stock cannot load the NVFP4 Tendem drafter, so its Tendem
 lanes use the BF16 one. Tok/s for each GPU are in the
 [README](../README.md#measured-throughput).
 
-On the Jetson Thor, AX Engine 1.1.0 chose Triton attention and 16-node trees
-from five requests. The current source keeps FlashInfer attention and 32-node
-trees, which [suit long contexts better](../ax-engine-sglang/README.md#attention-backend-on-jetson-thor),
-so its short-prompt results will differ from these rows.
+On the Jetson Thor, AX Engine 1.1.0 chose Triton attention. Version 1.1.1 keeps
+FlashInfer attention, which
+[suits long contexts better](../ax-engine-sglang/README.md#attention-backend-on-jetson-thor),
+so its short-prompt results will differ from these rows. Both use 16-node trees
+from five requests.
 [Method, tables, checks and the comparison with AX 1.0.1](../results/sglang_1_0_1_port/REPORT.md) · [Measurement data](reports/data/2026-12-23-sglang-1-0-1/throughput.json)
 
 ## SGLang 1.0.0 on B200

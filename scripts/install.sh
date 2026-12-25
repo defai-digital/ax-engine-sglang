@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install AX Engine for SGLang into a virtual environment and check it.
 #   bash scripts/install.sh [VENV]        (default: .venv in the current directory)
-# Installs this checkout. Set AX_VERSION=1.1.0 to install that release from PyPI instead.
+# Installs this checkout. Set AX_VERSION=1.1.1 to install that release from PyPI instead.
 # Set PYTHON to choose the interpreter. An existing VENV is reused.
 set -euo pipefail
 

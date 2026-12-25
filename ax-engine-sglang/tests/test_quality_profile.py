@@ -504,7 +504,7 @@ class DoctorTests(unittest.TestCase):
 
     def test_doctor_reports_the_node_table_default(self):
         # SM120, eight slots: the launch defaults write the table, unless the decode graph list would
-        # give three requests the graph of a larger batch. A Jetson Thor gets no table and no Triton attention.
+        # give three requests the graph of a larger batch. A Jetson Thor gets its own table, without Triton attention.
         replay = {"AX_SSM_POSITIONS": "8", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8"}
         argv = self.TREE_ARGV + ["--max-running-requests", "8"]
         report = self.report(argv, replay, capability=(12, 0))
@@ -535,7 +535,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(kept["derived"]["env"]["AX_BTREE_NODES_BY_BATCH"]["value"], "2:32,4:16")
         thor = self.report(argv, replay, capability=(11, 0))
         self.assertEqual((thor["errors"], thor["derived"]["env"]["AX_BTREE"]["value"]), ([], "8"), thor)
-        self.assertNotIn("AX_BTREE_NODES_BY_BATCH", thor["derived"]["env"])
+        self.assertEqual(thor["derived"]["env"]["AX_BTREE_NODES_BY_BATCH"]["value"], "2:32,5:16")
         self.assertNotIn("attention_backend", thor["derived"]["args"])
 
     def test_a_tree_launch_is_supported_without_an_exact_output_claim(self):

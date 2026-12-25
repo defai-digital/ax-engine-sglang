@@ -62,9 +62,6 @@ if [[ "$profile" == throughput ]]; then
   # FlashInfer attention, which is faster with long contexts.
   if [[ "${FC1_TREE_N:-32}" == 32 ]]; then
     options+=(--attention-backend triton)
-    if [[ "$slots" == 8 ]]; then
-      export AX_BTREE_NODES_BY_BATCH="${AX_BTREE_NODES_BY_BATCH:-2:32,5:16}"
-    fi
   fi
 else
   if [[ "$profile" != mixed ]]; then

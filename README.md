@@ -59,7 +59,7 @@ batched trees, or chains according to the batch and configuration.
 
 Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
 (B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
-13-compatible driver. Version 1.1.0 pins SGLang 1.0.1 and has run on B200,
+13-compatible driver. Version 1.1.1 pins SGLang 1.0.1. Version 1.1.0 has run on B200,
 H200, RTX PRO 6000, RTX 5090 and Jetson Thor. The benchmarks below used the
 SGLang versions they name.
 [Checks and speed of 1.1.0](results/sglang_1_0_1_port/REPORT.md)
@@ -68,7 +68,7 @@ In a new virtual environment:
 
 ```bash
 python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 \
-  ax-engine-sglang==1.1.0 'torch==2.15.0+cu134'
+  ax-engine-sglang==1.1.1 'torch==2.15.0+cu134'
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
 ```
 
@@ -161,7 +161,7 @@ together.
 |---|---|---|
 | Shape of the round | Fixed rules. One eligible greedy request gets a tree. With `AX_BTREE=K`, a batch of 2 to K greedy requests gets one tree per request in one target pass. Every other batch gets a chain round | launch default; eligible SM110 and SM120 tree launches with GDN replay enable `AX_BTREE` |
 | Tree size | `FC1_TREE_N`: 16, 32 or 64 nodes, one value for the whole launch | launch default of 32, the size in the serving tables. 16 and 64 are supported and were measured; 32 stayed the default |
-| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | Eligible Qwen3.8-27B NVFP4 launches use `2:32,4:16` on SM120. SM110 keeps one size by default. `AX_BTREE_NODES_BY_BATCH=0` keeps the configured fixed size. See the [eligibility rules](ax-engine-sglang/README.md#launch-defaults) |
+| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | Eligible Qwen3.8-27B NVFP4 launches use `2:32,4:16` on SM120 and `2:32,5:16` on SM110. `AX_BTREE_NODES_BY_BATCH=0` keeps the configured fixed size. See the [eligibility rules](ax-engine-sglang/README.md#launch-defaults) |
 | Tree size from measurements | `AX_BTREE_NODES_BY_BATCH=adaptive`: each batch-size group (2, 3 to 4, 5 to 8 requests) runs its batched trees at 16 or 32 nodes, whichever commits more tokens per second. A 32-node round also counts what a 16-node tree would have committed, and short probes time the other size. The one-request tree keeps `FC1_TREE_N` | experimental, off by default, since 0.6.7. With eight slots on Jetson Thor, it improved mean request time at four and eight clients but slowed it at two. The static table `2:32,5:16` did better at eight clients |
 | Chain width by batch size | `AX_CHAIN_WIDTH_BY_BATCH`: a static table of `requests:width` entries | experimental, off by default. Measured on RTX PRO 6000 |
 | Chain width from measurements | `AX_POLICY_MODE=adaptive`: chooses each chain round's width from the accepted tokens and round time it measures, per batch-size group. It does not choose the tree size, and it cannot run with GDN replay, which the tree servers on SM100, SM110 and SM120 use by default | experimental, off by default |
@@ -1088,7 +1088,7 @@ AX Engine against the faster stock route with the same drafter family, with 95% 
 
 Stock SGLang 1.0.1 cannot load the NVFP4 Tendem drafter, so its Tendem row uses the BF16 one.
 This run used 100 prompts of 128 tokens, half the size of the runs on the other GPUs.
-AX Engine 1.1.0 chose Triton attention here. The current source keeps FlashInfer attention, which is
+AX Engine 1.1.0 chose Triton attention here. Version 1.1.1 keeps FlashInfer attention, which is
 [faster with long contexts](ax-engine-sglang/README.md#attention-backend-on-jetson-thor) and was not
 measured in this table. On 1.1.0, add `--attention-backend flashinfer` for long contexts.
 [Method and all runs](results/sglang_1_0_1_port/REPORT.md#stock-sglang-101-against-ax-110)

@@ -683,6 +683,43 @@ Five and seven slots, other targets and other GPU families were not
 measured. The default is not taken with fewer than five slots, where no
 batch reaches five.
 
+### The table with FlashInfer attention
+
+Run on December 24, 2026 on both hosts with SGLang 1.0.1 and the code after
+1.1.0, which keeps SGLang's FlashInfer attention on SM110 because
+[Triton is slower with long contexts](../../ax-engine-sglang/README.md#attention-backend-on-jetson-thor).
+The rows above measured the table with Triton attention only. 1.1.1 takes
+`2:32,5:16` as the default with either backend.
+
+Each host started five servers in turn, eight slots, radix cache on: 32 nodes,
+table, table with Triton attention (the launch of 1.1.0), table, 32 nodes.
+Requests are greedy with 128 output tokens in a closed loop. "Short" is 200
+held-out prompts of 23 to 151 tokens (100 at four clients), in three orders at
+eight clients, with the cache flushed before each pass. "24K cached" puts each
+prompt behind one of eight loaded contexts of 24,576 tokens of Python source:
+160 requests in two orders at eight clients, 80 at four. Every such request read
+at least 90% of its context from the cache. Mean request time with a 95%
+interval over prompts, positive is faster:
+
+| Workload | Table against 32 nodes, Thor-01 | Thor-02 | Table: FlashInfer against Triton, Thor-01 | Thor-02 |
+|---|---:|---:|---:|---:|
+| Short, 4 clients | −0.1% [−0.1, −0.1] | +0.2% [−1.1, +1.4] | −1.3% [−6.1, +3.8] | −4.6% [−9.1, +0.1] |
+| Short, 6 clients | +1.6% [−1.6, +4.5] | +1.6% [−1.6, +4.6] | −2.4% [−5.3, +0.7] | −3.9% [−6.7, −0.9] |
+| Short, 8 clients | +4.3% [+2.4, +6.3] | +5.0% [+3.3, +6.8] | +0.3% [−1.6, +2.5] | −1.8% [−3.6, +0.0] |
+| 24K cached, 4 clients | +2.1% [−0.1, +4.6] | −0.4% [−2.8, +1.8] | +19.4% [+14.0, +25.1] | +18.1% [+12.5, +24.2] |
+| 24K cached, 8 clients | +14.1% [+12.4, +15.8] | +14.4% [+12.5, +16.2] | +64.7% [+60.7, +68.7] | +62.1% [+58.1, +66.0] |
+
+- Two servers of one launch differed by at most 1.1%.
+- Six clients: the interval includes zero, so no gain is claimed there.
+- Four clients run 32-node trees in both launches, so that comparison shows the
+  noise of the run.
+- The gain at eight clients was larger with 24K of context. Every verified
+  node reads the whole context, which would explain it; no profile was taken.
+- FlashInfer and Triton attention are close at eight clients with short prompts
+  and far apart at 24K. The Triton columns rest on one server per host.
+- One output length, one drafter (DFlash2) and greedy requests only. Five and
+  seven clients, and contexts above 24K at several clients, were not measured.
+
 ## `main` against the release batched-tree code
 
 `main` at `f761bea` reads the sampler's lattice buffers in place in the

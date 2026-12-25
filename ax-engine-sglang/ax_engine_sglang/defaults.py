@@ -650,7 +650,9 @@ def _plan_btree(result: Plan, args, environ: Mapping[str, str], capability: tupl
                        "gets one tree each instead of a chain round (AX_BTREE=0 keeps chain rounds)")
 
 
-# Nodes per request of the batched trees by request count on the SM120 tree server (_plan_btree_nodes).
+# Nodes per request of the batched trees by request count on the Jetson Thor tree server (_plan_btree_nodes).
+BTREE_NODES_SM110 = "2:32,5:16"
+# The same table on the SM120 tree server: the 16-node tree pays off one step earlier (_plan_btree_nodes).
 BTREE_NODES_SM120 = "2:32,4:16"
 
 
@@ -660,10 +662,9 @@ def _resolved(environ: Mapping[str, str], result: Plan, name: str, default: str 
     return result.env.get(name, (default,))[0] if value in (None, "") else value
 
 
-def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str], table: str = BTREE_NODES_SM120,
-                      first: int = 4) -> None:
-    """16-node batched trees from `first` requests on the SM120 tree server (Qwen3.8-27B NVFP4, DFlash2,
-    32-node trees, replay chain rounds).
+def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str], table: str, first: int) -> None:
+    """16-node batched trees from `first` requests on the SM110 or SM120 tree server (Qwen3.8-27B NVFP4,
+    DFlash2, 32-node trees, replay chain rounds).
 
     A 16-node round is shorter and commits fewer tokens, and the round-time ratio of 32 to 16 nodes grows
     with the batch. On an RTX PRO 6000 (eight slots, the replay launch of _plan_btree) a 16-node batched launch
@@ -675,10 +676,16 @@ def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str], table: str
     math 0.1% and 2.6%, and chat 2.7% and 2.6% (results/sm120_qwen4_launch_defaults). Up to three requests the
     rounds are the 32-node launch's; from four the greedy outputs differ from it.
 
-    Measured with four and eight slots. AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes at every batch size.
+    On a Jetson Thor (SM110) the table switches at five: 16 nodes from three requests lost 4.2% on chat at four
+    clients. With FlashInfer attention, the default there, 2:32,5:16 against 32 nodes at every
+    batch size (two servers against two on each of two Thors, mean request time): +4.3% and +5.0% at
+    eight clients with short prompts and +14.1% and +14.4% with 24,576 cached tokens a request. Six
+    clients gained less than the interval, and one to four run the same rounds. With Triton attention it
+    measured +8.3% and +8.0% at eight (results/thor_batched_trees). So the table does not depend on
+    which of the two backends a launch takes.
 
-    SM110 (Jetson Thor) has no table by default. 0.7.0 to 1.1.0 set 2:32,5:16 there together with Triton
-    attention, +8% at eight clients. It was not measured with FlashInfer attention, the default since.
+    Measured with four and eight slots on SM120, six and eight on SM110. AX_BTREE_NODES_BY_BATCH=0 keeps 32
+    nodes at every batch size.
 
     The table is read at the batch size of the decode graph a round replays. SGLang captures every size up
     to eight unless the launch lists its own (`--cuda-graph-bs-decode`); a list without size `first - 1`
@@ -701,8 +708,9 @@ def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str], table: str
             or padded or _resolved(environ, result, "FC1_FUSED", "1") != "1"
             or environ.get("AX_BTREE_NATIVE") == "1"):   # the table needs the fused batched trees
         return
+    label = "SM120" if table == BTREE_NODES_SM120 else "SM110"
     result.default_env(environ, "AX_BTREE_NODES_BY_BATCH", table,
-                       f"Qwen3.8-27B NVFP4 tree server on SM120: batches of {first} or more requests take "
+                       f"Qwen3.8-27B NVFP4 tree server on {label}: batches of {first} or more requests take "
                        "16-node trees, measured faster at the larger client counts (greedy outputs differ "
                        f"from {first} requests; AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes)")
 
@@ -713,19 +721,24 @@ TREE_ATTENTION_SM110 = (
               "here, and turns the radix cache off with FlashInfer (--attention-backend overrides this)")
 
 
-def tree_attention_candidate(args, environ: Mapping[str, str]) -> bool:
-    """The conditions of `tree_attention_sm110` that need neither the GPU nor a config file."""
+def _tree32_launch(args, environ: Mapping[str, str]) -> bool:
+    """A tree launch with 32-node trees and launch defaults, on any GPU and model."""
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
     nodes = environ.get("FC1_TREE_N") or "32"
     return (algorithm == TREE_ALGORITHM and environ.get("AX_AUTO_DEFAULTS", "1") != "0"
             and route_of(algorithm, environ) == "tree" and not parity_requested(environ)
             and not environ.get("AX_CHAIN_ATTN") and nodes.strip().lstrip("0") == "32"
-            and not getattr(args, "enable_mis", False)   # SGLang's multi-item scoring needs FlashInfer attention
+            and not getattr(args, "enable_mis", False))   # SGLang's multi-item scoring needs FlashInfer attention
+
+
+def tree_attention_candidate(args, environ: Mapping[str, str]) -> bool:
+    """The conditions of `tree_attention_sm110` that need neither the GPU nor a config file."""
+    return (_tree32_launch(args, environ)
             and all(getattr(args, name, None) is None for name in ATTENTION_FLAGS))
 
 
 def tree_rounds_as_measured(args, environ: Mapping[str, str], result: Plan) -> bool:
-    """Whether a tree launch serves its rounds the way Triton attention was measured on SM110: one slot
+    """Whether a tree launch serves its rounds the way the SM110 defaults were measured: one slot
     (tree rounds only), or replay chain rounds with batched trees, set by the user or by this plan."""
     if (getattr(args, "max_running_requests", None) or 1) == 1:
         return True
@@ -1205,7 +1218,13 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     _plan_btree(result, args, environ, capability, replay and lattice == "1" and not parity)
     if (capability is not None and capability[0] == 12 and replay and lattice == "1" and not parity
             and route_of(algorithm, environ) == "tree"):
-        _plan_btree_nodes(result, args, environ)
+        _plan_btree_nodes(result, args, environ, BTREE_NODES_SM120, 4)
+    if (capability is not None and capability[0] == 11 and _tree32_launch(args, environ)
+            and _thor_tree_pair(target, target_quant, drafter) and tree_rounds_as_measured(args, environ, result)
+            # Switching from 32 to 16 nodes changes greedy output even under deterministic inference.
+            and not _deterministic_requested(args)
+            and all(getattr(args, name, None) in (None, "flashinfer", "triton") for name in ATTENTION_FLAGS)):
+        _plan_btree_nodes(result, args, environ, BTREE_NODES_SM110, 5)
     attention = tree_attention_sm110(args, environ, target, target_quant, drafter, capability)
     if attention and tree_rounds_as_measured(args, environ, result):
         if _deterministic_requested(args):   # other launches keep SGLang's FlashInfer attention

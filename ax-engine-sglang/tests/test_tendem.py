@@ -61,9 +61,8 @@ class ThorLauncherTests(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 prefix, argv = run.stdout.split("-m\nax_engine_sglang.cli\nserve\n")
                 env = dict(line.split("=", 1) for line in prefix.splitlines())
-                table = {"AX_BTREE_NODES_BY_BATCH": "2:32,5:16"} if slots == 8 else {}
                 self.assertEqual(env, dict(AX_TREE="1", AX_LATTICE="1", AX_CHAIN_WIDTH="8", AX_CHAIN_GRAPH_WIDTHS="8",
-                                           AX_CHAIN_DRAFT_WIDTHS="8", AX_SSM_POSITIONS="8", **table))
+                                           AX_CHAIN_DRAFT_WIDTHS="8", AX_SSM_POSITIONS="8"))
                 startup_config(env, hooks_available=True)   # the table may wait for AX_BTREE
                 flags = argv.splitlines()
                 self.assertEqual(flags[flags.index("--context-length") + 1], "4096")
@@ -82,7 +81,8 @@ class ThorLauncherTests(unittest.TestCase):
                 self.assertEqual(result.env["AX_BTREE"][0], str(slots))
                 self.assertEqual(opts.attention_backend, "triton")   # the general launcher keeps FlashInfer
                 self.assertNotIn("attention_backend", result.args)
-                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
+                nodes = result.env.get("AX_BTREE_NODES_BY_BATCH", (None,))[0]
+                self.assertEqual(nodes, "2:32,5:16" if slots == 8 else None)
 
     def test_explicit_settings_and_invalid_inputs(self):
         run = self.launch("doctor", "4", AX_BTREE_NODES_BY_BATCH="2:16", AX_BTREE_FUSED_BUILD="1")
@@ -101,7 +101,6 @@ class ThorLauncherTests(unittest.TestCase):
                 run = self.launch("doctor", "8", "throughput", FC1_TREE_N=nodes)
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual("--attention-backend" in run.stdout, nodes == "32")   # measured with 32 nodes
-                self.assertEqual("AX_BTREE_NODES_BY_BATCH" in run.stdout, nodes == "32")
                 flags = run.stdout.splitlines()
                 self.assertEqual(flags[flags.index("--context-length") + 1], "4096")
                 self.assertEqual(flags[flags.index("--max-total-tokens") + 1], str((4096 + reserve) * 8))
