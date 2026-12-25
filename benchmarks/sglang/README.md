@@ -1065,6 +1065,22 @@ time, time to first token, decode rate, accepted tokens, cached share and
 GPU memory. Check the lowest cached share: a small value means a turn
 had to prefill its context again.
 
+### Tree against chain by context length
+
+`bench_tree_crossover.py` runs every prompt as tree and as chain rounds on one
+server behind the same cached context and reports the difference for each
+context length. `run --native` measures the sampled chain rounds of the default
+server, to check the chain that the first run uses. `--prompts` takes token-ID
+lists with the chat template and `--families` one family name for each.
+
+```bash
+python benchmarks/sglang/bench_tree_crossover.py run --out results/tree_context_crossover/raw/full --prompts prompts.ids.json --families prompts.meta.json
+python benchmarks/sglang/bench_tree_crossover.py summarize results/tree_context_crossover/raw/full/result.json
+```
+
+On a Jetson Thor add the same three `--server-arg` options as above. Results:
+[tree and chain by context length](../../results/tree_context_crossover/REPORT.md).
+
 ## DFlash2 draft vocabulary subset
 
 Use a local Qwen3.8-27B NVFP4 target and DFlash2 drafter with SGLang 0.5.23.
