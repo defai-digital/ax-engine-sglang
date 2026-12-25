@@ -650,9 +650,7 @@ def _plan_btree(result: Plan, args, environ: Mapping[str, str], capability: tupl
                        "gets one tree each instead of a chain round (AX_BTREE=0 keeps chain rounds)")
 
 
-# Nodes per request of the batched trees by request count on the Jetson Thor tree server (_plan_btree_nodes).
-BTREE_NODES_SM110 = "2:32,5:16"
-# The same table on the SM120 tree server: the 16-node tree pays off one step earlier (_plan_btree_nodes).
+# Nodes per request of the batched trees by request count on the SM120 tree server (_plan_btree_nodes).
 BTREE_NODES_SM120 = "2:32,4:16"
 
 
@@ -662,41 +660,25 @@ def _resolved(environ: Mapping[str, str], result: Plan, name: str, default: str 
     return result.env.get(name, (default,))[0] if value in (None, "") else value
 
 
-def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str], table: str = BTREE_NODES_SM110,
-                      first: int = 5) -> None:
-    """16-node batched trees from `first` requests on the SM110 or SM120 tree server (Qwen3.8-27B NVFP4,
-    DFlash2, 32-node trees, replay chain rounds; `plan()` calls this with BTREE_NODES_SM110 where it
-    takes TREE_ATTENTION_SM110 and with BTREE_NODES_SM120 on the SM120 replay launch).
+def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str], table: str = BTREE_NODES_SM120,
+                      first: int = 4) -> None:
+    """16-node batched trees from `first` requests on the SM120 tree server (Qwen3.8-27B NVFP4, DFlash2,
+    32-node trees, replay chain rounds).
 
-    A 16-node round is shorter and commits fewer tokens. The round-time ratio of 32 to 16 nodes grows with
-    the batch (1.07-1.08 at two requests, 1.11-1.12 at four, 1.19-1.20 at eight) and passes the share of
-    tokens a 16-node round keeps (0.88-0.95) between four and five requests. Mean request time of
-    AX_BTREE_NODES_BY_BATCH=2:32,5:16 against the launch with 32 nodes at every batch size, eight slots, 72
-    prompts per workload, the three workloads together: +0.1% and +0.3% at two clients, +0.5% and +0.6% at
-    four, +7.3% and +8.3% at eight (two servers against two on one Thor) and -0.4% / -0.5% / +7.5% on the
-    other (one server against two; its two default servers differ by 0.6-0.9%). With 24 prompts per
-    workload: +5.4% at six clients and +7.2% at eight (+13.7 / +3.8 / +6.0% code / math / chat). One, two
-    and four clients run the rounds of the 32-node launch and gave its greedy outputs. From five requests
-    the outputs differ from the 32-node launch's (17, 3 and 0 of 24 equal at eight clients). A table that
-    starts 16 nodes at three requests lost 4.2% on chat at four clients, and 16 nodes at every batch size
-    lost on math and chat at two.
-
-    As the default, against AX_BTREE_NODES_BY_BATCH=0 (two servers against two and three against three
-    on two Thors, 72 prompts per workload): +8.3% and +8.0% at eight clients, +5.0% and +4.8% at six, the
-    same rounds and outputs at one, two and four (-0.3% to +0.7%, inside the 1.6% between servers of one
-    launch); six slots: +5.3% at six clients (results/thor_batched_trees).
-
-    On an RTX PRO 6000 (SM120, eight slots, the replay launch of _plan_btree) a 16-node batched launch
+    A 16-node round is shorter and commits fewer tokens, and the round-time ratio of 32 to 16 nodes grows
+    with the batch. On an RTX PRO 6000 (eight slots, the replay launch of _plan_btree) a 16-node batched launch
     against the 32-node one, mean request time over chain rounds (code / math / chat): +37.1 / +16.4 /
     +9.8% against +19.8 / +14.9 / +3.2% at four clients and +9.0 / +4.3 / +0.3% against +3.4 / +4.8 /
     -0.9% at eight, while at two clients 32 nodes led (+28.0 / +19.3 / +13.0% against +25.2 / +8.6 /
     +7.8%), so the table switches at four (results/sm120_batched_trees). On a four-slot RTX 5090, two launches per arm
     directly compared this table to fixed 32 nodes. Mean C4 code request time fell 3.6% and 5.4%,
-    math 0.1% and 2.6%, and chat 2.7% and 2.6% (results/sm120_qwen4_launch_defaults). Up to three requests the rounds are the 32-node
-    launch's; from four the greedy outputs differ from it, as on SM110.
+    math 0.1% and 2.6%, and chat 2.7% and 2.6% (results/sm120_qwen4_launch_defaults). Up to three requests the
+    rounds are the 32-node launch's; from four the greedy outputs differ from it.
 
-    Measured with eight and six slots (SM110), and four and eight slots (SM120).
-    AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes at every batch size.
+    Measured with four and eight slots. AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes at every batch size.
+
+    SM110 (Jetson Thor) has no table by default. 0.7.0 to 1.1.0 set 2:32,5:16 there together with Triton
+    attention, +8% at eight clients. It was not measured with FlashInfer attention, the default since.
 
     The table is read at the batch size of the decode graph a round replays. SGLang captures every size up
     to eight unless the launch lists its own (`--cuda-graph-bs-decode`); a list without size `first - 1`
@@ -719,18 +701,16 @@ def _plan_btree_nodes(result: Plan, args, environ: Mapping[str, str], table: str
             or padded or _resolved(environ, result, "FC1_FUSED", "1") != "1"
             or environ.get("AX_BTREE_NATIVE") == "1"):   # the table needs the fused batched trees
         return
-    label = "SM120" if table == BTREE_NODES_SM120 else "SM110"
     result.default_env(environ, "AX_BTREE_NODES_BY_BATCH", table,
-                       f"Qwen3.8-27B NVFP4 tree server on {label}: batches of {first} or more requests take "
+                       f"Qwen3.8-27B NVFP4 tree server on SM120: batches of {first} or more requests take "
                        "16-node trees, measured faster at the larger client counts (greedy outputs differ "
                        f"from {first} requests; AX_BTREE_NODES_BY_BATCH=0 keeps 32 nodes)")
 
 
 ATTENTION_FLAGS = ("attention_backend", "decode_attention_backend", "prefill_attention_backend")
 TREE_ATTENTION_SM110 = (
-    "triton", "Qwen3.8-27B NVFP4 tree server on SM110: Triton target attention has no host-side plan per call "
-              "and measured faster on chat (greedy outputs differ from FlashInfer attention; "
-              "--attention-backend flashinfer keeps it)")
+    "triton", "Qwen3.8-27B NVFP4 tree server on SM110 with deterministic inference: SGLang would pick FA3 "
+              "here, and turns the radix cache off with FlashInfer (--attention-backend overrides this)")
 
 
 def tree_attention_candidate(args, environ: Mapping[str, str]) -> bool:
@@ -823,26 +803,21 @@ def tree_attention_sm110(args, environ: Mapping[str, str], target: Mapping | Non
                          capability: tuple[int, int] | None) -> tuple[str, str] | None:
     """Triton target attention for the Qwen3.8-27B NVFP4 tree server on a Jetson Thor (SM110).
 
-    FlashInfer attention plans every call on the host; in a profile of tree rounds the GPU was busy 93.7%
-    of the time with it and 99.6% with Triton, and a round took 101.5 against 104.6 ms. Mean request time
-    against the FlashInfer launch, eight slots, two servers each on one Thor (code / math / chat): +3.6 /
-    -1.7 / +7.9% at one client, -2.8 / +1.8 / +7.0% at two, -3.0 / +2.8 / +6.6% at four and +1.8 / +2.0 /
-    +3.8% at eight; the other Thor measured +4.2 / -1.3 / +8.4%, -1.8 / +2.7 / +8.0%, -2.6 / +3.0 / +7.1%
-    and +1.9 / +0.5 / +3.9% (two servers against one). Greedy outputs differ from the FlashInfer launch
-    (7 of 24 one-client prompts equal) and the rounds per request differ with them: where one client
-    decoded code in the same 92 rounds it was 3.6% faster, the 24 code prompts of two and four clients took
-    8-12% more rounds and chat 4-5% fewer. The split by workload therefore belongs to these prompts; the
-    shorter round does not. `--attention-backend flashinfer` keeps the 0.6.4 launch. SGLang gives the
-    DFlash2 drafter the target's backend unless `--speculative-draft-attention-backend` names one, so the
-    drafter runs Triton attention too, as in every measured lane (results/thor_batched_trees).
+    `plan()` takes it with deterministic inference only, and only with `tree_rounds_as_measured()`. There
+    SGLang 1.0.1 falls back to FA3 on SM110 and turns the radix cache off with FlashInfer attention, and
+    the repeatability tests ran with Triton (results/thor_nvfp4_hotpath). SGLang gives the DFlash2 drafter the
+    target's backend unless `--speculative-draft-attention-backend` names one.
 
-    Measured with the NVFP4 checkpoint, a DFlash2 drafter and 32-node trees only, on the launch with replay
-    chain rounds and batched trees. `plan()` therefore takes it only with `tree_rounds_as_measured()`: a
-    launch of two or more slots without replay or without batched trees (`AX_GDN_CHAIN_REPLAY=0`,
-    `AX_BTREE=0`, or a launch the replay rules refuse) keeps FlashInfer attention. With the 0.6.3 chain rounds
-    four slots measured +5.2 / -0.5 / +9.2% at one client, -4.3 / -1.0 / +2.3% at two and -0.5 / -0.7 / -6.0%
-    at four (one server each). SGLang resolves the attention backend before the steps `resolve()` hooks
-    into, so `resolve_attention()` runs the same plan ahead of that step and declares the choice."""
+    0.6.5 to 1.1.0 took Triton for every such launch. It was 1.3-4.9% faster by mean request time over code,
+    math and chat with 120 short prompts per workload (results/thor_batched_trees). With about 100,000
+    cached tokens in context it is much slower: one client, two sessions of two 512-token turns at three
+    sampling settings on one Thor took 25.7 s a turn against 15.4 s with FlashInfer attention, a chain round
+    169 against 115 ms, a tree round 317 against 174 ms, and loading 98,304 tokens 144 against 116 s. The
+    launch does not know how long its requests will be, so FlashInfer attention is the default and
+    `--attention-backend triton` opts in.
+
+    SGLang resolves the attention backend before the steps `resolve()` hooks into, so `resolve_attention()`
+    runs the same plan ahead of that step and declares the choice."""
     if (capability is None or capability[0] != 11 or not tree_attention_candidate(args, environ)
             or not _thor_tree_pair(target, target_quant, drafter)):
         return None
@@ -1230,14 +1205,11 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     _plan_btree(result, args, environ, capability, replay and lattice == "1" and not parity)
     if (capability is not None and capability[0] == 12 and replay and lattice == "1" and not parity
             and route_of(algorithm, environ) == "tree"):
-        _plan_btree_nodes(result, args, environ, BTREE_NODES_SM120, 4)
+        _plan_btree_nodes(result, args, environ)
     attention = tree_attention_sm110(args, environ, target, target_quant, drafter, capability)
     if attention and tree_rounds_as_measured(args, environ, result):
-        result.args["attention_backend"] = attention
-        # Switching from 32 to 16 nodes at B5 changes greedy output even
-        # under deterministic inference. Keep explicit policies intact.
-        if not _deterministic_requested(args):
-            _plan_btree_nodes(result, args, environ)
+        if _deterministic_requested(args):   # other launches keep SGLang's FlashInfer attention
+            result.args["attention_backend"] = attention
     elif (attention and capability == (11, 0) and lattice == "1" and dflash_block_size(args, drafter) == 16
           and getattr(args, "max_running_requests", None) in (4, 8)
           and all(getattr(args, name, 1) == 1 for name in ("tp_size", "pp_size", "dp_size"))
@@ -1354,9 +1326,9 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
     early = getattr(server_args, "_ax_attention_choice", False)   # False: resolve_attention() did not run
     launched = server_args
     if early and getattr(server_args, "attention_backend", None) == early[0]:
-        # The early declaration is on the record already. plan() takes the attention default, and the
-        # node table that goes with it, only for a launch that names no attention backend, and the
-        # early hook declared only for such a launch: plan it as it was launched.
+        # The early declaration is on the record already. plan() takes the attention default only for a
+        # launch that names no attention backend, and the early hook declared only for such a launch:
+        # plan it as it was launched.
         launched = copy.copy(server_args)
         launched.attention_backend = None
     result = plan(launched, environ, target, drafter, quant,
@@ -1367,7 +1339,6 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
         # (a hub error on one of the two reads) must not move the backend after it.
         if early is None and result.args.get("attention_backend") == TREE_ATTENTION_SM110:
             del result.args["attention_backend"]
-            result.env.pop("AX_BTREE_NODES_BY_BATCH", None)   # the table belongs to the Triton launch
         elif early is not None:
             result.args.setdefault("attention_backend", early)
     for name, (value, _) in result.env.items():
@@ -1392,14 +1363,14 @@ def resolve_attention(server_args, *, environ=None, load: Callable | None = None
     """Declare the attention backend default before SGLang's attention step reads it.
 
     Tree launches run `resolve()` at the MoE and speculative steps. SGLang has already chosen
-    an attention backend by then, so declare the SM110 tree default separately. Deterministic
-    trees need this choice at graph configuration. Other trees wait for the attention step."""
+    an attention backend by then, so declare the SM110 default for deterministic trees separately.
+    They need this choice at graph configuration. Other trees keep SGLang's own choice."""
     environ = os.environ if environ is None else environ
     load = read_json if load is None else load
     if getattr(server_args, "_ax_attention_choice", False) is not False:
         return None
     server_args._ax_attention_choice = None   # private marker, read by resolve()
-    if not tree_attention_candidate(server_args, environ):
+    if not _deterministic_requested(server_args) or not tree_attention_candidate(server_args, environ):
         return None   # before the CUDA probe and the config reads
     capability = device_capability(server_args) if capability is None else capability
     if capability is None or capability[0] != 11:

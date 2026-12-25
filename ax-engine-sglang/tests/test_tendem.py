@@ -61,8 +61,10 @@ class ThorLauncherTests(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 prefix, argv = run.stdout.split("-m\nax_engine_sglang.cli\nserve\n")
                 env = dict(line.split("=", 1) for line in prefix.splitlines())
+                table = {"AX_BTREE_NODES_BY_BATCH": "2:32,5:16"} if slots == 8 else {}
                 self.assertEqual(env, dict(AX_TREE="1", AX_LATTICE="1", AX_CHAIN_WIDTH="8", AX_CHAIN_GRAPH_WIDTHS="8",
-                                           AX_CHAIN_DRAFT_WIDTHS="8", AX_SSM_POSITIONS="8"))
+                                           AX_CHAIN_DRAFT_WIDTHS="8", AX_SSM_POSITIONS="8", **table))
+                startup_config(env, hooks_available=True)   # the table may wait for AX_BTREE
                 flags = argv.splitlines()
                 self.assertEqual(flags[flags.index("--context-length") + 1], "4096")
                 self.assertEqual(flags[flags.index("--max-total-tokens") + 1], str(4160 * slots))
@@ -78,11 +80,9 @@ class ThorLauncherTests(unittest.TestCase):
                 self.assertEqual(result.env["FC1_DRAFT_BLOCK"][0], "16")
                 self.assertEqual(result.env["AX_GDN_CHAIN_REPLAY"][0], "1")
                 self.assertEqual(result.env["AX_BTREE"][0], str(slots))
-                self.assertEqual(result.args["attention_backend"][0], "triton")
-                if slots == 8:
-                    self.assertEqual(result.env["AX_BTREE_NODES_BY_BATCH"][0], "2:32,5:16")
-                else:
-                    self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
+                self.assertEqual(opts.attention_backend, "triton")   # the general launcher keeps FlashInfer
+                self.assertNotIn("attention_backend", result.args)
+                self.assertNotIn("AX_BTREE_NODES_BY_BATCH", result.env)
 
     def test_explicit_settings_and_invalid_inputs(self):
         run = self.launch("doctor", "4", AX_BTREE_NODES_BY_BATCH="2:16", AX_BTREE_FUSED_BUILD="1")
@@ -100,6 +100,8 @@ class ThorLauncherTests(unittest.TestCase):
             with self.subTest(nodes=nodes):
                 run = self.launch("doctor", "8", "throughput", FC1_TREE_N=nodes)
                 self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual("--attention-backend" in run.stdout, nodes == "32")   # measured with 32 nodes
+                self.assertEqual("AX_BTREE_NODES_BY_BATCH" in run.stdout, nodes == "32")
                 flags = run.stdout.splitlines()
                 self.assertEqual(flags[flags.index("--context-length") + 1], "4096")
                 self.assertEqual(flags[flags.index("--max-total-tokens") + 1], str((4096 + reserve) * 8))
@@ -464,7 +466,7 @@ class PairingRecordTest(unittest.TestCase):
         graph.with_phase = lambda config, phase, **changes: {**config, phase: changes}
         files = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): DFLASH2,
                  ("draft", "tendem.json"): PAIRING}
-        launch = args(model_path="target", speculative_draft_model_path="draft")
+        launch = args(model_path="target", speculative_draft_model_path="draft", enable_deterministic_inference=True)
         with patch.dict(sys.modules, fake), patch.dict(os.environ, {"FC1_DRAFT_BLOCK": "16"}, clear=True), \
                 patch.object(defaults, "read_json", side_effect=lambda p, f, r=None: files.get((p, f))), \
                 patch.dict(defaults.resolve.__kwdefaults__,

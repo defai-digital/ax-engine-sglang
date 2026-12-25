@@ -1053,6 +1053,9 @@ On a Jetson Thor add `--server-arg=--mem-fraction-static=0.70
 --server-arg=--max-mamba-cache-size=128
 --server-arg=--max-total-tokens=262144` to `routes` and `run`. The script
 stops the server there when less than 12 GB of host memory is free.
+AX Engine 1.1.0 also needs `--server-arg=--attention-backend=flashinfer`
+there. Without it the AX lanes run
+[Triton attention](../../ax-engine-sglang/README.md#attention-backend-on-jetson-thor).
 
 Repeat the same `run` command after an interruption: finished lanes are
 kept. `--sessions 2 --turns 2 --rounds 1` with another `--out` gives a

@@ -161,7 +161,7 @@ together.
 |---|---|---|
 | Shape of the round | Fixed rules. One eligible greedy request gets a tree. With `AX_BTREE=K`, a batch of 2 to K greedy requests gets one tree per request in one target pass. Every other batch gets a chain round | launch default; eligible SM110 and SM120 tree launches with GDN replay enable `AX_BTREE` |
 | Tree size | `FC1_TREE_N`: 16, 32 or 64 nodes, one value for the whole launch | launch default of 32, the size in the serving tables. 16 and 64 are supported and were measured; 32 stayed the default |
-| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | Eligible Qwen3.8-27B NVFP4 launches use `2:32,5:16` on SM110 or `2:32,4:16` on SM120. Deterministic SM110 launches skip this default. `AX_BTREE_NODES_BY_BATCH=0` keeps the configured fixed size. See the [eligibility rules](ax-engine-sglang/README.md#launch-defaults) |
+| Tree size by batch size | `AX_BTREE_NODES_BY_BATCH`: a static table of `requests:nodes` entries, read once at launch. Entries are 16 or 32 nodes. It does not read acceptance or round time | Eligible Qwen3.8-27B NVFP4 launches use `2:32,4:16` on SM120. SM110 keeps one size by default. `AX_BTREE_NODES_BY_BATCH=0` keeps the configured fixed size. See the [eligibility rules](ax-engine-sglang/README.md#launch-defaults) |
 | Tree size from measurements | `AX_BTREE_NODES_BY_BATCH=adaptive`: each batch-size group (2, 3 to 4, 5 to 8 requests) runs its batched trees at 16 or 32 nodes, whichever commits more tokens per second. A 32-node round also counts what a 16-node tree would have committed, and short probes time the other size. The one-request tree keeps `FC1_TREE_N` | experimental, off by default, since 0.6.7. With eight slots on Jetson Thor, it improved mean request time at four and eight clients but slowed it at two. The static table `2:32,5:16` did better at eight clients |
 | Chain width by batch size | `AX_CHAIN_WIDTH_BY_BATCH`: a static table of `requests:width` entries | experimental, off by default. Measured on RTX PRO 6000 |
 | Chain width from measurements | `AX_POLICY_MODE=adaptive`: chooses each chain round's width from the accepted tokens and round time it measures, per batch-size group. It does not choose the tree size, and it cannot run with GDN replay, which the tree servers on SM100, SM110 and SM120 use by default | experimental, off by default |
@@ -212,8 +212,7 @@ by compute capability:
 | Gated-DeltaNet verify launch defaults (`AX_GDN_VERIFY_*`) | SM100, and SM110 and SM120 with GDN replay | off |
 | GDN replay for the tree server's chain rounds as a launch default | SM100, SM110, SM120 | the tree keeps state snapshots; `AX_GDN_CHAIN_REPLAY=1` opts in |
 | Batched trees for two to eight grouped requests as a launch default (`AX_BTREE`) | SM110, SM120 | chain rounds; `AX_BTREE=K` opts in |
-| Triton attention for the Qwen3.8-27B NVFP4 tree server as a launch default | SM110 | FlashInfer attention; `--attention-backend triton` opts in |
-| 16-node batched trees from five grouped requests for the Qwen3.8-27B NVFP4 tree server as a launch default outside deterministic inference (`AX_BTREE_NODES_BY_BATCH=2:32,5:16`, since 0.7.0) | SM110 | 32 nodes at every batch size; `AX_BTREE_NODES_BY_BATCH` opts in where `AX_BTREE` is on |
+| Triton attention for the Qwen3.8-27B NVFP4 tree server with deterministic inference as a launch default | SM110 | FlashInfer attention; `--attention-backend triton` opts in |
 
 The regular AX routes target SGLang 1.0.1. The opt-in Qwen4 MTP3 profile
 uses a pinned Qwen4 build instead. Use `ax-engine-sglang doctor` with your
@@ -1089,6 +1088,9 @@ AX Engine against the faster stock route with the same drafter family, with 95% 
 
 Stock SGLang 1.0.1 cannot load the NVFP4 Tendem drafter, so its Tendem row uses the BF16 one.
 This run used 100 prompts of 128 tokens, half the size of the runs on the other GPUs.
+AX Engine 1.1.0 chose Triton attention here. The current source keeps FlashInfer attention, which is
+[faster with long contexts](ax-engine-sglang/README.md#attention-backend-on-jetson-thor) and was not
+measured in this table. On 1.1.0, add `--attention-backend flashinfer` for long contexts.
 [Method and all runs](results/sglang_1_0_1_port/REPORT.md#stock-sglang-101-against-ax-110)
 
 ##### Tendem launcher on SGLang 1.0.0
