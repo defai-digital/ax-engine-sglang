@@ -22,6 +22,12 @@ class VerifyPagesTests(unittest.TestCase):
         self.assertEqual(bounds.tolist(), [0, 2, 5, 8, 12])
         self.assertEqual(pages.tolist(), [10, 11, 10, 11, 12, 20, 21, 22, 20, 21, 22, 23])
 
+    def test_short_prefix_with_dummy_causal_mask(self):
+        indices = torch.tensor([10], dtype=torch.int32)
+        bounds, pages = branch_pages(indices, [0, 1], 8, None)
+        self.assertEqual(bounds.tolist(), [0, 0, 0, 0, 0, 0, 0, 0, 1])
+        self.assertEqual(pages.tolist(), [10])
+
     def test_sibling_is_excluded_from_masked_history(self):
         indices = torch.tensor([19, 33, 28, 94], dtype=torch.int32)
         mask = torch.tensor([[1, 1, 0, 0], [1, 1, 1, 0], [1, 1, 0, 1]], dtype=torch.uint8)

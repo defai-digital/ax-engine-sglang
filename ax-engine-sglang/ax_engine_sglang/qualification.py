@@ -69,10 +69,10 @@ ROWS: Mapping[tuple[str, tuple[int, int], str, str], Qualification] = {
 
 def target_key(target: Mapping | None, quant: Mapping | None = None) -> str | None:
     """Name of a target with qualification rows, from its config.json (and hf_quant_config.json)."""
-    from .defaults import gdn_shape, is_nvfp4
+    from .defaults import architecture_names, gdn_shape, is_nvfp4
 
     target = target or {}
-    if ("Qwen3_5ForConditionalGeneration" in (target.get("architectures") or ())
+    if ("Qwen3_5ForConditionalGeneration" in architecture_names(target)
             and gdn_shape(target) == (48, 48) and is_nvfp4(target, quant)):
         return QWEN38_27B_NVFP4
     return None

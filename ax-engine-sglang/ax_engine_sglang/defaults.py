@@ -135,9 +135,16 @@ def gdn_head_dims(config: Mapping) -> tuple[int, int] | None:
     return (int(key), int(value)) if key and value else None
 
 
+def architecture_names(config: Mapping | None):
+    names = (config or {}).get("architectures") or ()
+    if not isinstance(names, (list, tuple)) or any(not isinstance(name, str) for name in names):
+        return ()
+    return names
+
+
 def is_qwen4_exp(config: Mapping) -> bool:
     text = text_config(config)
-    return (any("Qwen4Exp" in name for name in config.get("architectures") or ())
+    return (any("Qwen4Exp" in name for name in architecture_names(config))
             or str(text.get("model_type", "")).startswith("qwen4_exp"))
 
 
@@ -145,7 +152,7 @@ def is_qwen4(config: Mapping) -> bool:
     """Released Qwen4 MoE, whose raw config SGLang maps onto Qwen4-Exp."""
     return (config.get("model_type") == "qwen4_moe"
             or text_config(config).get("model_type") == "qwen4_moe_text"
-            or "Qwen4MoeForConditionalGeneration" in (config.get("architectures") or ()))
+            or "Qwen4MoeForConditionalGeneration" in architecture_names(config))
 
 
 def _plan_qwen4_dflash(result: Plan, args) -> None:
@@ -281,7 +288,7 @@ def _plan_qwen4_width(result: Plan, args, target: Mapping | None, target_quant: 
 
 
 def drafter_kind(config: Mapping | None) -> str | None:
-    names = (config or {}).get("architectures") or ()
+    names = architecture_names(config)
     if any(name.startswith("DFlash2") for name in names):
         return "dflash2"
     if any(name.startswith("DFlash") for name in names):
@@ -373,7 +380,7 @@ def _plan_gdn_chain_replay(result, args, environ, target, drafter, capability):
     if getattr(args, "speculative_eagle_topk", None) not in (None, 1):
         raise LaunchConfigError(f"{feature} requires chain verification (top-k 1)")
     if (gdn_shape(target or {}) != (48, 48)
-            or "Qwen3_5ForConditionalGeneration" not in (target or {}).get("architectures", ())):
+            or "Qwen3_5ForConditionalGeneration" not in architecture_names(target)):
         raise LaunchConfigError(f"{feature} requires the dense Qwen3.8-27B GDN target")
     if capability is None or any(getattr(args, name, 1) != 1 for name in ("tp_size", "pp_size", "dp_size")):
         raise LaunchConfigError(f"{feature} requires a single CUDA GPU with TP1, PP1 and DP1")
@@ -781,7 +788,7 @@ def tree_rounds_as_measured(args, environ: Mapping[str, str], result: Plan) -> b
 def _thor_tree_pair(target: Mapping | None, target_quant: Mapping | None, drafter: Mapping | None) -> bool:
     target = target or {}
     return (gdn_shape(target) == (48, 48)
-            and "Qwen3_5ForConditionalGeneration" in (target.get("architectures") or ())
+            and "Qwen3_5ForConditionalGeneration" in architecture_names(target)
             and is_nvfp4(target, target_quant) and not has_nvfp4_moe(target, target_quant)
             and drafter_kind(drafter) == "dflash2")
 
@@ -1304,9 +1311,11 @@ def read_json(path: str | None, filename: str, revision: str | None = None) -> d
     try:
         local = Path(path) / filename
         if Path(path).is_dir():
-            return json.loads(local.read_text()) if local.is_file() else None
-        from huggingface_hub import hf_hub_download
-        return json.loads(Path(hf_hub_download(path, filename, revision=revision)).read_text())
+            value = json.loads(local.read_text()) if local.is_file() else None
+        else:
+            from huggingface_hub import hf_hub_download
+            value = json.loads(Path(hf_hub_download(path, filename, revision=revision)).read_text())
+        return value if isinstance(value, dict) else None
     except Exception:   # a missing file or no network: fall back to explicit settings
         return None
 

@@ -49,6 +49,8 @@ class QualificationTests(unittest.TestCase):
         self.assertEqual(target_key(QWEN38_27B, {"quantization": {"quant_algo": "NVFP4"}}), "qwen3.8-27b-nvfp4")
         self.assertIsNone(target_key(QWEN38_27B))
         self.assertIsNone(target_key(None))
+        self.assertIsNone(target_key({**QWEN38_27B_NVFP4,
+                                       "architectures": "Qwen3_5ForConditionalGeneration"}))
 
     def test_rows_are_measured_not_gate_verified(self):
         for route in ("ar", "tree", "chain"):
@@ -842,6 +844,46 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(report["status"], "unsupported")
         self.assertIn("no target model", report["errors"][0])
 
+    def test_explicit_humming_requires_an_importable_package(self):
+        argv = ["target", "--speculative-algorithm", "DFLASH", "--speculative-draft-model-path", "draft",
+                "--speculative-num-draft-tokens", "8"]
+        with patch("importlib.util.find_spec", return_value=None):
+            report = self.report(argv, {"AX_NVFP4_HUMMING": "1", "AX_AUTO_DEFAULTS": "0"},
+                                 capability=(9, 0), sglang=SGLANG_RELEASE)
+        self.assertEqual(report["status"], "unsupported")
+        self.assertIn("requires humming-kernels", " ".join(report["errors"]))
+
+    def test_non_object_model_configs_are_unreadable(self):
+        for target in ([], "nope", ["Qwen"], 3):
+            with self.subTest(target=target):
+                report = self.report(self.TREE_ARGV, target=target)
+                self.assertFalse(report["target"]["readable"])
+                self.assertIn("could not read config.json of target", report["warnings"])
+        options = doctor.parse(self.TREE_ARGV)
+        files = {("target", "config.json"): QWEN38_27B_NVFP4, ("draft", "config.json"): "bad"}
+        report = doctor.diagnose(options, {}, load=lambda path, name, revision=None: files.get((path, name)),
+                                 capability=RTX, sglang=SGLANG_RELEASE)
+        self.assertIsNone(report["drafter"]["kind"])
+        self.assertEqual(report["status"], "unsupported")
+
+    def test_invalid_architectures_are_rejected_without_crashing(self):
+        for architectures in ("Qwen3_5ForConditionalGeneration", [1], [None],
+                              ["Qwen3_5ForConditionalGeneration", 1]):
+            with self.subTest(architectures=architectures):
+                target = {**QWEN38_27B_NVFP4, "architectures": architectures}
+                report = self.report(["target"], target=target)
+                self.assertEqual(report["status"], "unsupported")
+                self.assertIsNone(report["target"]["qualified_as"])
+                self.assertIn("architectures", " ".join(report["errors"]))
+        options = doctor.parse(self.TREE_ARGV)
+        files = {("target", "config.json"): QWEN38_27B_NVFP4,
+                 ("draft", "config.json"): {**DFLASH2, "architectures": [1]}}
+        report = doctor.diagnose(options, {}, load=lambda path, name, revision=None: files.get((path, name)),
+                                 capability=RTX, sglang=SGLANG_RELEASE)
+        self.assertEqual(report["status"], "unsupported")
+        self.assertIsNone(report["drafter"]["kind"])
+        self.assertIn("invalid architectures", " ".join(report["errors"]))
+
     def test_an_unreadable_target_is_reported(self):
         report = self.report(["missing", "--speculative-algorithm", TREE, "--speculative-num-draft-tokens", "16"])
         self.assertEqual(report["status"], "unsupported")
@@ -856,6 +898,22 @@ class DoctorTests(unittest.TestCase):
             cli.main()
         self.assertEqual(stopped.exception.code, 1)
         self.assertEqual(json.loads(output.getvalue())["status"], "unsupported")
+
+    def test_release_pinned_features_stay_unsupported_on_an_allowed_untested_runtime(self):
+        argv = ["target", "--speculative-algorithm", "DFLASH", "--speculative-draft-model-path", "draft",
+                "--speculative-num-draft-tokens", "8"]
+        cases = (
+            ({"AX_NVFP4_HUMMING": "1", "AX_AUTO_DEFAULTS": "0"}, (9, 0)),
+            ({"AX_NVFP4_B12X_DOWN128": "1", "AX_GDN_CHAIN_REPLAY": "1", "AX_AUTO_DEFAULTS": "0"}, RTX),
+            ({"AX_GDN_CHAIN_REPLAY": "1", "AX_AUTO_DEFAULTS": "0"}, RTX),
+            ({"AX_MINIMAX_ATTN_W8A16": "1", "AX_AUTO_DEFAULTS": "0"}, RTX),
+        )
+        for environ, capability in cases:
+            with self.subTest(environ=environ), patch("importlib.util.find_spec", return_value=object()):
+                report = self.report(argv, {**environ, "AX_ALLOW_UNTESTED_SGLANG": "1"},
+                                     capability=capability, sglang="0.5.23")
+                self.assertEqual(report["status"], "unsupported")
+                self.assertTrue(any("requires SGLang 1.0.1" in error for error in report["errors"]), report)
 
     def test_untested_runtime_versions_are_warnings_with_a_repair_command(self):
         versions = {"torch": "2.15.0", "cuda": "13.2", "flashinfer": "0.7.4"}

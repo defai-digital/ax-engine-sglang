@@ -20,6 +20,7 @@ def branch_pages(indices, kv_bounds, width, mask):
         if mask is None:
             steps = torch.arange(width, device=pages.device) + size - width + 1
             visible = torch.arange(size, device=pages.device)[None, :] < steps[:, None]
+            steps = visible.sum(dim=1)
         else:
             block = width * size
             visible = mask[offset:offset + block].reshape(width, size).bool()

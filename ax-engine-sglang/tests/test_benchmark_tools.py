@@ -429,6 +429,26 @@ class BenchmarkToolTests(unittest.TestCase):
                   self.assertRaisesRegex(SystemExit, "ordered prompt digests must match")):
                 paired_speed()
 
+    def test_paired_speed_rejects_different_workload_coverage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            left, right = (Path(directory) / f"{side}.json" for side in ("left", "right"))
+            left.write_text(json.dumps({"results": [
+                {"prompt_set": "code", "concurrency": 1, "prompt_sha256": "a", "output_tok_s": 1.0},
+                {"prompt_set": "math", "concurrency": 1},
+            ]}))
+            right.write_text(json.dumps({"results": [
+                {"prompt_set": "code", "concurrency": 1, "prompt_sha256": "a", "output_tok_s": 1.0},
+            ]}))
+            for extra in ([], ["--sets", "chat"]):
+                with (self.subTest(extra=extra),
+                      patch.object(sys, "argv", ["paired_speed.py", str(left), str(right), *extra]),
+                      redirect_stdout(io.StringIO()),
+                      self.assertRaisesRegex(SystemExit, "different prompt set and concurrency levels")):
+                    paired_speed()
+            with (patch.object(sys, "argv", ["paired_speed.py", str(left), str(right), "--sets", "code"]),
+                  redirect_stdout(io.StringIO())):
+                paired_speed()
+
     def test_paired_statistics_exclude_the_same_unmeasurable_pairs(self):
         rows = [[0.0, 1.0, 3.0, 5], [0.0, 1.0, 100.0, 5], [0.0, 1.0, 20.0, 1]]
         a = decode_seconds({"requests": rows, "request_decode_seconds": [0.5, None, 1.0]})

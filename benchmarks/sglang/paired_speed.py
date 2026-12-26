@@ -54,12 +54,18 @@ def main():
     ap.add_argument("--conc", nargs="*", type=int)
     args = ap.parse_args()
     a, b = points(args.ours), points(args.stock)
+
+    def selected(results):
+        return {key for key in results
+                if (not args.sets or key[0] in args.sets) and (not args.conc or key[1] in args.conc)}
+
+    keys = selected(a)
+    if not keys or keys != selected(b):
+        raise SystemExit("runs have different prompt set and concurrency levels, or the selection is empty")
     print("| set | c | aggregate | same-length prompts | median ratio | time-weighted | other prompts | median | time-weighted |")
     print("|---|---|---|---|---|---|---|---|---|")
-    for key in sorted(set(a) & set(b), key=lambda k: (k[0], k[1])):
+    for key in sorted(keys, key=lambda k: (k[0], k[1])):
         s, c = key
-        if (args.sets and s not in args.sets) or (args.conc and c not in args.conc):
-            continue
         if a[key].get("prompt_sha256") != b[key].get("prompt_sha256"):
             raise SystemExit(f"{s} c={c}: ordered prompt digests must match")
         stock_rate = b[key]["output_tok_s"]

@@ -12,7 +12,7 @@ from __future__ import annotations
 import shlex
 from typing import Callable, Mapping, NamedTuple
 
-from .defaults import TREE_ALGORITHM, device_capability, gdn_shape, is_nvfp4, read_json
+from .defaults import TREE_ALGORITHM, architecture_names, device_capability, gdn_shape, is_nvfp4, read_json
 
 OPTION = "--ax-auto"
 DRAFTERS = ("dflash2", "tendem")
@@ -88,7 +88,7 @@ def take_option(argv) -> tuple[str | None, list[str]]:
 
 def drafter_for(family: str, target, quant) -> str:
     """The drafter repository measured with this target."""
-    if ("Qwen3_5ForConditionalGeneration" not in (target.get("architectures") or ())
+    if ("Qwen3_5ForConditionalGeneration" not in architecture_names(target)
             or gdn_shape(target) != (48, 48)):
         raise AutoLaunchError(
             f"{OPTION} supports Qwen3.8-27B targets. For another model pass the speculative flags "

@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import ast
 from decimal import Decimal
-from importlib import metadata
+from importlib import metadata, util
 import json
 import os
 import re
@@ -242,10 +242,14 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
     environ = dict(environ)
     model = options.model_path
     args = SimpleNamespace(**{field: getattr(options, field) for _, field, _, _ in SERVER_FLAGS})
-    target = load(model, "config.json", options.revision)
-    quant = load(model, "hf_quant_config.json", options.revision)
-    drafter = load(options.speculative_draft_model_path, "config.json", options.speculative_draft_model_revision)
-    pairing = load(options.speculative_draft_model_path, "tendem.json", options.speculative_draft_model_revision)
+    def load_object(path, filename, revision):
+        value = load(path, filename, revision)
+        return value if isinstance(value, dict) else None
+
+    target = load_object(model, "config.json", options.revision)
+    quant = load_object(model, "hf_quant_config.json", options.revision)
+    drafter = load_object(options.speculative_draft_model_path, "config.json", options.speculative_draft_model_revision)
+    pairing = load_object(options.speculative_draft_model_path, "tendem.json", options.speculative_draft_model_revision)
     algorithm = (options.speculative_algorithm or "").upper()
     errors, warnings = [], []
     if sglang and sglang.split("+")[0] == SGLANG_RELEASE and runtime_versions is not None:
@@ -263,6 +267,19 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         errors.append("no target model: pass the model directory or repository of the launch")
     elif target is None:
         warnings.append(f"could not read config.json of {model}")
+    for config, path in ((target, model), (drafter, options.speculative_draft_model_path)):
+        if config is not None:
+            architectures = config.get("architectures")
+            if (architectures is not None and (not isinstance(architectures, list)
+                    or not all(isinstance(name, str) for name in architectures))):
+                errors.append(f"config.json of {path} has invalid architectures: expected a list of strings")
+    if environ.get("AX_NVFP4_HUMMING") == "1":
+        try:
+            humming = util.find_spec("humming") is not None
+        except (ImportError, ValueError):
+            humming = False
+        if not humming:
+            errors.append("AX_NVFP4_HUMMING=1 requires humming-kernels (pip install humming-kernels==0.1.20)")
     if algorithm in ("DFLASH", TREE_ALGORITHM):
         block, tokens = args.speculative_dflash_block_size, args.speculative_num_draft_tokens
         if block is not None:
@@ -332,6 +349,12 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
         else:
             settings.notes.append(f"Prefill request limit per batch is {args.prefill_max_requests}.")
     resolved = {**environ, **{name: value for name, (value, _) in settings.env.items()}}
+    if (environ.get("AX_ALLOW_UNTESTED_SGLANG") == "1" and sglang
+            and sglang.split("+")[0] != SGLANG_RELEASE):
+        for feature in ("AX_GDN_CHAIN_REPLAY", "AX_NVFP4_B12X_DOWN128", "AX_NVFP4_HUMMING",
+                        "AX_MINIMAX_ATTN_W8A16"):
+            if resolved.get(feature) == "1":
+                errors.append(f"{feature}=1 requires SGLang {SGLANG_RELEASE}, found {sglang}")
     config = None
     try:
         config, _ = startup_config(resolved, hooks_available=hooks)
