@@ -544,6 +544,15 @@ nsys_trace_cleanup
         matches = match_responses(rounds, saved)
         self.assertEqual([match[0] for match in matches], ["pass1", "pass2"])
 
+    def test_oracle_accepts_output_clipping_but_rejects_a_divergent_dump(self):
+        clipped = {"kind": "chain", "tokens": [10, 248046, 198], "accept": 2}
+        saved = [(("code", 0), [10, 248046], "sha")]
+        matches = match_responses({"clipped": [clipped]}, saved)
+        self.assertEqual([match[0] for match in matches], ["clipped"])
+        divergent = {"kind": "chain", "tokens": [10, 20, 30], "accept": 2}
+        with self.assertRaisesRegex(ValueError, "1 saved responses have no matching round dump"):
+            match_responses({"bad": [divergent]}, saved)
+
     def test_oracle_rejects_duplicate_or_reordered_round_numbers(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "rounds.jsonl"

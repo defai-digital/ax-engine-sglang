@@ -78,8 +78,17 @@ class AutoTests(unittest.TestCase):
         self.assertEqual(auto("--ax-auto", environ={"MAX_JOBS": "9"}, sm=(11, 0)).env, CHAIN_ENV)
 
     def test_the_model_may_follow_the_option(self):
-        for argv in (["--ax-auto", "model"], ["--ax-auto", "tendem", "model"], ["--ax-auto", "model", "--port", "1"]):
-            self.assertEqual(expand(argv, {}, load=loader(NVFP4), capability=lambda options: None).argv[0], "model")
+        for argv in (["--ax-auto", "model"], ["--ax-auto", "tendem", "model"], ["--ax-auto", "model", "--port", "1"],
+                     ["--port", "1", "--ax-auto", "model"], ["--model-path", "model", "--ax-auto", "model"],
+                     ["--port", "1", "--ax-auto", "tendem", "model"],
+                     ["--port", "1", "--ax-auto=tendem", "model"],
+                     ["--model-path", "model", "--ax-auto=tendem", "model"]):
+            launch = expand(argv, {}, load=loader(NVFP4), capability=lambda options: None)
+            self.assertEqual(doctor.parse(launch.argv).model_path, "model")
+            if "--model-path" not in argv:
+                self.assertEqual(launch.argv[0], "model")
+            self.assertEqual(launch.argv.count("model"), 1)
+            self.assertEqual(launch.added[:2], ["--speculative-algorithm", TREE_ALGORITHM])
 
     def test_help_reaches_the_command(self):
         self.assertEqual(auto("--ax-auto", "--help").argv, ["model", "--help"])
@@ -115,6 +124,23 @@ class AutoTests(unittest.TestCase):
                     self.assertEqual(report["errors"], [])
                     self.assertEqual(report["route"], "tree")
                     self.assertEqual("AX_GDN_CHAIN_REPLAY" in report["derived"]["env"], sm[0] != 9)
+
+    def test_serve_normalizes_a_model_after_auto_with_prior_arguments(self):
+        for arguments in (["--port", "1", "--ax-auto", "model"],
+                          ["--model-path", "model", "--ax-auto", "model"],
+                          ["--port", "1", "--ax-auto", "tendem", "model"],
+                          ["--port", "1", "--ax-auto=tendem", "model"]):
+            with self.subTest(arguments=arguments), patch.dict(os.environ, {}, clear=True), \
+                    patch.object(cli, "serve") as serve, \
+                    patch("ax_engine_sglang.auto.expand.__defaults__", (loader(NVFP4), lambda options: None)), \
+                    patch.object(sys, "argv", ["ax-engine-sglang", "serve", *arguments]), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                cli.main()
+                argv = serve.call_args.args[0]
+                self.assertEqual(doctor.parse(argv).model_path, "model")
+                self.assertEqual(argv.count("model"), 1)
+                if "--model-path" not in arguments:
+                    self.assertEqual(argv[0], "model")
 
     def test_serve_gets_the_completed_launch_and_environment(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(cli, "serve") as serve, \

@@ -420,7 +420,7 @@ def _install_main_only():
         finally:
             current_runtime().kind = previous_kind
             current_runtime().tree_nodes = previous_nodes
-            if main and _TREE:
+            if main and _TREE and self.capture_bs:
                 self.max_bs = max(self.capture_bs)
 
     can_run = R.can_run_graph
@@ -441,6 +441,9 @@ def _install_main_only():
 def _check_single_graph(runner):
     """The fused one-request tree gets its buffers when the batch-1 graph is captured, and a single request
     padded into a larger graph would replay a batched-tree round."""
+    if not runner.capture_bs:
+        raise RuntimeError("ax-engine: tree verification needs batch size 1 among the decode graph sizes; "
+                           "add 1 to --cuda-graph-bs-decode")
     if _MAIN_BS > 1 and _CONFIG.fused and 1 not in runner.capture_bs:
         raise RuntimeError("ax-engine: AX_BTREE needs batch size 1 among the decode graph sizes "
                            f"(this launch captures {list(runner.capture_bs)}): add 1 to --cuda-graph-bs-decode")
@@ -528,7 +531,7 @@ def _install_graphs(W):
         finally:
             current_runtime().kind = previous_kind
             current_runtime().tree_nodes = previous_nodes
-            if main:
+            if main and self.capture_bs:
                 self.max_bs = max(self.capture_bs)
 
     patch_attribute(R, 'capture', capture)

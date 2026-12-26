@@ -274,6 +274,9 @@ class PluginConfig:
                              "or Tendem DFlash2 replay with full draft vocabulary and native draft KV")
         if self.qwen4_stable_hc and self.quality_profile == "verified":
             raise ValueError("AX_QWEN4_STABLE_HC is not covered by AX_QUALITY_PROFILE=verified")
+        if self.qwen4_mtp3 and self.qwen4_stable_hc:
+            raise ValueError("AX_QWEN4_MTP3=1 uses the native worker without AX patches; "
+                             "unset AX_QWEN4_STABLE_HC")
         if self.minimax_attention_w8a16 and self.quality_profile == "verified":
             raise ValueError("AX_MINIMAX_ATTN_W8A16 changes projection precision and is not covered by "
                              "AX_QUALITY_PROFILE=verified")

@@ -164,6 +164,8 @@ def main():
         if set(lanes[n]) != key0 and not args.allow_subset:
             raise SystemExit(f"lane {n} covers different prompts than {names[0]} (--allow-subset to intersect)")
     common = sorted(set.intersection(*[set(l) for l in lanes.values()]))
+    if not common:
+        raise SystemExit("lanes have no prompts in common")
     for k in common:
         shas = {lanes[n][k]["sha"] for n in names} - {None}
         if len(shas) > 1:

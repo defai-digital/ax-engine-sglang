@@ -70,6 +70,13 @@ def main():
     # strict validation
     write(d / "short.jsonl", lane(300, n_prompts=39))
     run(["--lane", f"a={d/'ar.jsonl'}", "--lane", f"b={d/'short.jsonl'}", "--baseline", "a"], ok=False)
+    disjoint = lane(300, n_prompts=1)
+    for row in disjoint:
+        row["set"] = "other_" + row["set"]
+    write(d / "disjoint.jsonl", disjoint)
+    p = run(["--lane", f"a={d/'ar.jsonl'}", "--lane", f"b={d/'disjoint.jsonl'}", "--baseline", "a",
+             "--allow-subset", "--allow-unequal-repeats", "--resamples", "1"], ok=False)
+    assert "no prompts in common" in p.stderr, p.stderr
     write(d / "nosha.jsonl", lane(300, sha=False))
     run(["--lane", f"a={d/'ar.jsonl'}", "--lane", f"b={d/'nosha.jsonl'}", "--baseline", "a"], ok=False)
     run(["--lane", f"a={d/'ar.jsonl'}", "--lane", f"b={d/'nosha.jsonl'}", "--baseline", "a", "--allow-missing-hash"])

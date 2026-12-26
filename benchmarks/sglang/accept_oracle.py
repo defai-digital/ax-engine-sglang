@@ -68,8 +68,8 @@ def match_responses(by_rid, saved):
     for rid, rounds in by_rid.items():
         committed, starts = committed_text(rounds)
         prefix = tuple(committed)
-        # The dump can include drafts clipped at EOS or the token budget.
-        # Its only possible missing committed token is the final bonus.
+        # EOS or the token budget can clip committed drafts from the saved output.
+        # Conversely, the dump's only possible missing committed token is the final bonus.
         hits = [item for item, remaining in expected.items() if remaining and item[1] and prefix
                 and (prefix[:len(item[1])] == item[1] or item[1][:-1] == prefix)]
         if len(hits) > 1:

@@ -64,6 +64,10 @@ class PredecessorTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
+    def test_mtp3_rejects_stable_hc(self):
+        with self.assertRaisesRegex(ValueError, "AX_QWEN4_STABLE_HC"):
+            PluginConfig.from_env({"AX_QWEN4_MTP3": "1", "AX_QWEN4_STABLE_HC": "1"})
+
     def test_defaults_and_ring_only(self):
         self.assertFalse(PluginConfig.from_env({}).tree_requested)
         self.assertFalse(PluginConfig.from_env({"AX_QSA_RING": "16"}).tree_requested)
@@ -652,6 +656,25 @@ class StartupTests(unittest.TestCase):
                 self.assertEqual(chain_runner.get_spec_info(8, ragged_verify_layout="layout"), "stock")
                 self.assertEqual(Runner("FC1_DFLASH_TREE", draft=True).capture(), (False, "stock", [1, 2]))
                 self.assertEqual(current_runtime().kind, "tree")
+                missing_batch_one = Runner("FC1_DFLASH_TREE")
+                missing_batch_one.capture_bs = missing_batch_one.compile_bs = [2, 4]
+                with self.assertRaisesRegex(RuntimeError, "batch size 1"):
+                    missing_batch_one.capture()
+                class GraphRunner(Runner):
+                    pass
+                class TreeWorker:
+                    def init_cuda_graphs(self):
+                        pass
+                graphs = SimpleNamespace(DFlashTreeWorkerV2=TreeWorker)
+                with patch.dict(sys.modules, {
+                        "sglang.srt.model_executor.runner.decode_cuda_graph_runner":
+                            SimpleNamespace(DecodeCudaGraphRunner=GraphRunner)}):
+                    chain._install_graphs(graphs)
+                with patch.object(chain, "_TREE", False):
+                    unused_main = GraphRunner("FC1_DFLASH_TREE")
+                    unused_main.capture_bs = unused_main.compile_bs = [2, 4]
+                    self.assertEqual(unused_main.capture(), (False, "stock", []))
+                    self.assertFalse(hasattr(unused_main, "max_bs"))
                 current_runtime().kind = "chain"
                 self.assertTrue(Runner("EAGLE").can_run_graph(None))
                 self.assertFalse(Runner("FC1_DFLASH_TREE").can_run_graph(None))

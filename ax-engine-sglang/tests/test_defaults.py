@@ -64,6 +64,10 @@ class Qwen4MTP3Tests(unittest.TestCase):
             plan(args("NEXTN", speculative_num_steps=2), self.env, QWEN4_35B, None)
         with self.assertRaisesRegex(LaunchConfigError, "not an external drafter"):
             plan(args("NEXTN", speculative_draft_model_path="external"), self.env, QWEN4_35B, None)
+        with self.assertRaisesRegex(LaunchConfigError, "AX_QWEN4_STABLE_HC"):
+            plan(args("NEXTN", speculative_num_steps=3, speculative_eagle_topk=1,
+                      speculative_num_draft_tokens=4),
+                 {**self.env, "AX_QWEN4_STABLE_HC": "1"}, QWEN4_35B, None, capability=(12, 0))
 
 
 class TreeDefaultsTests(unittest.TestCase):
@@ -296,6 +300,14 @@ class TreeDefaultsTests(unittest.TestCase):
         self.assertEqual(result.env, {})
         with self.assertRaisesRegex(LaunchConfigError, "AX_DFLASH_DRAFT_VOCAB"):
             select(enable_deterministic_inference=True)
+
+    def test_explicit_stable_hc_is_validated_even_with_defaults_disabled(self):
+        env = {"AX_QWEN4_STABLE_HC": "1", "AX_AUTO_DEFAULTS": "0"}
+        configs = {("target", "config.json"): QWEN4_35B, ("draft", "config.json"): DFLASH2}
+        launch = args("DFLASH", model_path="target", speculative_draft_model_path="draft")
+        with self.assertRaisesRegex(LaunchConfigError, "SM110 or SM120"):
+            resolve(launch, environ=env, capability=(10, 0),
+                    load=lambda path, name, revision=None: configs.get((path, name)))
 
     def test_thor_qwen4_dflash2_selects_cutlass_for_the_target_only(self):
         launch = args("DFLASH", speculative_num_draft_tokens=4)

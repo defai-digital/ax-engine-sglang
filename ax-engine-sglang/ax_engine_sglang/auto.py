@@ -48,6 +48,7 @@ class AutoLaunchError(ValueError):
 def take_option(argv) -> tuple[str | None, list[str]]:
     """(drafter family or None, argv without the option)."""
     family, rest, tokens = None, [], list(argv)
+    following_model = None
     while tokens:
         token = tokens.pop(0)
         name, equals, value = token.partition("=")
@@ -56,15 +57,32 @@ def take_option(argv) -> tuple[str | None, list[str]]:
             continue
         if family is not None:
             raise AutoLaunchError(f"{OPTION} was given twice")
+        previous_model = rest[0] if rest and not rest[0].startswith("-") else None
+        for index, argument in enumerate(rest):
+            option, attached, model = argument.partition("=")
+            if option == "--model-path":
+                previous_model = model if attached else rest[index + 1] if index + 1 < len(rest) else None
         if not equals:
             value = DRAFTERS[0]
             bare = [not following.startswith("-") for following in tokens[:2]]
-            # `--ax-auto MODEL` is fine; any other bare word here is a mistyped family.
-            if tokens and (tokens[0] in DRAFTERS or bare == [True, True] or bare[0] and rest):
+            # A bare word after the option is the target unless a target was already given. In that
+            # case it is a mistyped family, except for a redundant copy of the same target.
+            if tokens and tokens[0] == previous_model and tokens[0] not in DRAFTERS and bare != [True, True]:
+                tokens.pop(0)
+            elif tokens and (tokens[0] in DRAFTERS or bare == [True, True] or bare[0] and previous_model):
                 value = tokens.pop(0)
+            elif tokens and bare[0]:
+                following_model = tokens.pop(0)
         if value not in DRAFTERS:
             raise AutoLaunchError(f"{OPTION} takes {' or '.join(DRAFTERS)}, not {value!r}")
         family = value
+        if tokens and following_model is None and not tokens[0].startswith("-"):
+            if previous_model is None:
+                following_model = tokens.pop(0)
+            elif tokens[0] == previous_model:
+                tokens.pop(0)
+    if following_model is not None:
+        rest.insert(0, following_model)
     return family, rest
 
 

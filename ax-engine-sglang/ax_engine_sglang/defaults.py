@@ -957,6 +957,9 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
                                 "FlashInfer or supported Triton draft graphs. Target verification uses "
                                 "the full vocabulary.")
     if environ.get("AX_QWEN4_MTP3") == "1":
+        if environ.get("AX_QWEN4_STABLE_HC") == "1":
+            raise LaunchConfigError("AX_QWEN4_MTP3=1 uses the native worker without AX patches; "
+                                    "unset AX_QWEN4_STABLE_HC")
         if not is_qwen4(target or {}) or algorithm not in ("NEXTN", "EAGLE"):
             raise LaunchConfigError("AX_QWEN4_MTP3=1 requires Qwen4-35B-A3B with native NEXTN/MTP")
         draft_path = getattr(args, "speculative_draft_model_path", None)
@@ -1362,6 +1365,7 @@ def resolve(server_args, *, environ=None, load: Callable = read_json, capability
             and environ.get("AX_THOR_BF16_TILES") != "1"
             and environ.get("AX_NVFP4_HUMMING") != "1"
             and environ.get("AX_QWEN4_MTP3") != "1"
+            and environ.get("AX_QWEN4_STABLE_HC") != "1"
             and not verified_requested(environ)):   # plan() refuses verified without the defaults
         server_args._ax_defaults_resolved = True   # private marker, like SGLang's own _resolved_overrides
         return Plan()
