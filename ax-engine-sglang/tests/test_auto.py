@@ -114,6 +114,12 @@ class AutoTests(unittest.TestCase):
         with self.assertRaisesRegex(AutoLaunchError, "dflash2 or tendem"):
             expand(["--ax-auto", "eagle", "model"], {}, load=loader(NVFP4))
 
+    def test_invalid_nested_target_configs_are_auto_launch_errors(self):
+        for target in ({**NVFP4, "text_config": "x"},
+                       {**NVFP4, "text_config": {**TEXT, "linear_num_value_heads": "nope"}}):
+            with self.subTest(target=target), self.assertRaisesRegex(AutoLaunchError, "text_config"):
+                auto("--ax-auto", target=target)
+
     def test_the_launch_rules_accept_it_on_every_gpu_family(self):
         for option in ("dflash2", "tendem"):
             for sm in ((9, 0), (10, 0), (11, 0), (12, 0)):

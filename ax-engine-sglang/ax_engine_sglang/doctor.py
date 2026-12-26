@@ -23,7 +23,7 @@ from .config import server_args_error, startup_config, unresolved_table_error
 from .tendem import PAIRING_SCHEMA
 from .defaults import (TREE_ALGORITHM, LaunchConfigError, Plan, _plan_gdn_chain_replay, cuda_device_name, device_capability,
                        dflash_block_size, drafter_kind, gdn_shape, is_nvfp4, is_qwen4, is_qwen4_exp, plan, read_json,
-                       route_of)
+                       route_of, target_config_error)
 from .qualification import lookup, target_key
 
 SUPPORTED, EXPERIMENTAL, UNSUPPORTED = "supported", "experimental", "unsupported"
@@ -189,8 +189,13 @@ def parse(argv):
         else:
             sizes = []
             while i < len(argv) and argv[i].isdecimal():
-                sizes.append(int(argv[i]))
+                try:
+                    sizes.append(int(argv[i]))
+                except ValueError:
+                    arg_parser.error(f"{flag}: expected an integer, got {argv[i]!r}")
                 i += 1
+        if not sizes or any(size < 1 for size in sizes):
+            arg_parser.error(f"{flag}: expected at least one positive integer batch size")
         lists[list_flags[flag]] = sizes
     options, unchecked = arg_parser.parse_known_args(remaining)
     for field, values in lists.items():
@@ -273,6 +278,9 @@ def diagnose(options, environ: Mapping[str, str], *, load: Callable = read_json,
             if (architectures is not None and (not isinstance(architectures, list)
                     or not all(isinstance(name, str) for name in architectures))):
                 errors.append(f"config.json of {path} has invalid architectures: expected a list of strings")
+    config_error = target_config_error(target, quant)
+    if config_error:
+        errors.append(f"invalid target config.json of {model}: {config_error}")
     if environ.get("AX_NVFP4_HUMMING") == "1":
         try:
             humming = util.find_spec("humming") is not None

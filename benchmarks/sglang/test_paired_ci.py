@@ -104,6 +104,17 @@ def main():
     ab[4]["finish"] = {"type": "abort"}
     write(d / "abort.jsonl", ab)
     run(["--lane", f"a={d/'ar.jsonl'}", "--lane", f"b={d/'abort.jsonl'}", "--baseline", "a"], ok=False)
+    for value in (0, -1, float("nan"), float("inf"), True, "1"):
+        invalid = lane(300)
+        invalid[0]["wall_s"] = value
+        write(d / "invalid_time.jsonl", invalid)
+        p = run(["--lane", f"a={d/'ar.jsonl'}", "--lane", f"b={d/'invalid_time.jsonl'}",
+                 "--baseline", "a"], ok=False)
+        assert "wall_s" in p.stderr, (value, p.stderr)
+    for value in ("0", "-1"):
+        p = run(["--lane", f"a={d/'ar.jsonl'}", "--lane", f"b={d/'c8.jsonl'}",
+                 "--baseline", "a", "--resamples", value], ok=False)
+        assert "--resamples must be at least 1" in p.stderr, p.stderr
     # same-output subset needs every repeat to agree: repeat 2 of 'x' differs on every math prompt
     x2 = lane(500, alter={("math", i) for i in range(40)})
     write(d / "x2.jsonl", x2)

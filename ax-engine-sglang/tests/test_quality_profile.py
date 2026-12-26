@@ -832,6 +832,17 @@ class DoctorTests(unittest.TestCase):
             self.assertEqual(stopped.exception.code, 2)
         self.assertEqual(doctor.parse(["target", "--sm", "12.0"]).sm, (12, 0))
 
+    def test_cuda_graph_batch_sizes_must_be_non_empty_and_positive(self):
+        for flag in ("--cuda-graph-bs-decode", "--cuda-graph-bs-prefill"):
+            for argv in ([flag + "=-1"], [flag + "=0"], [flag], [flag, "0"], [flag, "-1"],
+                         [flag, "²"], [flag, "9" * 5000]):
+                with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), \
+                        self.assertRaises(SystemExit) as stopped:
+                    doctor.parse(["target", *argv])
+                self.assertEqual(stopped.exception.code, 2)
+            self.assertEqual(doctor.parse(["target", flag, "1", "8"]).model_path, "target")
+            self.assertEqual(doctor.parse(["target", flag + "=8"]).model_path, "target")
+
     def test_sglang_0_5_22_derives_nothing(self):
         report = self.report(self.TREE_ARGV, {**VERIFIED, "AX_ALLOW_UNTESTED_SGLANG": "1"}, sglang="0.5.22")
         self.assertEqual(report["status"], "unsupported")
@@ -883,6 +894,40 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(report["status"], "unsupported")
         self.assertIsNone(report["drafter"]["kind"])
         self.assertIn("invalid architectures", " ".join(report["errors"]))
+
+    def test_invalid_nested_target_configs_are_rejected_without_crashing(self):
+        cases = (
+            {"text_config": "x"},
+            {"text_config": {"layer_types": ["linear_attention"], "linear_num_value_heads": "nope"}},
+            {"text_config": {"layer_types": ["linear_attention"], "linear_num_value_heads": []}},
+            {"text_config": {"layer_types": "linear_attention", "linear_num_value_heads": 48}},
+            {"text_config": {"layer_types": 5, "linear_num_value_heads": 48}},
+            {"text_config": {"layer_types": True, "linear_num_value_heads": 48}},
+        )
+        for nested in cases:
+            with self.subTest(nested=nested):
+                target = {**QWEN38_27B_NVFP4, **nested}
+                report = self.report(["target"], target=target)
+                self.assertEqual(report["status"], "unsupported")
+                self.assertIsNone(report["target"]["qualified_as"])
+                self.assertIn("invalid target config.json", " ".join(report["errors"]))
+                self.assertIn("text_config", " ".join(report["errors"]))
+
+    def test_invalid_quantization_configs_are_rejected_without_crashing(self):
+        cases = (
+            ({**QWEN38_27B_NVFP4, "quantization_config": "x"}, None),
+            ({**QWEN38_27B, "text_config": {**QWEN38_27B["text_config"], "quantization_config": []}}, None),
+            (QWEN38_27B_NVFP4, {"quantization": "x"}),
+            (QWEN38_27B_NVFP4, {"quantization": []}),
+        )
+        for target, quant in cases:
+            with self.subTest(target=target, quant=quant):
+                files = {("target", "config.json"): target, ("target", "hf_quant_config.json"): quant}
+                report = doctor.diagnose(doctor.parse(["target"]), {},
+                                         load=lambda path, name, revision=None: files.get((path, name)),
+                                         capability=RTX, sglang=SGLANG_RELEASE)
+                self.assertEqual(report["status"], "unsupported")
+                self.assertIn("quantization", " ".join(report["errors"]))
 
     def test_an_unreadable_target_is_reported(self):
         report = self.report(["missing", "--speculative-algorithm", TREE, "--speculative-num-draft-tokens", "16"])

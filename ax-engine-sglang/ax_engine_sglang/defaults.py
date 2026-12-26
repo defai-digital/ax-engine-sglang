@@ -117,22 +117,66 @@ def parity_algorithm_error(algorithm: str | None) -> str | None:
 
 
 def text_config(config: Mapping) -> Mapping:
-    return config.get("text_config") or config
+    nested = config.get("text_config")
+    if nested is not None and not isinstance(nested, Mapping):
+        return {}
+    return nested or config
+
+
+def target_config_error(config: Mapping | None, quant: Mapping | None = None) -> str | None:
+    if not config:
+        return None
+    nested = config.get("text_config")
+    if nested is not None and not isinstance(nested, Mapping):
+        return "text_config must be an object"
+    text = text_config(config)
+    layers = text.get("layer_types")
+    if (layers is not None and (not isinstance(layers, (list, tuple))
+            or any(not isinstance(kind, str) for kind in layers))):
+        return "text_config.layer_types must be a list of strings"
+    for name in ("linear_num_value_heads", "linear_key_head_dim", "linear_value_head_dim"):
+        value = text.get(name)
+        if value is None:
+            continue
+        try:
+            if isinstance(value, bool):
+                raise ValueError
+            int(value)
+        except (TypeError, ValueError, OverflowError):
+            return f"text_config.{name} must be an integer"
+    records = (
+        ("quantization_config", config.get("quantization_config")),
+        ("text_config.quantization_config", text.get("quantization_config")),
+        ("hf_quant_config.json quantization", (quant or {}).get("quantization")),
+    )
+    for name, value in records:
+        if value is not None and not isinstance(value, Mapping):
+            return f"{name} must be an object"
+    return None
 
 
 def gdn_shape(config: Mapping) -> tuple[int, int] | None:
     """Gated-DeltaNet layers and value heads of a Qwen3.5 / Qwen3.8 hybrid target."""
     text = text_config(config)
-    layers = sum(kind == "linear_attention" for kind in text.get("layer_types") or ())
+    kinds = text.get("layer_types") or ()
+    if not isinstance(kinds, (list, tuple)):
+        return None
+    layers = sum(kind == "linear_attention" for kind in kinds)
     heads = text.get("linear_num_value_heads")
-    return (layers, int(heads)) if layers and heads else None
+    try:
+        return (layers, int(heads)) if layers and heads else None
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def gdn_head_dims(config: Mapping) -> tuple[int, int] | None:
     """Gated-DeltaNet key / value head widths (FlashInfer's GDN prefill takes 128 / 128 only)."""
     text = text_config(config)
     key, value = text.get("linear_key_head_dim"), text.get("linear_value_head_dim")
-    return (int(key), int(value)) if key and value else None
+    try:
+        return (int(key), int(value)) if key and value else None
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def architecture_names(config: Mapping | None):
@@ -318,23 +362,29 @@ def dflash_block_size(args, drafter: Mapping | None) -> int | None:
     return size if explicit or size > 0 else None
 
 
+def _quantization_method_algo(config: Mapping, quant: Mapping | None) -> tuple[str, str]:
+    text = text_config(config)
+    embedded = config.get("quantization_config") or text.get("quantization_config") or {}
+    embedded = embedded if isinstance(embedded, Mapping) else {}
+    external = (quant or {}).get("quantization") or {}
+    external = external if isinstance(external, Mapping) else {}
+    method = str(embedded.get("quant_method") or ("modelopt" if quant else "")).lower()
+    algo = str(embedded.get("quant_algo") or external.get("quant_algo") or "")
+    return method, algo
+
+
 def has_nvfp4_moe(config: Mapping, quant: Mapping | None) -> bool:
     text = text_config(config)
     experts = text.get("num_experts") or text.get("n_routed_experts") or 0
     # config.json carries quant_method / quant_algo; ModelOpt's hf_quant_config.json has no quant_method
     # and nests the algorithm under "quantization".
-    embedded = config.get("quantization_config") or text.get("quantization_config") or {}
-    method = str(embedded.get("quant_method") or ("modelopt" if quant else "")).lower()
-    algo = str(embedded.get("quant_algo") or ((quant or {}).get("quantization") or {}).get("quant_algo") or "")
+    method, algo = _quantization_method_algo(config, quant)
     return bool(experts) and method == "modelopt" and algo.upper() in ("NVFP4", "MIXED_PRECISION")
 
 
 def is_nvfp4(config: Mapping, quant: Mapping | None) -> bool:
     """ModelOpt NVFP4 weights, dense or MoE (the dense 27B lists MIXED_PRECISION)."""
-    text = text_config(config)
-    embedded = config.get("quantization_config") or text.get("quantization_config") or {}
-    method = str(embedded.get("quant_method") or ("modelopt" if quant else "")).lower()
-    algo = str(embedded.get("quant_algo") or ((quant or {}).get("quantization") or {}).get("quant_algo") or "")
+    method, algo = _quantization_method_algo(config, quant)
     return method == "modelopt" and algo.upper() in ("NVFP4", "MIXED_PRECISION")
 
 
@@ -945,6 +995,9 @@ def plan(args, environ: Mapping[str, str], target: Mapping | None, drafter: Mapp
     `pairing` is the drafter's optional tendem.json record: it supplies the trained draft block
     when no flag names one, and advises on the measured target and runtime requirements."""
     result = Plan()
+    config_error = target_config_error(target, target_quant)
+    if config_error:
+        raise LaunchConfigError(f"invalid target config.json: {config_error}")
     verified = verified_requested(environ)
     algorithm = (getattr(args, "speculative_algorithm", None) or "").upper()
     if environ.get("AX_THOR_BF16_TILES") == "1":

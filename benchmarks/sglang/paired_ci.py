@@ -26,8 +26,9 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import sys
 import json
+import math
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -86,7 +87,15 @@ def load_lane(name, paths, allow_missing_hash=False):
             if a["sha"] is not None and sha is not None and sha != a["sha"]:
                 raise SystemExit(f"{name}: prompt {k} has a different prompt hash in {p}")
             a["sha"] = a["sha"] or sha
-            a["t"].append(r["wall_s"])
+            wall_s = r["wall_s"]
+            try:
+                valid_wall_s = (not isinstance(wall_s, bool) and isinstance(wall_s, (int, float))
+                                and math.isfinite(wall_s) and wall_s > 0)
+            except OverflowError:
+                valid_wall_s = False
+            if not valid_wall_s:
+                raise SystemExit(f"{name}: {p} prompt {k}: wall_s must be a finite positive number, got {wall_s!r}")
+            a["t"].append(wall_s)
             a["n"].append(r["n_out"])
             if r["n_out"] != len(r["output_ids"]):
                 raise SystemExit(f"{name}: {p} prompt {k}: n_out {r['n_out']} != len(output_ids)")
@@ -126,6 +135,8 @@ def main():
     ap.add_argument("--allow-subset", action="store_true", help="intersect lanes that cover different prompts")
     ap.add_argument("--allow-unequal-repeats", action="store_true")
     args = ap.parse_args()
+    if args.resamples < 1:
+        ap.error("--resamples must be at least 1")
     lanes, metas = {}, []
     for spec in args.lane:
         name, files = spec.split("=", 1)

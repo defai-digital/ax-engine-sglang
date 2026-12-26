@@ -12,7 +12,8 @@ from __future__ import annotations
 import shlex
 from typing import Callable, Mapping, NamedTuple
 
-from .defaults import TREE_ALGORITHM, architecture_names, device_capability, gdn_shape, is_nvfp4, read_json
+from .defaults import (TREE_ALGORITHM, architecture_names, device_capability, gdn_shape, is_nvfp4, read_json,
+                       target_config_error)
 
 OPTION = "--ax-auto"
 DRAFTERS = ("dflash2", "tendem")
@@ -128,6 +129,9 @@ def expand(argv, environ: Mapping[str, str], load: Callable = read_json,
         raise AutoLaunchError(f"{OPTION} could not read config.json of {options.model_path}: "
                               "check the path, the revision or the network")
     quant = load(options.model_path, "hf_quant_config.json", options.revision)
+    config_error = target_config_error(target, quant)
+    if config_error:
+        raise AutoLaunchError(f"{OPTION} found invalid target config.json of {options.model_path}: {config_error}")
     drafter = drafter_for(family, target, quant)
     added = ["--speculative-algorithm", TREE_ALGORITHM]
     if options.speculative_draft_model_path is None:

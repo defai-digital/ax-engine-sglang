@@ -84,6 +84,19 @@ class TreeDefaultsTests(unittest.TestCase):
         self.assertEqual(result.args["cuda_graph_max_bs_decode"][0], 1)
         self.assertNotIn("moe_runner_backend", result.args)   # dense target
 
+    def test_invalid_nested_target_configs_fail_planning_and_resolution(self):
+        cases = ({**QWEN38_27B, "text_config": "x"},
+                 {**QWEN38_27B, "text_config": {**QWEN38_27B["text_config"],
+                                                "linear_num_value_heads": "nope"}})
+        for target in cases:
+            with self.subTest(target=target):
+                with self.assertRaisesRegex(LaunchConfigError, "invalid target config.json.*text_config"):
+                    plan(args(), {}, target, DFLASH2)
+                launch = args(model_path="target", speculative_draft_model_path="draft")
+                load = lambda path, name, revision=None: target if path == "target" else DFLASH2
+                with self.assertRaisesRegex(LaunchConfigError, "invalid target config.json.*text_config"):
+                    resolve(launch, environ={}, load=load, capability=(12, 0))
+
     def test_single_request_default_preserves_explicit_decode_graph_settings(self):
         for values in ({"cuda_graph_bs_decode": [1, 4]},
                        {"cuda_graph_config": {"decode": {"max_bs": 4}}},
