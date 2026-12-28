@@ -64,25 +64,38 @@ def committed_text(rounds):
 def match_responses(by_rid, saved):
     """Match each saved response to a dumped request, including repeated passes."""
     expected = collections.Counter((key, tuple(out), sha) for key, out, sha in saved)
-    matched = []
-    for rid, rounds in by_rid.items():
-        committed, starts = committed_text(rounds)
-        prefix = tuple(committed)
-        # EOS or the token budget can clip committed drafts from the saved output.
-        # Conversely, the dump's only possible missing committed token is the final bonus.
-        hits = [item for item, remaining in expected.items() if remaining and tuple(item[1]) == prefix]
-        if not hits:
-            hits = [item for item, remaining in expected.items() if remaining and item[1] and prefix
-                    and (prefix[:len(item[1])] == item[1] or item[1][:-1] == prefix)]
+    by_output = collections.defaultdict(list)
+    for item in expected:
+        by_output[item[1]].append(item)
+    matched = {}
+
+    def record(rid, starts, hits):
         if len(hits) > 1:
             raise ValueError(f"{rid}: round dump matches more than one saved response")
         if hits:
             item = hits[0]
             expected[item] -= 1
-            matched.append((rid, rounds, starts, item))
+            matched[rid] = (rid, by_rid[rid], starts, item)
+
+    # Reserve exact matches across the whole dump before a warmup can claim a shared prefix.
+    pending = []
+    for rid, rounds in by_rid.items():
+        committed, starts = committed_text(rounds)
+        prefix = tuple(committed)
+        hits = [item for item in by_output.get(prefix, ()) if expected[item]]
+        if hits:
+            record(rid, starts, hits)
+        elif prefix:
+            pending.append((rid, starts, prefix))
+    for rid, starts, prefix in pending:
+        # EOS or the token budget can clip committed drafts from the saved output.
+        # Conversely, the dump's only possible missing committed token is the final bonus.
+        hits = [item for item, remaining in expected.items() if remaining and item[1]
+                and (prefix[:len(item[1])] == item[1] or item[1][:-1] == prefix)]
+        record(rid, starts, hits)
     if missing := expected.total():
         raise ValueError(f"{missing} saved responses have no matching round dump")
-    return matched
+    return [matched[rid] for rid in by_rid if rid in matched]
 
 
 def audit_round(round_data, start, output, greedy):

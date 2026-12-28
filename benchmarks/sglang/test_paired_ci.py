@@ -67,6 +67,20 @@ def main():
     assert rep["code"]["lanes"]["tree"]["identical"] == 40
     assert rep["code"]["best_baseline"] == "c16"
     assert abs(t["vs_best"]["length_ratio"] - 1.0) < 1e-9
+    # A baseline named "best" is a normal fixed reference unless --best-of also needs vs_best.
+    fixed = ["--lane", f"best={d/'ar.jsonl'}", "--lane", f"tree={d/'tree.jsonl'}",
+             "--baseline", "best", "--resamples", "50", "--json-out", str(out)]
+    p = run(fixed)
+    assert p.stdout.count("vs_best(best)") == 2, p.stdout
+    ratio = json.loads(out.read_text())["math"]["lanes"]["tree"]["vs_best"]
+    assert ratio["ref"] == "best" and abs(ratio["ratio"] - 5.0) < 1e-6, ratio
+    p = run([*fixed, "--best-of", "tree"], ok=False)
+    assert "vs_best" in p.stderr, p.stderr
+    p = run([*fixed, "--lane", f"tree={d/'c8.jsonl'}"], ok=False)
+    assert "duplicate lane" in p.stderr, p.stderr
+    for spec in ("missing", "=empty", "repeat=file,", "empty="):
+        p = run(["--lane", spec, "--baseline", "empty"], ok=False)
+        assert "--lane requires" in p.stderr, p.stderr
     # strict validation
     write(d / "short.jsonl", lane(300, n_prompts=39))
     run(["--lane", f"a={d/'ar.jsonl'}", "--lane", f"b={d/'short.jsonl'}", "--baseline", "a"], ok=False)

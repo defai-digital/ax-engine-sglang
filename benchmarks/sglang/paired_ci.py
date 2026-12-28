@@ -137,11 +137,18 @@ def main():
     args = ap.parse_args()
     if args.resamples < 1:
         ap.error("--resamples must be at least 1")
+    if args.baseline == "best" and args.best_of:
+        ap.error("rename the baseline lane because --baseline best and --best-of both write vs_best")
     lanes, metas = {}, []
     for spec in args.lane:
-        name, files = spec.split("=", 1)
-        lanes[name] = load_lane(name, files.split(","), args.allow_missing_hash or args.legacy)
-        for f in files.split(","):
+        name, _, files = spec.partition("=")
+        paths = files.split(",")
+        if not name or not all(paths):
+            ap.error("--lane requires name=file1,file2,...")
+        if name in lanes:
+            ap.error(f"duplicate lane {name!r}. List repeat files in one --lane")
+        lanes[name] = load_lane(name, paths, args.allow_missing_hash or args.legacy)
+        for f in paths:
             metas.append((name, f, load_meta(name, f, args.legacy)))
     # every lane must have run the same workload on the same target
     for field in ("max_tokens", "n", "tokenizer", "warmup"):
@@ -166,7 +173,7 @@ def main():
     if len(models - {None}) > 1:
         raise SystemExit(f"lanes serve different targets: {models}")
     for ref in [args.baseline, args.identity_ref, *args.best_of]:
-        if ref and ref not in lanes:
+        if ref is not None and ref not in lanes:
             raise SystemExit(f"unknown lane {ref}")
     # every lane must cover the same prompts with the same prompt text and the same repeat count
     names = list(lanes)
@@ -199,15 +206,18 @@ def main():
         rows = {}
         best = max(args.best_of, key=lambda n: thr[n]) if args.best_of else None
         # 'best tuned baseline' is re-chosen inside every resample, so the selection is not free
-        best_boot = np.max(np.stack([boot[b] for b in args.best_of]), 0) if args.best_of else None
+        references = [("vs_" + args.baseline, args.baseline, boot[args.baseline], (args.baseline,))]
+        if best is not None:
+            best_boot = np.max(np.stack([boot[b] for b in args.best_of]), 0)
+            references.append(("vs_best", best, best_boot, args.best_of))
         for n in lanes:
             row = {"tok_s": thr[n], "repeats": reps[n]}
             # within-lane reproducibility: prompts whose repeats all produced the same tokens
             row["reproducible"] = sum(all(r == lanes[n][k]["runs"][0] for r in lanes[n][k]["runs"]) for k in keys)
-            for ref_name, ref in (("vs_" + args.baseline, args.baseline), ("vs_best", best)):
-                if ref is None or ref == n or (ref_name == "vs_best" and n in args.best_of):
+            for ref_name, ref, ref_boot, excluded in references:
+                if n in excluded:
                     continue
-                r = boot[n] / (best_boot if ref_name == "vs_best" else boot[ref])
+                r = boot[n] / ref_boot
                 ref_thr = thr[ref]
                 per_prompt = (N[n] / T[n]) / (N[ref] / T[ref])
                 # every repeat of both lanes must give the same answer, or the prompt is not pure speed
@@ -233,7 +243,7 @@ def main():
                 row["first_diff_median"] = float(np.median(bad)) if bad else None
             rows[n] = row
             line = f"  {n:16s} {thr[n]:8.1f} tok/s  reps {reps[n]}  repro {row['reproducible']}/{len(keys)}"
-            for ref_name in ("vs_" + args.baseline, "vs_best"):
+            for ref_name, *_ in references:
                 if ref_name in row:
                     v = row[ref_name]
                     line += (f"  {ref_name}({v['ref']}) {v['ratio']:.3f} [{v['lo']:.3f}, {v['hi']:.3f}]"

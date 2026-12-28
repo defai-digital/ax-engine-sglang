@@ -583,6 +583,25 @@ nsys_trace_cleanup
                 self.assertEqual({rid: item[0] for rid, _, _, item in matches},
                                  {"short": ("code", 0), "long": ("math", 0)})
 
+    def test_oracle_reserves_exact_outputs_before_matching_warmup(self):
+        saved = [(("code", 0), [10, 20, 30], "sha")]
+        exact = {"kind": "chain", "tokens": [10, 20, 30], "accept": 2}
+        for tokens in ([10, 20], [10, 20, 30, 40]):
+            warmup = {"kind": "chain", "tokens": tokens, "accept": len(tokens) - 1}
+            with self.subTest(tokens=tokens):
+                matches = match_responses({"warmup": [warmup], "measured": [exact]}, saved)
+                self.assertEqual([match[0] for match in matches], ["measured"])
+
+    def test_oracle_resolves_shared_prefix_after_exact_match_in_dump_order(self):
+        saved = [(("code", 0), [10, 20, 30], "sha-a"), (("math", 0), [10, 20, 40], "sha-b")]
+        prefix = {"kind": "chain", "tokens": [10, 20], "accept": 1}
+        exact = {"kind": "chain", "tokens": [10, 20, 30], "accept": 2}
+        matches = match_responses({"prefix": [prefix], "exact": [exact]}, saved)
+        self.assertEqual([(rid, item[0]) for rid, _, _, item in matches],
+                         [("prefix", ("math", 0)), ("exact", ("code", 0))])
+        with self.assertRaisesRegex(ValueError, "more than one saved response"):
+            match_responses({"prefix": [prefix]}, saved)
+
     def test_oracle_rejects_duplicate_or_reordered_round_numbers(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "rounds.jsonl"
