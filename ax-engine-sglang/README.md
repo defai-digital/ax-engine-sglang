@@ -15,17 +15,17 @@ SGLang code and validates the expected upstream integration points.
 ## Install and run
 
 Use Python 3.11 or 3.12 and a CUDA 13-compatible NVIDIA driver on Linux. In a
-fresh virtual environment, this installs add-on version 1.2.0, SGLang 1.0.1 and
+fresh virtual environment, this installs add-on version 1.3.0, SGLang 1.0.1 and
 PyTorch's CUDA 13.4 build:
 
 ```bash
 python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 \
-  ax-engine-sglang==1.2.0 'torch==2.15.0+cu134'
+  ax-engine-sglang==1.3.0 'torch==2.15.0+cu134'
 ```
 
 Without the extra index, pip takes PyTorch's CUDA 13.2 build from PyPI.
 SGLang 1.0.1 is built and tested with CUDA 13.4. From a checkout, replace
-`ax-engine-sglang==1.2.0` with `./ax-engine-sglang`. For SGLang 1.0.0, install
+`ax-engine-sglang==1.3.0` with `./ax-engine-sglang`. For SGLang 1.0.0, install
 `ax-engine-sglang==1.0.1`. uv also needs `--index-strategy unsafe-best-match`.
 
 Then run `ax-engine-sglang download-kernels` once. It installs the

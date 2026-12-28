@@ -7,12 +7,12 @@ hosts with NVIDIA GPUs. Install the `ax-engine-sglang` Python package and run
 
 ## Installation and release status
 
-The current version is 1.2.0. It supports Python 3.11 and 3.12 and pins
-SGLang 1.0.1. It is on [PyPI](https://pypi.org/project/ax-engine-sglang/1.2.0/)
-and on the [release page](https://github.com/defai-digital/ax-engine-sglang/releases/tag/v1.2.0),
-and differs from 1.1.0 only in settings and launch defaults for a Jetson Thor:
-[FlashInfer attention](../ax-engine-sglang/README.md#attention-backend-on-jetson-thor) since 1.1.1, and
-[trees for sampled requests](../ax-engine-sglang/README.md#launch-defaults) up to a context length since 1.2.0.
+AX Engine 1.3.0 supports Python 3.11 and 3.12 and pins SGLang 1.0.1.
+Get it from [PyPI](https://pypi.org/project/ax-engine-sglang/1.3.0/)
+or the [GitHub release](https://github.com/defai-digital/ax-engine-sglang/releases/tag/v1.3.0).
+This release adds [prebuilt kernel downloads](#prebuilt-flashinfer-kernels)
+and [automatic memory settings for 32 GB GPUs](#upgrade-from-12x).
+
 Version 1.1.0 has run on B200, H200, RTX PRO 6000, RTX 5090 and Jetson Thor
 ([checks and speed](../results/sglang_1_0_1_port/REPORT.md)). Version 1.0.1 pins
 SGLang 1.0.0. The v0.8.3 release wheel is a separate legacy install that pins
@@ -21,9 +21,9 @@ SGLang 0.5.23. Use a CUDA 13-compatible NVIDIA driver.
 | Environment | Install command |
 |---|---|
 | From source, in the root of a clone | `bash scripts/install.sh` checks the driver and Python, creates `.venv` or the directory you name, and installs the prebuilt kernels |
-| Your own virtual environment, without a checkout | `python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 ax-engine-sglang==1.2.0 'torch==2.15.0+cu134'` |
+| Your own virtual environment, without a checkout | `python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 ax-engine-sglang==1.3.0 'torch==2.15.0+cu134'` |
 | SGLang 1.0.0 | `python -m pip install ax-engine-sglang==1.0.1` |
-| Existing SGLang 1.0.1 stack | `python -m pip install --no-deps ax-engine-sglang==1.2.0` |
+| Existing SGLang 1.0.1 stack | `python -m pip install --no-deps ax-engine-sglang==1.3.0` |
 | Legacy SGLang 0.5.23 deployment | `python -m pip install ./ax_engine_sglang-0.8.3-py3-none-any.whl` after downloading the [v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl). Add `--no-deps` if SGLang 0.5.23 is already installed. |
 
 Run `ax-engine-sglang --version` to verify the install. `serve` forwards
@@ -71,9 +71,24 @@ compile on the first start. The RTX package was not run here.
 To remove the package, also delete the `flashinfer_jit_cache` directory that
 `pip uninstall` leaves in `site-packages`. FlashInfer 0.7.7 does not import with it.
 
+### Upgrade from 1.2.x
+
+The SGLang pin is unchanged. In a working 1.2.x environment, run
+`python -m pip install --no-deps ax-engine-sglang==1.3.0`. Then run
+`ax-engine-sglang download-kernels` if you want prebuilt FlashInfer kernels.
+The source installer tries this automatically. Set `AX_KERNELS=0` to skip it.
+
+On a single GPU with less than 36 GiB, `--ax-auto` now selects Tendem and
+four request slots for Qwen3.8-27B NVFP4. Use `--ax-auto dflash2` for the
+previous drafter with two slots. Both configurations share a limited token
+pool across requests. Check the [memory settings](../README.md#gpu-memory)
+before serving long prompts. Tensor and pipeline parallel launches with a
+parallel size above one skip these defaults.
+
 ### Upgrade from 1.1.x
 
-Only the Qwen3.8-27B NVFP4 tree server on a Jetson Thor changes. There a
+In addition to the [1.3.0 changes](#upgrade-from-12x), version 1.2.0
+changed how the Qwen3.8-27B NVFP4 tree server runs on a Jetson Thor. A
 sampled request that runs alone now gets tree rounds up to 65,536 tokens of
 context, and a longer single request gets chain rounds, also a greedy one. Texts
 can differ from 1.1.x, and NVFP4 token probabilities differ slightly between tree
@@ -83,13 +98,13 @@ rounds, chain rounds and plain decoding
 
 ### Upgrade from 1.0.x
 
-Install 1.2.0 in a new virtual environment and keep the old one for rollback.
+Install 1.3.0 in a new virtual environment and keep the old one for rollback.
 The upgrade also moves PyTorch from 2.14.1 to 2.15.0 and FlashInfer from
-0.7.4 to 0.7.7. AX 1.1 and 1.2 refuse to start on SGLang 1.0.0.
+0.7.4 to 0.7.7. AX 1.1 through 1.3 refuse to start on SGLang 1.0.0.
 
 These options changed:
 
-| Option on AX 1.0.x | On AX 1.1 and 1.2 |
+| Option on AX 1.0.x | On AX 1.1 through 1.3 |
 |---|---|
 | `AX_MINIMAX_PP_EAGLE3=1` | Refused at startup. SGLang 1.0.1 changed the pipeline-parallel verify step that this option extends. Keep the old environment for it, or serve MiniMax M2.7 [without speculative decoding](minimax-thor.md). |
 | `AX_SSM_CONV_SHARE` | Removed and ignored. The memory budget now uses the exact size of the convolution states. |
@@ -107,7 +122,7 @@ the same texts. Speed at eight clients did not measurably change.
 
 ### Upgrade from 0.8.x
 
-Keep your old virtual environment for rollback and install 1.2.0 in a
+Keep your old virtual environment for rollback and install 1.3.0 in a
 new one. `--no-deps` does not upgrade an existing SGLang 0.5.23 stack.
 Check both installed versions and the dependency set before starting a
 server:
@@ -118,7 +133,7 @@ python -c 'from importlib.metadata import version; print(version("sglang"))'
 python -m pip check
 ```
 
-They should report `1.2.0` for AX and `1.0.1` for SGLang. Before reusing a launch,
+They should report `1.3.0` for AX and `1.0.1` for SGLang. Before reusing a launch,
 run `ax-engine-sglang doctor` with the same model and speculative flags.
 Some options from the older runtime do not carry over:
 
@@ -137,8 +152,9 @@ for their recorded versions.
 
 Push a version tag to the public `defai-digital/ax-engine-sglang` repository
 to build and check the distributions. The workflow checks the tag against
-the installed wheel version. Attach the wheel and source distribution to
-the GitHub release. [Release workflow](../.github/workflows/pypi.yml) · [GitHub releases](https://github.com/defai-digital/ax-engine-sglang/releases)
+the installed wheel version. To publish on PyPI, run the **Publish Python
+package** workflow manually on that tag with `publish` enabled. Attach the wheel
+and source distribution from that run to the GitHub release. [Release workflow](../.github/workflows/pypi.yml) · [GitHub releases](https://github.com/defai-digital/ax-engine-sglang/releases)
 
 ## Runtime boundaries
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install AX Engine for SGLang into a virtual environment and check it.
 #   bash scripts/install.sh [VENV]        (default: .venv in the current directory)
-# Installs this checkout. Set AX_VERSION=1.2.0 to install that release from PyPI instead.
+# Installs this checkout. Set AX_VERSION=1.3.0 to install that release from PyPI instead.
 # Set PYTHON to choose the interpreter. An existing VENV is reused.
 # Set AX_KERNELS=0 to skip the prebuilt FlashInfer kernels: the first start then compiles them.
 set -euo pipefail
