@@ -103,6 +103,25 @@ class AutoTests(unittest.TestCase):
                        auto("--ax-auto", "--tp-size", "2", gib=31.4)):
             self.assertEqual((launch.added, launch.notes), (plain.added, []))
 
+    def test_parallel_aliases_select_the_same_memory_settings(self):
+        for short, long in (("--tp-size", "--tensor-parallel-size"),
+                            ("--pp-size", "--pipeline-parallel-size"),
+                            ("--dp-size", "--data-parallel-size")):
+            with self.subTest(flag=long):
+                args = doctor.parse(["model", long, "2"])
+                self.assertEqual(args.unchecked, [])
+                self.assertEqual(getattr(args, short[2:].replace("-", "_")), 2)
+                target = NVFP4 if short == "--dp-size" else DENSE
+                expected = auto("--ax-auto", short, "2", gib=31.4, target=target)
+                actual = auto("--ax-auto", long + "=2", gib=31.4, target=target)
+                self.assertEqual(actual.added, expected.added)
+                self.assertIn(long + "=2", actual.argv)
+
+    def test_model_alias_does_not_turn_a_mistyped_family_into_a_model(self):
+        for args in (["--model", "model"], ["--model=model"]):
+            with self.subTest(args=args), self.assertRaisesRegex(AutoLaunchError, "dflash2 or tendem"):
+                expand([*args, "--ax-auto", "typo"], {}, load=loader(NVFP4))
+
     def test_a_32_gb_card_keeps_the_users_flags(self):
         launch = auto("--ax-auto", "--max-running-requests", "1", "--mem-fraction-static=0.85", "--max-total-tokens",
                       "4096", "--chunked-prefill-size", "256", "--disable-radix-cache", gib=31.4)

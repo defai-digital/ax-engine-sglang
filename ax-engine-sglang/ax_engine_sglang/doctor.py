@@ -75,6 +75,7 @@ def _cuda_graph_config(value):
 # The server arguments the launch rules read: flag, ServerArgs field, type (None: a switch), SGLang's default.
 SERVER_FLAGS = (
     ("--model-path", "model_path", str, None),
+    ("--model", "model_path", str, None),
     ("--revision", "revision", str, None),
     ("--speculative-algorithm", "speculative_algorithm", str, None),
     ("--speculative-draft-model-path", "speculative_draft_model_path", str, None),
@@ -128,8 +129,11 @@ SERVER_FLAGS = (
     ("--moe-runner-backend", "moe_runner_backend", str, "auto"),
     ("--speculative-moe-runner-backend", "speculative_moe_runner_backend", str, None),
     ("--tp-size", "tp_size", int, 1),
+    ("--tensor-parallel-size", "tp_size", int, 1),
     ("--pp-size", "pp_size", int, 1),
+    ("--pipeline-parallel-size", "pp_size", int, 1),
     ("--dp-size", "dp_size", int, 1),
+    ("--data-parallel-size", "dp_size", int, 1),
     ("--disaggregation-mode", "disaggregation_mode", str, "null"),
     ("--enable-page-major-kv-layout", "enable_page_major_kv_layout", None, False),
     ("--enable-unified-memory", "enable_unified_memory", None, False),

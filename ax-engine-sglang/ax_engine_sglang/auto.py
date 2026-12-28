@@ -69,7 +69,7 @@ def take_option(argv) -> tuple[str | None, list[str], bool]:
         previous_model = rest[0] if rest and not rest[0].startswith("-") else None
         for index, argument in enumerate(rest):
             option, attached, model = argument.partition("=")
-            if option == "--model-path":
+            if option in ("--model-path", "--model"):
                 previous_model = model if attached else rest[index + 1] if index + 1 < len(rest) else None
         named = bool(equals)
         if not equals:
