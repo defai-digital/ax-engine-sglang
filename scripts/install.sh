@@ -3,6 +3,7 @@
 #   bash scripts/install.sh [VENV]        (default: .venv in the current directory)
 # Installs this checkout. Set AX_VERSION=1.2.0 to install that release from PyPI instead.
 # Set PYTHON to choose the interpreter. An existing VENV is reused.
+# Set AX_KERNELS=0 to skip the prebuilt FlashInfer kernels: the first start then compiles them.
 set -euo pipefail
 
 VENV=${1:-.venv}
@@ -58,6 +59,13 @@ then
 fi
 "$VENV/bin/ax-engine-sglang" --version
 
+# Called through FlashInfer: releases before `ax-engine-sglang download-kernels` can be installed here too.
+if [[ "${AX_KERNELS:-1}" != 0 ]] \
+    && ! "$VENV/bin/python" -m flashinfer install-jit-cache-wheel --mode minimal; then
+    echo "install: no prebuilt kernels were installed. The server still works, but its first start compiles them" \
+        "and can take over 30 minutes. To try again: $VENV/bin/python -m flashinfer install-jit-cache-wheel --mode minimal" >&2
+fi
+
 cat <<NEXT
 
 Installed in $VENV. Check a launch without loading weights, then serve it:
@@ -65,5 +73,8 @@ Installed in $VENV. Check a launch without loading weights, then serve it:
   $VENV/bin/ax-engine-sglang doctor RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
   $VENV/bin/ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
 
-Use --ax-auto tendem for the Tendem drafter.
+When the log says the server is ready, send a request from another shell:
+
+  curl http://127.0.0.1:30000/v1/chat/completions -H 'Content-Type: application/json' \\
+    -d '{"model": "RadixArk/Qwen3.8-27B-NVFP4", "messages": [{"role": "user", "content": "Hello"}], "max_tokens": 200}'
 NEXT

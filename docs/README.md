@@ -20,7 +20,7 @@ SGLang 0.5.23. Use a CUDA 13-compatible NVIDIA driver.
 
 | Environment | Install command |
 |---|---|
-| New virtual environment, from the repository root | `bash scripts/install.sh` creates `.venv`, or the directory you name |
+| From source, in the root of a clone | `bash scripts/install.sh` checks the driver and Python, creates `.venv` or the directory you name, and installs the prebuilt kernels |
 | Your own virtual environment, without a checkout | `python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 ax-engine-sglang==1.2.0 'torch==2.15.0+cu134'` |
 | SGLang 1.0.0 | `python -m pip install ax-engine-sglang==1.0.1` |
 | Existing SGLang 1.0.1 stack | `python -m pip install --no-deps ax-engine-sglang==1.2.0` |
@@ -37,26 +37,39 @@ package index.
 ### Prebuilt FlashInfer kernels
 
 On the first start FlashInfer compiles its large kernels. The FlashInfer project
-publishes them ready to load, one package per GPU family. Installing the one for
-your GPU removes that part of the wait:
+publishes them ready to load, one package per GPU family. This installs the one
+for your GPU:
 
 ```bash
-python -m pip install --no-deps --extra-index-url https://flashinfer.ai/whl/cu134 \
-  flashinfer-jit-cache==0.7.7+cu134 flashinfer-jit-cache-sm100a==0.7.7+cu134
+ax-engine-sglang download-kernels
 ```
 
-| GPU | Package |
-|---|---|
-| H100, H200 | `flashinfer-jit-cache-sm90a` |
-| B200 | `flashinfer-jit-cache-sm100a` |
-| RTX PRO 6000, RTX 5090 | `flashinfer-jit-cache-sm120f` |
-| Jetson Thor | `flashinfer-jit-cache-sm110a` |
+Run it again after an upgrade that changes FlashInfer or PyTorch: the package must
+match both, and FlashInfer ignores one of another version. On a machine without the
+GPU, such as an image build, name the GPU:
+`ax-engine-sglang download-kernels --sm sm120`. The command runs
+`python -m flashinfer install-jit-cache-wheel --mode minimal`, which also works
+with AX 1.1.0 to 1.2.0.
 
-The version must equal the installed FlashInfer, which is 0.7.7 for AX 1.1.x. On
-a B200 and an H200 the two slowest modules, `topk` and `sampling`, then loaded in
-4 to 6 seconds. Compiling them had taken about 17 minutes on a B200. Triton,
-CUTLASS and AX kernels still compile on the first start. The RTX and Thor
-packages resolve with `pip` but were not run here.
+| GPU | `--sm` |
+|---|---|
+| H100, H200 | `sm90` |
+| B200 | `sm100` |
+| B300 | `sm103` |
+| RTX PRO 6000, RTX 5090 | `sm120` |
+| Jetson Thor | `sm110` |
+
+With empty caches, a first start took 12 to 34 minutes without the package,
+depending on the GPU. With it, a B200 took under 7 minutes and an H200 under 4,
+downloads not included. Compiling `topk` and `sampling` alone had taken about 17
+minutes on the B200; the prebuilt ones loaded in 4 to 6 seconds. On a
+Jetson Thor the package cut one first start from 29 to 13 minutes, and the lowest
+available host memory rose from 13 to 22 GB
+([check](../results/first_use_thor/REPORT.md)). Triton, CUTLASS and AX kernels still
+compile on the first start. The RTX package was not run here.
+
+To remove the package, also delete the `flashinfer_jit_cache` directory that
+`pip uninstall` leaves in `site-packages`. FlashInfer 0.7.7 does not import with it.
 
 ### Upgrade from 1.1.x
 

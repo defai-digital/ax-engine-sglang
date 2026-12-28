@@ -57,81 +57,61 @@ batched trees, or chains according to the batch and configuration.
 
 ## Quick start
 
-Use Python 3.11 or 3.12 on Linux with a Hopper (H100, H200), Blackwell
-(B200, B300, RTX PRO 6000, RTX 5090) or Jetson Thor GPU and a CUDA
-13-compatible driver. Version 1.2.0 pins SGLang 1.0.1. Version 1.1.0 has run on B200,
-H200, RTX PRO 6000, RTX 5090 and Jetson Thor. The benchmarks below used the
-SGLang versions they name.
-[Checks and speed of 1.1.0](results/sglang_1_0_1_port/REPORT.md)
+You need Linux, Python 3.11 or 3.12, an NVIDIA driver that supports CUDA 13, and
+one of these GPUs: H100, H200, B200, B300, RTX PRO 6000, RTX 5090 or Jetson Thor.
+Other GPUs are not supported. The steps below serve Qwen3.8-27B.
+[Other models](#what-it-accelerates)
 
-In a new virtual environment:
+**1. Install** in a new virtual environment:
 
 ```bash
 python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 \
-  ax-engine-sglang==1.2.0 'torch==2.15.0+cu134'
+  ax-engine-sglang 'torch==2.15.0+cu134'
+```
+
+With uv:
+
+```bash
+uv pip install --index-strategy unsafe-best-match \
+  --extra-index-url https://download.pytorch.org/whl/cu134 \
+  ax-engine-sglang 'torch==2.15.0+cu134'
+```
+
+**2. Download prebuilt kernels** for your GPU. Without them the first start can
+spend over 30 minutes compiling:
+
+```bash
+ax-engine-sglang download-kernels
+```
+
+**3. Start the server.** `--ax-auto` picks the drafter, the speculative flags and
+the memory settings for your GPU:
+
+```bash
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
 ```
 
-The extra index gives PyTorch's CUDA 13.4 build, the one SGLang 1.0.1 is built
-and tested with. PyPI's own PyTorch 2.15.0 is built for CUDA 13.2. `--ax-auto`
-picks the drafter and fills in the speculative flags for Qwen3.8-27B, with
-eight request slots:
+The first start downloads the models and still compiles some kernels, so allow
+several minutes. `Capturing batches` can stay at 0% while it compiles.
 
-| Option | Drafter |
-|---|---|
-| `--ax-auto` or `--ax-auto dflash2` | `incoai/Qwen3.8-27B-DFlash2` |
-| `--ax-auto tendem` | `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2-NVFP4` for an NVFP4 target, `AutomatosX/AX-Qwen3.8-27B-Tendem-DFlash2` otherwise |
-
-The first start downloads the target and the drafter and compiles GPU kernels.
-With empty caches that took 12 to 34 minutes, depending on the GPU; later
-starts took under five. With
-[prebuilt FlashInfer kernels](docs/README.md#prebuilt-flashinfer-kernels) the first
-start took under 7 minutes on a B200 and under 4 on an H200, downloads not
-included. Flags you add yourself are kept, so `--max-running-requests 2` or a local
-`--speculative-draft-model-path` works with it. A 32 GB card needs
-[extra memory flags](#gpu-memory).
-Use `ax-engine-sglang doctor` with the same arguments to see the full launch
-without loading weights.
-[What `--ax-auto` sets](ax-engine-sglang/README.md#automatic-launch)
-
-To install from source, clone the repository and run the installer. It checks
-the driver and the Python version, creates `.venv` and installs the checkout
-with SGLang and the same PyTorch build:
+**4. Send a request** from another shell once the server is ready:
 
 ```bash
-git clone https://github.com/defai-digital/ax-engine-sglang.git
-cd ax-engine-sglang
-bash scripts/install.sh
-source .venv/bin/activate
+curl http://127.0.0.1:30000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model": "RadixArk/Qwen3.8-27B-NVFP4",
+       "messages": [{"role": "user", "content": "Hello"}],
+       "max_tokens": 200}'
 ```
 
-Use `--no-deps` only if SGLang 1.0.1 and the other dependencies are already
-installed. For SGLang 1.0.0, install `ax-engine-sglang==1.0.1`. Keep SGLang 0.5.23 deployments on the separate
-[v0.8.3 release wheel](https://github.com/defai-digital/ax-engine-sglang/releases/download/v0.8.3/ax_engine_sglang-0.8.3-py3-none-any.whl).
-[Install matrix](docs/README.md#installation-and-release-status) · [Upgrade from 0.8.x](docs/README.md#upgrade-from-08x)
+The API is OpenAI-compatible: point your client at `http://127.0.0.1:30000/v1`.
+Add `--host 0.0.0.0` to accept requests from other machines.
 
-`serve` loads the AX plugin and forwards SGLang server flags. Without
-`--ax-auto` you choose the speculative flags. The launch below serves one
-request at a time unless you set `--max-running-requests`. Its target and
-drafter were measured on B200, RTX PRO 6000, RTX 5090, and
-Jetson Thor with the earlier SGLang 0.5.23 stack. At eight slots those runs
-needed about 27 GB with replay and 39 GB with the tree, or 10 GB less for
-the tree on SM100 and SM120.
-[GPU memory](#gpu-memory)
+`ax-engine-sglang doctor` with the same arguments as `serve` checks a launch
+without loading weights. `--ax-auto` keeps the flags you add yourself.
+A 32 GB card gets [fewer slots and a smaller token pool](#gpu-memory).
 
-```bash
-ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
-  --speculative-algorithm FC1_DFLASH_TREE \
-  --speculative-draft-model-path incoai/Qwen3.8-27B-DFlash2 \
-  --speculative-num-draft-tokens 16
-```
-
-In those SGLang 0.5.23 runs the launcher used a 32-node DFlash2 lattice
-with fused verification. One eligible greedy request used the tree, and
-grouped requests used a DFlash2 chain.
-`ax-engine-sglang doctor` checks a planned launch against the same rules
-and does not load weights.
-[Launch defaults](ax-engine-sglang/README.md#launch-defaults)
+[What `--ax-auto` sets](ax-engine-sglang/README.md#automatic-launch) · [Choose the flags yourself](ax-engine-sglang/README.md#install-and-run) · [Install from source, other versions and upgrades](docs/README.md#installation-and-release-status) · [Checks on five GPUs](results/sglang_1_0_1_port/REPORT.md)
 
 ## What it accelerates
 
@@ -249,8 +229,7 @@ RTX PRO 6000 (96 GB), eager prefill. Prefill CUDA graphs for chunks up to
 - **32 GB cards (RTX 5090).** NVFP4 only. Stock DFlash2 with two slots and
   4,096 KV tokens used 28.8 of 30.7 GB, and eight slots ran out of memory.
   AX GDN replay served eight slots on the same card. Those runs used SGLang
-  0.5.x. On SGLang 1.0.x `--ax-auto` needs the flags below. They served four
-  slots with Tendem and two with DFlash2, with short prompts and replies.
+  0.5.x. On SGLang 1.0.x `--ax-auto` uses the settings below on these cards.
 - **BF16** needs an 80 GB card or larger, such as an H100; it was
   measured on the 96 GB RTX PRO 6000 and the H200.
 - **Jetson Thor** shares memory with the host:
@@ -258,17 +237,18 @@ RTX PRO 6000 (96 GB), eager prefill. Prefill CUDA graphs for chunks up to
   compiles kernels beside the loaded model. `--ax-auto` limits that to four
   compiler processes. For another launch command, set `MAX_JOBS=4`.
 
-On a 32 GB card, start four slots with the Tendem drafter:
+On a card with less than 36 GiB, `--ax-auto` fills in the settings that served
+requests on an RTX 5090:
 
-```bash
-ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto tendem \
-  --max-running-requests 4 --mem-fraction-static 0.94 \
-  --chunked-prefill-size 512 --max-total-tokens 16384 --disable-radix-cache
-```
+| Drafter | Slots | `--mem-fraction-static` | `--max-total-tokens` |
+|---|---:|---:|---:|
+| Tendem, the default on these cards | 4 | 0.94 | 16,384 |
+| DFlash2, with `--ax-auto dflash2` | 2 | 0.90 | 8,192 |
 
-For DFlash2 use two slots, `--mem-fraction-static 0.90` and
-`--max-total-tokens 8192`. `--max-total-tokens` is shared by all running
-requests. [Launch checks on five GPUs](results/wheel_smoke_1.0.1/REPORT.md)
+Both also get `--chunked-prefill-size 512` and `--disable-radix-cache`.
+`--max-total-tokens` is shared by all running requests, so these settings suit
+short prompts and replies.
+[Launch checks on five GPUs](results/wheel_smoke_1.0.1/REPORT.md)
 
 Host RAM was not measured.
 [Replay memory on the RTX 5090](results/rtx_5090_gdn_chain_replay/REPORT.md) · [RTX PRO 6000 retest](results/rtx_pro_6000_retest/REPORT.md) · [Tree server with replay](results/rtx_pro_6000_tree_replay/REPORT.md#memory) · [B200 tree server](results/b200_tree_replay/REPORT.md)

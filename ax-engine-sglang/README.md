@@ -26,8 +26,11 @@ python -m pip install --extra-index-url https://download.pytorch.org/whl/cu134 \
 Without the extra index, pip takes PyTorch's CUDA 13.2 build from PyPI.
 SGLang 1.0.1 is built and tested with CUDA 13.4. From a checkout, replace
 `ax-engine-sglang==1.2.0` with `./ax-engine-sglang`. For SGLang 1.0.0, install
-`ax-engine-sglang==1.0.1`. [Prebuilt FlashInfer kernels](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/README.md#prebuilt-flashinfer-kernels)
-shorten the first start.
+`ax-engine-sglang==1.0.1`. uv also needs `--index-strategy unsafe-best-match`.
+
+Then run `ax-engine-sglang download-kernels` once. It installs the
+[prebuilt FlashInfer kernels](https://github.com/defai-digital/ax-engine-sglang/blob/main/docs/README.md#prebuilt-flashinfer-kernels)
+for your GPU, which shortens the first start.
 
 Add `--no-deps` only when SGLang 1.0.1 and the other dependencies are
 already installed. The separate v0.8.3 release wheel pins SGLang 0.5.23.
@@ -43,7 +46,8 @@ ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 \
 ### Automatic launch
 
 `--ax-auto` completes the launch for a Qwen3.8-27B target, for `serve` and
-`doctor`. Give it `dflash2` (the default) or `tendem` to choose the drafter:
+`doctor`. Give it `dflash2` or `tendem` to choose the drafter. The default is
+DFlash2, or Tendem on a card with less than 36 GiB:
 
 ```bash
 ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto
@@ -55,8 +59,11 @@ ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto tendem
 | `--speculative-algorithm` | `FC1_DFLASH_TREE` | never; an explicit algorithm is refused |
 | `--speculative-draft-model-path` | the drafter of the chosen family | you pass one |
 | `--speculative-num-draft-tokens` | 16 | you pass it or `--speculative-dflash-block-size` |
-| `--max-running-requests` | 8 | you pass it |
+| `--max-running-requests` | 8. With less than 36 GiB: 4 for Tendem, 2 for DFlash2 | you pass it |
 | `--mem-fraction-static` | on a Jetson Thor only: 0.70 for an NVFP4 target, 0.80 for BF16 | you pass it |
+| `--mem-fraction-static`, `--max-total-tokens` | with less than 36 GiB only: 0.94 and 16,384 for Tendem, 0.90 and 8,192 for DFlash2 | you pass it |
+| `--chunked-prefill-size` | with less than 36 GiB only: 512 | you pass it |
+| `--disable-radix-cache` | with less than 36 GiB only | never |
 | `MAX_JOBS=4` | on a Jetson Thor only: compiler processes at one time. The first start compiles FlashInfer kernels, and each process can take more than 3 GB of the shared memory | you set it |
 | `--cuda-graph-max-bs-decode` | the number of slots | you pass a decode graph size or `--cuda-graph-config` |
 | `AX_TREE=1 AX_LATTICE=1 AX_CHAIN_WIDTH=8 AX_CHAIN_GRAPH_WIDTHS=8 AX_CHAIN_DRAFT_WIDTHS=8 AX_SSM_POSITIONS=8` | width-8 chain rounds beside the tree | one slot, or you already set one of them, `AX_CHAIN_SCHEDULE`, `AX_CHAIN_WIDTH_BY_BATCH`, `AX_DRAFT_MODEL` or `AX_POLICY_MODE=adaptive` |
@@ -66,10 +73,12 @@ checkpoints. The command prints what it added. It reads the target's
 `config.json` and refuses other models, and `--config` files. Without the
 option `serve` behaves as before: it adds no drafter.
 
-The defaults run out of memory on a 32 GB RTX 5090. Four slots with Tendem and
-two with DFlash2 worked there with
-[extra memory flags](https://github.com/defai-digital/ax-engine-sglang/blob/main/README.md#gpu-memory).
-[Launch checks for 1.0.1](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/wheel_smoke_1.0.1/REPORT.md)
+The settings for less than 36 GiB are the ones that served requests on a 32 GB
+RTX 5090, where eight slots ran out of memory. Running requests share the
+`--max-total-tokens` pool, so they suit short prompts and replies. A BF16 target
+does not fit such a card and is refused. With `--tp-size` or `--pp-size` above 1
+these settings are left out.
+[GPU memory](https://github.com/defai-digital/ax-engine-sglang/blob/main/README.md#gpu-memory) · [Launch checks for 1.0.1](https://github.com/defai-digital/ax-engine-sglang/blob/main/results/wheel_smoke_1.0.1/REPORT.md)
 
 The command enables the plugin, passes the server flags to SGLang and stops
 startup if AX fails to load. An existing `SGLANG_PLUGINS` allowlist retains

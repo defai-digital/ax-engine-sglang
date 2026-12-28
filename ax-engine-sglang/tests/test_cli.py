@@ -75,3 +75,23 @@ class ServeTests(unittest.TestCase):
         self.prepare_server_args.assert_called_once_with(["--help"])
         self.load_plugins.assert_not_called()
         self.run_server.assert_not_called()
+
+
+class DownloadKernelsTests(unittest.TestCase):
+    def run_cli(self, *argv):
+        with patch.object(sys, "argv", ["ax-engine-sglang", "download-kernels", *argv]), \
+                self.assertRaises(SystemExit) as stopped:
+            cli.main()
+        return stopped.exception.code
+
+    def test_flashinfer_selects_only_the_packages_for_this_gpu(self):
+        with patch.object(cli.util, "find_spec", return_value=object()), \
+                patch.object(cli.subprocess, "run", return_value=Mock(returncode=3)) as run:
+            self.assertEqual(self.run_cli("--sm", "sm120", "--dry-run"), 3)
+        run.assert_called_once_with([sys.executable, "-m", "flashinfer", "install-jit-cache-wheel", "--mode",
+                                     "minimal", "--sm", "sm120", "--dry-run"])
+
+    def test_a_missing_flashinfer_is_named(self):
+        with patch.object(cli.util, "find_spec", return_value=None), patch.object(cli.subprocess, "run") as run:
+            self.assertIn("FlashInfer is missing", self.run_cli())
+        run.assert_not_called()

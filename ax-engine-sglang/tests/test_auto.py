@@ -25,8 +25,9 @@ def loader(target):
         (TENDEM, "config.json"): DRAFTER, (TENDEM_NVFP4, "config.json"): DRAFTER}.get((path, filename))
 
 
-def auto(*argv, target=NVFP4, environ=None, sm=None):
-    return expand(["model", *argv], environ or {}, load=loader(target), capability=lambda options: sm)
+def auto(*argv, target=NVFP4, environ=None, sm=None, gib=None):
+    return expand(["model", *argv], environ or {}, load=loader(target), capability=lambda options: sm,
+                  memory=lambda options: None if gib is None else int(gib * 2**30))
 
 
 class AutoTests(unittest.TestCase):
@@ -77,13 +78,53 @@ class AutoTests(unittest.TestCase):
         self.assertEqual(auto("--ax-auto", "--max-running-requests", "1", sm=(11, 0)).env, {"MAX_JOBS": "4"})
         self.assertEqual(auto("--ax-auto", environ={"MAX_JOBS": "9"}, sm=(11, 0)).env, CHAIN_ENV)
 
+    def test_a_32_gb_card_gets_the_settings_measured_on_one(self):
+        def settings(launch):
+            options = doctor.parse(launch.argv)
+            flags = dict(zip(options.unchecked[::2], options.unchecked[1::2]))
+            return (options.speculative_draft_model_path, options.max_running_requests,
+                    options.cuda_graph_max_bs_decode, options.chunked_prefill_size, options.disable_radix_cache,
+                    flags.get("--mem-fraction-static"), flags.get("--max-total-tokens"))
+
+        tendem = (TENDEM_NVFP4, 4, 4, 512, True, "0.94", "16384")
+        dflash2 = (DFLASH2, 2, 2, 512, True, "0.90", "8192")
+        for option, expected in ((["--ax-auto"], tendem), (["--ax-auto", "tendem"], tendem),
+                                 (["--ax-auto=dflash2"], dflash2), (["--ax-auto", "dflash2"], dflash2)):
+            with self.subTest(option=option):
+                launch = auto(*option, sm=(12, 0), gib=31.4)
+                self.assertEqual(settings(launch), expected)
+                self.assertIn("share", describe(launch))
+        self.assertEqual(settings(auto("--ax-auto", "--dp-size", "2", gib=31.4))[1], 4)
+
+    def test_a_larger_or_unknown_card_keeps_the_defaults(self):
+        plain = auto("--ax-auto", sm=(12, 0))
+        self.assertEqual(plain.notes, [])
+        for launch in (auto("--ax-auto", sm=(12, 0), gib=95), auto("--ax-auto", "--sm", "12.0", gib=31.4),
+                       auto("--ax-auto", "--tp-size", "2", gib=31.4)):
+            self.assertEqual((launch.added, launch.notes), (plain.added, []))
+
+    def test_a_32_gb_card_keeps_the_users_flags(self):
+        launch = auto("--ax-auto", "--max-running-requests", "1", "--mem-fraction-static=0.85", "--max-total-tokens",
+                      "4096", "--chunked-prefill-size", "256", "--disable-radix-cache", gib=31.4)
+        self.assertEqual(launch.added, [
+            "--speculative-algorithm", TREE_ALGORITHM, "--speculative-draft-model-path", TENDEM_NVFP4,
+            "--speculative-num-draft-tokens", "16", "--cuda-graph-max-bs-decode", "1"])
+        # The size of an unnamed drafter is unknown: it gets the settings of the larger one.
+        launch = auto("--ax-auto", "--speculative-draft-model-path", "/local/draft", gib=31.4)
+        self.assertEqual(doctor.parse(launch.argv).max_running_requests, 2)
+
+    def test_a_target_too_large_for_the_card_is_refused(self):
+        with self.assertRaisesRegex(AutoLaunchError, "does not fit this 31 GiB GPU"):
+            auto("--ax-auto", target=DENSE, gib=31.4)
+
     def test_the_model_may_follow_the_option(self):
         for argv in (["--ax-auto", "model"], ["--ax-auto", "tendem", "model"], ["--ax-auto", "model", "--port", "1"],
                      ["--port", "1", "--ax-auto", "model"], ["--model-path", "model", "--ax-auto", "model"],
                      ["--port", "1", "--ax-auto", "tendem", "model"],
                      ["--port", "1", "--ax-auto=tendem", "model"],
                      ["--model-path", "model", "--ax-auto=tendem", "model"]):
-            launch = expand(argv, {}, load=loader(NVFP4), capability=lambda options: None)
+            launch = expand(argv, {}, load=loader(NVFP4), capability=lambda options: None,
+                            memory=lambda options: None)
             self.assertEqual(doctor.parse(launch.argv).model_path, "model")
             if "--model-path" not in argv:
                 self.assertEqual(launch.argv[0], "model")
@@ -138,7 +179,7 @@ class AutoTests(unittest.TestCase):
                           ["--port", "1", "--ax-auto=tendem", "model"]):
             with self.subTest(arguments=arguments), patch.dict(os.environ, {}, clear=True), \
                     patch.object(cli, "serve") as serve, \
-                    patch("ax_engine_sglang.auto.expand.__defaults__", (loader(NVFP4), lambda options: None)), \
+                    patch("ax_engine_sglang.auto.expand.__defaults__", (loader(NVFP4), lambda options: None, lambda options: None)), \
                     patch.object(sys, "argv", ["ax-engine-sglang", "serve", *arguments]), \
                     contextlib.redirect_stderr(io.StringIO()):
                 cli.main()
@@ -150,7 +191,7 @@ class AutoTests(unittest.TestCase):
 
     def test_serve_gets_the_completed_launch_and_environment(self):
         with patch.dict(os.environ, {}, clear=True), patch.object(cli, "serve") as serve, \
-                patch("ax_engine_sglang.auto.expand.__defaults__", (loader(NVFP4), lambda options: None)), \
+                patch("ax_engine_sglang.auto.expand.__defaults__", (loader(NVFP4), lambda options: None, lambda options: None)), \
                 patch.object(sys, "argv", ["ax-engine-sglang", "serve", "model", "--ax-auto", "tendem"]), \
                 contextlib.redirect_stderr(io.StringIO()) as errors:
             cli.main()

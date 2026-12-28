@@ -1,19 +1,20 @@
 """`--ax-auto`: fill in the measured drafter and speculative flags for a known target.
 
-    ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto           # the DFlash2 drafter
+    ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto           # DFlash2, or Tendem on a 32 GB card
     ax-engine-sglang serve RadixArk/Qwen3.8-27B-NVFP4 --ax-auto tendem    # the Tendem DFlash2 drafter
 
 It writes what a user would otherwise type: the speculative flags, eight request slots, and the width-8
-chain settings a multi-request tree server needs. `defaults.plan` still derives the rest from the model
-and the GPU. The option is removed before SGLang parses the command line.
+chain settings a multi-request tree server needs. A 32 GB card gets fewer slots and the memory flags that
+fit it. `defaults.plan` still derives the rest from the model and the GPU. The option is removed before
+SGLang parses the command line.
 """
 from __future__ import annotations
 
 import shlex
 from typing import Callable, Mapping, NamedTuple
 
-from .defaults import (TREE_ALGORITHM, architecture_names, device_capability, gdn_shape, is_nvfp4, read_json,
-                       target_config_error)
+from .defaults import (TREE_ALGORITHM, architecture_names, device_capability, device_memory, gdn_shape,
+                       is_nvfp4, read_json, target_config_error)
 
 OPTION = "--ax-auto"
 DRAFTERS = ("dflash2", "tendem")
@@ -28,6 +29,12 @@ THOR_MEMORY_NVFP4, THOR_MEMORY_BF16 = "0.70", "0.80"
 # FlashInfer compiles its kernels on the first start with one job per core, and one compiler process took
 # 3.4 GB there. Sixteen of them need more than the 35 GB a loaded server leaves (a first start hung a host).
 THOR_COMPILE_JOBS = "4"
+# On an RTX 5090 (32 GB) eight slots ran out of memory with either drafter. These settings served requests
+# there (results/wheel_smoke_1.0.1, results/sglang_1_0_1_port): slots, memory fraction, KV tokens. The KV
+# tokens are shared by all running requests.
+SMALL_CARD_BYTES = 36 << 30
+SMALL_CARD = {"tendem": (4, "0.94", 16384), "dflash2": (2, "0.90", 8192)}
+SMALL_CARD_CHUNK = 512
 # The launch benchmarks/sglang/run_tendem_thor.sh and the tree32 lane of bench_27b_nvfp4.py use. The plugin
 # reads them before SGLang resolves its arguments, so the launch defaults cannot supply them.
 CHAIN_ENV = {"AX_TREE": "1", "AX_LATTICE": "1", "AX_CHAIN_WIDTH": "8", "AX_CHAIN_GRAPH_WIDTHS": "8",
@@ -40,15 +47,16 @@ class Launch(NamedTuple):
     argv: list[str]
     added: list[str] = []
     env: dict[str, str] = {}
+    notes: list[str] = []
 
 
 class AutoLaunchError(ValueError):
     """The launch cannot be completed automatically. The message says what to pass instead."""
 
 
-def take_option(argv) -> tuple[str | None, list[str]]:
-    """(drafter family or None, argv without the option)."""
-    family, rest, tokens = None, [], list(argv)
+def take_option(argv) -> tuple[str | None, list[str], bool]:
+    """(drafter family or None, argv without the option, whether the user named the family)."""
+    family, rest, tokens, named = None, [], list(argv), False
     following_model = None
     while tokens:
         token = tokens.pop(0)
@@ -63,6 +71,7 @@ def take_option(argv) -> tuple[str | None, list[str]]:
             option, attached, model = argument.partition("=")
             if option == "--model-path":
                 previous_model = model if attached else rest[index + 1] if index + 1 < len(rest) else None
+        named = bool(equals)
         if not equals:
             value = DRAFTERS[0]
             bare = [not following.startswith("-") for following in tokens[:2]]
@@ -71,7 +80,7 @@ def take_option(argv) -> tuple[str | None, list[str]]:
             if tokens and tokens[0] == previous_model and tokens[0] not in DRAFTERS and bare != [True, True]:
                 tokens.pop(0)
             elif tokens and (tokens[0] in DRAFTERS or bare == [True, True] or bare[0] and previous_model):
-                value = tokens.pop(0)
+                value, named = tokens.pop(0), True
             elif tokens and bare[0]:
                 following_model = tokens.pop(0)
         if value not in DRAFTERS:
@@ -84,7 +93,7 @@ def take_option(argv) -> tuple[str | None, list[str]]:
                 tokens.pop(0)
     if following_model is not None:
         rest.insert(0, following_model)
-    return family, rest
+    return family, rest, named
 
 
 def drafter_for(family: str, target, quant) -> str:
@@ -106,11 +115,11 @@ def custom_chain(environ: Mapping[str, str]) -> bool:
 
 
 def expand(argv, environ: Mapping[str, str], load: Callable = read_json,
-           capability: Callable = device_capability) -> Launch:
+           capability: Callable = device_capability, memory: Callable = device_memory) -> Launch:
     """The completed launch. Without the option argv comes back unchanged and nothing is added.
 
     Flags already on the command line and variables already in the environment are kept."""
-    family, argv = take_option(argv)
+    family, argv, named = take_option(argv)
     if family is None or "-h" in argv or "--help" in argv:
         return Launch(argv)
     from .doctor import parse
@@ -132,7 +141,15 @@ def expand(argv, environ: Mapping[str, str], load: Callable = read_json,
     config_error = target_config_error(target, quant)
     if config_error:
         raise AutoLaunchError(f"{OPTION} found invalid target config.json of {options.model_path}: {config_error}")
+    # `--sm` checks another GPU, and with more than one GPU per server each card holds a part of the weights.
+    total = memory(options) if options.sm is None and options.tp_size == options.pp_size == 1 else None
+    small = total is not None and total < SMALL_CARD_BYTES
+    if small and not named and options.speculative_draft_model_path is None:
+        family = "tendem"      # its drafter is 1.8 GB smaller, which leaves room for four slots instead of two
     drafter = drafter_for(family, target, quant)
+    if small and not is_nvfp4(target, quant):
+        raise AutoLaunchError(f"{options.model_path} does not fit this {total / 2**30:.0f} GiB GPU: "
+                              "use RadixArk/Qwen3.8-27B-NVFP4")
     added = ["--speculative-algorithm", TREE_ALGORITHM]
     if options.speculative_draft_model_path is None:
         added += ["--speculative-draft-model-path", drafter]
@@ -142,20 +159,35 @@ def expand(argv, environ: Mapping[str, str], load: Callable = read_json,
     if slots is not None and slots < 1:
         raise AutoLaunchError(f"--max-running-requests must be at least 1, not {slots}")
     if slots is None:
-        slots = SLOTS
+        slots = SMALL_CARD[family][0] if small else SLOTS
         added += ["--max-running-requests", str(slots)]
     if all(value is None for value in (options.cuda_graph_max_bs_decode, options.cuda_graph_bs_decode,
                                        options.cuda_graph_config)):
         added += ["--cuda-graph-max-bs-decode", str(slots)]
     env = {} if slots < 2 or custom_chain(environ) else dict(CHAIN_ENV)
+    fraction_set = any(token.startswith("--mem-f") for token in options.unchecked)
+    notes = []
+    if small:
+        _, fraction, tokens = SMALL_CARD[family]
+        if not fraction_set:
+            added += ["--mem-fraction-static", fraction]
+        if not any(token.startswith("--max-t") for token in options.unchecked):
+            added += ["--max-total-tokens", str(tokens)]
+            notes.append(f"{total / 2**30:.0f} GiB GPU: running requests share {tokens:,} tokens of context, so "
+                         "keep prompts and replies short. Lower --max-running-requests to give each one more")
+        if options.chunked_prefill_size is None:
+            added += ["--chunked-prefill-size", str(SMALL_CARD_CHUNK)]
+        if not options.disable_radix_cache:
+            added.append("--disable-radix-cache")
     if (options.sm or capability(options)) == (11, 0):
-        if not any(token.startswith("--mem-f") for token in options.unchecked):
+        if not fraction_set:
             added += ["--mem-fraction-static", THOR_MEMORY_NVFP4 if is_nvfp4(target, quant) else THOR_MEMORY_BF16]
         if not environ.get("MAX_JOBS"):
             env["MAX_JOBS"] = THOR_COMPILE_JOBS
-    return Launch([*argv, *added], added, env)
+    return Launch([*argv, *added], added, env, notes)
 
 
 def describe(launch: Launch) -> str:
     settings = [f"{name}={value}" for name, value in launch.env.items()]
-    return f"ax-engine-sglang: {OPTION} added {shlex.join([*settings, *launch.added])}"
+    lines = [f"{OPTION} added {shlex.join([*settings, *launch.added])}", *launch.notes]
+    return "\n".join(f"ax-engine-sglang: {line}" for line in lines)

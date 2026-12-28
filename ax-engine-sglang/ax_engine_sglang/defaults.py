@@ -1389,6 +1389,20 @@ def device_capability(server_args) -> tuple[int, int] | None:
     return None
 
 
+def device_memory(server_args) -> int | None:
+    """Total bytes on the first SGLang worker's GPU."""
+    if getattr(server_args, "device", None) not in (None, "cuda"):
+        return None
+    try:
+        import torch
+        if torch.cuda.is_available():
+            gpu_id = getattr(server_args, "base_gpu_id", None)
+            return torch.cuda.get_device_properties(0 if gpu_id is None else gpu_id).total_memory
+    except Exception:
+        pass
+    return None
+
+
 def cuda_device_name(server_args) -> str | None:
     if getattr(server_args, "device", None) not in (None, "cuda"):
         return None

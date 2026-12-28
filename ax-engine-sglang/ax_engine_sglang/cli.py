@@ -1,8 +1,10 @@
-"""Launch the SGLang language-model server with the AX plugin enabled, or check a launch."""
+"""Launch the SGLang language-model server with the AX plugin enabled, check a launch, or fetch prebuilt kernels."""
 
 import argparse
+from importlib import util
 import os
 from pathlib import Path
+import subprocess
 import sys
 
 from . import __version__
@@ -13,16 +15,20 @@ def main():
         description=__doc__, epilog="Run ax-engine-sglang serve MODEL [SGLang server flags]. "
                                 "Add --ax-auto [dflash2|tendem] to fill in the drafter and speculative flags "
                                 "for Qwen3.8-27B. "
-                                "Run ax-engine-sglang doctor MODEL [flags] to check a launch without loading weights."
+                                "Run ax-engine-sglang doctor MODEL [flags] to check a launch without loading weights. "
+                                "Run ax-engine-sglang download-kernels once after an install to shorten the first start."
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    parser.add_argument("command", nargs="?", choices=["serve", "doctor"],
-                        help="serve: start serving a model; doctor: report whether a launch is supported")
+    parser.add_argument("command", nargs="?", choices=["serve", "doctor", "download-kernels"],
+                        help="serve: start serving a model; doctor: report whether a launch is supported; "
+                             "download-kernels: install the prebuilt FlashInfer kernels for this GPU")
     parser.add_argument("server_args", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.command is None:
         parser.print_help()
         return
+    if args.command == "download-kernels":
+        raise SystemExit(download_kernels(args.server_args))
     from .auto import AutoLaunchError, describe, expand
 
     try:
@@ -37,6 +43,15 @@ def main():
 
         raise SystemExit(doctor(launch.argv))
     return serve(launch.argv)
+
+
+def download_kernels(argv):
+    """Install FlashInfer's prebuilt kernels for this GPU. FlashInfer picks the packages that match its own
+    version, PyTorch's CUDA build and the GPU; `--sm sm120` names a GPU that is not in this machine."""
+    if util.find_spec("flashinfer") is None:
+        raise SystemExit("ax-engine-sglang: FlashInfer is missing. Install ax-engine-sglang with its dependencies.")
+    return subprocess.run([sys.executable, "-m", "flashinfer", "install-jit-cache-wheel", "--mode", "minimal",
+                           *argv]).returncode
 
 
 def serve(argv):
