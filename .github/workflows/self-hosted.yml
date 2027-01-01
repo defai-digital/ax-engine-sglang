@@ -1,0 +1,49 @@
+name: AX Engine SGLang CPU checks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ax-engine-sglang-trusted-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: >-
+      github.repository == 'defai-digital/ax-engine-sglang' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    name: AX Engine SGLang CPU checks (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: Linux-x64, worker: defai-linux-x64-01 }
+          - { platform: Linux-arm64, worker: defai-linux-arm64-02 }
+    runs-on:
+      group: defai-private
+      labels: ${{ matrix.worker }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the checked-out revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify pinned engine assets and compile Python modules
+        run: |
+          python3 scripts/check_engine_contracts.py
+          python3 -m compileall -q ax-engine-sglang/ax_engine_sglang
+      - name: Exercise adaptive serving and automatic configuration
+        run: |
+          python3 -m unittest discover -s ax-engine-sglang/tests -p 'test_adaptive*.py'
+          python3 -m unittest discover -s ax-engine-sglang/tests -p 'test_auto.py'
